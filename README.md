@@ -1,4 +1,4 @@
-# Frenzy Trading Journal
+# PipVAULT
 
 A modern, dark-themed trading journal built with React — designed for traders who want to actually learn from their trades, not just log them.
 
@@ -19,4 +19,4 @@ A modern, dark-themed trading journal built with React — designed for traders 
 - Recharts (data visualization)
 
 ## Why
-Most trading journals just store numbers. Frenzy is built to close the feedback loop — pairing structured trade logging with an AI coach that calls out patterns (sizing issues, revenge trading, ignoring the plan) so the discipline part of trading actually improves over time.
+Most trading journals just store numbers. PipVAULT is built to close the feedback loop — pairing structured trade logging with an AI coach that calls out patterns (sizing issues, revenge trading, ignoring the plan) so the discipline part of trading actually improves over time.
