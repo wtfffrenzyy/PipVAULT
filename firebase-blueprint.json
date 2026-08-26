@@ -1,0 +1,50 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User profile with linked Google Sheets and Drive folder IDs",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "spreadsheetId": { "type": "string" },
+        "spreadsheetUrl": { "type": "string" },
+        "driveFolderId": { "type": "string" },
+        "driveScreenshotsFolderId": { "type": "string" },
+        "driveBackupsFolderId": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "lastLoginAt": { "type": "string" }
+      },
+      "required": ["uid", "email"]
+    },
+    "UserJournalData": {
+      "title": "UserJournalData",
+      "description": "Comprehensive trading journal dataset for a single user",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "trades": { "type": "array" },
+        "accounts": { "type": "array" },
+        "setups": { "type": "array" },
+        "goals": { "type": "array" },
+        "psychLogs": { "type": "array" },
+        "journals": { "type": "array" },
+        "plan": { "type": "object" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["uid", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "Stores user profile and Google service IDs"
+    },
+    "/users/{userId}/data/{docId}": {
+      "schema": "UserJournalData",
+      "description": "Stores user journal data securely isolated per Firebase UID"
+    }
+  }
+}

@@ -1,0 +1,177 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bg-app: #0a0a0b;
+  --color-bg-sidebar: #131315;
+  --color-bg-card: #18181b;
+  --color-bg-input: #1f1f23;
+  --color-bg-hover: #26262b;
+  --color-bg-active: #232326;
+  
+  --color-border-subtle: rgba(255, 255, 255, 0.08);
+  --color-border-focus: rgba(255, 255, 255, 0.15);
+
+  --color-text-primary: #ffffff;
+  --color-text-heading: #f5f5f5;
+  --color-text-secondary: #9ca3af;
+  --color-text-muted: #6b7280;
+  --color-text-section: #8b8b93;
+
+  --color-accent-buy: #22c55e;
+  --color-accent-sell: #ef4444;
+  --color-accent-info: #34d399;
+
+  --color-btn-primary: #e5e5e5;
+  --color-btn-primary-text: #0a0a0b;
+  --color-btn-primary-hover: #f0f0f0;
+}
+
+:root {
+  --bg-app: #0a0a0b;
+  --bg-sidebar: #131315;
+  --bg-card: #18181b;
+  --bg-input: #1f1f23;
+  --bg-hover: #26262b;
+  --bg-active: #232326;
+  
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-focus: rgba(255, 255, 255, 0.15);
+
+  --text-primary: #ffffff;
+  --text-heading: #f5f5f5;
+  --text-secondary: #9ca3af;
+  --text-muted: #6b7280;
+  --text-section: #8b8b93;
+
+  --accent-buy: #22c55e;
+  --accent-sell: #ef4444;
+  --accent-info: #34d399;
+
+  --btn-primary: #e5e5e5;
+  --btn-primary-text: #0a0a0b;
+  --btn-primary-hover: #f0f0f0;
+}
+
+@layer base {
+  * {
+    border-color: var(--border-subtle);
+  }
+
+  body {
+    background-color: var(--bg-app);
+    color: var(--text-primary);
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+    transition: background-color 150ms ease, color 150ms ease;
+  }
+
+  /* Universal custom scrollbars matching dark theme */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #131315;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #232326;
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #323238;
+  }
+}
+
+/* Common UI Helper Classes for exact palette application */
+.bg-app-base {
+  background-color: #0a0a0b;
+}
+
+.bg-sidebar-base {
+  background-color: #131315;
+}
+
+.bg-card-base {
+  background-color: #18181b;
+}
+
+.bg-input-base {
+  background-color: #1f1f23;
+}
+
+.border-subtle {
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+.border-subtle-focus:focus {
+  border-color: rgba(255, 255, 255, 0.15);
+}
+
+.text-primary-white {
+  color: #ffffff;
+}
+
+.text-secondary-gray {
+  color: #9ca3af;
+}
+
+.text-muted-gray {
+  color: #6b7280;
+}
+
+.text-section-label {
+  color: #8b8b93;
+  letter-spacing: 0.06em;
+  font-size: 11px;
+  text-transform: uppercase;
+  font-weight: 700;
+}
+
+.btn-primary-confident {
+  background-color: #e5e5e5;
+  color: #0a0a0b;
+  font-weight: 600;
+  transition: all 150ms ease;
+}
+.btn-primary-confident:hover {
+  background-color: #f0f0f0;
+}
+
+.btn-secondary-dark {
+  background-color: #1f1f23;
+  color: #f5f5f5;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-weight: 600;
+  transition: all 150ms ease;
+}
+.btn-secondary-dark:hover {
+  background-color: #26262b;
+  border-color: rgba(255, 255, 255, 0.15);
+}
+
+.badge-info-subtle {
+  background-color: rgba(52, 211, 153, 0.1);
+  color: #34d399;
+  border-radius: 9999px;
+  padding: 0.15rem 0.5rem;
+  font-size: 10px;
+  font-weight: 700;
+  border: 1px solid rgba(52, 211, 153, 0.2);
+}
+
+.badge-buy-subtle {
+  background-color: rgba(34, 197, 94, 0.1);
+  color: #22c55e;
+  border-radius: 9999px;
+  padding: 0.15rem 0.5rem;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.badge-sell-subtle {
+  background-color: rgba(239, 68, 68, 0.1);
+  color: #ef4444;
+  border-radius: 9999px;
+  padding: 0.15rem 0.5rem;
+  font-size: 10px;
+  font-weight: 700;
+}
