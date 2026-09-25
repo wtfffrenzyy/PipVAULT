@@ -55,7 +55,7 @@ const QUICK_TEXT_PRESETS = [
 ];
 
 const PRESET_COLORS = [
-  '#10b981', // Emerald
+  '#22c55e', // Emerald
   '#ef4444', // Red
   '#3b82f6', // Blue
   '#f59e0b', // Amber
@@ -80,7 +80,7 @@ export const ScreenshotAnnotator: React.FC<ScreenshotAnnotatorProps> = ({
   const [tool, setTool] = useState<'arrow' | 'rect' | 'rect_fill' | 'text' | 'badge' | 'crop'>(
     initialMode === 'crop' ? 'crop' : 'arrow'
   );
-  const [color, setColor] = useState('#10b981');
+  const [color, setColor] = useState('#22c55e');
   const [customText, setCustomText] = useState('Entry Zone');
   const [badgeText, setBadgeText] = useState<'ENTRY' | 'SL' | 'TP' | 'BUY' | 'SELL'>('ENTRY');
   
@@ -226,7 +226,7 @@ export const ScreenshotAnnotator: React.FC<ScreenshotAnnotatorProps> = ({
           const pad = badgePad;
           const boxHeight = fontSize * 1.5;
 
-          ctx.fillStyle = 'rgba(10, 14, 23, 0.85)';
+          ctx.fillStyle = 'rgba(10, 10, 11, 0.9)';
           ctx.strokeStyle = ann.color;
           ctx.lineWidth = Math.max(1.5, Math.round(2 * scale));
 
@@ -268,7 +268,7 @@ export const ScreenshotAnnotator: React.FC<ScreenshotAnnotatorProps> = ({
         const { x, y, width: w, height: h } = activeCrop;
 
         // Dark dim backdrop outside the crop window
-        ctx.fillStyle = 'rgba(10, 14, 23, 0.72)';
+        ctx.fillStyle = 'rgba(10, 10, 11, 0.75)';
         // Top
         ctx.fillRect(0, 0, img.width, y);
         // Bottom
@@ -279,12 +279,12 @@ export const ScreenshotAnnotator: React.FC<ScreenshotAnnotatorProps> = ({
         ctx.fillRect(x + w, y, img.width - (x + w), h);
 
         // Crop bounding box
-        ctx.strokeStyle = '#6366f1';
-        ctx.lineWidth = Math.max(2, Math.round(2.5 * scale));
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = Math.max(2, Math.round(2 * scale));
         ctx.strokeRect(x, y, w, h);
 
         // Rule of thirds grid lines inside crop box
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
         ctx.lineWidth = Math.max(1, Math.round(1 * scale));
         ctx.setLineDash([6 * scale, 6 * scale]);
 
@@ -343,7 +343,7 @@ export const ScreenshotAnnotator: React.FC<ScreenshotAnnotatorProps> = ({
         const tagW = ctx.measureText(sizeText).width + 16 * scale;
         const tagH = Math.max(22, Math.round(24 * scale));
 
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.85)';
+        ctx.fillStyle = 'rgba(10, 10, 11, 0.9)';
         ctx.fillRect(x + 8 * scale, y + 8 * scale, tagW, tagH);
         ctx.fillStyle = '#ffffff';
         ctx.fillText(sizeText, x + 16 * scale, y + 12 * scale);
@@ -451,8 +451,8 @@ export const ScreenshotAnnotator: React.FC<ScreenshotAnnotatorProps> = ({
       const badgeColors: Record<string, string> = {
         ENTRY: '#3b82f6',
         SL: '#ef4444',
-        TP: '#10b981',
-        BUY: '#10b981',
+        TP: '#22c55e',
+        BUY: '#22c55e',
         SELL: '#ef4444',
       };
       const newAnn: Annotation = {
@@ -719,87 +719,87 @@ export const ScreenshotAnnotator: React.FC<ScreenshotAnnotatorProps> = ({
   return (
     <div className="fixed inset-0 bg-black/90 backdrop-blur-md z-50 flex flex-col items-center justify-between p-2 sm:p-4 font-sans text-white select-none">
       {/* Top Primary Toolbar */}
-      <div className="w-full max-w-5xl bg-[#141822] border border-[#272e42] rounded-2xl p-2.5 sm:p-3 flex flex-wrap items-center justify-between gap-3 text-xs shadow-2xl">
+      <div className="w-full max-w-5xl bg-[#18181b] border border-[rgba(255,255,255,0.08)] rounded-2xl p-2.5 sm:p-3 flex flex-wrap items-center justify-between gap-3 text-xs shadow-2xl">
         {/* Tool Selection Tabs */}
         <div className="flex items-center gap-1.5 flex-wrap">
           {/* Crop Tool Button */}
           <button
             onClick={() => setTool('crop')}
-            className={`px-3 py-2 rounded-xl flex items-center gap-1.5 font-bold transition-all ${
+            className={`px-3 py-2 rounded-xl flex items-center gap-1.5 font-bold transition-all cursor-pointer ${
               tool === 'crop'
-                ? 'bg-gradient-to-r from-indigo-600 to-indigo-700 text-white shadow-lg shadow-indigo-600/30'
-                : 'bg-[#1e2433] hover:bg-[#283044] text-slate-300'
+                ? 'bg-[#1f1f23] text-white border border-[rgba(255,255,255,0.15)] shadow-sm'
+                : 'bg-[#131315] hover:bg-[#1f1f23] text-[#9ca3af]'
             }`}
           >
-            <Crop className="w-4 h-4 text-indigo-400" />
+            <Crop className="w-4 h-4 text-white" />
             <span>Crop Tool</span>
           </button>
 
-          <div className="h-5 w-[1px] bg-[#272e42] mx-1" />
+          <div className="h-5 w-[1px] bg-[rgba(255,255,255,0.08)] mx-1" />
 
           {/* Arrow Tool */}
           <button
             onClick={() => setTool('arrow')}
-            className={`px-3 py-2 rounded-xl flex items-center gap-1.5 font-semibold transition-all ${
+            className={`px-3 py-2 rounded-xl flex items-center gap-1.5 font-semibold transition-all cursor-pointer ${
               tool === 'arrow'
-                ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/20'
-                : 'bg-[#1e2433] hover:bg-[#283044] text-slate-300'
+                ? 'bg-[#1f1f23] text-white border border-[rgba(255,255,255,0.15)] shadow-sm'
+                : 'bg-[#131315] hover:bg-[#1f1f23] text-[#9ca3af]'
             }`}
           >
-            <ArrowUpRight className="w-4 h-4 text-emerald-400" />
+            <ArrowUpRight className="w-4 h-4 text-[#22c55e]" />
             <span>Arrow</span>
           </button>
 
           {/* Rectangle Outlined */}
           <button
             onClick={() => setTool('rect')}
-            className={`px-3 py-2 rounded-xl flex items-center gap-1.5 font-semibold transition-all ${
+            className={`px-3 py-2 rounded-xl flex items-center gap-1.5 font-semibold transition-all cursor-pointer ${
               tool === 'rect'
-                ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/20'
-                : 'bg-[#1e2433] hover:bg-[#283044] text-slate-300'
+                ? 'bg-[#1f1f23] text-white border border-[rgba(255,255,255,0.15)] shadow-sm'
+                : 'bg-[#131315] hover:bg-[#1f1f23] text-[#9ca3af]'
             }`}
           >
-            <Square className="w-4 h-4 text-blue-400" />
+            <Square className="w-4 h-4 text-[#3b82f6]" />
             <span>Rectangle</span>
           </button>
 
           {/* Rectangle Highlight (Translucent Fill) */}
           <button
             onClick={() => setTool('rect_fill')}
-            className={`px-3 py-2 rounded-xl flex items-center gap-1.5 font-semibold transition-all ${
+            className={`px-3 py-2 rounded-xl flex items-center gap-1.5 font-semibold transition-all cursor-pointer ${
               tool === 'rect_fill'
-                ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/20'
-                : 'bg-[#1e2433] hover:bg-[#283044] text-slate-300'
+                ? 'bg-[#1f1f23] text-white border border-[rgba(255,255,255,0.15)] shadow-sm'
+                : 'bg-[#131315] hover:bg-[#1f1f23] text-[#9ca3af]'
             }`}
             title="Highlighted Zone"
           >
-            <Highlighter className="w-4 h-4 text-amber-400" />
+            <Highlighter className="w-4 h-4 text-[#f59e0b]" />
             <span>Zone Fill</span>
           </button>
 
           {/* Text Tool */}
           <button
             onClick={() => setTool('text')}
-            className={`px-3 py-2 rounded-xl flex items-center gap-1.5 font-semibold transition-all ${
+            className={`px-3 py-2 rounded-xl flex items-center gap-1.5 font-semibold transition-all cursor-pointer ${
               tool === 'text'
-                ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/20'
-                : 'bg-[#1e2433] hover:bg-[#283044] text-slate-300'
+                ? 'bg-[#1f1f23] text-white border border-[rgba(255,255,255,0.15)] shadow-sm'
+                : 'bg-[#131315] hover:bg-[#1f1f23] text-[#9ca3af]'
             }`}
           >
-            <Type className="w-4 h-4 text-pink-400" />
+            <Type className="w-4 h-4 text-white" />
             <span>Text Note</span>
           </button>
 
           {/* Badge Stamp */}
           <button
             onClick={() => setTool('badge')}
-            className={`px-3 py-2 rounded-xl flex items-center gap-1.5 font-semibold transition-all ${
+            className={`px-3 py-2 rounded-xl flex items-center gap-1.5 font-semibold transition-all cursor-pointer ${
               tool === 'badge'
-                ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/20'
-                : 'bg-[#1e2433] hover:bg-[#283044] text-slate-300'
+                ? 'bg-[#1f1f23] text-white border border-[rgba(255,255,255,0.15)] shadow-sm'
+                : 'bg-[#131315] hover:bg-[#1f1f23] text-[#9ca3af]'
             }`}
           >
-            <Tag className="w-4 h-4 text-purple-400" />
+            <Tag className="w-4 h-4 text-[#a855f7]" />
             <span>Badge ({badgeText})</span>
           </button>
         </div>
@@ -807,13 +807,13 @@ export const ScreenshotAnnotator: React.FC<ScreenshotAnnotatorProps> = ({
         {/* Color Palette (When in Drawing Mode) */}
         {tool !== 'crop' && (
           <div className="flex items-center gap-2">
-            <span className="text-slate-400 text-[11px] font-semibold">Color:</span>
+            <span className="text-[#9ca3af] text-[11px] font-semibold">Color:</span>
             {PRESET_COLORS.map((c) => (
               <button
                 key={c}
                 onClick={() => setColor(c)}
-                className={`w-6 h-6 rounded-full border-2 transition-transform ${
-                  color === c ? 'scale-125 border-white shadow-lg ring-2 ring-indigo-500/50' : 'border-transparent'
+                className={`w-6 h-6 rounded-full border-2 transition-transform cursor-pointer ${
+                  color === c ? 'scale-125 border-white shadow-lg' : 'border-transparent'
                 }`}
                 style={{ backgroundColor: c }}
               />
@@ -827,7 +827,7 @@ export const ScreenshotAnnotator: React.FC<ScreenshotAnnotatorProps> = ({
             <button
               onClick={handleUndoCrop}
               title="Undo Last Crop"
-              className="px-2.5 py-1.5 rounded-lg bg-[#1e2433] hover:bg-[#283044] text-slate-300 flex items-center gap-1 text-[11px] font-semibold"
+              className="px-2.5 py-1.5 rounded-lg bg-[#1f1f23] hover:bg-[#26262b] text-[#f5f5f5] flex items-center gap-1 text-[11px] font-semibold cursor-pointer border border-[rgba(255,255,255,0.08)]"
             >
               <Undo2 className="w-3.5 h-3.5" /> Undo Crop
             </button>
@@ -836,7 +836,7 @@ export const ScreenshotAnnotator: React.FC<ScreenshotAnnotatorProps> = ({
           <button
             onClick={() => setAnnotations((prev) => prev.slice(0, -1))}
             disabled={annotations.length === 0}
-            className="p-2 rounded-lg bg-[#1e2433] hover:bg-[#283044] disabled:opacity-30 text-slate-300 flex items-center gap-1 transition-colors"
+            className="p-2 rounded-lg bg-[#1f1f23] hover:bg-[#26262b] disabled:opacity-30 text-[#f5f5f5] flex items-center gap-1 transition-colors cursor-pointer border border-[rgba(255,255,255,0.08)]"
             title="Undo Annotation"
           >
             <Undo2 className="w-4 h-4" />
@@ -845,7 +845,7 @@ export const ScreenshotAnnotator: React.FC<ScreenshotAnnotatorProps> = ({
           <button
             onClick={handleResetToOriginal}
             title="Reset All Crops & Annotations"
-            className="p-2 rounded-lg bg-[#1e2433] hover:bg-[#283044] text-slate-300 flex items-center gap-1 transition-colors"
+            className="p-2 rounded-lg bg-[#1f1f23] hover:bg-[#26262b] text-[#f5f5f5] flex items-center gap-1 transition-colors cursor-pointer border border-[rgba(255,255,255,0.08)]"
           >
             <RotateCcw className="w-4 h-4" />
           </button>
@@ -853,7 +853,7 @@ export const ScreenshotAnnotator: React.FC<ScreenshotAnnotatorProps> = ({
           <button
             onClick={() => setAnnotations([])}
             disabled={annotations.length === 0}
-            className="p-2 rounded-lg bg-[#1e2433] hover:bg-rose-900/50 disabled:opacity-30 text-rose-300 flex items-center gap-1 transition-colors"
+            className="p-2 rounded-lg bg-[#1f1f23] hover:bg-[#ef4444]/20 disabled:opacity-30 text-[#ef4444] flex items-center gap-1 transition-colors cursor-pointer border border-[rgba(255,255,255,0.08)]"
             title="Clear Annotations"
           >
             <Trash2 className="w-4 h-4" />
@@ -863,12 +863,12 @@ export const ScreenshotAnnotator: React.FC<ScreenshotAnnotatorProps> = ({
 
       {/* Sub-Toolbar 1: Crop Sub-Toolbar */}
       {tool === 'crop' && (
-        <div className="w-full max-w-2xl bg-[#141822]/95 border border-indigo-500/30 rounded-xl p-2.5 mt-2 flex flex-wrap items-center justify-between gap-3 text-xs backdrop-blur-md shadow-xl">
+        <div className="w-full max-w-2xl bg-[#18181b] border border-[rgba(255,255,255,0.08)] rounded-xl p-2.5 mt-2 flex flex-wrap items-center justify-between gap-3 text-xs backdrop-blur-md shadow-xl">
           <div className="flex items-center gap-2">
-            <span className="px-2.5 py-1 rounded-md bg-indigo-600/20 border border-indigo-500/40 text-indigo-300 font-semibold text-[11px] flex items-center gap-1.5">
+            <span className="px-2.5 py-1 rounded-md bg-[#1f1f23] border border-[rgba(255,255,255,0.08)] text-white font-semibold text-[11px] flex items-center gap-1.5">
               <Crop className="w-3.5 h-3.5" /> Freeform Crop
             </span>
-            <span className="text-slate-400 text-[11px] hidden sm:inline">
+            <span className="text-[#9ca3af] text-[11px] hidden sm:inline">
               Drag corners or edges to frame any section
             </span>
           </div>
@@ -880,7 +880,7 @@ export const ScreenshotAnnotator: React.FC<ScreenshotAnnotatorProps> = ({
                   setCropRect({ x: 0, y: 0, width: imageObj.width, height: imageObj.height });
                 }
               }}
-              className="px-2.5 py-1.5 rounded-lg bg-[#1e2433] hover:bg-[#283044] text-slate-300 text-[11px] font-semibold flex items-center gap-1"
+              className="px-2.5 py-1.5 rounded-lg bg-[#1f1f23] hover:bg-[#26262b] text-[#f5f5f5] text-[11px] font-semibold flex items-center gap-1 cursor-pointer border border-[rgba(255,255,255,0.08)]"
             >
               <Maximize className="w-3.5 h-3.5" /> Full Image
             </button>
@@ -888,7 +888,7 @@ export const ScreenshotAnnotator: React.FC<ScreenshotAnnotatorProps> = ({
             <button
               onClick={handleApplyCrop}
               disabled={!cropRect || cropRect.width <= 10}
-              className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold text-xs flex items-center gap-1.5 shadow-md shadow-emerald-600/30 transition-all"
+              className="px-4 py-1.5 rounded-lg bg-[#22c55e] hover:bg-[#16a34a] disabled:opacity-50 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
             >
               <Check className="w-3.5 h-3.5" /> Apply Crop
             </button>
@@ -898,15 +898,15 @@ export const ScreenshotAnnotator: React.FC<ScreenshotAnnotatorProps> = ({
 
       {/* Sub-Toolbar 2: Text Sub-Toolbar */}
       {tool === 'text' && (
-        <div className="w-full max-w-3xl bg-[#141822]/95 border border-pink-500/30 rounded-xl p-2.5 mt-2 flex flex-wrap items-center justify-between gap-3 text-xs backdrop-blur-md shadow-xl">
+        <div className="w-full max-w-3xl bg-[#18181b] border border-[rgba(255,255,255,0.08)] rounded-xl p-2.5 mt-2 flex flex-wrap items-center justify-between gap-3 text-xs backdrop-blur-md shadow-xl">
           <div className="flex items-center gap-2 flex-1 min-w-[240px]">
-            <span className="text-slate-400 font-semibold text-[11px]">Note Text:</span>
+            <span className="text-[#9ca3af] font-semibold text-[11px]">Note Text:</span>
             <input
               type="text"
               value={customText}
               onChange={(e) => setCustomText(e.target.value)}
               placeholder="Type note (then click chart to place)..."
-              className="flex-1 bg-[#0e111a] border border-[#222838] rounded-lg px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+              className="flex-1 bg-[#1f1f23] border border-[rgba(255,255,255,0.08)] rounded-lg px-3 py-1.5 text-xs text-white placeholder-[#9ca3af] focus:outline-none"
             />
           </div>
 
@@ -915,10 +915,10 @@ export const ScreenshotAnnotator: React.FC<ScreenshotAnnotatorProps> = ({
               <button
                 key={p}
                 onClick={() => setCustomText(p)}
-                className={`px-2 py-1 rounded text-[10px] font-semibold transition-colors ${
+                className={`px-2 py-1 rounded text-[10px] font-semibold transition-colors cursor-pointer ${
                   customText === p
-                    ? 'bg-pink-600 text-white'
-                    : 'bg-[#1e2433] hover:bg-[#283044] text-slate-300'
+                    ? 'bg-[#e5e5e5] text-[#0a0a0b]'
+                    : 'bg-[#1f1f23] hover:bg-[#26262b] text-[#9ca3af]'
                 }`}
               >
                 {p}
@@ -930,21 +930,21 @@ export const ScreenshotAnnotator: React.FC<ScreenshotAnnotatorProps> = ({
 
       {/* Sub-Toolbar 3: Badge Sub-Toolbar */}
       {tool === 'badge' && (
-        <div className="w-full max-w-xl bg-[#141822]/95 border border-purple-500/30 rounded-xl p-2.5 mt-2 flex items-center justify-between gap-3 text-xs backdrop-blur-md shadow-xl">
-          <span className="text-slate-400 font-semibold text-[11px]">Select Badge to Stamp:</span>
+        <div className="w-full max-w-xl bg-[#18181b] border border-[rgba(255,255,255,0.08)] rounded-xl p-2.5 mt-2 flex items-center justify-between gap-3 text-xs backdrop-blur-md shadow-xl">
+          <span className="text-[#9ca3af] font-semibold text-[11px]">Select Badge to Stamp:</span>
           <div className="flex items-center gap-1.5">
             {(['ENTRY', 'SL', 'TP', 'BUY', 'SELL'] as const).map((b) => (
               <button
                 key={b}
                 onClick={() => setBadgeText(b)}
-                className={`px-3 py-1 rounded-lg text-xs font-mono font-bold transition-all ${
+                className={`px-3 py-1 rounded-lg text-xs font-mono font-bold transition-all cursor-pointer ${
                   badgeText === b
                     ? b === 'SL' || b === 'SELL'
-                      ? 'bg-rose-600 text-white shadow-md shadow-rose-600/30'
+                      ? 'bg-[#ef4444] text-white shadow-sm'
                       : b === 'TP' || b === 'BUY'
-                      ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30'
-                      : 'bg-blue-600 text-white shadow-md shadow-blue-600/30'
-                    : 'bg-[#1e2433] hover:bg-[#283044] text-slate-300'
+                      ? 'bg-[#22c55e] text-white shadow-sm'
+                      : 'bg-[#3b82f6] text-white shadow-sm'
+                    : 'bg-[#1f1f23] hover:bg-[#26262b] text-[#9ca3af]'
                 }`}
               >
                 {b}
@@ -956,7 +956,7 @@ export const ScreenshotAnnotator: React.FC<ScreenshotAnnotatorProps> = ({
 
       {/* Floating feedback toast */}
       {cropFeedback && (
-        <div className="fixed top-20 bg-emerald-600 text-white text-xs font-bold px-4 py-2 rounded-full shadow-2xl flex items-center gap-2 animate-bounce z-50">
+        <div className="fixed top-20 bg-[#22c55e] text-white text-xs font-bold px-4 py-2 rounded-full shadow-2xl flex items-center gap-2 animate-bounce z-50">
           <Sparkles className="w-4 h-4" />
           <span>{cropFeedback}</span>
         </div>
@@ -973,25 +973,25 @@ export const ScreenshotAnnotator: React.FC<ScreenshotAnnotatorProps> = ({
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
-          className={`max-w-full max-h-[72vh] border border-[#2d354b] rounded-xl shadow-2xl object-contain bg-slate-950 touch-none ${
+          className={`max-w-full max-h-[72vh] border border-[rgba(255,255,255,0.08)] rounded-xl shadow-2xl object-contain bg-[#0a0a0b] touch-none ${
             tool === 'crop' ? 'cursor-move' : tool === 'text' || tool === 'badge' ? 'cursor-pointer' : 'cursor-crosshair'
           }`}
         />
       </div>
 
       {/* Bottom Save & Cancel Bar */}
-      <div className="w-full max-w-4xl flex items-center justify-between bg-[#141822] border border-[#272e42] rounded-2xl px-5 py-3 shadow-2xl">
-        <div className="text-xs text-slate-400">
+      <div className="w-full max-w-4xl flex items-center justify-between bg-[#18181b] border border-[rgba(255,255,255,0.08)] rounded-2xl px-5 py-3 shadow-2xl">
+        <div className="text-xs text-[#9ca3af]">
           {tool === 'crop' ? (
-            <span className="flex items-center gap-1.5 text-indigo-300 font-medium">
-              <Move className="w-3.5 h-3.5" /> Drag crop box or corners. Click &ldquo;Apply Crop&rdquo; to crop image.
+            <span className="flex items-center gap-1.5 text-white font-medium">
+              <Move className="w-3.5 h-3.5 text-[#9ca3af]" /> Drag crop box or corners. Click &ldquo;Apply Crop&rdquo; to crop image.
             </span>
           ) : tool === 'text' ? (
-            <span className="text-pink-300 font-medium">
+            <span className="text-white font-medium">
               Click anywhere on the screenshot to place &ldquo;{customText || 'Note'}&rdquo;.
             </span>
           ) : tool === 'badge' ? (
-            <span className="text-purple-300 font-medium">
+            <span className="text-white font-medium">
               Click anywhere on the screenshot to stamp the &ldquo;{badgeText}&rdquo; tag.
             </span>
           ) : (
@@ -1002,15 +1002,15 @@ export const ScreenshotAnnotator: React.FC<ScreenshotAnnotatorProps> = ({
         <div className="flex items-center gap-3">
           <button
             onClick={onCancel}
-            className="px-4 py-2 rounded-xl bg-[#1a202c] hover:bg-[#232a3a] text-slate-300 text-xs font-semibold flex items-center gap-1.5 transition-colors"
+            className="px-4 py-2 rounded-xl bg-[#1f1f23] hover:bg-[#26262b] text-[#9ca3af] hover:text-white text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer border border-[rgba(255,255,255,0.08)]"
           >
             <X className="w-3.5 h-3.5" /> Cancel
           </button>
           <button
             onClick={handleSave}
-            className="px-6 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-700 hover:from-emerald-500 hover:to-emerald-600 text-white text-xs font-bold flex items-center gap-2 shadow-lg shadow-emerald-600/30 transition-all"
+            className="px-6 py-2 rounded-xl bg-[#e5e5e5] hover:bg-white text-[#0a0a0b] text-xs font-bold flex items-center gap-2 shadow-sm transition-all cursor-pointer"
           >
-            <Check className="w-4 h-4" /> Save Screenshot
+            <Check className="w-4 h-4 text-[#0a0a0b]" /> Save Screenshot
           </button>
         </div>
       </div>

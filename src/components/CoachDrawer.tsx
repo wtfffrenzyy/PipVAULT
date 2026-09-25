@@ -4,25 +4,14 @@ import {
   X,
   Send,
   Sparkles,
-  Bot,
   User,
   Trash2,
   Maximize2,
-  TrendingUp,
-  TrendingDown,
-  AlertTriangle,
-  CheckCircle2,
   Layers,
-  ArrowRight,
-  RefreshCw,
-  Target,
-  ShieldAlert,
   ChevronDown,
-  HelpCircle,
   Zap,
-  MessageSquare,
-  Flame,
-  Award,
+  Globe,
+  ExternalLink,
 } from 'lucide-react';
 import Markdown from 'react-markdown';
 import { Trade, Account, TradingPlan, PsychologyLog, JournalEntry } from '../types';
@@ -35,6 +24,7 @@ export interface CoachMessage {
   timestamp: string;
   tradeId?: string;
   isStreaming?: boolean;
+  groundingChunks?: Array<{ web?: { uri?: string; title?: string } }>;
 }
 
 interface CoachDrawerProps {
@@ -102,7 +92,6 @@ export const CoachDrawer: React.FC<CoachDrawerProps> = ({
       // Default welcome message from Coach
       let welcomeText = '';
       if (selectedTrade) {
-        const isWin = selectedTrade.netPnL > 0;
         const pnlFormatted = selectedTrade.netPnL >= 0 ? `+$${selectedTrade.netPnL.toFixed(2)}` : `-$${Math.abs(selectedTrade.netPnL).toFixed(2)}`;
         welcomeText = `Looking at your **${selectedTrade.instrument}** ${selectedTrade.direction} (${pnlFormatted}, ${selectedTrade.rMultiple >= 0 ? '+' : ''}${selectedTrade.rMultiple}R on ${selectedTrade.setup || 'setup'}).\n\nI've pulled your execution data, risk levels, and recent journal history. Click **"Analyze This Trade"** below or ask me anything directly about this execution, sizing, or whether you stuck to your plan.`;
       } else if (isBatchMode) {
@@ -152,7 +141,6 @@ export const CoachDrawer: React.FC<CoachDrawerProps> = ({
   const buildContextPayload = () => {
     const totalTrades = trades.length;
     const wins = trades.filter((t) => t.result === 'WIN').length;
-    const losses = trades.filter((t) => t.result === 'LOSS').length;
     const winRate = totalTrades > 0 ? ((wins / totalTrades) * 100).toFixed(1) : '0';
     const totalPnL = trades.reduce((acc, t) => acc + (t.netPnL || 0), 0);
     const avgRR = totalTrades > 0 ? (trades.reduce((acc, t) => acc + (t.rMultiple || 0), 0) / totalTrades).toFixed(2) : '0';
@@ -189,7 +177,7 @@ export const CoachDrawer: React.FC<CoachDrawerProps> = ({
       .slice(0, 8)
       .map(
         (t, idx) =>
-          `#${idx + 1} [${t.date} ${t.session || ''}] ${t.instrument} ${t.direction} -> ${t.result} (PnL: $${t.netPnL.toFixed(2)}, ${t.rMultiple}R, Risk: $${t.riskAmount || 0}) | Setup: ${t.setup} | Mistakes: ${t.mistakes?.join(', ') || 'None'}`
+          `#${idx + 1} [${t.date} ${t.session || ''}] ${t.instrument} ${t.direction} -> ${t.result} (PnL: $${t.netPnL.toFixed(2)}, ${t.rMultiple}R, Risk: $${t.riskAmount || 0}) | Setup: ${t.setup} | Tags: ${t.tags?.join(' ') || 'None'} | Mistakes: ${t.mistakes?.join(', ') || 'None'}`
       )
       .join('\n');
 
@@ -277,6 +265,8 @@ export const CoachDrawer: React.FC<CoachDrawerProps> = ({
       let accumulatedText = '';
       let buffer = '';
 
+      let accumulatedGroundingChunks: any[] = [];
+
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
@@ -293,18 +283,28 @@ export const CoachDrawer: React.FC<CoachDrawerProps> = ({
 
           try {
             const parsed = JSON.parse(dataStr);
+            if (parsed.groundingChunks && Array.isArray(parsed.groundingChunks)) {
+              accumulatedGroundingChunks = parsed.groundingChunks;
+              setMessages((prev) =>
+                prev.map((msg) =>
+                  msg.id === assistantMessageId
+                    ? { ...msg, groundingChunks: accumulatedGroundingChunks }
+                    : msg
+                )
+              );
+            }
             if (parsed.text) {
               accumulatedText += parsed.text;
               setMessages((prev) =>
                 prev.map((msg) =>
                   msg.id === assistantMessageId
-                    ? { ...msg, content: accumulatedText, isStreaming: true }
+                    ? { ...msg, content: accumulatedText, isStreaming: true, groundingChunks: accumulatedGroundingChunks.length > 0 ? accumulatedGroundingChunks : msg.groundingChunks }
                     : msg
                 )
               );
             }
           } catch (jsonErr) {
-            // ignore partial JSON or fragmented chunk
+            // ignore partial JSON
           }
         }
       }
@@ -317,6 +317,7 @@ export const CoachDrawer: React.FC<CoachDrawerProps> = ({
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         tradeId: selectedTrade?.id,
         isStreaming: false,
+        groundingChunks: accumulatedGroundingChunks.length > 0 ? accumulatedGroundingChunks : undefined,
       };
 
       const finalMessagesList = [...updatedHistory, finalAssistantMessage];
@@ -423,7 +424,7 @@ export const CoachDrawer: React.FC<CoachDrawerProps> = ({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           onClick={onClose}
-          className="absolute inset-0 bg-black/60 dark:bg-black/80 backdrop-blur-xs transition-opacity"
+          className="absolute inset-0 bg-black/80 backdrop-blur-xs transition-opacity"
         />
 
         {/* Slide-In Drawer Panel */}
@@ -433,29 +434,27 @@ export const CoachDrawer: React.FC<CoachDrawerProps> = ({
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
             transition={{ type: 'spring', damping: 28, stiffness: 300 }}
-            className="w-screen max-w-xl bg-white dark:bg-[#0f131c] border-l border-slate-200 dark:border-[#222838] shadow-2xl flex flex-col h-full overflow-hidden"
+            className="w-screen max-w-xl bg-[#0a0a0b] border-l border-[rgba(255,255,255,0.08)] shadow-2xl flex flex-col h-full overflow-hidden"
           >
             {/* Header */}
-            <div className="p-4 sm:p-5 border-b border-slate-200 dark:border-[#202636] bg-slate-50/80 dark:bg-[#131722]/90 backdrop-blur-md flex items-center justify-between gap-3">
+            <div className="p-4 sm:p-5 border-b border-[rgba(255,255,255,0.08)] bg-[#131315] flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
-                {/* Seasoned Mentor Avatar */}
-                <div className="relative w-10 h-10 rounded-2xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-sky-400 p-0.5 shadow-md flex-shrink-0 flex items-center justify-center">
-                  <div className="w-full h-full rounded-[14px] bg-[#0c1018] flex items-center justify-center">
-                    <Sparkles className="w-5 h-5 text-indigo-400" />
-                  </div>
-                  <div className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-emerald-500 border-2 border-[#0f131c]" />
+                {/* Mentor Avatar */}
+                <div className="w-10 h-10 rounded-2xl bg-[#1f1f23] border border-[rgba(255,255,255,0.08)] flex-shrink-0 flex items-center justify-center relative">
+                  <Sparkles className="w-5 h-5 text-white" />
+                  <div className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-[#22c55e] border-2 border-[#131315]" />
                 </div>
 
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <h2 className="text-sm sm:text-base font-black text-slate-900 dark:text-white tracking-wide truncate">
+                    <h2 className="text-sm sm:text-base font-bold text-white tracking-wide truncate">
                       PipVAULT AI Coach
                     </h2>
-                    <span className="px-2 py-0.5 rounded-md bg-indigo-100 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 font-bold text-[10px] uppercase tracking-wider border border-indigo-200 dark:border-indigo-800/60">
+                    <span className="px-2 py-0.5 rounded-md bg-[#1f1f23] text-[#f5f5f5] font-bold text-[10px] uppercase tracking-wider border border-[rgba(255,255,255,0.08)]">
                       Veteran Trader
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                  <p className="text-[11px] text-[#9ca3af] truncate">
                     Straight-talking trade breakdown & mindset mentor
                   </p>
                 </div>
@@ -469,7 +468,7 @@ export const CoachDrawer: React.FC<CoachDrawerProps> = ({
                       onClose();
                       onOpenFullView();
                     }}
-                    className="p-2 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white rounded-xl hover:bg-slate-200/60 dark:hover:bg-[#1e2434] transition-colors"
+                    className="p-2 text-[#9ca3af] hover:text-white rounded-xl hover:bg-[#1f1f23] transition-colors cursor-pointer"
                     title="Open Full Screen Coach"
                   >
                     <Maximize2 className="w-4 h-4" />
@@ -478,7 +477,7 @@ export const CoachDrawer: React.FC<CoachDrawerProps> = ({
 
                 <button
                   onClick={handleClearHistory}
-                  className="p-2 text-slate-500 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400 rounded-xl hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
+                  className="p-2 text-[#9ca3af] hover:text-[#ef4444] rounded-xl hover:bg-[#1f1f23] transition-colors cursor-pointer"
                   title="Clear Chat History"
                 >
                   <Trash2 className="w-4 h-4" />
@@ -486,7 +485,7 @@ export const CoachDrawer: React.FC<CoachDrawerProps> = ({
 
                 <button
                   onClick={onClose}
-                  className="p-2 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white rounded-xl hover:bg-slate-200/60 dark:hover:bg-[#1e2434] transition-colors"
+                  className="p-2 text-[#9ca3af] hover:text-white rounded-xl hover:bg-[#1f1f23] transition-colors cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -494,24 +493,24 @@ export const CoachDrawer: React.FC<CoachDrawerProps> = ({
             </div>
 
             {/* Pinned Trade Card or Mode Switcher */}
-            <div className="p-3 bg-slate-100/70 dark:bg-[#151926] border-b border-slate-200 dark:border-[#222838] transition-all">
+            <div className="p-3 bg-[#131315] border-b border-[rgba(255,255,255,0.08)] transition-all">
               {selectedTrade ? (
-                <div className="rounded-xl bg-white dark:bg-[#101420] border border-indigo-200/80 dark:border-indigo-900/50 p-3 shadow-xs">
+                <div className="rounded-xl bg-[#18181b] border border-[rgba(255,255,255,0.08)] p-3 shadow-xs">
                   <div className="flex items-center justify-between gap-2 mb-2">
                     <div className="flex items-center gap-2">
                       <span
-                        className={`px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider ${
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${
                           selectedTrade.direction === 'BUY'
-                            ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
-                            : 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30'
+                            ? 'bg-[#22c55e]/15 text-[#22c55e] border border-[#22c55e]/30'
+                            : 'bg-[#ef4444]/15 text-[#ef4444] border border-[#ef4444]/30'
                         }`}
                       >
                         {selectedTrade.direction}
                       </span>
-                      <span className="font-bold text-xs text-slate-900 dark:text-white font-mono">
+                      <span className="font-bold text-xs text-white font-mono">
                         {selectedTrade.instrument}
                       </span>
-                      <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                      <span className="text-[11px] text-[#9ca3af]">
                         • {selectedTrade.date} {selectedTrade.session}
                       </span>
                     </div>
@@ -519,24 +518,24 @@ export const CoachDrawer: React.FC<CoachDrawerProps> = ({
                     <div className="flex items-center gap-2">
                       <div className="text-right font-mono">
                         <span
-                          className={`text-xs font-black ${
+                          className={`text-xs font-bold ${
                             selectedTrade.netPnL >= 0
-                              ? 'text-emerald-600 dark:text-emerald-400'
-                              : 'text-rose-600 dark:text-rose-400'
+                              ? 'text-[#22c55e]'
+                              : 'text-[#ef4444]'
                           }`}
                         >
                           {selectedTrade.netPnL >= 0
                             ? `+$${selectedTrade.netPnL.toFixed(2)}`
                             : `-$${Math.abs(selectedTrade.netPnL).toFixed(2)}`}
                         </span>
-                        <span className="text-[10px] text-slate-400 ml-1">
+                        <span className="text-[10px] text-[#9ca3af] ml-1">
                           ({selectedTrade.rMultiple >= 0 ? `+${selectedTrade.rMultiple}R` : `${selectedTrade.rMultiple}R`})
                         </span>
                       </div>
 
                       <button
                         onClick={() => onSelectTrade(null)}
-                        className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-white rounded hover:bg-slate-100 dark:hover:bg-[#1a202e]"
+                        className="p-1 text-[#9ca3af] hover:text-white rounded hover:bg-[#1f1f23] cursor-pointer"
                         title="Detach trade"
                       >
                         <X className="w-3.5 h-3.5" />
@@ -545,56 +544,69 @@ export const CoachDrawer: React.FC<CoachDrawerProps> = ({
                   </div>
 
                   {/* Compact Trade Metrics */}
-                  <div className="grid grid-cols-4 gap-1.5 text-[10px] bg-slate-50 dark:bg-[#0c0f17] p-2 rounded-lg border border-slate-200/60 dark:border-[#1d2332]">
+                  <div className="grid grid-cols-4 gap-1.5 text-[10px] bg-[#1f1f23] p-2 rounded-lg border border-[rgba(255,255,255,0.08)]">
                     <div>
-                      <span className="text-slate-400 block">Entry:</span>
-                      <span className="font-mono font-semibold text-slate-700 dark:text-slate-200">{selectedTrade.entry}</span>
+                      <span className="text-[#9ca3af] block">Entry:</span>
+                      <span className="font-mono font-semibold text-white">{selectedTrade.entry}</span>
                     </div>
                     <div>
-                      <span className="text-slate-400 block">Exit:</span>
-                      <span className="font-mono font-semibold text-slate-700 dark:text-slate-200">{selectedTrade.exit}</span>
+                      <span className="text-[#9ca3af] block">Exit:</span>
+                      <span className="font-mono font-semibold text-white">{selectedTrade.exit}</span>
                     </div>
                     <div>
-                      <span className="text-slate-400 block">Stop Loss:</span>
-                      <span className="font-mono font-semibold text-rose-500">{selectedTrade.sl}</span>
+                      <span className="text-[#9ca3af] block">Stop Loss:</span>
+                      <span className="font-mono font-semibold text-[#ef4444]">{selectedTrade.sl}</span>
                     </div>
                     <div>
-                      <span className="text-slate-400 block">Target (TP):</span>
-                      <span className="font-mono font-semibold text-emerald-500">{selectedTrade.tp}</span>
+                      <span className="text-[#9ca3af] block">Target (TP):</span>
+                      <span className="font-mono font-semibold text-[#22c55e]">{selectedTrade.tp}</span>
                     </div>
                   </div>
 
                   {/* Mistakes or Setup tag */}
                   <div className="mt-2 flex items-center justify-between text-[10px]">
-                    <span className="text-slate-500 dark:text-slate-400 truncate">
-                      Setup: <span className="font-semibold text-indigo-600 dark:text-indigo-400">{selectedTrade.setup || 'General'}</span>
+                    <span className="text-[#9ca3af] truncate">
+                      Setup: <span className="font-semibold text-white">{selectedTrade.setup || 'General'}</span>
                     </span>
                     {selectedTrade.mistakes && selectedTrade.mistakes.length > 0 && (
-                      <span className="text-rose-500 font-semibold truncate max-w-[50%]">
+                      <span className="text-[#ef4444] font-semibold truncate max-w-[50%]">
                         ⚠️ {selectedTrade.mistakes.join(', ')}
                       </span>
                     )}
                   </div>
+
+                  {selectedTrade.tags && selectedTrade.tags.length > 0 && (
+                    <div className="flex flex-wrap gap-1 mt-1.5 pt-1.5 border-t border-[rgba(255,255,255,0.06)]">
+                      {selectedTrade.tags.map((t) => (
+                        <span
+                          key={t}
+                          className="px-1.5 py-0.5 rounded bg-[rgba(56,189,248,0.12)] text-[#38bdf8] text-[9px] font-mono border border-[rgba(56,189,248,0.25)]"
+                        >
+                          {t}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <button
                       onClick={() => setIsBatchMode(false)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                         !isBatchMode
-                          ? 'bg-indigo-600 text-white shadow-xs'
-                          : 'bg-white dark:bg-[#101420] text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-[#222838]'
+                          ? 'bg-[#e5e5e5] text-[#0a0a0b]'
+                          : 'bg-[#18181b] text-[#9ca3af] border border-[rgba(255,255,255,0.08)]'
                       }`}
                     >
                       General Coach
                     </button>
                     <button
                       onClick={() => setIsBatchMode(true)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                         isBatchMode
-                          ? 'bg-indigo-600 text-white shadow-xs'
-                          : 'bg-white dark:bg-[#101420] text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-[#222838]'
+                          ? 'bg-[#e5e5e5] text-[#0a0a0b]'
+                          : 'bg-[#18181b] text-[#9ca3af] border border-[rgba(255,255,255,0.08)]'
                       }`}
                     >
                       <Layers className="w-3.5 h-3.5" />
@@ -606,15 +618,15 @@ export const CoachDrawer: React.FC<CoachDrawerProps> = ({
                   <div className="relative">
                     <button
                       onClick={() => setIsTradePickerOpen(!isTradePickerOpen)}
-                      className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#101420] border border-slate-200 dark:border-[#222838] text-xs font-semibold text-slate-700 dark:text-slate-300 hover:border-indigo-500 flex items-center gap-1 shadow-xs"
+                      className="px-2.5 py-1.5 rounded-lg bg-[#18181b] border border-[rgba(255,255,255,0.08)] text-xs font-semibold text-white hover:border-[rgba(255,255,255,0.2)] flex items-center gap-1 cursor-pointer"
                     >
                       <span>Attach Trade</span>
-                      <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                      <ChevronDown className="w-3.5 h-3.5 text-[#9ca3af]" />
                     </button>
 
                     {isTradePickerOpen && (
-                      <div className="absolute right-0 top-full mt-1 w-64 bg-white dark:bg-[#141824] border border-slate-200 dark:border-[#283044] rounded-xl shadow-xl z-30 max-h-60 overflow-y-auto p-1">
-                        <div className="p-2 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                      <div className="absolute right-0 top-full mt-1 w-64 bg-[#18181b] border border-[rgba(255,255,255,0.08)] rounded-xl shadow-xl z-30 max-h-60 overflow-y-auto p-1">
+                        <div className="p-2 text-[10px] font-bold text-[#9ca3af] uppercase tracking-wider">
                           Select a trade to dissect:
                         </div>
                         {trades.slice(0, 15).map((t) => (
@@ -624,17 +636,17 @@ export const CoachDrawer: React.FC<CoachDrawerProps> = ({
                               onSelectTrade(t);
                               setIsTradePickerOpen(false);
                             }}
-                            className="w-full text-left p-2 rounded-lg hover:bg-indigo-50 dark:hover:bg-[#1c2234] transition-colors flex items-center justify-between text-xs"
+                            className="w-full text-left p-2 rounded-lg hover:bg-[#1f1f23] transition-colors flex items-center justify-between text-xs cursor-pointer"
                           >
                             <div>
-                              <span className="font-bold text-slate-800 dark:text-slate-200 font-mono">
+                              <span className="font-bold text-white font-mono">
                                 {t.instrument} {t.direction}
                               </span>
-                              <span className="text-[10px] text-slate-400 block">{t.date} • {t.setup}</span>
+                              <span className="text-[10px] text-[#9ca3af] block">{t.date} • {t.setup}</span>
                             </div>
                             <span
                               className={`font-mono text-[11px] font-bold ${
-                                t.netPnL >= 0 ? 'text-emerald-500' : 'text-rose-500'
+                                t.netPnL >= 0 ? 'text-[#22c55e]' : 'text-[#ef4444]'
                               }`}
                             >
                               {t.netPnL >= 0 ? `+$${t.netPnL.toFixed(2)}` : `-$${Math.abs(t.netPnL).toFixed(2)}`}
@@ -662,32 +674,61 @@ export const CoachDrawer: React.FC<CoachDrawerProps> = ({
                   >
                     {/* Avatar */}
                     {isUser ? (
-                      <div className="w-8 h-8 rounded-xl bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center text-xs font-bold flex-shrink-0 shadow-xs">
-                        <User className="w-4 h-4" />
+                      <div className="w-8 h-8 rounded-xl bg-[#1f1f23] text-white flex items-center justify-center text-xs font-bold flex-shrink-0 border border-[rgba(255,255,255,0.08)]">
+                        <User className="w-4 h-4 text-[#9ca3af]" />
                       </div>
                     ) : (
-                      <div className="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center flex-shrink-0 shadow-xs">
-                        <Sparkles className="w-4 h-4" />
+                      <div className="w-8 h-8 rounded-xl bg-[#18181b] text-white flex items-center justify-center flex-shrink-0 border border-[rgba(255,255,255,0.08)]">
+                        <Sparkles className="w-4 h-4 text-white" />
                       </div>
                     )}
 
                     {/* Bubble Content */}
                     <div
-                      className={`max-w-[85%] rounded-2xl p-3.5 sm:p-4 text-xs sm:text-sm leading-relaxed shadow-sm ${
+                      className={`max-w-[85%] rounded-2xl p-3.5 sm:p-4 text-xs sm:text-sm leading-relaxed ${
                         isUser
-                          ? 'bg-indigo-600 text-white rounded-tr-xs'
-                          : 'bg-slate-100 dark:bg-[#161a26] text-slate-800 dark:text-slate-200 border border-slate-200/80 dark:border-[#22283a] rounded-tl-xs'
+                          ? 'bg-[#1f1f23] text-white border border-[rgba(255,255,255,0.12)] rounded-tr-xs'
+                          : 'bg-[#18181b] text-[#f5f5f5] border border-[rgba(255,255,255,0.08)] rounded-tl-xs'
                       }`}
                     >
                       {isUser ? (
                         <p className="whitespace-pre-wrap font-medium">{msg.content}</p>
                       ) : msg.content ? (
-                        <div className="markdown-body prose dark:prose-invert max-w-none text-xs sm:text-sm space-y-2">
-                          <Markdown>{msg.content}</Markdown>
-                        </div>
+                        <>
+                          <div className="markdown-body prose dark:prose-invert max-w-none text-xs sm:text-sm space-y-2">
+                            <Markdown>{msg.content}</Markdown>
+                          </div>
+                          {msg.groundingChunks && msg.groundingChunks.length > 0 && (
+                            <div className="mt-2.5 pt-2 border-t border-[rgba(255,255,255,0.08)]">
+                              <div className="text-[10px] font-semibold text-[#a1a1aa] flex items-center gap-1.5 mb-1.5">
+                                <Globe className="w-3 h-3 text-[#38bdf8]" />
+                                <span>Verified Google Search Sources:</span>
+                              </div>
+                              <div className="flex flex-wrap gap-1.5">
+                                {msg.groundingChunks.map((chunk, cIdx) => {
+                                  const uri = chunk.web?.uri;
+                                  const title = chunk.web?.title || uri;
+                                  if (!uri) return null;
+                                  return (
+                                    <a
+                                      key={cIdx}
+                                      href={uri}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded bg-[#1f1f23] hover:bg-[#26262b] text-[#38bdf8] hover:text-[#7dd3fc] border border-[rgba(56,189,248,0.2)] transition-colors truncate max-w-[200px]"
+                                    >
+                                      <span className="truncate">{title}</span>
+                                      <ExternalLink className="w-2.5 h-2.5 shrink-0 opacity-70" />
+                                    </a>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+                        </>
                       ) : (
-                        <div className="flex items-center gap-2 text-xs font-semibold text-indigo-500 py-1">
-                          <Sparkles className="w-4 h-4 animate-spin text-indigo-500" />
+                        <div className="flex items-center gap-2 text-xs font-semibold text-white py-1">
+                          <Sparkles className="w-4 h-4 animate-spin text-white" />
                           <span>Coach is analyzing journal data...</span>
                         </div>
                       )}
@@ -695,7 +736,7 @@ export const CoachDrawer: React.FC<CoachDrawerProps> = ({
                       {(msg.content || isUser) && (
                         <div
                           className={`text-[10px] mt-1.5 text-right font-mono ${
-                            isUser ? 'text-indigo-200' : 'text-slate-400'
+                            isUser ? 'text-[#9ca3af]' : 'text-[#9ca3af]'
                           }`}
                         >
                           {msg.timestamp}
@@ -710,9 +751,9 @@ export const CoachDrawer: React.FC<CoachDrawerProps> = ({
             </div>
 
             {/* Quick Prompt Chips */}
-            <div className="px-4 py-2 bg-slate-50/50 dark:bg-[#0c0f16]/60 border-t border-slate-200/60 dark:border-[#1d2332] flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex-shrink-0 flex items-center gap-1">
-                <Zap className="w-3 h-3 text-amber-500" />
+            <div className="px-4 py-2 bg-[#131315] border-t border-[rgba(255,255,255,0.08)] flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+              <span className="text-[10px] font-bold text-[#9ca3af] uppercase tracking-wider flex-shrink-0 flex items-center gap-1">
+                <Zap className="w-3 h-3 text-[#9ca3af]" />
                 Prompt:
               </span>
               {getPromptSuggestions().map((promptText, i) => (
@@ -720,7 +761,7 @@ export const CoachDrawer: React.FC<CoachDrawerProps> = ({
                   key={i}
                   disabled={isStreaming}
                   onClick={() => handleSendMessage(promptText)}
-                  className="px-2.5 py-1 rounded-lg bg-white dark:bg-[#151926] border border-slate-200 dark:border-[#252c3e] hover:border-indigo-500 hover:text-indigo-600 dark:hover:text-indigo-300 text-slate-600 dark:text-slate-300 text-[11px] font-medium transition-all whitespace-nowrap active:scale-95 disabled:opacity-50"
+                  className="px-2.5 py-1 rounded-lg bg-[#18181b] border border-[rgba(255,255,255,0.08)] hover:border-[rgba(255,255,255,0.2)] text-[#f5f5f5] hover:text-white text-[11px] font-medium transition-all whitespace-nowrap active:scale-95 disabled:opacity-50 cursor-pointer"
                 >
                   {promptText}
                 </button>
@@ -728,7 +769,7 @@ export const CoachDrawer: React.FC<CoachDrawerProps> = ({
             </div>
 
             {/* Bottom Input Area */}
-            <div className="p-3 sm:p-4 bg-white dark:bg-[#101420] border-t border-slate-200 dark:border-[#222838]">
+            <div className="p-3 sm:p-4 bg-[#131315] border-t border-[rgba(255,255,255,0.08)]">
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -755,17 +796,17 @@ export const CoachDrawer: React.FC<CoachDrawerProps> = ({
                         ? 'Ask coach about your recent batch performance...'
                         : 'Ask your coach about mindset, trades, or execution...'
                     }
-                    className="w-full bg-slate-100 dark:bg-[#161a26] border border-slate-200 dark:border-[#252c3e] rounded-xl px-3 py-2.5 text-xs sm:text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-indigo-500 resize-none"
+                    className="w-full bg-[#1f1f23] border border-[rgba(255,255,255,0.08)] focus:border-[rgba(255,255,255,0.15)] rounded-xl px-3 py-2.5 text-xs sm:text-sm text-white placeholder-[#9ca3af] focus:outline-none resize-none font-medium"
                   />
                 </div>
 
                 <button
                   type="submit"
                   disabled={isStreaming || !inputValue.trim()}
-                  className="h-11 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md shadow-indigo-600/20 transition-all cursor-pointer disabled:cursor-not-allowed"
+                  className="h-11 px-4 rounded-xl bg-[#e5e5e5] hover:bg-white disabled:opacity-40 text-[#0a0a0b] font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm transition-all cursor-pointer disabled:cursor-not-allowed"
                 >
                   <span>Send</span>
-                  <Send className="w-3.5 h-3.5" />
+                  <Send className="w-3.5 h-3.5 text-[#0a0a0b]" />
                 </button>
               </form>
             </div>

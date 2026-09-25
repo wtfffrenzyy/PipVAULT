@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
 import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, ArrowUpRight, ArrowDownRight, X } from 'lucide-react';
 import { Trade } from '../../types';
+import { containerVariants, itemVariants } from '../../utils/motionVariants';
 
 interface CalendarViewProps {
   trades: Trade[];
@@ -55,41 +57,61 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ trades, onSelectTrad
   const selectedDayTrades = selectedDayStr ? dailyStatsMap.get(selectedDayStr)?.trades || [] : [];
 
   return (
-    <div className="p-3.5 sm:p-6 space-y-4 sm:space-y-6 max-w-7xl mx-auto font-sans text-slate-800 dark:text-slate-200">
+    <motion.div
+      variants={containerVariants}
+      initial="hidden"
+      animate="show"
+      className="p-3.5 sm:p-6 space-y-4 sm:space-y-6 max-w-7xl mx-auto font-sans text-[#f5f5f5]"
+    >
       {/* Calendar Header */}
-      <div className="flex items-center justify-between bg-white dark:bg-[#141822] border border-slate-200 dark:border-[#232a3c] rounded-2xl p-4 sm:p-5 shadow-xl">
+      <motion.div
+        variants={itemVariants}
+        className="flex items-center justify-between glass-card rounded-2xl p-4 sm:p-5 shadow-xl"
+      >
         <div className="flex items-center gap-2 sm:gap-3">
-          <CalendarIcon className="w-4 h-4 sm:w-5 sm:h-5 text-indigo-600 dark:text-indigo-400" />
-          <h2 className="text-base sm:text-xl font-bold text-slate-900 dark:text-white tracking-wide">{monthName}</h2>
+          <CalendarIcon className="w-4 h-4 sm:w-5 sm:h-5 text-[#34d399]" />
+          <h2 className="text-base sm:text-xl font-bold text-white tracking-wide">{monthName}</h2>
         </div>
 
         <div className="flex items-center gap-3">
           {/* Calendar Status Legend */}
-          <div className="hidden sm:flex items-center gap-3 text-[11px] font-semibold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-[#181d2a] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-[#262c3e]">
+          <div className="hidden sm:flex items-center gap-3 text-[11px] font-semibold text-[#9ca3af] bg-[#1f1f23]/80 px-3 py-1.5 rounded-xl border border-[rgba(255,255,255,0.08)]">
             <span className="flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 shadow-sm shadow-emerald-500/50 inline-block" /> Win
+              <span className="w-2 h-2 rounded-full bg-[#22c55e] inline-block" /> Win
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-rose-500 shadow-sm shadow-rose-500/50 inline-block" /> Loss
+              <span className="w-2 h-2 rounded-full bg-[#ef4444] inline-block" /> Loss
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-indigo-400 shadow-sm shadow-indigo-400/50 inline-block" /> BE
+              <span className="w-2 h-2 rounded-full bg-[#9ca3af] inline-block" /> BE
             </span>
           </div>
 
-          <button onClick={prevMonth} className="p-1.5 sm:p-2 rounded-xl bg-slate-100 dark:bg-[#181d2a] border border-slate-200 dark:border-[#262c3e] hover:bg-slate-200 dark:hover:bg-[#202738] text-slate-700 dark:text-white" title="Previous Month">
+          <motion.button
+            whileHover={{ scale: 1.05 }}
+            whileTap={{ scale: 0.95 }}
+            onClick={prevMonth}
+            className="p-1.5 sm:p-2 rounded-xl bg-[#1f1f23] border border-[rgba(255,255,255,0.08)] hover:bg-[#26262b] text-[#f5f5f5] cursor-pointer"
+            title="Previous Month"
+          >
             <ChevronLeft className="w-4 h-4" />
-          </button>
-          <button onClick={nextMonth} className="p-1.5 sm:p-2 rounded-xl bg-slate-100 dark:bg-[#181d2a] border border-slate-200 dark:border-[#262c3e] hover:bg-slate-200 dark:hover:bg-[#202738] text-slate-700 dark:text-white" title="Next Month">
+          </motion.button>
+          <motion.button
+            whileHover={{ scale: 1.05 }}
+            whileTap={{ scale: 0.95 }}
+            onClick={nextMonth}
+            className="p-1.5 sm:p-2 rounded-xl bg-[#1f1f23] border border-[rgba(255,255,255,0.08)] hover:bg-[#26262b] text-[#f5f5f5] cursor-pointer"
+            title="Next Month"
+          >
             <ChevronRight className="w-4 h-4" />
-          </button>
+          </motion.button>
         </div>
-      </div>
+      </motion.div>
 
       {/* Grid Container */}
-      <div className="grid grid-cols-7 gap-1 sm:gap-3">
+      <motion.div variants={itemVariants} className="grid grid-cols-7 gap-1 sm:gap-3">
         {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => (
-          <div key={day} className="text-center text-[10px] sm:text-xs font-bold text-slate-400 dark:text-slate-400 uppercase tracking-wider py-1">
+          <div key={day} className="text-center text-[10px] sm:text-xs font-bold text-[#8b8b93] uppercase tracking-wider py-1">
             <span className="hidden sm:inline">{day}</span>
             <span className="inline sm:hidden">{day[0]}</span>
           </div>
@@ -97,7 +119,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ trades, onSelectTrad
 
         {daysArray.map((dateStr, index) => {
           if (!dateStr) {
-            return <div key={`empty_${index}`} className="h-20 sm:h-28 rounded-xl sm:rounded-2xl bg-slate-100/50 dark:bg-[#0e1118]/50 border border-slate-200/50 dark:border-[#191d29]/40" />;
+            return <div key={`empty_${index}`} className="h-20 sm:h-28 rounded-xl sm:rounded-2xl bg-[#131315]/40 border border-[rgba(255,255,255,0.04)]" />;
           }
 
           const dayNum = parseInt(dateStr.split('-')[2], 10);
@@ -106,20 +128,22 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ trades, onSelectTrad
           const isWinDay = hasTrades && stat.pnl >= 0;
 
           return (
-            <div
+            <motion.div
               key={dateStr}
+              whileHover={hasTrades ? { scale: 1.03 } : undefined}
+              whileTap={hasTrades ? { scale: 0.97 } : undefined}
               onClick={() => hasTrades && setSelectedDayStr(dateStr)}
               className={`h-20 sm:h-28 rounded-xl sm:rounded-2xl border p-1.5 sm:p-3 flex flex-col justify-between transition-all select-none overflow-hidden ${
                 hasTrades
                   ? isWinDay
-                    ? 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-300 dark:border-emerald-800/40 hover:border-emerald-500/60 cursor-pointer shadow-lg'
-                    : 'bg-rose-50 dark:bg-rose-950/20 border-rose-300 dark:border-rose-800/40 hover:border-rose-500/60 cursor-pointer shadow-lg'
-                  : 'bg-white dark:bg-[#141822] border-slate-200 dark:border-[#232a3c] text-slate-400 dark:text-slate-500'
+                    ? 'bg-[rgba(34,197,94,0.12)] border-[rgba(34,197,94,0.3)] hover:border-[rgba(34,197,94,0.6)] cursor-pointer shadow-lg'
+                    : 'bg-[rgba(239,68,68,0.12)] border-[rgba(239,68,68,0.3)] hover:border-[rgba(239,68,68,0.6)] cursor-pointer shadow-lg'
+                  : 'glass-card border-[rgba(255,255,255,0.06)] text-[#6b7280]'
               }`}
             >
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
-                  <span className={`text-[10px] sm:text-xs font-bold font-mono ${hasTrades ? 'text-slate-900 dark:text-white' : 'text-slate-400 dark:text-slate-500'}`}>{dayNum}</span>
+                  <span className={`text-[10px] sm:text-xs font-bold font-mono ${hasTrades ? 'text-white' : 'text-[#6b7280]'}`}>{dayNum}</span>
                   {hasTrades && (
                     <div className="flex items-center gap-0.5">
                       {stat.trades.slice(0, 4).map((t, tIdx) => (
@@ -128,86 +152,106 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ trades, onSelectTrad
                           title={`${t.instrument} ${t.direction}: ${t.result} (${t.netPnL >= 0 ? '+' : ''}$${t.netPnL.toFixed(2)})`}
                           className={`w-1.5 h-1.5 rounded-full ${
                             t.result === 'WIN'
-                              ? 'bg-emerald-500 shadow-sm shadow-emerald-500/50'
+                              ? 'bg-[#22c55e]'
                               : t.result === 'LOSS'
-                              ? 'bg-rose-500 shadow-sm shadow-rose-500/50'
-                              : 'bg-indigo-400 shadow-sm shadow-indigo-400/50'
+                              ? 'bg-[#ef4444]'
+                              : 'bg-[#9ca3af]'
                           }`}
                         />
                       ))}
                       {stat.trades.length > 4 && (
-                        <span className="text-[8px] font-bold text-slate-400 leading-none">+{stat.trades.length - 4}</span>
+                        <span className="text-[8px] font-bold text-[#9ca3af] leading-none">+{stat.trades.length - 4}</span>
                       )}
                     </div>
                   )}
                 </div>
                 {hasTrades && (
-                  <span className="text-[9px] sm:text-[10px] font-mono text-slate-500 dark:text-slate-400 hidden sm:inline">{stat.count} trade{stat.count > 1 ? 's' : ''}</span>
+                  <span className="text-[9px] sm:text-[10px] font-mono text-[#9ca3af] hidden sm:inline">{stat.count} trade{stat.count > 1 ? 's' : ''}</span>
                 )}
               </div>
 
               {hasTrades ? (
                 <div>
-                  <div className={`text-[11px] sm:text-sm font-black font-mono leading-tight truncate ${isWinDay ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                  <div className={`text-[11px] sm:text-sm font-black font-mono leading-tight truncate ${isWinDay ? 'text-[#22c55e]' : 'text-[#ef4444]'}`}>
                     {isWinDay ? `+$${Math.round(stat.pnl)}` : `-$${Math.abs(Math.round(stat.pnl))}`}
                   </div>
-                  <div className="text-[9px] sm:text-[10px] font-mono font-semibold text-slate-700 dark:text-slate-300 mt-0.5 truncate">
+                  <div className="text-[9px] sm:text-[10px] font-mono font-semibold text-[#9ca3af] mt-0.5 truncate">
                     {stat.totalR >= 0 ? `+${stat.totalR.toFixed(1)}R` : `${stat.totalR.toFixed(1)}R`}
                   </div>
                 </div>
               ) : (
-                <div className="text-[9px] text-slate-400 dark:text-slate-600 font-mono hidden sm:block">No trades</div>
+                <div className="text-[9px] text-[#6b7280] font-mono hidden sm:block">No trades</div>
               )}
-            </div>
+            </motion.div>
           );
         })}
-      </div>
+      </motion.div>
 
       {/* Selected Day Trades Drawer / Modal */}
-      {selectedDayStr && (
-        <div className="fixed inset-0 bg-black/60 dark:bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="w-full max-w-2xl bg-white dark:bg-[#141822] border border-slate-200 dark:border-[#272e42] rounded-2xl shadow-2xl overflow-hidden p-6 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-200 dark:border-[#232a3d] pb-3">
-              <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-white">Daily Executions - {selectedDayStr}</h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">Click any trade to review execution case study.</p>
-              </div>
-              <button onClick={() => setSelectedDayStr(null)} className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-white rounded-lg">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="space-y-2 max-h-[350px] overflow-y-auto">
-              {selectedDayTrades.map((t) => (
-                <div
-                  key={t.id}
-                  onClick={() => {
-                    onSelectTrade(t);
-                    setSelectedDayStr(null);
-                  }}
-                  className="p-3.5 bg-slate-50 dark:bg-[#181d2a] hover:bg-slate-100 dark:hover:bg-[#222a3d] border border-slate-200 dark:border-[#232a3c] rounded-xl flex items-center justify-between cursor-pointer transition-colors"
-                >
-                  <div className="flex items-center gap-3">
-                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${t.direction === 'BUY' ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400' : 'bg-rose-100 dark:bg-rose-500/20 text-rose-700 dark:text-rose-400'}`}>
-                      {t.direction}
-                    </span>
-                    <span className="font-bold text-slate-900 dark:text-white text-xs">{t.instrument}</span>
-                    <span className="text-slate-500 dark:text-slate-400 text-xs font-mono">{t.time || '10:00'}</span>
-                    <span className="text-slate-400 dark:text-slate-500 text-xs">{t.setup}</span>
-                  </div>
-
-                  <div className="flex items-center gap-4 font-mono text-xs font-bold">
-                    <span className={t.netPnL >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}>
-                      {t.netPnL >= 0 ? `+${t.netPnL.toFixed(2)}` : `-${Math.abs(t.netPnL).toFixed(2)}`}
-                    </span>
-                    <span className="text-slate-700 dark:text-slate-300">{t.rMultiple >= 0 ? `+${t.rMultiple}R` : `${t.rMultiple}R`}</span>
-                  </div>
+      <AnimatePresence>
+        {selectedDayStr && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4"
+          >
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0, y: 16 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.95, opacity: 0, y: 16 }}
+              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              className="w-full max-w-2xl glass-card rounded-2xl shadow-2xl overflow-hidden p-6 space-y-4"
+            >
+              <div className="flex items-center justify-between border-b border-[rgba(255,255,255,0.08)] pb-3">
+                <div>
+                  <h3 className="text-base font-bold text-white">Daily Executions - {selectedDayStr}</h3>
+                  <p className="text-xs text-[#9ca3af]">Click any trade to review execution case study.</p>
                 </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
+                <motion.button
+                  whileHover={{ scale: 1.1 }}
+                  whileTap={{ scale: 0.9 }}
+                  onClick={() => setSelectedDayStr(null)}
+                  className="p-1.5 text-[#9ca3af] hover:text-white rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </motion.button>
+              </div>
+
+              <div className="space-y-2 max-h-[350px] overflow-y-auto">
+                {selectedDayTrades.map((t) => (
+                  <motion.div
+                    key={t.id}
+                    whileHover={{ scale: 1.01 }}
+                    whileTap={{ scale: 0.99 }}
+                    onClick={() => {
+                      onSelectTrade(t);
+                      setSelectedDayStr(null);
+                    }}
+                    className="p-3.5 bg-[#1f1f23]/80 hover:bg-white/10 border border-[rgba(255,255,255,0.08)] rounded-xl flex items-center justify-between cursor-pointer transition-colors"
+                  >
+                    <div className="flex items-center gap-3">
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${t.direction === 'BUY' ? 'bg-[rgba(34,197,94,0.1)] text-[#22c55e]' : 'bg-[rgba(239,68,68,0.1)] text-[#ef4444]'}`}>
+                        {t.direction}
+                      </span>
+                      <span className="font-bold text-[#f5f5f5] text-xs">{t.instrument}</span>
+                      <span className="text-[#9ca3af] text-xs font-mono">{t.time || '10:00'}</span>
+                      <span className="text-[#9ca3af] text-xs">{t.setup}</span>
+                    </div>
+
+                    <div className="flex items-center gap-4 font-mono text-xs font-bold">
+                      <span className={t.netPnL >= 0 ? 'text-[#22c55e]' : 'text-[#ef4444]'}>
+                        {t.netPnL >= 0 ? `+${t.netPnL.toFixed(2)}` : `-${Math.abs(t.netPnL).toFixed(2)}`}
+                      </span>
+                      <span className="text-[#9ca3af]">{t.rMultiple >= 0 ? `+${t.rMultiple}R` : `${t.rMultiple}R`}</span>
+                    </div>
+                  </motion.div>
+                ))}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </motion.div>
   );
 };

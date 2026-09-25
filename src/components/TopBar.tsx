@@ -36,12 +36,15 @@ interface TopBarProps {
 }
 
 const VIEW_TITLES: Record<ActiveView, string> = {
+  landing: 'Landing Page',
   overview: 'Overview',
+  news: 'Economic News & Macro Calendar',
   trades: 'Trades Log',
   'add-trade': 'Add Trade',
   analytics: 'Performance Analytics',
   calendar: 'Trading Calendar',
-  psychology: 'Behavioral Psychology',
+  psychology: 'Psychology Analytics',
+  'mindset-logs': 'Daily Mindset Logs',
   setups: 'Playbook Setups',
   'trading-plan': 'Trading Plan Rules',
   journal: 'Trading Journal',
@@ -50,6 +53,7 @@ const VIEW_TITLES: Record<ActiveView, string> = {
   goals: 'Goals Tracker',
   chatbot: 'PipVAULT AI Coach',
   settings: 'Settings',
+  admin: 'Developer & Admin Diagnostics Console',
 };
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -83,7 +87,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   return (
     <header
       id="app-topbar-header"
-      className="min-h-16 bg-[#0a0a0b]/95 backdrop-blur-md border-b border-[rgba(255,255,255,0.08)] px-2.5 sm:px-4 lg:px-6 flex items-center justify-between gap-2 sm:gap-3 sticky top-0 z-30 font-sans select-none overflow-visible transition-colors"
+      className="relative min-h-16 bg-[#0a0a0b]/95 backdrop-blur-md border-b border-[rgba(255,255,255,0.08)] px-2.5 sm:px-4 lg:px-6 flex items-center justify-between gap-2 sm:gap-3 sticky top-0 z-30 font-sans select-none overflow-visible transition-colors"
     >
       {/* Mobile Hamburger + Account Selector Container */}
       <div
@@ -105,7 +109,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         )}
 
         {/* Account Selector Pill in TopBar */}
-        {accounts.length > 0 && onSelectAccount && (
+        {accounts.length > 0 && onSelectAccount ? (
           <div
             id="topbar-account-dropdown-container"
             className="relative min-w-0 flex-1 max-w-[150px] xs:max-w-[190px] sm:max-w-[230px] md:max-w-[270px] z-40"
@@ -141,9 +145,9 @@ export const TopBar: React.FC<TopBarProps> = ({
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: -6, scale: 0.96 }}
                   transition={{ duration: 0.15, ease: 'easeOut' }}
-                  className="absolute left-0 top-full mt-1.5 w-60 sm:w-72 bg-[#18181b] border border-[rgba(255,255,255,0.08)] rounded-xl shadow-2xl overflow-hidden py-1.5 z-50"
+                  className="absolute left-0 top-full mt-1.5 w-60 sm:w-72 glass-card rounded-xl shadow-2xl overflow-hidden py-1.5 z-50"
                 >
-                  <div className="px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-[#8b8b93] border-b border-[rgba(255,255,255,0.08)]">
+                  <div className="px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-[#9ca3af] border-b border-[rgba(255,255,255,0.08)]">
                     Switch Account
                   </div>
                   <div className="max-h-56 overflow-y-auto py-1">
@@ -156,9 +160,9 @@ export const TopBar: React.FC<TopBarProps> = ({
                           onSelectAccount(acc);
                           setIsAccountMenuOpen(false);
                         }}
-                        className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between gap-2 hover:bg-[#232326] transition-colors ${
+                        className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between gap-2 hover:bg-[#1f1f23] transition-colors ${
                           acc.id === activeAccount?.id
-                            ? 'bg-[#232326] text-white font-bold'
+                            ? 'bg-[#1f1f23] text-white font-bold'
                             : 'text-[#9ca3af] font-medium hover:text-white'
                         }`}
                       >
@@ -178,6 +182,17 @@ export const TopBar: React.FC<TopBarProps> = ({
               )}
             </AnimatePresence>
           </div>
+        ) : (
+          <motion.button
+            whileTap={{ scale: 0.96 }}
+            type="button"
+            onClick={() => setActiveView('accounts')}
+            className="h-9 flex items-center gap-1.5 px-3 rounded-xl bg-[#1f1f23] border border-dashed border-[rgba(255,255,255,0.15)] hover:border-[rgba(255,255,255,0.3)] text-[#9ca3af] hover:text-white text-xs font-semibold transition-all shadow-sm cursor-pointer shrink-0"
+            title="Create your first trading account"
+          >
+            <Plus className="w-3.5 h-3.5 text-[#9ca3af]" />
+            <span className="hidden sm:inline">Add Account</span>
+          </motion.button>
         )}
       </div>
 
@@ -202,34 +217,49 @@ export const TopBar: React.FC<TopBarProps> = ({
 
         {/* Real-time Google / Cloud Sync Button */}
         {metadata.isLoggedIn ? (
-          <motion.button
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.98 }}
-            id="topbar-sync-status-btn"
-            onClick={onTriggerSync || onOpenAuthModal}
-            title={`Click to Sync Now (Status: ${syncStatus}${
-              metadata.lastSyncedAt ? `, Last: ${metadata.lastSyncedAt}` : ''
-            })`}
-            className="h-9 flex items-center justify-center gap-1.5 px-2 sm:px-2.5 md:px-3 rounded-xl border border-[rgba(255,255,255,0.08)] bg-[#1f1f23] hover:bg-[#26262b] text-xs font-semibold transition-all shadow-sm shrink-0"
-          >
-            <RefreshCw
-              className={`w-3.5 h-3.5 shrink-0 ${
-                syncStatus === 'syncing'
-                  ? 'animate-spin text-[#34d399]'
-                  : syncStatus === 'synced'
-                  ? 'text-[#22c55e]'
-                  : 'text-[#ef4444]'
-              }`}
-            />
-            <span className="hidden md:inline text-[#f5f5f5]">
-              {syncStatus === 'syncing' ? 'Syncing...' : syncStatus === 'synced' ? 'Synced' : 'Sync Now'}
-            </span>
-            {metadata.lastSyncedAt && syncStatus === 'synced' && (
-              <span className="hidden xl:inline text-[10px] text-[#34d399] font-mono">
-                {metadata.lastSyncedAt}
+          metadata.needsReconnect ? (
+            <motion.button
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
+              id="topbar-reconnect-status-btn"
+              onClick={onOpenAuthModal || onTriggerSync}
+              title="Google Drive authentication required (HTTP 401/424). Click to reconnect."
+              className="h-9 flex items-center justify-center gap-1.5 px-2.5 sm:px-3 rounded-xl border border-amber-500/40 bg-amber-950/70 hover:bg-amber-900/80 text-amber-200 text-xs font-bold transition-all shadow-sm shrink-0 cursor-pointer animate-pulse"
+            >
+              <AlertCircle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <span className="hidden sm:inline">Reconnect Google Drive</span>
+              <span className="sm:hidden">Reconnect</span>
+            </motion.button>
+          ) : (
+            <motion.button
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
+              id="topbar-sync-status-btn"
+              onClick={onTriggerSync || onOpenAuthModal}
+              title={`Auto-syncs on every entry • Click to Sync Now (Status: ${syncStatus}${
+                metadata.lastSyncedAt ? `, Last: ${metadata.lastSyncedAt}` : ''
+              })`}
+              className="h-9 flex items-center justify-center gap-1.5 px-2 sm:px-2.5 md:px-3 rounded-xl border border-[rgba(255,255,255,0.08)] bg-[#1f1f23] hover:bg-[#26262b] text-xs font-semibold transition-all shadow-sm shrink-0 cursor-pointer"
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 shrink-0 ${
+                  syncStatus === 'syncing'
+                    ? 'animate-spin text-[#22c55e]'
+                    : syncStatus === 'synced'
+                    ? 'text-[#22c55e]'
+                    : 'text-[#ef4444]'
+                }`}
+              />
+              <span className="hidden md:inline text-[#f5f5f5]">
+                {syncStatus === 'syncing' ? 'Syncing...' : syncStatus === 'synced' ? 'Synced' : 'Sync Now'}
               </span>
-            )}
-          </motion.button>
+              {metadata.lastSyncedAt && syncStatus === 'synced' && (
+                <span className="hidden xl:inline text-[10px] text-[#22c55e] font-mono">
+                  {metadata.lastSyncedAt}
+                </span>
+              )}
+            </motion.button>
+          )
         ) : (
           <motion.button
             whileHover={{ scale: 1.02 }}
@@ -239,7 +269,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             className="h-9 flex items-center justify-center gap-1.5 px-2 sm:px-2.5 md:px-3 rounded-xl bg-[#1f1f23] hover:bg-[#26262b] border border-[rgba(255,255,255,0.08)] text-[#f5f5f5] text-xs font-semibold transition-all shadow-sm shrink-0"
             title="Connect Google Account to Sync Data to Google Sheets & Drive"
           >
-            <Cloud className="w-3.5 h-3.5 text-[#34d399] shrink-0" />
+            <Cloud className="w-3.5 h-3.5 text-[#9ca3af] shrink-0" />
             <span className="hidden md:inline">Sync Cloud</span>
           </motion.button>
         )}
@@ -309,6 +339,53 @@ export const TopBar: React.FC<TopBarProps> = ({
           </motion.button>
         )}
       </div>
+
+      {/* Subtle Indeterminate Linear Progress Bar during Active Google Sync */}
+      <AnimatePresence>
+        {syncStatus === 'syncing' && (
+          <motion.div
+            id="topbar-google-sync-progress-bar"
+            initial={{ opacity: 0, scaleY: 0 }}
+            animate={{ opacity: 1, scaleY: 1 }}
+            exit={{ opacity: 0, scaleY: 0 }}
+            transition={{ duration: 0.2 }}
+            className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-[#22c55e]/15 overflow-hidden z-40 pointer-events-none origin-bottom"
+            role="progressbar"
+            aria-label="Google Syncing data..."
+            aria-busy="true"
+          >
+            {/* Primary smooth wave */}
+            <motion.div
+              className="absolute top-0 bottom-0 bg-[#22c55e] rounded-full shadow-[0_0_8px_rgba(34,197,94,0.7)]"
+              initial={{ left: '-35%', right: '100%' }}
+              animate={{
+                left: ['-35%', '100%'],
+                right: ['100%', '-90%'],
+              }}
+              transition={{
+                repeat: Infinity,
+                duration: 1.5,
+                ease: [0.65, 0.815, 0.735, 0.395],
+              }}
+            />
+            {/* Secondary staggered accent wave */}
+            <motion.div
+              className="absolute top-0 bottom-0 bg-[#34d399]/90 rounded-full"
+              initial={{ left: '-100%', right: '100%' }}
+              animate={{
+                left: ['-100%', '100%'],
+                right: ['100%', '-10%'],
+              }}
+              transition={{
+                repeat: Infinity,
+                duration: 1.5,
+                delay: 0.45,
+                ease: [0.165, 0.84, 0.44, 1],
+              }}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
     </header>
   );
 };

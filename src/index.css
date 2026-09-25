@@ -26,7 +26,8 @@
   --color-btn-primary-hover: #f0f0f0;
 }
 
-:root {
+:root,
+html.dark {
   --bg-app: #0a0a0b;
   --bg-sidebar: #131315;
   --bg-card: #18181b;
@@ -52,6 +53,36 @@
   --btn-primary-hover: #f0f0f0;
 }
 
+html.light,
+html:not(.dark),
+:root.light,
+[data-theme="light"],
+.light {
+  --bg-app: #f8fafc;
+  --bg-sidebar: #ffffff;
+  --bg-card: #ffffff;
+  --bg-input: #f1f5f9;
+  --bg-hover: #e2e8f0;
+  --bg-active: #cbd5e1;
+  
+  --border-subtle: #e2e8f0;
+  --border-focus: #cbd5e1;
+
+  --text-primary: #0f172a;
+  --text-heading: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --text-section: #64748b;
+
+  --accent-buy: #16a34a;
+  --accent-sell: #dc2626;
+  --accent-info: #0284c7;
+
+  --btn-primary: #0f172a;
+  --btn-primary-text: #ffffff;
+  --btn-primary-hover: #1e293b;
+}
+
 @layer base {
   * {
     border-color: var(--border-subtle);
@@ -64,62 +95,261 @@
     transition: background-color 150ms ease, color 150ms ease;
   }
 
-  /* Universal custom scrollbars matching dark theme */
+  /* Universal custom scrollbars */
   ::-webkit-scrollbar {
     width: 6px;
     height: 6px;
   }
   ::-webkit-scrollbar-track {
-    background: #131315;
+    background: var(--bg-sidebar);
   }
   ::-webkit-scrollbar-thumb {
-    background: #232326;
+    background: var(--bg-hover);
     border-radius: 9999px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: #323238;
+    background: var(--bg-active);
   }
+}
+
+/* Light Theme Comprehensive Style Overrides */
+html.light,
+.light {
+  color-scheme: light;
+}
+
+html.light body,
+.light body {
+  background-color: #f8fafc;
+  color: #0f172a;
+}
+
+/* Background surfaces in Light Mode */
+.light .bg-\[\#0a0a0b\],
+.light .bg-\[\#000000\],
+.light .bg-\[\#09090b\],
+.light .bg-\[\#0d0d0e\],
+.light .bg-\[\#0c0c0e\],
+.light .bg-\[\#050505\] {
+  background-color: #f8fafc !important;
+}
+
+.light .bg-\[\#131315\],
+.light .bg-\[\#131316\],
+.light .bg-\[\#0f0f11\],
+.light .bg-\[\#111113\],
+.light .bg-\[\#121214\] {
+  background-color: #ffffff !important;
+}
+
+.light .bg-\[\#18181b\],
+.light .bg-\[\#16161a\],
+.light .bg-\[\#1a1a1e\],
+.light .bg-\[\#1c1c20\],
+.light .bg-\[\#141416\] {
+  background-color: #ffffff !important;
+}
+
+.light .bg-\[\#1f1f23\],
+.light .bg-\[\#232328\],
+.light .bg-\[\#222226\],
+.light .bg-\[\#232326\] {
+  background-color: #f1f5f9 !important;
+}
+
+.light .bg-\[\#26262b\],
+.light .bg-\[\#2a2a30\],
+.light .bg-\[\#28282e\],
+.light .bg-\[\#27272a\] {
+  background-color: #e2e8f0 !important;
+}
+
+.light .bg-\[\#2e2e34\],
+.light .bg-\[\#323238\] {
+  background-color: #cbd5e1 !important;
+}
+
+.light .hover\:bg-\[\#1f1f23\]:hover,
+.light .hover\:bg-\[\#26262b\]:hover,
+.light .hover\:bg-\[\#2a2a30\]:hover {
+  background-color: #e2e8f0 !important;
+}
+
+.light .hover\:bg-\[\#18181b\]:hover,
+.light .hover\:bg-\[\#131315\]:hover {
+  background-color: #f8fafc !important;
+}
+
+.light .bg-white\/5,
+.light .bg-white\/10 {
+  background-color: rgba(0, 0, 0, 0.04) !important;
+}
+
+.light .hover\:bg-white\/5:hover,
+.light .hover\:bg-white\/10:hover,
+.light .hover\:bg-white\/20:hover {
+  background-color: rgba(0, 0, 0, 0.06) !important;
+}
+
+/* Typography in Light Mode */
+.light .text-white,
+.light .text-\[\#ffffff\],
+.light .text-\[\#f5f5f5\],
+.light .text-\[\#fafafa\],
+.light .text-\[\#e5e5e5\] {
+  color: #0f172a !important;
+}
+
+.light .text-\[\#d4d4d8\],
+.light .text-\[\#e2e8f0\] {
+  color: #1e293b !important;
+}
+
+.light .text-\[\#9ca3af\],
+.light .text-\[\#a1a1aa\],
+.light .text-\[\#8b8b93\] {
+  color: #475569 !important;
+}
+
+.light .text-\[\#6b7280\],
+.light .text-\[\#71717a\] {
+  color: #64748b !important;
+}
+
+.light .hover\:text-white:hover {
+  color: #0f172a !important;
+}
+
+/* Borders in Light Mode */
+.light .border-\[rgba\(255\,255\,255\,0\.08\)\],
+.light .border-\[rgba\(255\,255\,255\,0\.1\)\],
+.light .border-\[rgba\(255\,255\,255\,0\.12\)\],
+.light .border-\[rgba\(255\,255\,255\,0\.15\)\],
+.light .border-\[rgba\(255\,255\,255\,0\.2\)\],
+.light .border-\[\#27272a\],
+.light .border-\[\#26262b\],
+.light .border-\[\#3f3f46\],
+.light .border-white\/10,
+.light .border-white\/5,
+.light .border-white\/20 {
+  border-color: #e2e8f0 !important;
+}
+
+.light .divide-white\/10 > :not([hidden]) ~ :not([hidden]),
+.light .divide-\[\#1f1f23\] > :not([hidden]) ~ :not([hidden]),
+.light .divide-\[\#27272a\] > :not([hidden]) ~ :not([hidden]) {
+  border-color: #e2e8f0 !important;
+}
+
+/* Form Controls in Light Mode */
+.light input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]),
+.light textarea,
+.light select {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+}
+
+.light input:focus,
+.light textarea:focus,
+.light select:focus {
+  border-color: #3b82f6 !important;
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.15) !important;
+}
+
+.light input::placeholder,
+.light textarea::placeholder {
+  color: #94a3b8 !important;
+}
+
+/* Modals, Drawers & Overlays */
+.light .bg-black\/70,
+.light .bg-black\/80,
+.light .bg-black\/60,
+.light .bg-black\/50 {
+  background-color: rgba(15, 23, 42, 0.45) !important;
+}
+
+/* Header, Navigation & Sidebar Light Mode Overrides */
+.light header,
+.light header#app-topbar-header {
+  background-color: rgba(255, 255, 255, 0.95) !important;
+  border-color: #e2e8f0 !important;
+}
+
+.light aside {
+  background-color: #ffffff !important;
+  border-color: #e2e8f0 !important;
+}
+
+.light nav {
+  background-color: rgba(255, 255, 255, 0.95) !important;
+  border-color: #e2e8f0 !important;
+}
+
+/* Recharts Tooltip & Grid Overrides in Light Mode */
+.light .recharts-default-tooltip {
+  background-color: #ffffff !important;
+  border-color: #e2e8f0 !important;
+  color: #0f172a !important;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.08) !important;
+}
+
+.light .recharts-tooltip-item {
+  color: #0f172a !important;
+}
+
+.light .recharts-tooltip-label {
+  color: #64748b !important;
+}
+
+.light .recharts-cartesian-axis-tick text {
+  fill: #64748b !important;
+}
+
+.light .recharts-cartesian-grid line {
+  stroke: #e2e8f0 !important;
 }
 
 /* Common UI Helper Classes for exact palette application */
 .bg-app-base {
-  background-color: #0a0a0b;
+  background-color: var(--bg-app);
 }
 
 .bg-sidebar-base {
-  background-color: #131315;
+  background-color: var(--bg-sidebar);
 }
 
 .bg-card-base {
-  background-color: #18181b;
+  background-color: var(--bg-card);
 }
 
 .bg-input-base {
-  background-color: #1f1f23;
+  background-color: var(--bg-input);
 }
 
 .border-subtle {
-  border-color: rgba(255, 255, 255, 0.08);
+  border-color: var(--border-subtle);
 }
 
 .border-subtle-focus:focus {
-  border-color: rgba(255, 255, 255, 0.15);
+  border-color: var(--border-focus);
 }
 
 .text-primary-white {
-  color: #ffffff;
+  color: var(--text-primary);
 }
 
 .text-secondary-gray {
-  color: #9ca3af;
+  color: var(--text-secondary);
 }
 
 .text-muted-gray {
-  color: #6b7280;
+  color: var(--text-muted);
 }
 
 .text-section-label {
-  color: #8b8b93;
+  color: var(--text-section);
   letter-spacing: 0.06em;
   font-size: 11px;
   text-transform: uppercase;
@@ -127,25 +357,25 @@
 }
 
 .btn-primary-confident {
-  background-color: #e5e5e5;
-  color: #0a0a0b;
+  background-color: var(--btn-primary);
+  color: var(--btn-primary-text);
   font-weight: 600;
   transition: all 150ms ease;
 }
 .btn-primary-confident:hover {
-  background-color: #f0f0f0;
+  background-color: var(--btn-primary-hover);
 }
 
 .btn-secondary-dark {
-  background-color: #1f1f23;
-  color: #f5f5f5;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background-color: var(--bg-input);
+  color: var(--text-heading);
+  border: 1px solid var(--border-subtle);
   font-weight: 600;
   transition: all 150ms ease;
 }
 .btn-secondary-dark:hover {
-  background-color: #26262b;
-  border-color: rgba(255, 255, 255, 0.15);
+  background-color: var(--bg-hover);
+  border-color: var(--border-focus);
 }
 
 .badge-info-subtle {
@@ -175,3 +405,71 @@
   font-size: 10px;
   font-weight: 700;
 }
+
+/* Shadows in Light Mode */
+.light .shadow-2xl,
+.light .shadow-xl {
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.06), 0 8px 10px -6px rgba(0, 0, 0, 0.04) !important;
+}
+
+.light .shadow-lg {
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -2px rgba(0, 0, 0, 0.04) !important;
+}
+
+/* iOS-style Dark Glass Theme Tokens */
+.glass-card {
+  background: rgba(255, 255, 255, 0.045);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  border: 0.5px solid rgba(255, 255, 255, 0.09);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.light .glass-card {
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  border: 0.5px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+@keyframes trade-flash {
+  0% {
+    background-color: rgba(34, 197, 94, 0.25);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+.animate-trade-flash {
+  animation: trade-flash 1.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.ios-glass-card {
+  background-color: rgba(255, 255, 255, 0.055);
+  backdrop-filter: blur(24px) saturate(140%);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+  border: 0.5px solid rgba(255, 255, 255, 0.12);
+  border-radius: 24px;
+}
+
+.ios-glass-pill {
+  background-color: rgba(255, 255, 255, 0.055);
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  border: 0.5px solid rgba(255, 255, 255, 0.14);
+}
+
+.ios-glass-btn {
+  background-color: rgba(255, 255, 255, 0.055);
+  backdrop-filter: blur(24px) saturate(140%);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+  border: 0.5px solid rgba(255, 255, 255, 0.16);
+}
+
+.ios-glass-btn:hover {
+  background-color: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.25);
+}
+

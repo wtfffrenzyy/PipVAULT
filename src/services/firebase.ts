@@ -1,35 +1,146 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut as firebaseSignOut, onAuthStateChanged, User } from 'firebase/auth';
-import { getFirestore, doc, getDoc, setDoc, updateDoc, getDocFromServer } from 'firebase/firestore';
+import {
+  initializeAuth,
+  getAuth,
+  indexedDBLocalPersistence,
+  browserLocalPersistence,
+  browserSessionPersistence,
+  inMemoryPersistence,
+  browserPopupRedirectResolver,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signOut as firebaseSignOut,
+  onAuthStateChanged,
+  User,
+} from 'firebase/auth';
+import {
+  getFirestore,
+  doc,
+  getDoc,
+  setDoc,
+  getDocFromServer,
+  onSnapshot,
+  Firestore,
+  Unsubscribe,
+} from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
-import { Trade, Account, Setup, Goal, PsychologyLog, JournalEntry, TradingPlan } from '../types';
 
-// Initialize Firebase
+// Initialize Firebase App
 const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
-export const auth = getAuth(app);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+
+// Initialize Firestore with configured databaseId (CRITICAL)
+export const db: Firestore = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+
+// Initialize Firebase Auth with multiple persistence strategies and browserPopupRedirectResolver
+let authInstance: ReturnType<typeof getAuth>;
+try {
+  authInstance = initializeAuth(app, {
+    persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence, inMemoryPersistence],
+    popupRedirectResolver: browserPopupRedirectResolver,
+  });
+} catch {
+  authInstance = getAuth(app);
+}
+
+export function getFirebaseAuth(): ReturnType<typeof getAuth> {
+  if (!authInstance) {
+    try {
+      authInstance = getAuth(app);
+    } catch {
+      authInstance = initializeAuth(app, {
+        persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence, inMemoryPersistence],
+        popupRedirectResolver: browserPopupRedirectResolver,
+      });
+    }
+  }
+  return authInstance;
+}
+
+export const auth = authInstance;
 export const googleProvider = new GoogleAuthProvider();
 
-// Request Google OAuth scopes for Sheets and Drive
+// Request Google OAuth scopes for Google Drive and Google Sheets backend
 googleProvider.addScope('https://www.googleapis.com/auth/spreadsheets');
+googleProvider.addScope('https://www.googleapis.com/auth/drive');
 googleProvider.addScope('https://www.googleapis.com/auth/drive.file');
+googleProvider.addScope('https://www.googleapis.com/auth/drive.appdata');
 googleProvider.addScope('https://www.googleapis.com/auth/userinfo.profile');
 googleProvider.addScope('https://www.googleapis.com/auth/userinfo.email');
 
-// Validate Firestore connection on boot
-export async function testFirestoreConnection(): Promise<boolean> {
+// Force offline access and explicit consent prompt so Google issues a refresh_token
+googleProvider.setCustomParameters({
+  prompt: 'consent',
+  access_type: 'offline',
+});
+
+// --- Mandatory Firestore Error Handling Implementation ---
+export enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write',
+}
+
+export interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId?: string | null;
+    email?: string | null;
+    emailVerified?: boolean | null;
+    isAnonymous?: boolean | null;
+    tenantId?: string | null;
+    providerInfo?: {
+      providerId?: string | null;
+      email?: string | null;
+    }[];
+  };
+}
+
+export function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null): never {
+  const currentUser = auth?.currentUser;
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: currentUser?.uid,
+      email: currentUser?.email,
+      emailVerified: currentUser?.emailVerified,
+      isAnonymous: currentUser?.isAnonymous,
+      tenantId: currentUser?.tenantId,
+      providerInfo:
+        currentUser?.providerData?.map((provider) => ({
+          providerId: provider.providerId,
+          email: provider.email,
+        })) || [],
+    },
+    operationType,
+    path,
+  };
+  console.error('Firestore Error:', JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
+}
+
+// --- Connection Verification to Firestore ---
+export async function testFirestoreConnection(): Promise<void> {
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
-    return true;
-  } catch (err: unknown) {
-    if (err instanceof Error && err.message.includes('the client is offline')) {
-      console.warn('Firestore client offline status:', err.message);
+    console.log('[Firestore] Successfully verified connection to Firestore database:', firebaseConfig.firestoreDatabaseId);
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('the client is offline')) {
+      console.error('Please check your Firebase configuration.');
     }
-    return false;
   }
 }
-testFirestoreConnection().catch(() => {});
 
+// Automatically verify connection on boot
+if (typeof window !== 'undefined') {
+  testFirestoreConnection();
+}
+
+// --- Data Interfaces & Models ---
 export interface UserProfile {
   uid: string;
   email: string | null;
@@ -38,113 +149,135 @@ export interface UserProfile {
   spreadsheetId?: string;
   spreadsheetUrl?: string;
   driveFolderId?: string;
+  driveDbFileId?: string;
   driveScreenshotsFolderId?: string;
   driveBackupsFolderId?: string;
+  driveExportsFolderId?: string;
+  driveReportsFolderId?: string;
   createdAt: string;
   lastLoginAt: string;
 }
 
-export interface UserJournalData {
-  trades: Trade[];
-  accounts: Account[];
-  setups: Setup[];
-  goals: Goal[];
-  psychLogs: PsychologyLog[];
-  journals: JournalEntry[];
-  plan: TradingPlan;
+export interface UserWorkspaceData {
+  uid: string;
+  trades: any[];
+  accounts: any[];
+  setups: any[];
+  plan: any;
+  goals: any[];
+  psychLogs: any[];
+  journals: any[];
+  metadata?: any;
   updatedAt: string;
 }
 
-function sanitizeForFirestore<T>(data: T): T {
-  if (data === null || data === undefined) {
-    return null as unknown as T;
-  }
-  if (Array.isArray(data)) {
-    return data
-      .filter((item) => item !== undefined)
-      .map((item) => sanitizeForFirestore(item)) as unknown as T;
-  }
-  if (typeof data === 'object') {
-    const cleaned: Record<string, any> = {};
-    for (const [key, value] of Object.entries(data as Record<string, any>)) {
-      if (value !== undefined) {
-        cleaned[key] = sanitizeForFirestore(value);
-      }
-    }
-    return cleaned as T;
-  }
-  return data;
-}
+// --- Firestore CRUD Persistence Operations ---
 
-export async function getUserProfile(uid: string): Promise<UserProfile | null> {
+/**
+ * Saves or updates user profile in Firestore at /users/{uid}
+ */
+export async function saveUserProfileToFirestore(uid: string, profile: Partial<UserProfile>): Promise<void> {
+  const path = `users/${uid}`;
   try {
-    const userDoc = await getDoc(doc(db, 'users', uid));
-    if (userDoc.exists()) {
-      return userDoc.data() as UserProfile;
-    }
-    return null;
-  } catch (err) {
-    console.error('Error getting user profile from Firestore:', err);
-    return null;
+    const userRef = doc(db, 'users', uid);
+    const payload = {
+      ...profile,
+      uid,
+      lastLoginAt: new Date().toISOString(),
+    };
+    await setDoc(userRef, payload, { merge: true });
+    console.log(`[Firestore] Saved profile for user ${uid}`);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
 
-export async function saveUserProfile(profile: Partial<UserProfile> & { uid: string }): Promise<void> {
+/**
+ * Fetches user profile from Firestore at /users/{uid}
+ */
+export async function loadUserProfileFromFirestore(uid: string): Promise<UserProfile | null> {
+  const path = `users/${uid}`;
   try {
-    const ref = doc(db, 'users', profile.uid);
-    const snap = await getDoc(ref);
-    const sanitized = sanitizeForFirestore(profile);
+    const userRef = doc(db, 'users', uid);
+    const snap = await getDoc(userRef);
     if (snap.exists()) {
-      await updateDoc(ref, {
-        ...sanitized,
-        lastLoginAt: new Date().toISOString(),
-      });
-    } else {
-      await setDoc(ref, {
-        email: profile.email || '',
-        displayName: profile.displayName || 'Trader',
-        photoURL: profile.photoURL || '',
-        createdAt: new Date().toISOString(),
-        lastLoginAt: new Date().toISOString(),
-        ...sanitized,
-      });
-    }
-  } catch (err) {
-    console.error('Error saving user profile to Firestore:', err);
-  }
-}
-
-export async function getUserJournalData(uid: string): Promise<UserJournalData | null> {
-  try {
-    const journalDoc = await getDoc(doc(db, 'users', uid, 'data', 'journal'));
-    if (journalDoc.exists()) {
-      return journalDoc.data() as UserJournalData;
+      return snap.data() as UserProfile;
     }
     return null;
-  } catch (err) {
-    console.error('Error getting user journal data from Firestore:', err);
-    return null;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
   }
 }
 
-export async function saveUserJournalData(uid: string, data: Partial<UserJournalData>): Promise<void> {
+/**
+ * Persists the entire user workspace (trades, accounts, setups, plan, etc.) in Firestore at /users/{uid}/data/workspace
+ */
+export async function saveUserWorkspaceToFirestore(uid: string, workspaceData: Partial<UserWorkspaceData>): Promise<void> {
+  const path = `users/${uid}/data/workspace`;
   try {
-    const ref = doc(db, 'users', uid, 'data', 'journal');
-    const sanitizedData = sanitizeForFirestore(data);
-    await setDoc(
-      ref,
-      {
-        ...sanitizedData,
-        uid,
-        updatedAt: new Date().toISOString(),
-      },
-      { merge: true }
-    );
-  } catch (err) {
-    console.error('Error saving user journal data to Firestore:', err);
+    const workspaceRef = doc(db, 'users', uid, 'data', 'workspace');
+    const payload: UserWorkspaceData = {
+      uid,
+      trades: workspaceData.trades || [],
+      accounts: workspaceData.accounts || [],
+      setups: workspaceData.setups || [],
+      plan: workspaceData.plan || {},
+      goals: workspaceData.goals || [],
+      psychLogs: workspaceData.psychLogs || [],
+      journals: workspaceData.journals || [],
+      metadata: workspaceData.metadata || {},
+      updatedAt: new Date().toISOString(),
+    };
+    await setDoc(workspaceRef, payload, { merge: true });
+    console.log(`[Firestore] Successfully saved trading workspace for user ${uid} (${payload.trades.length} trades)`);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
 
-export { signInWithPopup, firebaseSignOut, onAuthStateChanged };
+/**
+ * Loads user workspace from Firestore at /users/{uid}/data/workspace
+ */
+export async function loadUserWorkspaceFromFirestore(uid: string): Promise<UserWorkspaceData | null> {
+  const path = `users/${uid}/data/workspace`;
+  try {
+    const workspaceRef = doc(db, 'users', uid, 'data', 'workspace');
+    const snap = await getDoc(workspaceRef);
+    if (snap.exists()) {
+      console.log(`[Firestore] Loaded workspace document for user ${uid}`);
+      return snap.data() as UserWorkspaceData;
+    }
+    return null;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+/**
+ * Listens for real-time Firestore updates on the user's workspace
+ */
+export function subscribeToUserWorkspace(
+  uid: string,
+  onData: (data: UserWorkspaceData) => void,
+  onError?: (err: any) => void
+): Unsubscribe {
+  const path = `users/${uid}/data/workspace`;
+  const workspaceRef = doc(db, 'users', uid, 'data', 'workspace');
+  return onSnapshot(
+    workspaceRef,
+    (snap) => {
+      if (snap.exists()) {
+        onData(snap.data() as UserWorkspaceData);
+      }
+    },
+    (error) => {
+      if (onError) {
+        onError(error);
+      }
+      handleFirestoreError(error, OperationType.GET, path);
+    }
+  );
+}
+
+export { signInWithPopup, firebaseSignOut, onAuthStateChanged, browserPopupRedirectResolver };
 export type { User };
-

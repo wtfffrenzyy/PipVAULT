@@ -1,10 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Calculator, Upload, Image as ImageIcon, CheckCircle2, AlertTriangle, ArrowRight, ShieldCheck, Crop, Edit3, Trash2, ShieldAlert, LogIn } from 'lucide-react';
+import { motion } from 'motion/react';
+import { Plus, Calculator, Upload, Image as ImageIcon, CheckCircle2, AlertTriangle, ArrowRight, ShieldCheck, Crop, Edit3, Trash2, ShieldAlert, LogIn, Tag, Hash, X } from 'lucide-react';
 import { Trade, AssetClass, TradeDirection, SessionName, TimeFrame, Account, TradingPlan, Setup } from '../../types';
 import { generateUUID } from '../../utils/uuid';
 import { ScreenshotAnnotator } from '../ScreenshotAnnotator';
 import { AccountRequiredModal } from '../AccountRequiredModal';
 import { ConfirmTradeModal } from '../ConfirmTradeModal';
+import { containerVariants, itemVariants } from '../../utils/motionVariants';
 
 interface AddTradeViewProps {
   account: Account;
@@ -57,6 +59,44 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
   const [whatHappened, setWhatHappened] = useState('');
   const [lessonLearned, setLessonLearned] = useState('');
   const [mistakes, setMistakes] = useState<string[]>([]);
+  const [tags, setTags] = useState<string[]>([]);
+  const [tagInput, setTagInput] = useState('');
+
+  const normalizeTag = (raw: string) => {
+    let clean = raw.trim().replace(/^#+/, '').trim();
+    if (!clean) return '';
+    clean = clean.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9\-_]/g, '');
+    return clean ? `#${clean}` : '';
+  };
+
+  const handleAddTag = (tagToAdd?: string) => {
+    const formatted = normalizeTag(tagToAdd || tagInput);
+    if (formatted && !tags.includes(formatted)) {
+      setTags([...tags, formatted]);
+    }
+    if (!tagToAdd) {
+      setTagInput('');
+    }
+  };
+
+  const handleRemoveTag = (tagToRemove: string) => {
+    setTags(tags.filter((t) => t !== tagToRemove));
+  };
+
+  const POPULAR_TAGS = [
+    '#market-volatile',
+    '#session-london',
+    '#session-ny',
+    '#session-asia',
+    '#high-impact-news',
+    '#liquidity-grab',
+    '#fvg-retest',
+    '#trend-continuation',
+    '#range-bound',
+    '#a-plus-setup',
+    '#fomo-warning',
+    '#breakeven',
+  ];
 
   // Account check modal state & Trade confirmation state
   const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
@@ -261,6 +301,7 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
         focus: 5,
       },
       mistakes,
+      tags,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       syncStatus: 'synced',
@@ -292,7 +333,12 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
   };
 
   return (
-    <div className="p-4 sm:p-6 max-w-7xl mx-auto font-sans text-[#f5f5f5]">
+    <motion.div
+      variants={containerVariants}
+      initial="hidden"
+      animate="show"
+      className="p-4 sm:p-6 max-w-7xl mx-auto font-sans text-[#f5f5f5]"
+    >
       {/* Confirmation Modal to Log Trade */}
       {pendingTrade && (
         <ConfirmTradeModal
@@ -342,7 +388,10 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
 
       {/* Account Notice Banner if not logged in or no accounts */}
       {(!isLoggedIn || accounts.length === 0) && (
-        <div className="mb-6 p-4 rounded-2xl bg-[#18181b] border border-[rgba(255,255,255,0.08)] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-lg">
+        <motion.div
+          variants={itemVariants}
+          className="mb-6 p-4 rounded-2xl glass-card flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-lg"
+        >
           <div className="flex items-center gap-3">
             <div className="p-2 rounded-xl bg-[#1f1f23] text-[#f5f5f5]">
               <ShieldAlert className="w-5 h-5" />
@@ -358,49 +407,61 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
               </div>
             </div>
           </div>
-          <button
+          <motion.button
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.97 }}
             type="button"
             onClick={() => setIsAccountModalOpen(true)}
-            className="px-4 py-2 rounded-xl bg-[#e5e5e5] hover:bg-[#f0f0f0] text-[#0a0a0b] text-xs font-bold shadow-sm flex items-center gap-1.5 transition-all whitespace-nowrap"
+            className="px-4 py-2 rounded-xl bg-[#e5e5e5] hover:bg-[#f0f0f0] text-[#0a0a0b] text-xs font-bold shadow-sm flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer"
           >
             <LogIn className="w-3.5 h-3.5" />
             <span>{!isLoggedIn ? 'Sign In / Create Account' : 'Create Trading Account'}</span>
-          </button>
-        </div>
+          </motion.button>
+        </motion.div>
       )}
 
       <form onSubmit={handleSubmit} className="space-y-6">
         {/* Top Header */}
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between bg-[#18181b] border border-[rgba(255,255,255,0.08)] rounded-2xl p-5 shadow-xl gap-4">
+        <motion.div
+          variants={itemVariants}
+          className="flex flex-col sm:flex-row items-start sm:items-center justify-between glass-card rounded-2xl p-5 shadow-xl gap-4"
+        >
           <div>
             <h2 className="text-lg sm:text-xl font-bold text-white">Add New Trade Execution</h2>
             <p className="text-xs text-[#9ca3af] mt-1">Record trade parameters while details are fresh.</p>
           </div>
           <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
-            <button
+            <motion.button
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.97 }}
               type="button"
               onClick={onNavigateOverview}
-              className="px-4 py-2 rounded-xl bg-[#1f1f23] hover:bg-[#26262b] border border-[rgba(255,255,255,0.08)] text-[#9ca3af] hover:text-white text-xs font-semibold transition-colors"
+              className="px-4 py-2 rounded-xl bg-[#1f1f23] hover:bg-[#26262b] border border-[rgba(255,255,255,0.08)] text-[#9ca3af] hover:text-white text-xs font-semibold transition-colors cursor-pointer"
             >
               Cancel
-            </button>
-            <button
+            </motion.button>
+            <motion.button
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.97 }}
               type="submit"
-              className="px-6 py-2 rounded-xl bg-[#e5e5e5] hover:bg-[#f0f0f0] text-[#0a0a0b] text-xs font-bold shadow-sm transition-all"
+              className="px-6 py-2 rounded-xl bg-[#e5e5e5] hover:bg-[#f0f0f0] text-[#0a0a0b] text-xs font-bold shadow-sm transition-all cursor-pointer"
             >
               Save Trade
-            </button>
+            </motion.button>
           </div>
-        </div>
+        </motion.div>
 
         {/* Multi-column Grid Layout */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Left 2 columns: Execution details */}
           <div className="lg:col-span-2 space-y-6">
             {/* Form Section 1: Trade Info */}
-            <div className="bg-[#18181b] border border-[rgba(255,255,255,0.08)] rounded-2xl p-4 sm:p-6 space-y-4 shadow-xl">
+            <motion.div
+              variants={itemVariants}
+              className="glass-card rounded-2xl p-4 sm:p-6 space-y-4 shadow-xl"
+            >
               <div className="flex items-center justify-between">
-                <div className="text-[11px] font-bold text-[#8b8b93] uppercase tracking-wider">1. Trade Parameters</div>
+                <div className="text-[11px] font-bold text-[#9ca3af] uppercase tracking-wider">1. Trade Parameters</div>
                 
                 {/* Account Selection */}
                 {accounts.length > 0 && (
@@ -550,11 +611,14 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
                   />
                 </div>
               </div>
-            </div>
+            </motion.div>
 
             {/* Form Section 2: Strategy & Context */}
-            <div className="bg-[#18181b] border border-[rgba(255,255,255,0.08)] rounded-2xl p-4 sm:p-6 space-y-4 shadow-xl">
-              <div className="text-[11px] font-bold text-[#8b8b93] uppercase tracking-wider">2. Strategy & Market Context</div>
+            <motion.div
+              variants={itemVariants}
+              className="glass-card rounded-2xl p-4 sm:p-6 space-y-4 shadow-xl"
+            >
+              <div className="text-[11px] font-bold text-[#9ca3af] uppercase tracking-wider">2. Strategy & Market Context</div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
                 <div>
@@ -667,13 +731,104 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
                   />
                 </div>
               </div>
-            </div>
+
+              {/* Custom Tags Section */}
+              <div className="pt-3 border-t border-[rgba(255,255,255,0.08)] space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <label className="text-[11px] font-semibold text-[#9ca3af] flex items-center gap-1.5">
+                    <Tag className="w-3.5 h-3.5 text-[#38bdf8]" />
+                    <span>Custom Trade Tags</span>
+                  </label>
+                  <span className="text-[10px] text-[#6b7280]">e.g. #market-volatile, #session-london</span>
+                </div>
+
+                <div className="flex gap-2">
+                  <div className="relative flex-1">
+                    <Hash className="w-3.5 h-3.5 text-[#6b7280] absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={tagInput}
+                      onChange={(e) => setTagInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddTag();
+                        }
+                      }}
+                      placeholder="Type custom tag (e.g. market-volatile, session-london) & press Enter..."
+                      className="w-full bg-[#1f1f23] border border-[rgba(255,255,255,0.08)] rounded-xl pl-8 pr-3 py-2 text-xs text-[#f5f5f5] placeholder-[#6b7280] focus:outline-none focus:border-[rgba(56,189,248,0.4)]"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleAddTag()}
+                    className="px-3.5 py-2 rounded-xl bg-[#27272a] hover:bg-[#323238] border border-[rgba(255,255,255,0.1)] text-[#f5f5f5] text-xs font-semibold flex items-center gap-1 transition-colors"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add</span>
+                  </button>
+                </div>
+
+                {/* Attached Tags */}
+                {tags.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                    <span className="text-[10px] text-[#9ca3af] font-semibold mr-1">Attached:</span>
+                    {tags.map((t) => (
+                      <span
+                        key={t}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[rgba(56,189,248,0.12)] border border-[rgba(56,189,248,0.3)] text-[#38bdf8] text-xs font-semibold group animate-fade-in"
+                      >
+                        <span>{t}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveTag(t)}
+                          className="hover:text-white p-0.5 rounded transition-colors"
+                          title="Remove tag"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {/* Suggested Quick Tags */}
+                <div className="pt-1">
+                  <div className="text-[10px] text-[#6b7280] font-semibold mb-1.5">Quick Suggestions:</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {POPULAR_TAGS.map((t) => {
+                      const isSelected = tags.includes(t);
+                      return (
+                        <button
+                          key={t}
+                          type="button"
+                          onClick={() => {
+                            if (isSelected) handleRemoveTag(t);
+                            else handleAddTag(t);
+                          }}
+                          className={`text-[10px] px-2 py-0.5 rounded-lg border font-mono transition-colors ${
+                            isSelected
+                              ? 'bg-[rgba(56,189,248,0.2)] border-[#38bdf8] text-[#7dd3fc]'
+                              : 'bg-[#18181b] border-[rgba(255,255,255,0.06)] text-[#9ca3af] hover:text-white hover:border-[rgba(255,255,255,0.15)]'
+                          }`}
+                        >
+                          {isSelected ? `✓ ${t}` : `+ ${t}`}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </motion.div>
 
             {/* Form Section 3: Screenshots */}
-            <div className="bg-[#18181b] border border-[rgba(255,255,255,0.08)] rounded-2xl p-4 sm:p-6 space-y-4 shadow-xl">
+            <motion.div
+              variants={itemVariants}
+              className="glass-card rounded-2xl p-4 sm:p-6 space-y-4 shadow-xl"
+            >
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <div className="text-[11px] font-bold text-[#8b8b93] uppercase tracking-wider">3. Trade Screenshots & Chart Phasing</div>
+                  <div className="text-[11px] font-bold text-[#9ca3af] uppercase tracking-wider">3. Trade Screenshots & Chart Phasing</div>
                   <div className="text-[11px] text-[#9ca3af] mt-0.5">Attach your Before Entry, Entry, and Exit chart setups</div>
                 </div>
 
@@ -799,13 +954,16 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
                   ))}
                 </div>
               )}
-            </div>
+            </motion.div>
           </div>
 
           {/* Right column: Live Risk Calculator & Plan Checks */}
           <div className="space-y-6">
             {/* Live Risk Calculator Panel */}
-            <div className="bg-[#18181b] border border-[rgba(255,255,255,0.08)] rounded-2xl p-4 sm:p-6 space-y-4 lg:sticky lg:top-20 shadow-xl">
+            <motion.div
+              variants={itemVariants}
+              className="glass-card rounded-2xl p-4 sm:p-6 space-y-4 lg:sticky lg:top-20 shadow-xl"
+            >
               <div className="flex items-center justify-between border-b border-[rgba(255,255,255,0.08)] pb-3">
                 <div className="text-[11px] font-bold text-[#8b8b93] uppercase tracking-wider flex items-center gap-2">
                   <Calculator className="w-4 h-4 text-[#9ca3af]" />
@@ -817,33 +975,33 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
               </div>
 
               <div className="space-y-3">
-                <div className="flex items-center justify-between p-3 rounded-xl bg-[#1f1f23] border border-[rgba(255,255,255,0.08)]">
+                <div className="flex items-center justify-between p-3 rounded-xl bg-[#1f1f23]/80 border border-[rgba(255,255,255,0.08)]">
                   <span className="text-xs text-[#9ca3af]">Risk Amount:</span>
                   <span className="font-mono font-bold text-[#ef4444] text-sm">
                     ${dollarRisk.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between p-3 rounded-xl bg-[#1f1f23] border border-[rgba(255,255,255,0.08)]">
+                <div className="flex items-center justify-between p-3 rounded-xl bg-[#1f1f23]/80 border border-[rgba(255,255,255,0.08)]">
                   <span className="text-xs text-[#9ca3af]">Potential Reward:</span>
                   <span className="font-mono font-bold text-[#22c55e] text-sm">
                     ${dollarReward.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between p-3 rounded-xl bg-[#1f1f23] border border-[rgba(255,255,255,0.08)]">
+                <div className="flex items-center justify-between p-3 rounded-xl bg-[#1f1f23]/80 border border-[rgba(255,255,255,0.08)]">
                   <span className="text-xs text-[#9ca3af]">Risk / Reward Ratio:</span>
                   <span className="font-mono font-bold text-white text-sm">1 : {rrRatio.toFixed(2)}</span>
                 </div>
 
-                <div className="flex items-center justify-between p-3 rounded-xl bg-[#1f1f23] border border-[rgba(255,255,255,0.08)]">
+                <div className="flex items-center justify-between p-3 rounded-xl bg-[#1f1f23]/80 border border-[rgba(255,255,255,0.08)]">
                   <span className="text-xs text-[#9ca3af]">Account Risk %:</span>
                   <span className={`font-mono font-bold text-sm ${isRiskViolation ? 'text-[#ef4444]' : 'text-[#f5f5f5]'}`}>
                     {riskPercent.toFixed(2)}%
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between p-3.5 rounded-xl bg-[#131315] border border-[rgba(255,255,255,0.08)]">
+                <div className="flex items-center justify-between p-3.5 rounded-xl bg-[#131315]/80 border border-[rgba(255,255,255,0.08)]">
                   <span className="text-xs font-bold text-[#f5f5f5]">
                     {hasExitData ? 'Realized Net P&L:' : hasRewardData ? 'Projected Net P&L (TP):' : 'Expected Net P&L:'}
                   </span>
@@ -879,7 +1037,7 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
                           if (active) setMistakes(mistakes.filter((item) => item !== m));
                           else setMistakes([...mistakes, m]);
                         }}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
                           active ? 'bg-[rgba(239,68,68,0.15)] border-[rgba(239,68,68,0.4)] text-[#ef4444]' : 'bg-[#1f1f23] border-[rgba(255,255,255,0.08)] text-[#9ca3af] hover:text-white'
                         }`}
                       >
@@ -889,10 +1047,10 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
                   })}
                 </div>
               </div>
-            </div>
+            </motion.div>
           </div>
         </div>
       </form>
-    </div>
+    </motion.div>
   );
 };

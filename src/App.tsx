@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { CommandPalette } from './components/CommandPalette';
@@ -6,6 +6,9 @@ import { TradeDetailModal } from './components/TradeDetailModal';
 import { AuthModal } from './components/AuthModal';
 import { AboutModal } from './components/AboutModal';
 import { LoginGate } from './components/LoginGate';
+import { LandingPage } from './components/LandingPage';
+import { LandingIntroSequence } from './components/LandingIntroSequence';
+import { ConfirmationModal } from './components/ConfirmationModal';
 
 import { OverviewView } from './components/views/OverviewView';
 import { TradesView } from './components/views/TradesView';
@@ -13,6 +16,7 @@ import { AddTradeView } from './components/views/AddTradeView';
 import { AnalyticsView } from './components/views/AnalyticsView';
 import { CalendarView } from './components/views/CalendarView';
 import { PsychologyView } from './components/views/PsychologyView';
+import { MindsetLogsView } from './components/views/MindsetLogsView';
 import { SetupsView } from './components/views/SetupsView';
 import { TradingPlanView } from './components/views/TradingPlanView';
 import { JournalView } from './components/views/JournalView';
@@ -21,12 +25,35 @@ import { AccountsView } from './components/views/AccountsView';
 import { GoalsView } from './components/views/GoalsView';
 import { SettingsView } from './components/views/SettingsView';
 import { ChatbotView } from './components/views/ChatbotView';
+import { NewsView } from './components/views/NewsView';
+import { AdminConsoleView } from './components/views/AdminConsoleView';
 import { CoachDrawer } from './components/CoachDrawer';
 
 import { repository } from './services/repository';
 import { ActiveView, Trade, Account } from './types';
 import { LayoutDashboard, List, Plus, BarChart3, Calendar, CheckCircle2, AlertCircle, RefreshCw, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+
+const VALID_VIEWS: ActiveView[] = [
+  'landing',
+  'overview',
+  'news',
+  'trades',
+  'add-trade',
+  'analytics',
+  'calendar',
+  'psychology',
+  'mindset-logs',
+  'setups',
+  'trading-plan',
+  'journal',
+  'prop-firm',
+  'accounts',
+  'goals',
+  'chatbot',
+  'settings',
+  'admin',
+];
 
 export default function App() {
   const [activeView, setActiveView] = useState<ActiveView>('overview');
@@ -39,31 +66,212 @@ export default function App() {
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isAboutModalOpen, setIsAboutModalOpen] = useState(false);
+  const [showReconnectPrompt, setShowReconnectPrompt] = useState(false);
+  const [reconnectReason, setReconnectReason] = useState<string>('');
   const [toast, setToast] = useState<{ type: 'info' | 'success' | 'error'; message: string } | null>(null);
+  const [tradePendingDelete, setTradePendingDelete] = useState<Trade | null>(null);
 
-  const handleOpenCoach = (trade?: Trade | null, prompt?: string) => {
+  // Synchronization refs for popstate and back-button history navigation
+  const activeViewRef = useRef<ActiveView>(activeView);
+  activeViewRef.current = activeView;
+
+  const selectedTradeRef = useRef<Trade | null>(selectedTrade);
+  selectedTradeRef.current = selectedTrade;
+
+  const isCoachDrawerOpenRef = useRef(isCoachDrawerOpen);
+  isCoachDrawerOpenRef.current = isCoachDrawerOpen;
+
+  const isCommandPaletteOpenRef = useRef(isCommandPaletteOpen);
+  isCommandPaletteOpenRef.current = isCommandPaletteOpen;
+
+  const isAuthModalOpenRef = useRef(isAuthModalOpen);
+  isAuthModalOpenRef.current = isAuthModalOpen;
+
+  const isAboutModalOpenRef = useRef(isAboutModalOpen);
+  isAboutModalOpenRef.current = isAboutModalOpen;
+
+  const isMobileSidebarOpenRef = useRef(isMobileSidebarOpen);
+  isMobileSidebarOpenRef.current = isMobileSidebarOpen;
+
+  // View navigation handler with browser history support
+  const handleNavigateView = useCallback((newView: ActiveView, replace = false) => {
+    if (newView === activeViewRef.current) return;
+
+    // Close transient modals/drawers when navigating views
+    if (selectedTradeRef.current) setSelectedTrade(null);
+    if (isCoachDrawerOpenRef.current) setIsCoachDrawerOpen(false);
+    if (isCommandPaletteOpenRef.current) setIsCommandPaletteOpen(false);
+    if (isAuthModalOpenRef.current) setIsAuthModalOpen(false);
+    if (isAboutModalOpenRef.current) setIsAboutModalOpen(false);
+    if (isMobileSidebarOpenRef.current) setIsMobileSidebarOpen(false);
+
+    if (replace) {
+      window.history.replaceState({ view: newView }, '', `#${newView}`);
+    } else {
+      window.history.pushState({ view: newView }, '', `#${newView}`);
+    }
+    setActiveView(newView);
+  }, []);
+
+  const handleSelectTrade = useCallback((trade: Trade | null) => {
+    setSelectedTrade(trade);
+    if (trade) {
+      window.history.pushState(
+        { view: activeViewRef.current, modal: 'trade', tradeId: trade.id },
+        '',
+        `#${activeViewRef.current}?trade=${trade.id}`
+      );
+    }
+  }, []);
+
+  const handleOpenCoach = useCallback((trade?: Trade | null, prompt?: string) => {
     setCoachSelectedTrade(trade || null);
     setCoachInitialPrompt(prompt);
     setIsCoachDrawerOpen(true);
-  };
+    window.history.pushState(
+      { view: activeViewRef.current, drawer: 'coach' },
+      '',
+      `#${activeViewRef.current}?coach=1`
+    );
+  }, []);
+
+  const handleOpenCommandPalette = useCallback(() => {
+    setIsCommandPaletteOpen(true);
+    window.history.pushState(
+      { view: activeViewRef.current, modal: 'palette' },
+      '',
+      `#${activeViewRef.current}?palette=1`
+    );
+  }, []);
+
+  const handleOpenAuthModal = useCallback(() => {
+    setIsAuthModalOpen(true);
+    window.history.pushState(
+      { view: activeViewRef.current, modal: 'auth' },
+      '',
+      `#${activeViewRef.current}?auth=1`
+    );
+  }, []);
+
+  const handleOpenAboutModal = useCallback(() => {
+    setIsAboutModalOpen(true);
+    window.history.pushState(
+      { view: activeViewRef.current, modal: 'about' },
+      '',
+      `#${activeViewRef.current}?about=1`
+    );
+  }, []);
+
+  const handleGoBack = useCallback(() => {
+    // If any modal/drawer is open, back closes it
+    if (selectedTradeRef.current) {
+      setSelectedTrade(null);
+      return;
+    }
+    if (isCoachDrawerOpenRef.current) {
+      setIsCoachDrawerOpen(false);
+      return;
+    }
+    if (isCommandPaletteOpenRef.current) {
+      setIsCommandPaletteOpen(false);
+      return;
+    }
+    if (isAuthModalOpenRef.current) {
+      setIsAuthModalOpen(false);
+      return;
+    }
+    if (isAboutModalOpenRef.current) {
+      setIsAboutModalOpen(false);
+      return;
+    }
+    if (isMobileSidebarOpenRef.current) {
+      setIsMobileSidebarOpen(false);
+      return;
+    }
+
+    // Otherwise navigate back in browser history
+    if (window.history.length > 1) {
+      window.history.back();
+    } else if (activeViewRef.current !== 'overview') {
+      handleNavigateView('overview');
+    }
+  }, [handleNavigateView]);
+
+  // Set up popstate and initial hash router
+  useEffect(() => {
+    const rawHash = window.location.hash.replace('#', '').split('?')[0] as ActiveView;
+    const initialView = VALID_VIEWS.includes(rawHash) ? rawHash : 'overview';
+    setActiveView(initialView);
+    window.history.replaceState({ view: initialView, isRoot: true }, '', `#${initialView}`);
+
+    const handlePopState = (e: PopStateEvent) => {
+      // Priority 1: If any overlay / modal / drawer is open, close it on back
+      if (selectedTradeRef.current) {
+        setSelectedTrade(null);
+        return;
+      }
+      if (isCoachDrawerOpenRef.current) {
+        setIsCoachDrawerOpen(false);
+        return;
+      }
+      if (isCommandPaletteOpenRef.current) {
+        setIsCommandPaletteOpen(false);
+        return;
+      }
+      if (isAuthModalOpenRef.current) {
+        setIsAuthModalOpen(false);
+        return;
+      }
+      if (isAboutModalOpenRef.current) {
+        setIsAboutModalOpen(false);
+        return;
+      }
+      if (isMobileSidebarOpenRef.current) {
+        setIsMobileSidebarOpen(false);
+        return;
+      }
+
+      // Priority 2: Restore view from state or URL hash
+      const state = e.state;
+      if (state && state.view && VALID_VIEWS.includes(state.view)) {
+        setActiveView(state.view);
+      } else {
+        const hash = window.location.hash.replace('#', '').split('?')[0] as ActiveView;
+        if (VALID_VIEWS.includes(hash)) {
+          setActiveView(hash);
+        } else {
+          setActiveView('overview');
+          window.history.replaceState({ view: 'overview', isRoot: true }, '', '#overview');
+        }
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
-    const saved = localStorage.getItem('surgex_theme') || localStorage.getItem('frenzy_journal_theme');
+    const saved = localStorage.getItem('surgex_theme') || localStorage.getItem('frenzy_journal_theme') || localStorage.getItem('pipvault_theme');
     return (saved as 'dark' | 'light') || 'dark';
   });
 
   useEffect(() => {
     localStorage.setItem('surgex_theme', theme);
+    localStorage.setItem('pipvault_theme', theme);
     if (theme === 'dark') {
       document.documentElement.classList.add('dark');
+      document.documentElement.classList.remove('light');
+      document.documentElement.setAttribute('data-theme', 'dark');
     } else {
+      document.documentElement.classList.add('light');
       document.documentElement.classList.remove('dark');
+      document.documentElement.setAttribute('data-theme', 'light');
     }
   }, [theme]);
 
   const handleAuditTradeWithAi = (trade: Trade) => {
     setSelectedTradeForAudit(trade);
-    setActiveView('chatbot');
+    handleNavigateView('chatbot');
   };
 
   // Toast timer auto-dismiss
@@ -98,11 +306,30 @@ export default function App() {
       setGoals(repository.getGoals());
       setPsychLogs(repository.getPsychologyLogs());
       setJournals(repository.getJournals());
-      setMetadata(repository.getMetadata());
+      const currentMeta = repository.getMetadata();
+      setMetadata(currentMeta);
       setSyncStatus(repository.getSyncStatus());
+      if (currentMeta.needsReconnect) {
+        setShowReconnectPrompt(true);
+        if (currentMeta.reconnectReason) {
+          setReconnectReason(currentMeta.reconnectReason);
+        }
+      }
     });
 
-    return () => unsubscribe();
+    const unsubscribeReconnect = repository.onReconnectRequired((reason, status) => {
+      setShowReconnectPrompt(true);
+      setReconnectReason(reason || `Google Drive authentication required (HTTP ${status || 401})`);
+      setToast({
+        type: 'error',
+        message: 'Google Drive connection requires re-authentication. Please click Reconnect Google Drive.',
+      });
+    });
+
+    return () => {
+      unsubscribe();
+      unsubscribeReconnect();
+    };
   }, []);
 
   const handleSelectAccount = (idOrAccount: string | Account) => {
@@ -126,10 +353,48 @@ export default function App() {
   };
 
   const handleDeleteTrade = (id: string) => {
+    const trade = trades.find((t) => t.id === id);
+    if (trade) {
+      setTradePendingDelete(trade);
+    } else {
+      // Fallback trade object if not immediately found in active cache
+      setTradePendingDelete({
+        id,
+        instrument: 'Selected trade',
+        direction: 'BUY',
+        netPnL: 0,
+        assetClass: 'Forex',
+        entryDate: '',
+        date: '',
+        session: 'London',
+        setup: '',
+        timeframe: '',
+        entryPrice: 0,
+        stopLoss: 0,
+        takeProfit: 0,
+        quantity: 0,
+        status: 'CLOSED',
+        outcome: 'BE',
+        mistakes: [],
+      } as unknown as Trade);
+    }
+  };
+
+  const handleConfirmDeleteTrade = () => {
+    if (!tradePendingDelete) return;
+    const id = tradePendingDelete.id;
+    const instrument = tradePendingDelete.instrument;
+
     repository.deleteTrade(id);
+
+    if (selectedTrade?.id === id) {
+      setSelectedTrade(null);
+    }
+
+    setTradePendingDelete(null);
     setToast({
       type: 'info',
-      message: 'Trade removed from log.',
+      message: instrument && instrument !== 'Selected trade' ? `Trade for ${instrument} deleted.` : 'Trade removed from log.',
     });
   };
 
@@ -137,8 +402,30 @@ export default function App() {
     return await repository.loginWithGoogle();
   };
 
+  const handleReconnectGoogle = async () => {
+    setToast({
+      type: 'info',
+      message: 'Reconnecting Google Drive & Sheets...',
+    });
+    const success = await repository.loginWithGoogle();
+    if (success) {
+      setShowReconnectPrompt(false);
+      setToast({
+        type: 'success',
+        message: 'Google Drive & Sheets successfully reconnected!',
+      });
+      await repository.syncNow();
+    } else {
+      setToast({
+        type: 'error',
+        message: 'Could not complete Google reconnection. Please try again.',
+      });
+    }
+  };
+
   const handleLogoutGoogle = async () => {
     await repository.logoutGoogle();
+    setShowReconnectPrompt(false);
     setToast({
       type: 'info',
       message: 'Signed out of Google account.',
@@ -147,7 +434,7 @@ export default function App() {
 
   const handleTriggerSync = async () => {
     if (!metadata.isLoggedIn) {
-      setIsAuthModalOpen(true);
+      handleOpenAuthModal();
       return;
     }
 
@@ -171,12 +458,54 @@ export default function App() {
     return res;
   };
 
+  if (metadata.authLoading && !metadata.isLoggedIn) {
+    return (
+      <div className="min-h-screen bg-[#0a0a0b] text-[#f5f5f5] flex flex-col items-center justify-center font-sans p-6">
+        <div className="flex flex-col items-center space-y-4 text-center">
+          <div className="w-14 h-14 rounded-2xl bg-neutral-900 border border-neutral-700/80 flex items-center justify-center shadow-2xl shadow-black/80">
+            <RefreshCw className="w-6 h-6 text-emerald-400 animate-spin" />
+          </div>
+          <div>
+            <h2 className="text-xl font-bold tracking-tight text-white">PipVAULT</h2>
+            <p className="text-xs text-neutral-400 mt-1">Restoring verified cloud session...</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (!metadata.isLoggedIn) {
-    return <LoginGate onSignInWithGoogle={handleConnectGoogle} />;
+    return (
+      <LandingIntroSequence>
+        <LandingPage
+          onSignInWithGoogle={handleConnectGoogle}
+          onExploreAsGuest={() => {
+            repository.updateMetadata({ isLoggedIn: true });
+          }}
+          isLoggedIn={false}
+        />
+      </LandingIntroSequence>
+    );
+  }
+
+  if (activeView === 'landing') {
+    return (
+      <LandingIntroSequence>
+        <LandingPage
+          isLoggedIn={metadata.isLoggedIn}
+          onOpenDashboard={() => handleNavigateView('overview')}
+          onSignInWithGoogle={handleConnectGoogle}
+          onExploreAsGuest={() => {
+            repository.updateMetadata({ isLoggedIn: true });
+            handleNavigateView('overview');
+          }}
+        />
+      </LandingIntroSequence>
+    );
   }
 
   return (
-    <div className="min-h-screen flex selection:bg-neutral-700 selection:text-white font-sans bg-[#0a0a0b] text-[#f5f5f5] dark">
+    <div className={`min-h-screen flex selection:bg-neutral-500 selection:text-white font-sans ${theme === 'dark' ? 'bg-[#0a0a0b] text-[#f5f5f5] dark' : 'bg-[#f8fafc] text-[#0f172a] light'}`}>
       {/* Real-time Global Sync Toast Notification */}
       {toast && (
         <div className="fixed top-20 right-4 sm:right-6 z-50 animate-bounce-short">
@@ -219,7 +548,7 @@ export default function App() {
       {/* High Density Navigation Sidebar */}
       <Sidebar
         activeView={activeView}
-        setActiveView={setActiveView}
+        setActiveView={handleNavigateView}
         accounts={accounts}
         activeAccount={activeAccount}
         onSelectAccount={handleSelectAccount}
@@ -227,18 +556,61 @@ export default function App() {
         syncStatus={syncStatus}
         isMobileOpen={isMobileSidebarOpen}
         onCloseMobile={() => setIsMobileSidebarOpen(false)}
-        onOpenAuthModal={() => setIsAuthModalOpen(true)}
-        onOpenAboutModal={() => setIsAboutModalOpen(true)}
+        onOpenAuthModal={handleOpenAuthModal}
+        onOpenAboutModal={handleOpenAboutModal}
         onTriggerSync={handleTriggerSync}
         onConnectGoogle={handleConnectGoogle}
       />
 
       {/* Main Content Workspace */}
       <div className="flex-1 flex flex-col min-w-0 overflow-x-hidden">
+        {/* Reconnect Google Drive Prompt Banner */}
+        {(showReconnectPrompt || metadata.needsReconnect) && (
+          <div
+            id="reconnect-google-drive-banner"
+            className="bg-amber-950/90 border-b border-amber-500/40 px-4 py-2.5 text-xs text-amber-200 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-40 backdrop-blur-md shadow-lg shadow-black/40"
+          >
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 animate-pulse" />
+              <div className="truncate">
+                <strong className="text-amber-300 mr-1.5">Action Required:</strong>
+                <span>
+                  {reconnectReason ||
+                    metadata.reconnectReason ||
+                    'Google Drive session requires re-authentication (HTTP 401/424). Reconnect to continue syncing.'}
+                </span>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                id="banner-reconnect-google-btn"
+                onClick={handleReconnectGoogle}
+                className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 active:scale-95 text-black font-bold rounded-lg text-xs transition-all flex items-center gap-1.5 shadow-sm cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                Reconnect Google Drive
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowReconnectPrompt(false);
+                  repository.clearReconnectRequired();
+                }}
+                className="p-1 text-amber-400/70 hover:text-amber-200 rounded transition-colors cursor-pointer"
+                title="Dismiss prompt"
+                aria-label="Dismiss banner"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Top Header Bar */}
         <TopBar
           activeView={activeView}
-          setActiveView={setActiveView}
+          setActiveView={handleNavigateView}
           accounts={accounts}
           activeAccount={activeAccount}
           onSelectAccount={handleSelectAccount}
@@ -246,9 +618,9 @@ export default function App() {
           metadata={metadata}
           theme={theme}
           setTheme={setTheme}
-          onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
+          onOpenCommandPalette={handleOpenCommandPalette}
           onToggleMobileSidebar={() => setIsMobileSidebarOpen(!isMobileSidebarOpen)}
-          onOpenAuthModal={() => setIsAuthModalOpen(true)}
+          onOpenAuthModal={handleOpenAuthModal}
           onTriggerSync={handleTriggerSync}
         />
 
@@ -268,10 +640,10 @@ export default function App() {
                   trades={trades}
                   account={activeAccount}
                   psychLogs={psychLogs}
-                  onSelectTrade={(t) => setSelectedTrade(t)}
-                  onNavigateAddTrade={() => setActiveView('add-trade')}
-                  onNavigateTrades={() => setActiveView('trades')}
-                  onNavigatePsychology={() => setActiveView('psychology')}
+                  onSelectTrade={handleSelectTrade}
+                  onNavigateAddTrade={() => handleNavigateView('add-trade')}
+                  onNavigateTrades={() => handleNavigateView('trades')}
+                  onNavigatePsychology={() => handleNavigateView('psychology')}
                   onAskCoach={handleOpenCoach}
                 />
               )}
@@ -279,9 +651,16 @@ export default function App() {
               {activeView === 'trades' && (
                 <TradesView
                   trades={trades}
-                  onSelectTrade={(t) => setSelectedTrade(t)}
-                  onNavigateAddTrade={() => setActiveView('add-trade')}
+                  onSelectTrade={handleSelectTrade}
+                  onNavigateAddTrade={() => handleNavigateView('add-trade')}
                   onDeleteTrade={handleDeleteTrade}
+                  onBulkDeleteTrades={(ids) => {
+                    repository.bulkDeleteTrades(ids);
+                    setToast({
+                      type: 'info',
+                      message: `Deleted ${ids.length} trades.`,
+                    });
+                  }}
                   onAuditTradeWithAi={handleAuditTradeWithAi}
                   onAskCoach={handleOpenCoach}
                 />
@@ -305,6 +684,13 @@ export default function App() {
                 />
               )}
 
+              {activeView === 'news' && (
+                <NewsView
+                  onNavigateAddTrade={() => handleNavigateView('add-trade')}
+                  onAskCoach={(prompt) => handleOpenCoach(null, prompt)}
+                />
+              )}
+
               {activeView === 'add-trade' && (
                 <AddTradeView
                   account={activeAccount}
@@ -313,7 +699,7 @@ export default function App() {
                   setups={setups}
                   isLoggedIn={metadata.isLoggedIn}
                   onSaveTrade={handleSaveTrade}
-                  onNavigateOverview={() => setActiveView('overview')}
+                  onNavigateOverview={() => handleNavigateView('overview')}
                   onSignInWithGoogle={handleConnectGoogle}
                   onCreateTradingAccount={(acc) => repository.addAccount(acc)}
                   onSelectAccount={handleSelectAccount}
@@ -325,7 +711,7 @@ export default function App() {
                 <AnalyticsView
                   trades={trades}
                   account={activeAccount}
-                  onSelectTrade={(t) => setSelectedTrade(t)}
+                  onSelectTrade={handleSelectTrade}
                   traderName={metadata.userName}
                 />
               )}
@@ -333,18 +719,24 @@ export default function App() {
               {activeView === 'calendar' && (
                 <CalendarView
                   trades={trades}
-                  onSelectTrade={(t) => setSelectedTrade(t)}
+                  onSelectTrade={handleSelectTrade}
                 />
               )}
 
               {activeView === 'psychology' && (
                 <PsychologyView
-                  logs={psychLogs}
                   trades={trades}
                   activeAccount={activeAccount}
                   accounts={accounts}
                   onSelectAccount={handleSelectAccount}
-                  onNavigateAddTrade={() => setActiveView('add-trade')}
+                  onNavigateAddTrade={() => handleNavigateView('add-trade')}
+                />
+              )}
+
+              {activeView === 'mindset-logs' && (
+                <MindsetLogsView
+                  logs={psychLogs}
+                  activeAccount={activeAccount}
                   onAddLog={(log) => repository.addPsychologyLog(log)}
                   onDeleteLog={(id) => repository.deletePsychologyLog(id)}
                 />
@@ -406,6 +798,20 @@ export default function App() {
                 <SettingsView
                   metadata={metadata}
                   onUpdateProfile={(name, avatar) => repository.updateProfile(name, avatar)}
+                  onExportData={() => repository.exportData()}
+                  onImportData={(json) => repository.importData(json)}
+                  onResetData={() => repository.resetToSampleData()}
+                  onTriggerSync={() => repository.syncNow()}
+                  onOpenAuthModal={() => setIsAuthModalOpen(true)}
+                  theme={theme}
+                  setTheme={setTheme}
+                />
+              )}
+
+              {activeView === 'admin' && (
+                <AdminConsoleView
+                  metadata={metadata}
+                  onTriggerSync={handleTriggerSync}
                 />
               )}
             </motion.div>
@@ -416,8 +822,8 @@ export default function App() {
       {/* Mobile Bottom Navigation Bar */}
       <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-[#131315]/95 backdrop-blur-md border-t border-[rgba(255,255,255,0.08)] px-3 py-2 z-40 flex items-center justify-around shadow-2xl">
         <button
-          onClick={() => setActiveView('overview')}
-          className={`flex flex-col items-center gap-1 p-1.5 transition-colors ${
+          onClick={() => handleNavigateView('overview')}
+          className={`flex flex-col items-center gap-1 p-1.5 transition-colors cursor-pointer ${
             activeView === 'overview' ? 'text-white font-bold' : 'text-[#9ca3af]'
           }`}
         >
@@ -426,8 +832,8 @@ export default function App() {
         </button>
 
         <button
-          onClick={() => setActiveView('trades')}
-          className={`flex flex-col items-center gap-1 p-1.5 transition-colors ${
+          onClick={() => handleNavigateView('trades')}
+          className={`flex flex-col items-center gap-1 p-1.5 transition-colors cursor-pointer ${
             activeView === 'trades' ? 'text-white font-bold' : 'text-[#9ca3af]'
           }`}
         >
@@ -437,15 +843,15 @@ export default function App() {
 
         {/* Prominent Plus Button */}
         <button
-          onClick={() => setActiveView('add-trade')}
-          className="flex flex-col items-center justify-center w-12 h-12 rounded-full bg-[#e5e5e5] text-[#0a0a0b] shadow-lg shadow-black/40 -mt-5 transform active:scale-95 transition-all"
+          onClick={() => handleNavigateView('add-trade')}
+          className="flex flex-col items-center justify-center w-12 h-12 rounded-full bg-[#e5e5e5] text-[#0a0a0b] shadow-lg shadow-black/40 -mt-5 transform active:scale-95 transition-all cursor-pointer"
         >
           <Plus className="w-6 h-6" />
         </button>
 
         <button
-          onClick={() => setActiveView('analytics')}
-          className={`flex flex-col items-center gap-1 p-1.5 transition-colors ${
+          onClick={() => handleNavigateView('analytics')}
+          className={`flex flex-col items-center gap-1 p-1.5 transition-colors cursor-pointer ${
             activeView === 'analytics' ? 'text-white font-bold' : 'text-[#9ca3af]'
           }`}
         >
@@ -454,8 +860,8 @@ export default function App() {
         </button>
 
         <button
-          onClick={() => setActiveView('calendar')}
-          className={`flex flex-col items-center gap-1 p-1.5 transition-colors ${
+          onClick={() => handleNavigateView('calendar')}
+          className={`flex flex-col items-center gap-1 p-1.5 transition-colors cursor-pointer ${
             activeView === 'calendar' ? 'text-white font-bold' : 'text-[#9ca3af]'
           }`}
         >
@@ -487,8 +893,8 @@ export default function App() {
         trades={trades}
         setups={setups}
         journals={journals}
-        onSelectView={(v) => setActiveView(v)}
-        onSelectTrade={(t) => setSelectedTrade(t)}
+        onSelectView={(v) => handleNavigateView(v)}
+        onSelectTrade={handleSelectTrade}
       />
 
       {/* Trade Detail Modal */}
@@ -499,7 +905,7 @@ export default function App() {
           onDelete={handleDeleteTrade}
           onEdit={(t) => {
             repository.updateTrade(t);
-            setSelectedTrade(null);
+            setSelectedTrade(t);
           }}
           onAuditWithAi={(t) => {
             setSelectedTrade(null);
@@ -529,9 +935,30 @@ export default function App() {
         onOpenFullView={() => {
           setIsCoachDrawerOpen(false);
           setSelectedTradeForAudit(coachSelectedTrade);
-          setActiveView('chatbot');
+          handleNavigateView('chatbot');
         }}
         initialPrompt={coachInitialPrompt}
+      />
+
+      {/* Confirmation Modal for Trade Deletion */}
+      <ConfirmationModal
+        isOpen={!!tradePendingDelete}
+        title="Delete Trade Confirmation"
+        itemName={
+          tradePendingDelete
+            ? `${tradePendingDelete.instrument} ${tradePendingDelete.direction} (${tradePendingDelete.date || 'Trade'})`
+            : undefined
+        }
+        description={
+          tradePendingDelete
+            ? `Are you sure you want to permanently delete this trade (${tradePendingDelete.instrument} ${tradePendingDelete.direction}, Net P&L: ${tradePendingDelete.netPnL >= 0 ? '+' : ''}$${tradePendingDelete.netPnL.toFixed(2)})? This action cannot be undone.`
+            : 'Are you sure you want to delete this trade? This action cannot be undone.'
+        }
+        confirmText="Delete Trade"
+        cancelText="Cancel"
+        variant="danger"
+        onConfirm={handleConfirmDeleteTrade}
+        onCancel={() => setTradePendingDelete(null)}
       />
     </div>
   );

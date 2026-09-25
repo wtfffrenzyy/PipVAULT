@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, ShieldAlert, LogIn, PlusCircle, Building2, CheckCircle2, ArrowRight, DollarSign, Wallet } from 'lucide-react';
+import { X, ShieldAlert, PlusCircle, CheckCircle2 } from 'lucide-react';
 import { Account, AccountType } from '../types';
 import { generateUUID } from '../utils/uuid';
 
@@ -93,11 +93,11 @@ export const AccountRequiredModal: React.FC<AccountRequiredModalProps> = ({
 
   return (
     <div className="fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4 font-sans animate-fade-in">
-      <div className="w-full max-w-md bg-white dark:bg-[#12151f] border border-slate-200 dark:border-[#23293a] rounded-3xl shadow-2xl overflow-hidden relative">
+      <div className="w-full max-w-md bg-[#18181b] border border-[rgba(255,255,255,0.08)] rounded-3xl shadow-2xl overflow-hidden relative">
         {/* Close Button */}
         <button
           onClick={onClose}
-          className="absolute top-4 right-4 p-2 text-slate-400 hover:text-slate-700 dark:hover:text-white rounded-xl hover:bg-slate-100 dark:hover:bg-[#1e2433] transition-colors"
+          className="absolute top-4 right-4 p-2 text-[#9ca3af] hover:text-white rounded-xl hover:bg-[#1f1f23] transition-colors cursor-pointer"
         >
           <X className="w-5 h-5" />
         </button>
@@ -105,23 +105,23 @@ export const AccountRequiredModal: React.FC<AccountRequiredModalProps> = ({
         <div className="p-6 sm:p-8 space-y-6">
           {/* Modal Header Badge */}
           <div className="text-center space-y-3">
-            <div className="w-14 h-14 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-600 dark:text-amber-400 shadow-xl shadow-amber-500/10 mx-auto">
+            <div className="w-14 h-14 rounded-2xl bg-[#1f1f23] border border-[rgba(255,255,255,0.08)] flex items-center justify-center text-white shadow-xl mx-auto">
               <ShieldAlert className="w-7 h-7" />
             </div>
             <div>
-              <h2 className="text-xl font-black text-slate-900 dark:text-white tracking-tight">
+              <h2 className="text-xl font-bold text-white tracking-tight">
                 Account Required to Log Trade
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">
+              <p className="text-xs text-[#9ca3af] mt-1.5 leading-relaxed">
                 {!isLoggedIn
-                  ? 'Sign in to create an account so your trades, psychology logs, and screenshots are automatically synced to Google Sheets & Google Drive.'
+                  ? 'Sign in to create an account so your trades, psychology logs, and screenshots are automatically synced.'
                   : 'You need an active trading portfolio account to calculate risk %, position sizing, and track drawdown.'}
               </p>
             </div>
           </div>
 
           {error && (
-            <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-400 text-xs flex items-center gap-2">
+            <div className="p-3 rounded-xl bg-[rgba(239,68,68,0.1)] border border-[rgba(239,68,68,0.3)] text-[#ef4444] text-xs flex items-center gap-2">
               <span>{error}</span>
             </div>
           )}
@@ -134,15 +134,15 @@ export const AccountRequiredModal: React.FC<AccountRequiredModalProps> = ({
                   type="button"
                   onClick={handleGoogleSignIn}
                   disabled={loading}
-                  className="w-full py-3.5 px-4 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-xs shadow-xl shadow-indigo-600/20 flex items-center justify-center gap-3 transition-all transform active:scale-98"
+                  className="w-full py-3.5 px-4 rounded-2xl bg-[#e5e5e5] hover:bg-[#f0f0f0] text-[#0a0a0b] font-bold text-xs shadow-sm flex items-center justify-center gap-3 transition-all cursor-pointer"
                 >
                   <svg className="w-4 h-4" viewBox="0 0 24 24">
-                    <path fill="#ffffff" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.66-5.17 3.66-9.17z" />
-                    <path fill="#ffffff" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.15C3.26 21.3 7.31 24 12 24z" />
-                    <path fill="#ffffff" d="M5.28 14.24c-.25-.72-.38-1.49-.38-2.24s.13-1.52.38-2.24V6.61H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.39l3.99-3.15z" />
-                    <path fill="#ffffff" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.61l3.99 3.15c.95-2.85 3.6-4.96 6.72-4.96z" />
+                    <path fill="#0a0a0b" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.66-5.17 3.66-9.17z" />
+                    <path fill="#0a0a0b" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.15C3.26 21.3 7.31 24 12 24z" />
+                    <path fill="#0a0a0b" d="M5.28 14.24c-.25-.72-.38-1.49-.38-2.24s.13-1.52.38-2.24V6.61H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.39l3.99-3.15z" />
+                    <path fill="#0a0a0b" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.61l3.99 3.15c.95-2.85 3.6-4.96 6.72-4.96z" />
                   </svg>
-                  <span>{loading ? 'Connecting Google Account...' : 'Sign In with Google & Enable Cloud Sync'}</span>
+                  <span>{loading ? 'Connecting Google Account...' : 'Sign In with Google'}</span>
                 </button>
               )}
 
@@ -150,16 +150,16 @@ export const AccountRequiredModal: React.FC<AccountRequiredModalProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveTab('create-account')}
-                className="w-full py-3 px-4 rounded-2xl bg-slate-100 dark:bg-[#181d2a] hover:bg-slate-200 dark:hover:bg-[#202738] border border-slate-200 dark:border-[#283042] text-slate-800 dark:text-slate-200 font-bold text-xs flex items-center justify-center gap-2 transition-all"
+                className="w-full py-3 px-4 rounded-2xl bg-[#1f1f23] hover:bg-[#26262b] border border-[rgba(255,255,255,0.08)] text-white font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
               >
-                <PlusCircle className="w-4 h-4 text-indigo-500" />
+                <PlusCircle className="w-4 h-4 text-[#9ca3af]" />
                 <span>Create Trading Portfolio Account</span>
               </button>
 
               <button
                 type="button"
                 onClick={onClose}
-                className="w-full py-2 text-xs font-semibold text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors"
+                className="w-full py-2 text-xs font-semibold text-[#9ca3af] hover:text-white transition-colors cursor-pointer"
               >
                 Cancel
               </button>
@@ -169,11 +169,11 @@ export const AccountRequiredModal: React.FC<AccountRequiredModalProps> = ({
             <form onSubmit={handleCreateAccountSubmit} className="space-y-4 text-left text-xs">
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                  <label className="text-[11px] font-bold text-[#9ca3af]">
                     Account Name
                   </label>
                   {isDuplicateName && (
-                    <span className="text-[10px] font-bold text-rose-500 uppercase tracking-wider">
+                    <span className="text-[10px] font-bold text-[#ef4444] uppercase tracking-wider">
                       Already Exists
                     </span>
                   )}
@@ -186,15 +186,15 @@ export const AccountRequiredModal: React.FC<AccountRequiredModalProps> = ({
                     if (error) setError(null);
                   }}
                   placeholder="e.g. Apex 50k / Live IC Markets"
-                  className={`w-full rounded-xl px-3 py-2 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none transition-colors ${
+                  className={`w-full rounded-xl px-3 py-2 text-xs font-semibold text-white focus:outline-none transition-colors ${
                     isDuplicateName
-                      ? 'bg-rose-50/40 dark:bg-rose-950/20 border border-rose-400 dark:border-rose-600 focus:ring-1 focus:ring-rose-500'
-                      : 'bg-slate-50 dark:bg-[#181d2a] border border-slate-200 dark:border-[#262c3e] focus:border-indigo-500'
+                      ? 'bg-[rgba(239,68,68,0.1)] border border-[rgba(239,68,68,0.4)]'
+                      : 'bg-[#1f1f23] border border-[rgba(255,255,255,0.08)] focus:border-[rgba(255,255,255,0.15)]'
                   }`}
                   required
                 />
                 {isDuplicateName && (
-                  <p className="text-[10px] text-rose-500 dark:text-rose-400 font-medium mt-1">
+                  <p className="text-[10px] text-[#ef4444] font-medium mt-1">
                     An account named "{trimmedAccountName}" already exists. Please choose a unique name.
                   </p>
                 )}
@@ -202,13 +202,13 @@ export const AccountRequiredModal: React.FC<AccountRequiredModalProps> = ({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1 block">
+                  <label className="text-[11px] font-bold text-[#9ca3af] mb-1 block">
                     Account Type
                   </label>
                   <select
                     value={accountType}
                     onChange={(e) => setAccountType(e.target.value as AccountType)}
-                    className="w-full bg-slate-50 dark:bg-[#181d2a] border border-slate-200 dark:border-[#262c3e] rounded-xl px-3 py-2 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500"
+                    className="w-full bg-[#1f1f23] border border-[rgba(255,255,255,0.08)] rounded-xl px-3 py-2 text-xs font-semibold text-[#f5f5f5] focus:outline-none focus:border-[rgba(255,255,255,0.15)]"
                   >
                     <option value="Personal">Personal / Live</option>
                     <option value="Evaluation">Prop Evaluation</option>
@@ -218,7 +218,7 @@ export const AccountRequiredModal: React.FC<AccountRequiredModalProps> = ({
                 </div>
 
                 <div>
-                  <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1 block">
+                  <label className="text-[11px] font-bold text-[#9ca3af] mb-1 block">
                     Starting Balance ($)
                   </label>
                   <input
@@ -226,7 +226,7 @@ export const AccountRequiredModal: React.FC<AccountRequiredModalProps> = ({
                     value={initialBalance}
                     onChange={(e) => setInitialBalance(e.target.value)}
                     placeholder="10000"
-                    className="w-full bg-slate-50 dark:bg-[#181d2a] border border-slate-200 dark:border-[#262c3e] rounded-xl px-3 py-2 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500"
+                    className="w-full bg-[#1f1f23] border border-[rgba(255,255,255,0.08)] rounded-xl px-3 py-2 text-xs font-semibold text-white focus:outline-none focus:border-[rgba(255,255,255,0.15)]"
                     required
                   />
                 </div>
@@ -236,13 +236,13 @@ export const AccountRequiredModal: React.FC<AccountRequiredModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setActiveTab('prompt')}
-                  className="w-1/3 py-2.5 rounded-xl bg-slate-100 dark:bg-[#181d2a] hover:bg-slate-200 dark:hover:bg-[#202738] text-slate-700 dark:text-slate-300 font-semibold text-xs transition-colors"
+                  className="w-1/3 py-2.5 rounded-xl bg-[#1f1f23] hover:bg-[#26262b] text-[#9ca3af] hover:text-white font-semibold text-xs transition-colors cursor-pointer"
                 >
                   Back
                 </button>
                 <button
                   type="submit"
-                  className="w-2/3 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-lg shadow-indigo-600/20 transition-all flex items-center justify-center gap-2"
+                  className="w-2/3 py-2.5 rounded-xl bg-[#e5e5e5] hover:bg-[#f0f0f0] text-[#0a0a0b] font-bold text-xs shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   <span>Create & Continue</span>

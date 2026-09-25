@@ -1,9 +1,17 @@
-import firebaseConfig from '../../firebase-applet-config.json';
-import { auth, googleProvider, signInWithPopup, firebaseSignOut } from './firebase';
+import {
+  auth,
+  getFirebaseAuth,
+  googleProvider,
+  signInWithPopup,
+  firebaseSignOut,
+  onAuthStateChanged,
+  browserPopupRedirectResolver,
+  User,
+} from './firebase';
 import { GoogleAuthProvider } from 'firebase/auth';
+import { apiClient } from './apiClient';
 
-const TOKEN_STORAGE_KEY = 'pipvault_google_access_token_v1';
-const LEGACY_TOKEN_KEYS = ['surgex_google_access_token_v1', 'frenzy_google_access_token_v1'];
+const TOKEN_STORAGE_KEY = 'pipvault_google_access_token_v2';
 
 export interface GoogleUserProfile {
   id: string;
@@ -12,127 +20,183 @@ export interface GoogleUserProfile {
   picture: string;
 }
 
-let storedAccessToken: string | null = (() => {
-  let token = localStorage.getItem(TOKEN_STORAGE_KEY);
-  if (!token) {
-    for (const legacyKey of LEGACY_TOKEN_KEYS) {
-      const leg = localStorage.getItem(legacyKey);
-      if (leg) {
-        token = leg;
-        localStorage.setItem(TOKEN_STORAGE_KEY, leg);
-        break;
-      }
-    }
+let inMemoryAccessToken: string | null = (() => {
+  if (typeof window !== 'undefined') {
+    return localStorage.getItem(TOKEN_STORAGE_KEY);
   }
-  return token;
+  return null;
 })();
 
 export function getGoogleAccessToken(): string | null {
-  return storedAccessToken;
+  return inMemoryAccessToken;
 }
 
 export function setGoogleAccessToken(token: string | null) {
-  storedAccessToken = token;
-  if (token) {
-    localStorage.setItem(TOKEN_STORAGE_KEY, token);
-  } else {
-    localStorage.removeItem(TOKEN_STORAGE_KEY);
+  inMemoryAccessToken = token;
+  if (typeof window !== 'undefined') {
+    if (token) {
+      localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    } else {
+      localStorage.removeItem(TOKEN_STORAGE_KEY);
+    }
   }
-}
-
-export function getClientId(): string {
-  const envId = (import.meta as unknown as { env?: { VITE_GOOGLE_CLIENT_ID?: string } }).env?.VITE_GOOGLE_CLIENT_ID;
-  if (envId) return envId;
-  if (firebaseConfig && (firebaseConfig as unknown as { oAuthClientId?: string }).oAuthClientId) {
-    return (firebaseConfig as unknown as { oAuthClientId: string }).oAuthClientId;
-  }
-  return '1052300254911-19t65a0vugpon13lpcrqg9ps120f3f5a.apps.googleusercontent.com';
 }
 
 /**
- * Initiates Google OAuth via Firebase Auth popup or Google Identity Services.
+ * Obtains an offline authorization code via Google Identity Services (GIS)
+ * with prompt: "consent" and access_type: "offline" to guarantee Google issues a refresh_token.
+ */
+export async function requestOfflineAuthCode(clientId: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    if (typeof window === 'undefined' || !(window as any).google?.accounts?.oauth2) {
+      const err = new Error('Google Identity Services (GIS) library is not loaded.');
+      (err as any).code = 'auth/gis-not-loaded';
+      return reject(err);
+    }
+
+    try {
+      const codeClient = (window as any).google.accounts.oauth2.initCodeClient({
+        client_id: clientId,
+        scope: 'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email',
+        ux_mode: 'popup',
+        access_type: 'offline',
+        prompt: 'consent',
+        callback: (response: any) => {
+          if (response.error) {
+            const isClosed =
+              response.error === 'popup_closed_by_user' ||
+              response.error === 'access_denied' ||
+              response.error === 'user_cancelled';
+            const err = new Error(response.error_description || (isClosed ? 'Sign-in popup was closed.' : response.error));
+            (err as any).code = isClosed ? 'auth/popup-closed-by-user' : (response.error === 'popup_blocked' ? 'auth/popup-blocked' : response.error);
+            reject(err);
+          } else if (response.code) {
+            console.log('[GIS OAuth] Captured offline authorization code from Google.');
+            resolve(response.code);
+          } else {
+            const err = new Error('No authorization code returned from Google.');
+            (err as any).code = 'auth/no-code';
+            reject(err);
+          }
+        },
+        error_callback: (err: any) => {
+          const isClosed =
+            err?.type === 'popup_closed' ||
+            err?.type === 'user_cancelled' ||
+            String(err?.message || '').toLowerCase().includes('closed');
+          const isBlocked = err?.type === 'popup_blocked' || String(err?.message || '').toLowerCase().includes('blocked');
+          const error = new Error(err?.message || (isClosed ? 'Sign-in popup was closed.' : 'Google OAuth consent popup was closed or blocked'));
+          (error as any).code = isClosed ? 'auth/popup-closed-by-user' : (isBlocked ? 'auth/popup-blocked' : 'auth/popup-closed-by-user');
+          reject(error);
+        },
+      });
+
+      codeClient.requestCode();
+    } catch (err: any) {
+      reject(err);
+    }
+  });
+}
+
+/**
+ * Initiates clean, complete Google OAuth authentication with offline refresh_token capture.
+ * Requests Google Drive and Google Sheets access permissions via Google Identity Services (GIS).
  */
 export async function authenticateWithGoogle(): Promise<{
-  firebaseUser: import('firebase/auth').User;
+  firebaseUser: User;
   accessToken: string;
 }> {
   try {
-    const result = await signInWithPopup(auth, googleProvider);
-    const credential = GoogleAuthProvider.credentialFromResult(result);
-    const accessToken = credential?.accessToken || getGoogleAccessToken() || 'firebase_session_token';
+    // 1. Authenticate user identity with Firebase
+    const activeAuth = auth || getFirebaseAuth();
+    const result = await signInWithPopup(activeAuth, googleProvider, browserPopupRedirectResolver);
 
-    setGoogleAccessToken(accessToken);
+    // 2. Fetch server-configured Google OAuth client ID
+    const authConfig = await apiClient.fetchAuthConfig();
+    const clientId = authConfig.clientId || ((import.meta as any).env?.VITE_GOOGLE_CLIENT_ID || '').trim();
+
+    if (!clientId) {
+      throw new Error('Google OAuth Client ID is missing. Please configure GOOGLE_CLIENT_ID in the backend environment.');
+    }
+
+    // 3. Request offline authorization code via Google Identity Services (GIS)
+    console.log('[GoogleAuth] Initiating GIS offline code client (prompt=consent, access_type=offline)...');
+    const code = await requestOfflineAuthCode(clientId);
+    if (!code) {
+      throw new Error('Authorization code was not returned by Google.');
+    }
+
+    // 4. POST authorization code directly to backend /api/auth/exchange for server-side token exchange and session persistence
+    console.log('[GoogleAuth] POSTing authorization code to /api/auth/exchange...');
+    const exchangeRes = await apiClient.exchangeAuthCode({
+      code,
+      userId: result.user.uid,
+      email: result.user.email || '',
+    });
+
+    if (!exchangeRes.success || !exchangeRes.accessToken) {
+      throw new Error(exchangeRes.error || 'Backend failed to exchange OAuth authorization code with Google.');
+    }
+
+    console.log('[GoogleAuth] OAuth exchange complete: refresh_token saved server-side, access_token active.');
+    setGoogleAccessToken(exchangeRes.accessToken);
+
     return {
       firebaseUser: result.user,
-      accessToken,
+      accessToken: exchangeRes.accessToken,
     };
   } catch (err: unknown) {
     const errorObj = err as { code?: string; message?: string };
     const code = errorObj?.code || '';
-    if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-      console.warn('Google sign-in popup was closed by user before finishing.');
-    } else if (code === 'auth/popup-blocked') {
-      console.warn('Google sign-in popup was blocked by the browser. Please allow popups.');
+    const msg = String(errorObj?.message || '').toLowerCase();
+
+    const isPopupClosed =
+      code === 'auth/popup-closed-by-user' ||
+      code === 'auth/cancelled-popup-request' ||
+      msg.includes('popup-closed-by-user') ||
+      msg.includes('popup window closed') ||
+      msg.includes('popup was closed') ||
+      msg.includes('closed by user') ||
+      msg.includes('user cancelled') ||
+      msg.includes('popup_closed');
+
+    const isPopupBlocked =
+      code === 'auth/popup-blocked' ||
+      msg.includes('popup-blocked') ||
+      msg.includes('blocked by browser') ||
+      msg.includes('popup was blocked');
+
+    if (isPopupClosed) {
+      console.info('[GoogleAuth] Google sign-in was cancelled (popup window closed).');
+      const normalizedErr = new Error('Sign-in popup was closed.');
+      (normalizedErr as any).code = 'auth/popup-closed-by-user';
+      throw normalizedErr;
+    } else if (isPopupBlocked) {
+      console.warn('[GoogleAuth] Google sign-in popup was blocked by the browser.');
+      const normalizedErr = new Error('Popup was blocked by your browser. Please allow popups.');
+      (normalizedErr as any).code = 'auth/popup-blocked';
+      throw normalizedErr;
     } else {
-      console.warn('Google Authentication status:', errorObj?.message || err);
+      console.error('Google Sign-In Error:', errorObj?.message || err);
+      throw err;
     }
-    throw err;
   }
 }
 
 /**
- * Requests or refreshes an OAuth access token using Google Identity Services GIS popup if needed.
+ * Requests/refreshes Google OAuth access token using Firebase popup if required.
  */
-export function requestGoogleAccessToken(): Promise<string> {
-  return new Promise((resolve, reject) => {
-    if (typeof window === 'undefined') {
-      return reject(new Error('Window environment not available'));
-    }
-
-    const clientId = getClientId();
-
-    const loadScript = () => {
-      if (window.google?.accounts?.oauth2) {
-        return Promise.resolve();
-      }
-      return new Promise<void>((res, rej) => {
-        const existingScript = document.getElementById('google-gis-script');
-        if (existingScript) {
-          existingScript.addEventListener('load', () => res());
-          existingScript.addEventListener('error', () => rej(new Error('Failed to load GIS script')));
-          return;
-        }
-        const script = document.createElement('script');
-        script.id = 'google-gis-script';
-        script.src = 'https://accounts.google.com/gsi/client';
-        script.async = true;
-        script.defer = true;
-        script.onload = () => res();
-        script.onerror = () => rej(new Error('Failed to load GIS script'));
-        document.head.appendChild(script);
-      });
-    };
-
-    loadScript()
-      .then(() => {
-        const tokenClient = window.google.accounts.oauth2.initTokenClient({
-          client_id: clientId,
-          scope: 'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email',
-          callback: (response: { access_token?: string; error?: string }) => {
-            if (response.error || !response.access_token) {
-              reject(new Error(response.error || 'Failed to acquire access token'));
-            } else {
-              setGoogleAccessToken(response.access_token);
-              resolve(response.access_token);
-            }
-          },
-        });
-        tokenClient.requestAccessToken({ prompt: '' });
-      })
-      .catch((err) => reject(err));
-  });
+export async function requestGoogleAccessToken(): Promise<string> {
+  const { accessToken } = await authenticateWithGoogle();
+  if (!accessToken) {
+    throw new Error('Could not obtain a valid Google OAuth access token.');
+  }
+  return accessToken;
 }
 
+/**
+ * Fetches user profile info from Google OAuth API.
+ */
 export async function fetchGoogleUserProfile(accessToken: string): Promise<GoogleUserProfile> {
   const res = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', {
     headers: {
@@ -141,37 +205,25 @@ export async function fetchGoogleUserProfile(accessToken: string): Promise<Googl
   });
 
   if (!res.ok) {
-    throw new Error(`Failed to fetch Google profile: ${res.statusText}`);
+    throw new Error(`Failed to fetch Google profile (${res.status}): ${res.statusText}`);
   }
 
   const data = await res.json();
   return {
     id: data.id,
-    email: data.email,
-    name: data.name || data.email,
+    email: data.email || '',
+    name: data.name || data.email || 'Trader',
     picture: data.picture || '',
   };
 }
 
-export async function signOutUser() {
+/**
+ * Signs out from Firebase and clears Google OAuth tokens.
+ */
+export async function signOutUser(): Promise<void> {
   setGoogleAccessToken(null);
   await firebaseSignOut(auth);
 }
 
-declare global {
-  interface Window {
-    google: {
-      accounts: {
-        oauth2: {
-          initTokenClient: (config: {
-            client_id: string;
-            scope: string;
-            callback: (response: { access_token?: string; error?: string }) => void;
-          }) => {
-            requestAccessToken: (override?: { prompt?: string }) => void;
-          };
-        };
-      };
-    };
-  }
-}
+export { onAuthStateChanged };
+export type { User };

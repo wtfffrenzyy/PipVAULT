@@ -1,5 +1,6 @@
 import React from 'react';
-import { X, ExternalLink, Send, Instagram, Code, Sparkles, TrendingUp, ShieldCheck, Zap } from 'lucide-react';
+import { motion } from 'motion/react';
+import { X, ExternalLink, Send, Zap } from 'lucide-react';
 import { PipVaultLogo } from './PipVaultLogo';
 
 interface AboutModalProps {
@@ -11,12 +12,18 @@ export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose }) => {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4 font-sans animate-fade-in">
-      <div className="w-full max-w-sm bg-white dark:bg-[#12151f] border border-slate-200 dark:border-[#23293a] rounded-3xl shadow-2xl overflow-hidden relative">
+    <div className="fixed inset-0 glass-overlay z-50 flex items-center justify-center p-4 font-sans">
+      <motion.div
+        initial={{ scale: 0.9, filter: 'blur(20px)', opacity: 0 }}
+        animate={{ scale: 1, filter: 'blur(0px)', opacity: 1 }}
+        exit={{ scale: 0.92, filter: 'blur(16px)', opacity: 0 }}
+        transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+        className="w-full max-w-sm glass-modal border border-[rgba(255,255,255,0.18)] rounded-3xl shadow-2xl overflow-hidden relative"
+      >
         {/* Close Button */}
         <button
           onClick={onClose}
-          className="absolute top-4 right-4 p-2 text-slate-400 hover:text-slate-700 dark:hover:text-white rounded-xl hover:bg-slate-100 dark:hover:bg-[#1e2433] transition-colors cursor-pointer"
+          className="absolute top-4 right-4 p-2 text-[#9ca3af] hover:text-white rounded-xl hover:bg-white/10 transition-colors cursor-pointer z-10"
           title="Close"
         >
           <X className="w-5 h-5" />
@@ -29,11 +36,11 @@ export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose }) => {
           </div>
 
           {/* Developer Header */}
-          <div className="text-xs text-slate-500 dark:text-slate-400">
-            Engineered for elite traders • <span className="font-bold text-slate-800 dark:text-slate-200">PipVAULT</span>
+          <div className="text-xs text-[#9ca3af]">
+            Engineered for elite traders • <span className="font-bold text-white">PipVAULT</span>
           </div>
 
-          <div className="h-px bg-slate-200 dark:bg-[#23293a] my-4" />
+          <div className="h-px bg-[rgba(255,255,255,0.08)] my-4" />
 
           {/* Contact & Social Links */}
           <div className="space-y-3">
@@ -42,18 +49,18 @@ export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose }) => {
               href="https://t.me/Wtfffrenzyy"
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 dark:bg-[#181d2a] border border-slate-200 dark:border-[#242b3d] hover:border-emerald-500/50 hover:bg-emerald-50/50 dark:hover:bg-[#1f2638] transition-all group"
+              className="flex items-center justify-between p-3 rounded-2xl glass-input hover:border-[rgba(255,255,255,0.2)] hover:bg-white/10 transition-all group"
             >
               <div className="flex items-center gap-3 text-left">
-                <div className="w-9 h-9 rounded-xl bg-sky-500/10 text-sky-500 flex items-center justify-center flex-shrink-0 group-hover:scale-105 transition-transform">
-                  <Send className="w-4 h-4" />
+                <div className="w-9 h-9 rounded-xl glass-card text-white flex items-center justify-center flex-shrink-0 group-hover:scale-105 transition-transform">
+                  <Send className="w-4 h-4 text-[#9ca3af]" />
                 </div>
                 <div>
-                  <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Community & Support</div>
-                  <div className="text-xs font-bold text-slate-900 dark:text-white">PipVAULT Telegram</div>
+                  <div className="text-[11px] font-bold text-[#9ca3af]">Community & Support</div>
+                  <div className="text-xs font-bold text-white">PipVAULT Telegram</div>
                 </div>
               </div>
-              <ExternalLink className="w-4 h-4 text-slate-400 group-hover:text-emerald-500 transition-colors" />
+              <ExternalLink className="w-4 h-4 text-[#9ca3af] group-hover:text-white transition-colors" />
             </a>
 
             {/* Instagram Link */}
@@ -61,27 +68,26 @@ export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose }) => {
               href="https://instagram.com/wtff.frenzyy"
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 dark:bg-[#181d2a] border border-slate-200 dark:border-[#242b3d] hover:border-emerald-500/50 hover:bg-emerald-50/30 dark:hover:bg-[#1f2638] transition-all group"
+              className="flex items-center justify-between p-3 rounded-2xl glass-input hover:border-[rgba(255,255,255,0.2)] hover:bg-white/10 transition-all group"
             >
               <div className="flex items-center gap-3 text-left">
-                <div className="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center flex-shrink-0 group-hover:scale-105 transition-transform">
-                  <Zap className="w-4 h-4" />
+                <div className="w-9 h-9 rounded-xl glass-card text-white flex items-center justify-center flex-shrink-0 group-hover:scale-105 transition-transform">
+                  <Zap className="w-4 h-4 text-white" />
                 </div>
                 <div>
-                  <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Official Channel</div>
-                  <div className="text-xs font-bold text-slate-900 dark:text-white">@pipvault.trading</div>
+                  <div className="text-[11px] font-bold text-[#9ca3af]">Official Channel</div>
+                  <div className="text-xs font-bold text-white">@pipvault.trading</div>
                 </div>
               </div>
-              <ExternalLink className="w-4 h-4 text-slate-400 group-hover:text-emerald-500 transition-colors" />
+              <ExternalLink className="w-4 h-4 text-[#9ca3af] group-hover:text-white transition-colors" />
             </a>
           </div>
 
-          <div className="pt-2 text-[11px] text-slate-400 dark:text-slate-500">
+          <div className="pt-2 text-[11px] text-[#9ca3af]">
             PipVAULT Pro v3.0 • AI-Powered Performance Journal
           </div>
         </div>
-      </div>
+      </motion.div>
     </div>
   );
 };
-

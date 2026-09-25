@@ -1,18 +1,13 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
-  Sparkles,
-  MessageSquare,
   X,
   Send,
-  Trash2,
   Maximize2,
   Bot,
-  User,
   Zap,
-  Target,
   RefreshCw,
 } from 'lucide-react';
-import { Trade, Account, TradingPlan, JournalEntry, PsychologyLog, ChatMessage, ActiveView } from '../types';
+import { Trade, Account, TradingPlan, JournalEntry, PsychologyLog, ChatMessage } from '../types';
 
 interface FloatingChatbotWidgetProps {
   trades: Trade[];
@@ -35,10 +30,6 @@ export const FloatingChatbotWidget: React.FC<FloatingChatbotWidgetProps> = ({
   account,
   tradingPlan,
   plan,
-  journalEntries,
-  journals,
-  psychologyLogs,
-  psychLogs,
   selectedTradeForAudit,
   onNavigateToChatbotView,
   onOpenFullCoach,
@@ -157,30 +148,30 @@ export const FloatingChatbotWidget: React.FC<FloatingChatbotWidgetProps> = ({
       {!isOpen && (
         <button
           onClick={() => setIsOpen(true)}
-          className="h-13 px-4 rounded-2xl bg-gradient-to-r from-indigo-600 to-sky-500 hover:from-indigo-500 hover:to-sky-400 text-white font-bold text-xs shadow-2xl shadow-indigo-600/40 flex items-center gap-2.5 transition-all transform hover:scale-105 active:scale-95 cursor-pointer border border-white/20"
-          title="Open PipVAULT AI Mistake & Journal Assistant"
+          className="h-12 px-4 rounded-2xl bg-[#18181b] hover:bg-[#1f1f23] text-white font-bold text-xs shadow-2xl flex items-center gap-2.5 transition-all transform hover:scale-105 active:scale-95 cursor-pointer border border-[rgba(255,255,255,0.12)]"
+          title="Open PipVAULT AI Assistant"
         >
-          <Zap className="w-4.5 h-4.5 text-sky-200 animate-pulse" />
-          <span className="font-extrabold tracking-wide">PipVAULT AI</span>
-          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+          <Zap className="w-4 h-4 text-white" />
+          <span className="font-bold tracking-wide">PipVAULT AI</span>
+          <span className="w-2 h-2 rounded-full bg-[#22c55e]" />
         </button>
       )}
 
       {/* Floating Popup Window */}
       {isOpen && (
-        <div className="w-[340px] sm:w-[400px] h-[520px] max-h-[85vh] bg-white dark:bg-[#121622] border border-slate-200 dark:border-[#262d40] rounded-3xl shadow-2xl flex flex-col overflow-hidden animate-in fade-in slide-in-from-bottom-5 duration-200">
+        <div className="w-[340px] sm:w-[400px] h-[520px] max-h-[85vh] bg-[#18181b] border border-[rgba(255,255,255,0.08)] rounded-3xl shadow-2xl flex flex-col overflow-hidden animate-fade-in">
           {/* Header */}
-          <div className="p-3.5 bg-slate-50 dark:bg-[#0e111a] border-b border-slate-200 dark:border-[#202636] flex items-center justify-between">
+          <div className="p-3.5 bg-[#131315] border-b border-[rgba(255,255,255,0.08)] flex items-center justify-between">
             <div className="flex items-center gap-2.5">
-              <div className="w-7 h-7 rounded-xl bg-gradient-to-br from-indigo-600 to-sky-500 text-white flex items-center justify-center shadow-xs">
-                <Zap className="w-4 h-4" />
+              <div className="w-7 h-7 rounded-xl bg-[#1f1f23] border border-[rgba(255,255,255,0.08)] text-white flex items-center justify-center">
+                <Zap className="w-4 h-4 text-white" />
               </div>
               <div>
-                <div className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5">
-                  Pip<span className="text-emerald-500">VAULT</span> <span className="text-indigo-500">AI</span>
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                <div className="text-xs font-bold text-white flex items-center gap-1.5">
+                  PipVAULT AI
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#22c55e]" />
                 </div>
-                <div className="text-[10px] text-slate-400">Mistake Auditor & Mindset Coach</div>
+                <div className="text-[10px] text-[#9ca3af]">Mistake Auditor & Mindset Coach</div>
               </div>
             </div>
 
@@ -190,14 +181,14 @@ export const FloatingChatbotWidget: React.FC<FloatingChatbotWidgetProps> = ({
                   setIsOpen(false);
                   handleOpenFull();
                 }}
-                className="p-1.5 text-slate-400 hover:text-slate-900 dark:hover:text-white rounded-lg hover:bg-slate-200 dark:hover:bg-[#1c2232] transition-colors"
+                className="p-1.5 text-[#9ca3af] hover:text-white rounded-lg hover:bg-[#1f1f23] transition-colors cursor-pointer"
                 title="Expand to Full View"
               >
                 <Maximize2 className="w-3.5 h-3.5" />
               </button>
               <button
                 onClick={() => setIsOpen(false)}
-                className="p-1.5 text-slate-400 hover:text-slate-900 dark:hover:text-white rounded-lg hover:bg-slate-200 dark:hover:bg-[#1c2232] transition-colors"
+                className="p-1.5 text-[#9ca3af] hover:text-white rounded-lg hover:bg-[#1f1f23] transition-colors cursor-pointer"
                 title="Close"
               >
                 <X className="w-4 h-4" />
@@ -207,9 +198,9 @@ export const FloatingChatbotWidget: React.FC<FloatingChatbotWidgetProps> = ({
 
           {/* Quick Context Tag if trade attached */}
           {selectedTradeForAudit && (
-            <div className="px-3 py-1.5 bg-indigo-50 dark:bg-indigo-950/40 border-b border-indigo-100 dark:border-indigo-900/40 text-[10px] font-bold text-indigo-700 dark:text-indigo-300 flex items-center justify-between">
+            <div className="px-3 py-1.5 bg-[#1f1f23] border-b border-[rgba(255,255,255,0.08)] text-[10px] font-bold text-white flex items-center justify-between">
               <span className="truncate">Auditing: {selectedTradeForAudit.instrument} ({selectedTradeForAudit.direction})</span>
-              <span className="font-mono text-emerald-500">${selectedTradeForAudit.netPnL.toFixed(1)}</span>
+              <span className="font-mono text-[#22c55e]">${selectedTradeForAudit.netPnL.toFixed(1)}</span>
             </div>
           )}
 
@@ -220,27 +211,27 @@ export const FloatingChatbotWidget: React.FC<FloatingChatbotWidgetProps> = ({
               return (
                 <div key={m.id} className={`flex gap-2 ${isBot ? 'justify-start' : 'justify-end'}`}>
                   {isBot && (
-                    <div className="w-6 h-6 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0 mt-0.5">
-                      <Bot className="w-3.5 h-3.5" />
+                    <div className="w-6 h-6 rounded-lg bg-[#1f1f23] text-white flex items-center justify-center shrink-0 mt-0.5 border border-[rgba(255,255,255,0.08)]">
+                      <Bot className="w-3.5 h-3.5 text-[#9ca3af]" />
                     </div>
                   )}
                   <div
                     className={`max-w-[85%] rounded-2xl p-3 text-xs leading-relaxed ${
                       isBot
-                        ? 'bg-slate-100 dark:bg-[#181d2a] text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-[#242b3d]'
-                        : 'bg-indigo-600 text-white'
+                        ? 'bg-[#1f1f23] text-[#f5f5f5] border border-[rgba(255,255,255,0.08)]'
+                        : 'bg-[#26262b] text-white border border-[rgba(255,255,255,0.12)]'
                     }`}
                   >
                     <p className="whitespace-pre-wrap">{m.content}</p>
-                    <div className="text-[9px] text-right opacity-60 mt-1">{m.timestamp}</div>
+                    <div className="text-[9px] text-right text-[#9ca3af] mt-1">{m.timestamp}</div>
                   </div>
                 </div>
               );
             })}
 
             {isLoading && (
-              <div className="flex gap-2 items-center text-xs text-slate-400 p-2">
-                <RefreshCw className="w-3.5 h-3.5 animate-spin text-indigo-500" />
+              <div className="flex gap-2 items-center text-xs text-[#9ca3af] p-2">
+                <RefreshCw className="w-3.5 h-3.5 animate-spin text-white" />
                 <span>PipVAULT AI analyzing journal...</span>
               </div>
             )}
@@ -248,29 +239,29 @@ export const FloatingChatbotWidget: React.FC<FloatingChatbotWidgetProps> = ({
           </div>
 
           {/* Quick Questions */}
-          <div className="p-2 bg-slate-50 dark:bg-[#0e111a] border-t border-slate-200 dark:border-[#202636] flex gap-1.5 overflow-x-auto scrollbar-none">
+          <div className="p-2 bg-[#131315] border-t border-[rgba(255,255,255,0.08)] flex gap-1.5 overflow-x-auto scrollbar-none">
             <button
               onClick={() => handleSendMessage('What is my biggest trading mistake right now?')}
-              className="px-2 py-1 rounded-lg bg-white dark:bg-[#161a26] border border-slate-200 dark:border-[#262d40] text-[10px] font-semibold text-slate-600 dark:text-slate-300 hover:border-indigo-500 whitespace-nowrap shrink-0 cursor-pointer"
+              className="px-2 py-1 rounded-lg bg-[#1f1f23] border border-[rgba(255,255,255,0.08)] text-[10px] font-semibold text-[#f5f5f5] hover:border-[rgba(255,255,255,0.2)] whitespace-nowrap shrink-0 cursor-pointer"
             >
-              🚨 Top Mistake
+              Top Mistake
             </button>
             <button
               onClick={() => handleSendMessage('Give me a quick psychological reset & motivation.')}
-              className="px-2 py-1 rounded-lg bg-white dark:bg-[#161a26] border border-slate-200 dark:border-[#262d40] text-[10px] font-semibold text-slate-600 dark:text-slate-300 hover:border-indigo-500 whitespace-nowrap shrink-0 cursor-pointer"
+              className="px-2 py-1 rounded-lg bg-[#1f1f23] border border-[rgba(255,255,255,0.08)] text-[10px] font-semibold text-[#f5f5f5] hover:border-[rgba(255,255,255,0.2)] whitespace-nowrap shrink-0 cursor-pointer"
             >
-              🧠 Mindset Reset
+              Mindset Reset
             </button>
             <button
               onClick={() => handleSendMessage('Summarize my win rate and setup performance.')}
-              className="px-2 py-1 rounded-lg bg-white dark:bg-[#161a26] border border-slate-200 dark:border-[#262d40] text-[10px] font-semibold text-slate-600 dark:text-slate-300 hover:border-indigo-500 whitespace-nowrap shrink-0 cursor-pointer"
+              className="px-2 py-1 rounded-lg bg-[#1f1f23] border border-[rgba(255,255,255,0.08)] text-[10px] font-semibold text-[#f5f5f5] hover:border-[rgba(255,255,255,0.2)] whitespace-nowrap shrink-0 cursor-pointer"
             >
-              📊 Performance
+              Performance
             </button>
           </div>
 
           {/* Input */}
-          <div className="p-2.5 bg-white dark:bg-[#121622] border-t border-slate-200 dark:border-[#202636] flex items-center gap-2">
+          <div className="p-2.5 bg-[#131315] border-t border-[rgba(255,255,255,0.08)] flex items-center gap-2">
             <input
               type="text"
               value={inputPrompt}
@@ -282,14 +273,14 @@ export const FloatingChatbotWidget: React.FC<FloatingChatbotWidgetProps> = ({
                 }
               }}
               placeholder="Ask PipVAULT AI anything..."
-              className="flex-1 bg-slate-100 dark:bg-[#181d2a] border border-slate-200 dark:border-[#242b3d] rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 outline-none focus:border-indigo-500"
+              className="flex-1 bg-[#1f1f23] border border-[rgba(255,255,255,0.08)] focus:border-[rgba(255,255,255,0.15)] rounded-xl px-3 py-2 text-xs text-white placeholder-[#9ca3af] outline-none"
             />
             <button
               onClick={() => handleSendMessage()}
               disabled={!inputPrompt.trim() || isLoading}
-              className="p-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white disabled:opacity-40 cursor-pointer"
+              className="p-2 rounded-xl bg-[#e5e5e5] hover:bg-white text-[#0a0a0b] disabled:opacity-40 cursor-pointer"
             >
-              <Send className="w-3.5 h-3.5" />
+              <Send className="w-3.5 h-3.5 text-[#0a0a0b]" />
             </button>
           </div>
         </div>

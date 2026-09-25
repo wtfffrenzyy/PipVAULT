@@ -61,6 +61,7 @@ export interface Trade {
   screenshots: ScreenshotMeta[];
   psychology: TradePsychology;
   mistakes: string[]; // e.g. ["FOMO", "Oversizing", "Early Exit", "Rule Break"]
+  tags?: string[]; // e.g. ["#market-volatile", "#session-london"]
   createdAt: string;
   updatedAt: string;
   deleted?: boolean;
@@ -155,10 +156,19 @@ export interface AppMetadata {
   spreadsheetId?: string;
   spreadsheetUrl?: string;
   driveFolderId?: string;
+  driveDbFileId?: string;
+  driveDbFileName?: string;
   driveScreenshotsFolderId?: string;
+  driveBackupsFolderId?: string;
+  driveExportsFolderId?: string;
+  driveReportsFolderId?: string;
+  syncSequence?: number;
   lastSyncedAt?: string;
   isLoggedIn: boolean;
   syncEnabled: boolean;
+  authLoading?: boolean;
+  needsReconnect?: boolean;
+  reconnectReason?: string;
 }
 
 export interface ChatMessage {
@@ -168,21 +178,64 @@ export interface ChatMessage {
   timestamp: string;
   selectedTradeId?: string;
   selectedTradeSummary?: string;
+  groundingChunks?: Array<{ web?: { uri?: string; title?: string } }>;
+  modelUsed?: string;
+  roleUsed?: string;
 }
 
 export type ActiveView =
+  | 'landing'
   | 'overview'
+  | 'news'
   | 'trades'
   | 'add-trade'
   | 'analytics'
   | 'calendar'
   | 'chatbot'
   | 'psychology'
+  | 'mindset-logs'
   | 'setups'
   | 'trading-plan'
   | 'journal'
   | 'prop-firm'
   | 'accounts'
   | 'goals'
-  | 'settings';
+  | 'settings'
+  | 'admin';
+
+export type NewsImpact = 'HIGH' | 'MEDIUM' | 'LOW' | 'HOLIDAY';
+
+export interface EconomicEvent {
+  id: string;
+  title: string;
+  currency: string;
+  country: string;
+  flag: string;
+  date: string; // YYYY-MM-DD
+  time: string; // HH:mm or 'All Day'
+  timestamp: number;
+  impact: NewsImpact;
+  forecast?: string;
+  previous?: string;
+  actual?: string;
+  unit?: string;
+  sentiment?: 'better' | 'worse' | 'neutral' | 'pending';
+  category?: 'Employment' | 'Inflation' | 'Central Bank' | 'Growth' | 'Consumer' | 'Bonds' | 'Trade' | 'Energy' | 'Speech';
+  description?: string;
+  affectedInstruments?: string[];
+  volatilityTip?: string;
+}
+
+export interface MarketHeadline {
+  id: string;
+  title: string;
+  source: string;
+  time: string;
+  timestamp: number;
+  impact: NewsImpact;
+  category: string;
+  url?: string;
+  summary: string;
+  relatedCurrencies: string[];
+}
 

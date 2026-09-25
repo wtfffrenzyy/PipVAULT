@@ -83,7 +83,7 @@ export const ConfirmTradeModal: React.FC<ConfirmTradeModalProps> = ({
           {/* Account & Session info */}
           <div className="grid grid-cols-2 gap-3 text-xs">
             <div className="p-3 rounded-xl bg-[#1f1f23] border border-[rgba(255,255,255,0.08)] space-y-1">
-              <span className="text-[10px] font-bold text-[#8b8b93] uppercase tracking-wider flex items-center gap-1">
+              <span className="text-[10px] font-bold text-[#9ca3af] uppercase tracking-wider flex items-center gap-1">
                 <Wallet className="w-3 h-3 text-[#9ca3af]" /> Account
               </span>
               <div className="font-bold text-white truncate">
@@ -92,7 +92,7 @@ export const ConfirmTradeModal: React.FC<ConfirmTradeModalProps> = ({
             </div>
 
             <div className="p-3 rounded-xl bg-[#1f1f23] border border-[rgba(255,255,255,0.08)] space-y-1">
-              <span className="text-[10px] font-bold text-[#8b8b93] uppercase tracking-wider flex items-center gap-1">
+              <span className="text-[10px] font-bold text-[#9ca3af] uppercase tracking-wider flex items-center gap-1">
                 <Clock className="w-3 h-3 text-[#9ca3af]" /> Date & Session
               </span>
               <div className="font-bold text-white truncate">
@@ -139,6 +139,21 @@ export const ConfirmTradeModal: React.FC<ConfirmTradeModalProps> = ({
                 <span className="font-bold text-white">{trade.screenshots.length} Image(s)</span>
               </div>
             )}
+            {trade.tags && trade.tags.length > 0 && (
+              <div className="pt-2 border-t border-[rgba(255,255,255,0.08)] space-y-1">
+                <span className="text-[10px] font-semibold text-[#9ca3af] block">Attached Custom Tags:</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {trade.tags.map((t) => (
+                    <span
+                      key={t}
+                      className="px-2 py-0.5 rounded-lg bg-[rgba(56,189,248,0.12)] text-[#38bdf8] text-[10px] font-semibold border border-[rgba(56,189,248,0.25)] font-mono"
+                    >
+                      {t}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
@@ -165,7 +180,7 @@ export const ConfirmTradeModal: React.FC<ConfirmTradeModalProps> = ({
               onClick={onConfirmAndCoach}
               className="px-4.5 py-2.5 rounded-xl bg-[#26262b] hover:bg-[#303036] text-white font-bold text-xs border border-[rgba(255,255,255,0.12)] transition-all flex items-center gap-1.5 active:scale-98"
             >
-              <Sparkles className="w-4 h-4 text-[#34d399]" />
+              <Sparkles className="w-4 h-4 text-white" />
               <span>Save & Ask Coach</span>
             </button>
           )}

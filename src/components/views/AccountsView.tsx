@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { ShieldCheck, Plus, Trash2, AlertTriangle } from 'lucide-react';
+import { ShieldCheck, Plus, Trash2, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { Account, AccountType } from '../../types';
 import { generateUUID } from '../../utils/uuid';
 import { formatCurrency } from '../../utils/calculations';
 import { ConfirmDeleteModal } from '../ConfirmDeleteModal';
+import { AnimatedGlassNumber } from '../AnimatedGlassNumber';
 
 interface AccountsViewProps {
   accounts: Account[];
@@ -69,81 +70,94 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
   };
 
   return (
-    <div className="p-3.5 sm:p-6 space-y-4 sm:space-y-6 max-w-7xl mx-auto font-sans text-slate-800 dark:text-slate-200">
+    <div className="p-3.5 sm:p-6 space-y-4 sm:space-y-6 max-w-7xl mx-auto font-sans text-[#f5f5f5]">
       {/* Header Banner - Standalone Header */}
-      <div className="bg-white dark:bg-[#141822] border border-slate-200 dark:border-[#232a3c] rounded-2xl p-4 sm:p-5 shadow-xl flex items-center justify-between">
-        <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white flex items-center gap-2">
-          <ShieldCheck className="w-5 h-5 text-indigo-600 dark:text-indigo-400" /> Trading Accounts Manager
+      <div className="glass-card rounded-2xl p-4 sm:p-5 shadow-xl flex items-center justify-between">
+        <h2 className="text-lg sm:text-xl font-bold text-white flex items-center gap-2">
+          <ShieldCheck className="w-5 h-5 text-[#9ca3af]" /> Trading Accounts Manager
         </h2>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-4">
           {accounts.length === 0 ? (
-            <div className="bg-white dark:bg-[#141822] border border-slate-200 dark:border-[#232a3c] rounded-2xl p-10 text-center space-y-3 shadow-xl">
-              <div className="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mx-auto">
+            <div className="glass-card rounded-2xl p-10 text-center space-y-3 shadow-xl">
+              <div className="w-12 h-12 rounded-2xl glass-input text-[#9ca3af] flex items-center justify-center mx-auto">
                 <ShieldCheck className="w-6 h-6" />
               </div>
-              <h3 className="text-base font-bold text-slate-900 dark:text-white">No Trading Accounts Configured</h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+              <h3 className="text-base font-bold text-white">No Trading Accounts Configured</h3>
+              <p className="text-xs text-[#9ca3af] max-w-md mx-auto">
                 Use the form on the right to create your first funded, evaluation, or personal trading account.
               </p>
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {accounts.map((acc) => (
-                <div
-                  key={acc.id}
-                  onClick={() => onSelectAccount(acc.id)}
-                  className={`p-5 rounded-2xl border cursor-pointer transition-all relative group min-w-0 overflow-hidden ${
-                    acc.id === activeAccount.id
-                      ? 'bg-indigo-50/50 dark:bg-[#181e2e] border-indigo-500 shadow-xl shadow-indigo-600/10'
-                      : 'bg-white dark:bg-[#141822] border-slate-200 dark:border-[#232a3c] hover:border-slate-300 dark:hover:border-[#323b54]'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider truncate">{acc.type}</span>
-                    <div className="flex items-center gap-2 shrink-0">
-                      {acc.id === activeAccount.id && (
-                        <span className="px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-[10px] font-bold">
-                          ACTIVE
-                        </span>
-                      )}
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setAccountToDelete(acc);
-                        }}
-                        title="Delete account"
-                        className="p-1.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+              {accounts.map((acc) => {
+                const isActive = acc.id === activeAccount.id;
+                return (
+                  <div
+                    key={acc.id}
+                    onClick={() => onSelectAccount(acc.id)}
+                    className={`p-5 rounded-2xl cursor-pointer transition-all relative group min-w-0 overflow-hidden ${
+                      isActive
+                        ? 'glass-card border-white/30 shadow-[0_8px_32px_rgba(0,0,0,0.4),inset_0_1px_0_rgba(255,255,255,0.25)] bg-white/[0.12]'
+                        : 'glass-card hover:border-white/20'
+                    }`}
+                  >
+                    {/* Subtle top glow highlight for active account */}
+                    {isActive && (
+                      <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-emerald-400 to-transparent shadow-[0_0_8px_rgba(34,197,94,0.8)]" />
+                    )}
+
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-[#9ca3af] uppercase tracking-wider truncate">{acc.type}</span>
+                      <div className="flex items-center gap-2 shrink-0">
+                        {isActive && (
+                          <span className="px-2 py-0.5 rounded-lg bg-[#22c55e]/15 text-[#22c55e] text-[10px] font-bold border border-[#22c55e]/30 flex items-center gap-1 shadow-sm">
+                            <CheckCircle2 className="w-3 h-3" /> ACTIVE
+                          </span>
+                        )}
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setAccountToDelete(acc);
+                          }}
+                          title="Delete account"
+                          className="p-1.5 text-[#9ca3af] hover:text-[#ef4444] rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <h3 className="text-base font-bold text-white mt-2 truncate" title={acc.name}>{acc.name}</h3>
+                    <div className="text-xl sm:text-2xl font-bold font-mono text-white mt-1 truncate">
+                      <AnimatedGlassNumber
+                        value={acc.currentBalance}
+                        formatOptions={{ minimumFractionDigits: 2, maximumFractionDigits: 2 }}
+                        prefix="$"
+                        glow={isActive ? 'green' : 'neutral'}
+                      />
+                    </div>
+                    <div className="text-xs text-[#9ca3af] mt-2 font-mono truncate">
+                      Starting: {formatCurrency(acc.initialBalance)}
                     </div>
                   </div>
-
-                  <h3 className="text-base font-bold text-slate-900 dark:text-white mt-2 truncate" title={acc.name}>{acc.name}</h3>
-                  <div className="text-xl sm:text-2xl font-black font-mono text-slate-900 dark:text-white mt-1 truncate" title={formatCurrency(acc.currentBalance)}>
-                    {formatCurrency(acc.currentBalance)}
-                  </div>
-                  <div className="text-xs text-slate-500 dark:text-slate-400 mt-2 font-mono truncate">
-                    Starting: {formatCurrency(acc.initialBalance)}
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
 
         {/* Add Account */}
-        <div className="bg-white dark:bg-[#141822] border border-slate-200 dark:border-[#232a3c] rounded-2xl p-6 space-y-4 h-fit shadow-xl">
-          <h3 className="text-xs font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider">Add New Account</h3>
+        <div className="glass-card rounded-2xl p-6 space-y-4 h-fit shadow-xl">
+          <h3 className="text-xs font-bold text-white uppercase tracking-wider">Add New Account</h3>
           <form onSubmit={handleCreate} className="space-y-3 text-xs">
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="text-slate-600 dark:text-slate-400">Account Name</label>
+                <label className="text-[#9ca3af]">Account Name</label>
                 {isDuplicateName && (
-                  <span className="text-[10px] font-bold text-rose-500 uppercase tracking-wider">
+                  <span className="text-[10px] font-bold text-[#ef4444] uppercase tracking-wider">
                     Already Exists
                   </span>
                 )}
@@ -156,22 +170,22 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
                   if (nameError) setNameError(null);
                 }}
                 placeholder="e.g. FTMO $100k Challenge"
-                className={`w-full rounded-xl px-3 py-2 text-slate-900 dark:text-white focus:outline-none transition-colors ${
+                className={`w-full rounded-xl px-3 py-2 text-white focus:outline-none transition-colors ${
                   isDuplicateName || nameError
-                    ? 'bg-rose-50/40 dark:bg-rose-950/20 border border-rose-400 dark:border-rose-600 focus:ring-1 focus:ring-rose-500'
-                    : 'bg-slate-50 dark:bg-[#181d2a] border border-slate-200 dark:border-[#262c3e] focus:border-indigo-500'
+                    ? 'bg-red-500/10 border border-red-500 focus:ring-1 focus:ring-red-500'
+                    : 'glass-input'
                 }`}
               />
 
               {/* Duplicate or Validation Warning */}
               {(isDuplicateName || nameError) && (
-                <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 text-[11px] flex items-start gap-2 mt-2 animate-fade-in">
-                  <AlertTriangle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
+                <div className="p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-[#ef4444] text-[11px] flex items-start gap-2 mt-2">
+                  <AlertTriangle className="w-4 h-4 text-[#ef4444] shrink-0 mt-0.5" />
                   <div>
                     <div className="font-bold">
                       {isDuplicateName ? 'Account Name Already In Use' : 'Invalid Account Name'}
                     </div>
-                    <div className="text-rose-600 dark:text-rose-300/90 mt-0.5">
+                    <div className="text-[#fca5a5] mt-0.5">
                       {nameError || (
                         <>
                           An account named <span className="font-semibold underline">"{trimmedName}"</span> already exists in your journal. Please choose a unique name to prevent conflicting account data.
@@ -184,20 +198,20 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
             </div>
 
             <div>
-              <label className="text-slate-600 dark:text-slate-400 block mb-1">Account Type</label>
+              <label className="text-[#9ca3af] block mb-1">Account Type</label>
               <select
                 value={type}
                 onChange={(e) => setType(e.target.value as AccountType)}
-                className="w-full bg-slate-50 dark:bg-[#181d2a] border border-slate-200 dark:border-[#262c3e] rounded-xl px-3 py-2 text-slate-900 dark:text-white focus:outline-none"
+                className="w-full glass-input rounded-xl px-3 py-2 text-white focus:outline-none"
               >
-                <option value="Funded">Funded Live Account</option>
-                <option value="Evaluation">Evaluation Challenge</option>
-                <option value="Personal">Personal Account</option>
+                <option value="Funded" className="bg-[#18181b]">Funded Live Account</option>
+                <option value="Evaluation" className="bg-[#18181b]">Evaluation Challenge</option>
+                <option value="Personal" className="bg-[#18181b]">Personal Account</option>
               </select>
             </div>
 
             <div>
-              <label className="text-slate-600 dark:text-slate-400 block mb-1">Initial Balance ($)</label>
+              <label className="text-[#9ca3af] block mb-1">Initial Balance ($)</label>
               <input
                 type="number"
                 value={initialBalance}
@@ -205,13 +219,13 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
                 placeholder="e.g. 50000"
                 min="0"
                 step="any"
-                className="w-full bg-slate-50 dark:bg-[#181d2a] border border-slate-200 dark:border-[#262c3e] rounded-xl px-3 py-2 text-slate-900 dark:text-white font-mono focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                className="w-full glass-input rounded-xl px-3 py-2 text-white font-mono focus:outline-none"
               />
             </div>
 
             <button
               type="submit"
-              className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold shadow-md shadow-indigo-600/20 transition-all flex items-center justify-center gap-1.5"
+              className="w-full py-2.5 rounded-xl glass-btn-primary glass-shine text-white font-semibold shadow-md transition-all flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-4 h-4" /> Create Account
             </button>

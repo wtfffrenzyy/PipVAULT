@@ -134,29 +134,31 @@ export function calculatePsychologyAnalytics(trades: Trade[]): PsychologyAnalyti
     if (t.psychology?.fear && !list.includes('Fear')) list.push('Fear');
     if (t.psychology?.greed && !list.includes('Greed')) list.push('Greed');
 
+    const triggerCount = list.length;
+    const pnlShare = triggerCount > 1 ? t.netPnL / triggerCount : t.netPnL;
+    const lossShare = t.netPnL < 0 ? Math.abs(t.netPnL) / (triggerCount > 1 ? triggerCount : 1) : 0;
+
     list.forEach((trigger) => {
       if (!triggerMap.has(trigger)) {
         triggerMap.set(trigger, { count: 0, wins: 0, totalPnL: 0, lossSum: 0, lossCount: 0 });
       }
       const entry = triggerMap.get(trigger)!;
       entry.count += 1;
-      entry.totalPnL += t.netPnL;
+      entry.totalPnL += pnlShare;
       if (t.result === 'WIN') entry.wins += 1;
       if (t.netPnL < 0) {
-        entry.lossSum += Math.abs(t.netPnL);
+        entry.lossSum += lossShare;
         entry.lossCount += 1;
       }
     });
   });
 
   const emotionalBreakdown: PsychologyAnalytics['emotionalBreakdown'] = [];
-  let totalEmotionalCost = 0;
 
   triggerMap.forEach((val, name) => {
     if (val.count > 0) {
       const wr = (val.wins / val.count) * 100;
       const cost = val.lossSum;
-      totalEmotionalCost += cost;
       const avgLoss = val.lossCount > 0 ? val.lossSum / val.lossCount : 0;
       const severity: 'high' | 'medium' | 'low' = cost > 500 || wr < 30 ? 'high' : cost > 150 ? 'medium' : 'low';
 
@@ -173,6 +175,11 @@ export function calculatePsychologyAnalytics(trades: Trade[]): PsychologyAnalyti
   });
 
   emotionalBreakdown.sort((a, b) => b.cost - a.cost || b.count - a.count);
+
+  // Emotional PnL Drag: actual total net loss across all undisciplined trades (each trade counted once)
+  const totalEmotionalCost = emotionalTrades
+    .filter((t) => t.netPnL < 0)
+    .reduce((acc, t) => acc + Math.abs(t.netPnL), 0);
 
   return {
     totalSample,
@@ -435,13 +442,15 @@ export function calculateMistakeCost(trades: Trade[]): MistakeStat[] {
 
   trades.filter((t) => !t.deleted).forEach((t) => {
     if (t.mistakes && t.mistakes.length > 0) {
+      const mistakeCount = t.mistakes.length;
+      const lossShare = t.netPnL < 0 ? Math.abs(t.netPnL) / (mistakeCount > 1 ? mistakeCount : 1) : 0;
       t.mistakes.forEach((m) => {
         if (!map.has(m)) map.set(m, { count: 0, cost: 0 });
         const entry = map.get(m)!;
         entry.count += 1;
-        // Cost is negative PnL if loss, or missed opportunity
+        // Cost is negative PnL if loss (counted as one per trade)
         if (t.netPnL < 0) {
-          entry.cost += Math.abs(t.netPnL);
+          entry.cost += lossShare;
         }
       });
     }
@@ -514,4 +523,158 @@ export function formatNumber(
   if (options?.showSign && val > 0) return `+${formatted}${suffix}`;
   return `${formatted}${suffix}`;
 }
+
+export interface StreakMilestone {
+  target: number;
+  title: string;
+  badge: string;
+  achieved: boolean;
+  isCurrentTarget: boolean;
+}
+
+export interface DailyStreakStats {
+  currentStreak: number;
+  bestStreak: number;
+  currentStreakPnL: number;
+  profitableDaysCount: number;
+  unprofitableDaysCount: number;
+  totalTradingDays: number;
+  profitableDayRate: number;
+  recentDays: {
+    date: string;
+    pnl: number;
+    tradesCount: number;
+    isProfitable: boolean;
+  }[];
+  nextMilestone: {
+    target: number;
+    title: string;
+    badge: string;
+    daysNeeded: number;
+    progressPercent: number;
+  };
+  milestones: StreakMilestone[];
+  streakStatus: 'hot' | 'warm' | 'cold';
+}
+
+export function calculateTradingDayStreaks(trades: Trade[]): DailyStreakStats {
+  const activeTrades = trades.filter((t) => !t.deleted);
+  const dailyPnLMap = new Map<string, { pnl: number; count: number }>();
+
+  activeTrades.forEach((t) => {
+    if (!t.date) return;
+    const dateKey = t.date.split('T')[0];
+    const prev = dailyPnLMap.get(dateKey) || { pnl: 0, count: 0 };
+    dailyPnLMap.set(dateKey, {
+      pnl: prev.pnl + (typeof t.netPnL === 'number' && !isNaN(t.netPnL) ? t.netPnL : 0),
+      count: prev.count + 1,
+    });
+  });
+
+  const sortedDates = Array.from(dailyPnLMap.keys()).sort(
+    (a, b) => new Date(a).getTime() - new Date(b).getTime()
+  );
+
+  let profitableDaysCount = 0;
+  let unprofitableDaysCount = 0;
+  let bestStreak = 0;
+  let runningStreak = 0;
+
+  sortedDates.forEach((dateKey) => {
+    const data = dailyPnLMap.get(dateKey)!;
+    if (data.pnl > 0) {
+      profitableDaysCount++;
+      runningStreak++;
+      if (runningStreak > bestStreak) {
+        bestStreak = runningStreak;
+      }
+    } else {
+      if (data.pnl < 0) unprofitableDaysCount++;
+      runningStreak = 0;
+    }
+  });
+
+  // Calculate current streak backwards from latest trading day
+  let currentStreak = 0;
+  let currentStreakPnL = 0;
+  for (let i = sortedDates.length - 1; i >= 0; i--) {
+    const dateKey = sortedDates[i];
+    const data = dailyPnLMap.get(dateKey)!;
+    if (data.pnl > 0) {
+      currentStreak++;
+      currentStreakPnL += data.pnl;
+    } else {
+      break;
+    }
+  }
+
+  const totalTradingDays = sortedDates.length;
+  const profitableDayRate = totalTradingDays > 0 ? (profitableDaysCount / totalTradingDays) * 100 : 0;
+
+  // Recent days (up to 7)
+  const recentDays = sortedDates.slice(-7).map((dateKey) => {
+    const data = dailyPnLMap.get(dateKey)!;
+    return {
+      date: dateKey,
+      pnl: Number(data.pnl.toFixed(2)),
+      tradesCount: data.count,
+      isProfitable: data.pnl > 0,
+    };
+  });
+
+  const MILESTONE_DEFINITIONS = [
+    { target: 3, title: 'Consistency Spark', badge: '3D' },
+    { target: 5, title: 'Hot Streak', badge: '5D' },
+    { target: 7, title: 'Marketflow Wave', badge: '7D' },
+    { target: 10, title: 'Discipline Titan', badge: '10D' },
+    { target: 15, title: 'Elite Consistency', badge: '15D' },
+    { target: 20, title: 'Apex Legend', badge: '20D' },
+  ];
+
+  // Find next milestone
+  const nextTargetObj = MILESTONE_DEFINITIONS.find((m) => m.target > currentStreak) || {
+    target: currentStreak + 5,
+    title: 'Uncharted Legend',
+    badge: `${currentStreak + 5}D`,
+  };
+
+  const prevTargetObj = [...MILESTONE_DEFINITIONS].reverse().find((m) => m.target <= currentStreak);
+  const baseTarget = prevTargetObj ? prevTargetObj.target : 0;
+  const daysNeeded = Math.max(0, nextTargetObj.target - currentStreak);
+  const range = nextTargetObj.target - baseTarget;
+  const currentProgress = currentStreak - baseTarget;
+  const progressPercent = range > 0 ? Math.min(100, Math.max(0, Math.round((currentProgress / range) * 100))) : 100;
+
+  const milestones: StreakMilestone[] = MILESTONE_DEFINITIONS.map((m) => ({
+    target: m.target,
+    title: m.title,
+    badge: m.badge,
+    achieved: currentStreak >= m.target,
+    isCurrentTarget: m.target === nextTargetObj.target,
+  }));
+
+  const streakStatus: 'hot' | 'warm' | 'cold' =
+    currentStreak >= 5 ? 'hot' : currentStreak >= 2 ? 'warm' : 'cold';
+
+  return {
+    currentStreak,
+    bestStreak,
+    currentStreakPnL: Number(currentStreakPnL.toFixed(2)),
+    profitableDaysCount,
+    unprofitableDaysCount,
+    totalTradingDays,
+    profitableDayRate: Number(profitableDayRate.toFixed(1)),
+    recentDays,
+    nextMilestone: {
+      target: nextTargetObj.target,
+      title: nextTargetObj.title,
+      badge: nextTargetObj.badge,
+      daysNeeded,
+      progressPercent,
+    },
+    milestones,
+    streakStatus,
+  };
+}
+
 

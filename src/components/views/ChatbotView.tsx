@@ -1,7 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import Markdown from 'react-markdown';
 import {
-  Sparkles,
   Send,
   Trash2,
   Copy,
@@ -11,7 +10,6 @@ import {
   AlertTriangle,
   Flame,
   ShieldCheck,
-  TrendingUp,
   Target,
   Brain,
   Layers,
@@ -19,6 +17,11 @@ import {
   X,
   RefreshCw,
   Zap,
+  Globe,
+  ExternalLink,
+  Sliders,
+  Sparkles,
+  TrendingUp,
 } from 'lucide-react';
 import { Trade, Account, TradingPlan, JournalEntry, PsychologyLog, ChatMessage } from '../../types';
 import { geminiKeyService } from '../../services/geminiKey';
@@ -39,18 +42,75 @@ interface ChatbotViewProps {
   onSelectTradeForAudit?: (trade: Trade | null) => void;
 }
 
+export type ChatbotRole = 'coach' | 'macro_analyst' | 'psychologist' | 'strategy_auditor';
+
+export interface RoleConfig {
+  id: ChatbotRole;
+  name: string;
+  tagline: string;
+  defaultModel: string;
+  badge: string;
+  icon: typeof Bot;
+  searchGroundingRecommended: boolean;
+}
+
+export const CHATBOT_ROLES: RoleConfig[] = [
+  {
+    id: 'coach',
+    name: 'Veteran Risk Coach',
+    tagline: 'Prop-firm risk manager auditing stop losses & trade leaks',
+    defaultModel: 'gemini-3.5-flash',
+    badge: 'Direct & Surgical',
+    icon: ShieldCheck,
+    searchGroundingRecommended: false,
+  },
+  {
+    id: 'macro_analyst',
+    name: 'Live Macro & News Analyst',
+    tagline: 'Real-time Google Search Grounding for CPI, NFP, Fed rates & market sentiment',
+    defaultModel: 'gemini-3.5-flash',
+    badge: 'Google Search Grounded',
+    icon: Globe,
+    searchGroundingRecommended: true,
+  },
+  {
+    id: 'psychologist',
+    name: 'Mindset & Tilt Specialist',
+    tagline: 'Emotional resets, loss spirals, fear of pulling trigger & discipline',
+    defaultModel: 'gemini-3.5-flash',
+    badge: 'Performance Mindset',
+    icon: Brain,
+    searchGroundingRecommended: false,
+  },
+  {
+    id: 'strategy_auditor',
+    name: 'Execution & Setup Auditor',
+    tagline: 'Deep forensic breakdown of order flow, liquidity sweeps & precision R:R',
+    defaultModel: 'gemini-3.5-flash',
+    badge: 'Deep Reasoning',
+    icon: Target,
+    searchGroundingRecommended: false,
+  },
+];
+
+export const AVAILABLE_MODELS = [
+  { id: 'gemini-3.5-flash', name: 'Gemini 3.5 Flash', tag: 'Fast, General & Google Search' },
+  { id: 'gemini-3.1-flash-lite', name: 'Gemini 3.1 Flash Lite', tag: 'Low Latency & Rapid Pre-Trade Checks' },
+  { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash', tag: 'Balanced Reasoning & Audits' },
+];
+
 const DEFAULT_WELCOME_MESSAGE: ChatMessage = {
   id: 'welcome-msg',
   role: 'assistant',
-  content: `**Welcome to PipVAULT AI — Your Veteran Trading Coach & Mistake Auditor.**
+  content: `**Welcome to PipVAULT AI — Your Multi-Role Trading Mentor & Mistake Auditor.**
 
-I have live access to your journal data, execution parameters, and trading plan. As a seasoned trader, I'll give you straight-talking analysis without corporate fluff:
-- 🚨 **Trade Execution Audit:** Attach any trade to dissect your entry, stop loss placement, R:R, and mental discipline.
-- 📊 **Batch Review:** Spot recurring leaks like moving stops, oversized risk, or skipping confirmations across recent sessions.
-- 🛡️ **Rule Enforcement:** Check if your executions are strictly aligned with your Trading Plan.
-- 🧠 **Psychology & Reset:** Get grounded perspective after tough losses or win streaks to keep your risk disciplined.
+I have direct, real-time access to your journal data, account risk parameters, and execution history:
+- 🛡️ **Veteran Risk Coach:** Dissect any execution to pinpoint stop-loss errors, oversizing, or moving stops.
+- 🌐 **Live Macro Analyst:** Grounded with **Google Search** for live CPI, NFP, Fed decisions, and macro news.
+- 🧠 **Mindset Specialist:** Psychological reframing and tilt resets after tough losses or win streaks.
+- 🎯 **Execution Auditor:** Forensic technical review of liquidity sweeps, session timing, and R-multiples.
 
-*Pick a quick prompt above, attach a trade from your journal, or ask me anything directly.*`,
+*Select a role above, toggle Google Search Grounding, attach any trade, or ask me anything directly.*`,
   timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
 };
 
@@ -100,7 +160,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   const currentJournals = journalEntries || journals || [];
   const currentPsychLogs = psychologyLogs || psychLogs || [];
 
-  // Local state for attached trade to support internal selection
+  // Local state for attached trade
   const [localSelectedTrade, setLocalSelectedTrade] = useState<Trade | null>(
     selectedTradeForAudit || initialSelectedTrade || null
   );
@@ -130,8 +190,36 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
       onSelectTradeForAudit(null);
     }
   };
+
+  // Role and Model selection state
+  const [selectedRole, setSelectedRole] = useState<ChatbotRole>('coach');
+  const [selectedModel, setSelectedModel] = useState<string>(() => geminiKeyService.getPreferredModel());
+  const [useSearchGrounding, setUseSearchGrounding] = useState<boolean>(false);
+  const [isRoleDropdownOpen, setIsRoleDropdownOpen] = useState(false);
+  const [isModelDropdownOpen, setIsModelDropdownOpen] = useState(false);
+
+  // Synchronize search grounding when role changes
+  const handleRoleChange = (role: ChatbotRole) => {
+    setSelectedRole(role);
+    setIsRoleDropdownOpen(false);
+    const roleConfig = CHATBOT_ROLES.find((r) => r.id === role);
+    if (roleConfig) {
+      setSelectedModel(roleConfig.defaultModel);
+      geminiKeyService.setPreferredModel(roleConfig.defaultModel);
+      if (roleConfig.searchGroundingRecommended) {
+        setUseSearchGrounding(true);
+      }
+    }
+  };
+
+  const handleModelChange = (model: string) => {
+    setSelectedModel(model);
+    geminiKeyService.setPreferredModel(model);
+    setIsModelDropdownOpen(false);
+  };
+
   const [messages, setMessages] = useState<ChatMessage[]>(() => {
-    const saved = localStorage.getItem('pipvault_chat_history') || localStorage.getItem('surgex_chat_history');
+    const saved = localStorage.getItem('pipvault_chat_history_v2') || localStorage.getItem('pipvault_chat_history');
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
@@ -161,20 +249,11 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   // Persist messages to local storage
   useEffect(() => {
     try {
-      localStorage.setItem('pipvault_chat_history', JSON.stringify(messages));
+      localStorage.setItem('pipvault_chat_history_v2', JSON.stringify(messages));
     } catch (e) {
       // ignore
     }
   }, [messages]);
-
-  // Trigger audit if selectedTradeForAudit was passed from another view
-  useEffect(() => {
-    if (selectedTradeForAudit) {
-      // Check if we should suggest an audit
-      const tradeNote = `I've attached trade **${selectedTradeForAudit.instrument}** (${selectedTradeForAudit.direction}, ${selectedTradeForAudit.result}, Net: $${selectedTradeForAudit.netPnL.toFixed(2)}) for inspection.`;
-      // Don't auto-send, but keep attached
-    }
-  }, [selectedTradeForAudit]);
 
   const handleCopy = (text: string, id: string) => {
     navigator.clipboard.writeText(text);
@@ -185,8 +264,8 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   const handleClearChat = () => {
     if (window.confirm('Clear all conversation history with PipVAULT AI?')) {
       setMessages([DEFAULT_WELCOME_MESSAGE]);
+      localStorage.removeItem('pipvault_chat_history_v2');
       localStorage.removeItem('pipvault_chat_history');
-      localStorage.removeItem('surgex_chat_history');
     }
   };
 
@@ -268,12 +347,16 @@ ${recentTradesFormatted || 'No trades recorded yet.'}`;
       role: 'assistant',
       content: '',
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      modelUsed: selectedModel,
+      roleUsed: selectedRole,
     };
 
     const updatedHistory = [...messages, newUserMsg];
     setMessages([...updatedHistory, initialBotMsg]);
     setInputPrompt('');
     setIsLoading(true);
+
+    let accumulatedGroundingChunks: any[] = [];
 
     try {
       // Build history for backend
@@ -291,7 +374,9 @@ ${recentTradesFormatted || 'No trades recorded yet.'}`;
           message: textToSend,
           history: historyPayload,
           context: contextPayload,
-          preferredModel: geminiKeyService.getPreferredModel(),
+          preferredModel: selectedModel,
+          role: selectedRole,
+          useSearchGrounding: useSearchGrounding || selectedRole === 'macro_analyst',
         }),
       });
 
@@ -325,11 +410,23 @@ ${recentTradesFormatted || 'No trades recorded yet.'}`;
 
           try {
             const parsed = JSON.parse(dataStr);
+            if (parsed.groundingChunks && Array.isArray(parsed.groundingChunks)) {
+              accumulatedGroundingChunks = parsed.groundingChunks;
+              setMessages((prev) =>
+                prev.map((msg) =>
+                  msg.id === botMsgId
+                    ? { ...msg, groundingChunks: accumulatedGroundingChunks }
+                    : msg
+                )
+              );
+            }
             if (parsed.text) {
               accumulatedText += parsed.text;
               setMessages((prev) =>
                 prev.map((msg) =>
-                  msg.id === botMsgId ? { ...msg, content: accumulatedText } : msg
+                  msg.id === botMsgId
+                    ? { ...msg, content: accumulatedText, groundingChunks: accumulatedGroundingChunks.length > 0 ? accumulatedGroundingChunks : msg.groundingChunks }
+                    : msg
                 )
               );
             }
@@ -344,6 +441,9 @@ ${recentTradesFormatted || 'No trades recorded yet.'}`;
         role: 'assistant',
         content: accumulatedText || 'Analysis complete.',
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        groundingChunks: accumulatedGroundingChunks.length > 0 ? accumulatedGroundingChunks : undefined,
+        modelUsed: selectedModel,
+        roleUsed: selectedRole,
       };
 
       setMessages((prev) =>
@@ -352,7 +452,6 @@ ${recentTradesFormatted || 'No trades recorded yet.'}`;
     } catch (err: any) {
       console.warn('Streaming chat error, attempting fallback endpoint:', err);
 
-      // Attempt fallback to non-streaming /api/chat
       try {
         const fallbackRes = await fetch('/api/chat', {
           method: 'POST',
@@ -361,7 +460,9 @@ ${recentTradesFormatted || 'No trades recorded yet.'}`;
             message: textToSend,
             history: updatedHistory.slice(-8).map((m) => ({ role: m.role, text: m.content })),
             context: buildContextPayload(),
-            preferredModel: geminiKeyService.getPreferredModel(),
+            preferredModel: selectedModel,
+            role: selectedRole,
+            useSearchGrounding: useSearchGrounding || selectedRole === 'macro_analyst',
           }),
         });
 
@@ -373,6 +474,9 @@ ${recentTradesFormatted || 'No trades recorded yet.'}`;
               role: 'assistant',
               content: fallbackData.reply,
               timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+              groundingChunks: fallbackData.groundingChunks,
+              modelUsed: fallbackData.modelUsed || selectedModel,
+              roleUsed: selectedRole,
             };
             setMessages((prev) =>
               prev.map((msg) => (msg.id === botMsgId ? fallbackBotMsg : msg))
@@ -385,9 +489,9 @@ ${recentTradesFormatted || 'No trades recorded yet.'}`;
       }
 
       const errorMsg: ChatMessage = {
-        id: `msg_err_${Date.now()}`,
+        id: botMsgId,
         role: 'assistant',
-        content: `⚠️ **PipVAULT AI Encountered an Issue:**\n${err?.message || 'Unable to connect to Gemini API.'}\n\n*Tip: Ensure your GEMINI_API_KEY is configured in AI Studio Settings > Secrets or configure a custom key in Settings.*`,
+        content: `**Connection Notice:** ${err.message || 'Unable to reach the AI model.'}\n\nPlease verify your connection or try another model in the dropdown above.`,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       };
       setMessages((prev) => [...prev.filter((m) => m.id !== botMsgId), errorMsg]);
@@ -406,15 +510,21 @@ ${recentTradesFormatted || 'No trades recorded yet.'}`;
   // Quick Prompt Presets
   const QUICK_PROMPTS = [
     {
-      title: 'Analyze My Costliest Mistakes',
+      title: 'Analyze Costliest Mistakes',
       icon: AlertTriangle,
-      color: 'text-amber-500',
+      color: 'text-[#ef4444]',
       prompt: 'Analyze all my recorded mistakes across my journal. What is my single most expensive mistake, when does it happen, and give me a strict 3-point rule to eliminate it forever.',
+    },
+    {
+      title: 'Live Macro & News Drivers',
+      icon: Globe,
+      color: 'text-[#38bdf8]',
+      prompt: 'Search Google for the latest macroeconomic drivers, central bank interest rate expectations, and key economic calendar releases (CPI, NFP, Fed speak) impacting FX and indices today.',
     },
     {
       title: 'Audit Selected Trade',
       icon: Target,
-      color: 'text-indigo-500',
+      color: 'text-[#f5f5f5]',
       disabled: !activeTrade,
       prompt: activeTrade
         ? `Audit my attached trade on ${activeTrade.instrument} (${activeTrade.direction}, Net: $${activeTrade.netPnL.toFixed(2)}, Setup: ${activeTrade.setup}). Break down why this outcome occurred, evaluate if I followed proper R:R and risk management, and pinpoint every mistake I made.`
@@ -423,143 +533,162 @@ ${recentTradesFormatted || 'No trades recorded yet.'}`;
     {
       title: 'Post-Loss Psychology Reset',
       icon: Flame,
-      color: 'text-rose-500',
+      color: 'text-[#ef4444]',
       prompt: 'I just took a frustrating loss and feel the urge to revenge trade or double my lot size. Give me an elite trader psychological reset to calm my nervous system, protect my capital, and restore peak discipline.',
-    },
-    {
-      title: 'Comprehensive Performance Audit',
-      icon: Brain,
-      color: 'text-cyan-500',
-      prompt: 'Give me a comprehensive audit of my journal metrics: win rate, top performing setups vs underperforming setups, best trading sessions, and areas where I am leaking money.',
     },
     {
       title: 'Trading Plan Rule Check',
       icon: ShieldCheck,
-      color: 'text-emerald-500',
+      color: 'text-[#22c55e]',
       prompt: 'Review my trading plan rules against my recent trades. Am I respecting my maximum risk per trade, allowed sessions, and setup criteria? What violations are occurring?',
     },
   ];
 
-  // Helper to render markdown-style text simply
-  const renderMessageContent = (content: string) => {
-    // Split by newlines and handle bold/headers
-    const lines = content.split('\n');
-    return lines.map((line, idx) => {
-      // Heading
-      if (line.startsWith('### ')) {
-        return (
-          <h4 key={idx} className="text-sm font-bold text-indigo-400 mt-2 mb-1">
-            {line.replace('### ', '')}
-          </h4>
-        );
-      }
-      if (line.startsWith('## ') || line.startsWith('# ')) {
-        return (
-          <h3 key={idx} className="text-base font-black text-slate-100 mt-3 mb-1.5 flex items-center gap-1.5">
-            {line.replace(/^#+ /, '')}
-          </h3>
-        );
-      }
-      // Bullet points
-      if (line.trim().startsWith('- ') || line.trim().startsWith('• ')) {
-        const bulletText = line.trim().replace(/^[-•] /, '');
-        return (
-          <li key={idx} className="ml-4 list-disc text-xs sm:text-sm text-slate-300 dark:text-slate-300 my-0.5 leading-relaxed">
-            {formatBold(bulletText)}
-          </li>
-        );
-      }
-      // Empty line
-      if (!line.trim()) {
-        return <div key={idx} className="h-2" />;
-      }
-      return (
-        <p key={idx} className="text-xs sm:text-sm text-slate-800 dark:text-slate-200 leading-relaxed my-0.5">
-          {formatBold(line)}
-        </p>
-      );
-    });
-  };
-
-  const formatBold = (str: string) => {
-    const parts = str.split(/(\*\*.*?\*\*)/g);
-    return parts.map((part, i) => {
-      if (part.startsWith('**') && part.endsWith('**')) {
-        return (
-          <strong key={i} className="font-bold text-slate-950 dark:text-white">
-            {part.slice(2, -2)}
-          </strong>
-        );
-      }
-      return part;
-    });
-  };
+  const currentRoleConfig = CHATBOT_ROLES.find((r) => r.id === selectedRole) || CHATBOT_ROLES[0];
+  const CurrentRoleIcon = currentRoleConfig.icon;
 
   return (
-    <div className="p-3 sm:p-6 space-y-4 max-w-7xl mx-auto font-sans text-slate-800 dark:text-slate-200 min-h-[calc(100vh-100px)] flex flex-col">
-      {/* Top Banner & Status */}
-      <div className="bg-white dark:bg-[#121622] border border-slate-200 dark:border-[#22283a] rounded-2xl p-4 sm:p-5 shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-500 to-sky-500 flex items-center justify-center text-white shadow-lg shadow-indigo-500/20 shrink-0">
-            <Zap className="w-6 h-6 animate-pulse" />
+    <div className="p-3 sm:p-6 space-y-4 max-w-7xl mx-auto font-sans text-[#f5f5f5] min-h-[calc(100vh-100px)] flex flex-col">
+      {/* Top Banner, Role Selector, Model & Grounding Controls */}
+      <div className="bg-[#18181b] border border-[rgba(255,255,255,0.08)] rounded-2xl p-4 sm:p-5 shadow-xl flex flex-col gap-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <div className="w-11 h-11 rounded-2xl bg-[#1f1f23] border border-[rgba(255,255,255,0.08)] flex items-center justify-center text-white shrink-0 shadow-sm">
+              <CurrentRoleIcon className="w-5 h-5 text-white" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-lg sm:text-xl font-bold text-white tracking-tight">
+                  PipVAULT AI — {currentRoleConfig.name}
+                </h2>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#1f1f23] text-[#38bdf8] border border-[rgba(56,189,248,0.2)]">
+                  {currentRoleConfig.badge}
+                </span>
+              </div>
+              <p className="text-xs text-[#9ca3af] mt-0.5">
+                {currentRoleConfig.tagline}
+              </p>
+            </div>
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-1.5">
-                Pip<span className="text-emerald-500">VAULT</span> <span className="text-indigo-500">AI</span>
-              </h2>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
-                {geminiKeyService.getPreferredModel().replace(/-/g, ' ').toUpperCase()}
+
+          {/* Right Status Controls */}
+          <div className="flex items-center flex-wrap gap-2 text-xs">
+            <div className="px-3 py-1.5 rounded-xl bg-[#1f1f23] border border-[rgba(255,255,255,0.08)] flex items-center gap-1.5">
+              <Layers className="w-3.5 h-3.5 text-[#9ca3af]" />
+              <span className="font-semibold text-[#f5f5f5]">
+                {trades.length} Trades Synced
               </span>
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Real-Time Mistake Auditor, Journal Analyst & Performance Mindset Coach
-            </p>
+            <button
+              onClick={handleClearChat}
+              className="p-2 text-[#9ca3af] hover:text-[#ef4444] rounded-xl hover:bg-[#1f1f23] transition-colors"
+              title="Clear Conversation History"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
           </div>
         </div>
 
-        {/* Live Journal Context Stats Badges */}
-        <div className="flex items-center flex-wrap gap-2 text-xs">
-          <div className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#181d2c] border border-slate-200 dark:border-[#262d40] flex items-center gap-1.5">
-            <Layers className="w-3.5 h-3.5 text-indigo-500" />
-            <span className="font-semibold text-slate-600 dark:text-slate-300">
-              {trades.length} Trades Synced
-            </span>
+        {/* Multi-Role & Tool Configuration Bar */}
+        <div className="pt-3 border-t border-[rgba(255,255,255,0.08)] flex flex-wrap items-center justify-between gap-3">
+          {/* Role Tabs */}
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span className="text-[11px] font-bold text-[#9ca3af] uppercase tracking-wider mr-1">Role:</span>
+            {CHATBOT_ROLES.map((role) => {
+              const isSelected = selectedRole === role.id;
+              const Icon = role.icon;
+              return (
+                <button
+                  key={role.id}
+                  onClick={() => handleRoleChange(role.id)}
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                    isSelected
+                      ? 'bg-white text-black shadow-sm font-bold'
+                      : 'bg-[#1f1f23] text-[#a1a1aa] hover:text-white border border-[rgba(255,255,255,0.08)] hover:bg-[#26262b]'
+                  }`}
+                >
+                  <Icon className={`w-3.5 h-3.5 ${isSelected ? 'text-black' : 'text-[#9ca3af]'}`} />
+                  <span>{role.name}</span>
+                </button>
+              );
+            })}
           </div>
-          <div className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#181d2c] border border-slate-200 dark:border-[#262d40] flex items-center gap-1.5">
-            <Target className="w-3.5 h-3.5 text-emerald-500" />
-            <span className="font-semibold text-slate-600 dark:text-slate-300">
-              {currentAccount.name}
-            </span>
+
+          {/* Model & Google Search Toggle */}
+          <div className="flex items-center gap-2 flex-wrap">
+            {/* Google Search Grounding Toggle */}
+            <button
+              onClick={() => setUseSearchGrounding((prev) => !prev)}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer border ${
+                useSearchGrounding || selectedRole === 'macro_analyst'
+                  ? 'bg-[rgba(56,189,248,0.15)] text-[#38bdf8] border-[rgba(56,189,248,0.3)] shadow-xs'
+                  : 'bg-[#1f1f23] text-[#9ca3af] hover:text-white border-[rgba(255,255,255,0.08)]'
+              }`}
+              title="Ground response with live Google Search data (gemini-3.5-flash)"
+            >
+              <Globe className={`w-3.5 h-3.5 ${useSearchGrounding || selectedRole === 'macro_analyst' ? 'text-[#38bdf8] animate-pulse' : 'text-[#9ca3af]'}`} />
+              <span>Google Search Grounding</span>
+              {useSearchGrounding || selectedRole === 'macro_analyst' ? (
+                <span className="w-1.5 h-1.5 rounded-full bg-[#38bdf8]" />
+              ) : null}
+            </button>
+
+            {/* Model Dropdown */}
+            <div className="relative">
+              <button
+                onClick={() => setIsModelDropdownOpen((prev) => !prev)}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#1f1f23] text-white border border-[rgba(255,255,255,0.08)] hover:bg-[#26262b] cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-[#eab308]" />
+                <span>{AVAILABLE_MODELS.find((m) => m.id === selectedModel)?.name || selectedModel}</span>
+                <ChevronDown className="w-3 h-3 text-[#9ca3af]" />
+              </button>
+
+              {isModelDropdownOpen && (
+                <div className="absolute right-0 top-full mt-1.5 w-64 bg-[#18181b] border border-[rgba(255,255,255,0.08)] rounded-xl shadow-2xl z-50 py-1">
+                  <div className="px-3 py-1.5 text-[10px] font-bold text-[#9ca3af] uppercase tracking-wider border-b border-[rgba(255,255,255,0.08)]">
+                    Select Gemini Model
+                  </div>
+                  {AVAILABLE_MODELS.map((m) => (
+                    <button
+                      key={m.id}
+                      onClick={() => handleModelChange(m.id)}
+                      className={`w-full text-left px-3 py-2 text-xs flex flex-col hover:bg-[#1f1f23] transition-colors border-b border-[rgba(255,255,255,0.04)] last:border-0 ${
+                        selectedModel === m.id ? 'bg-[#1f1f23] font-bold text-white' : 'text-[#a1a1aa]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span>{m.name}</span>
+                        {selectedModel === m.id && <Check className="w-3.5 h-3.5 text-[#22c55e]" />}
+                      </div>
+                      <span className="text-[10px] text-[#9ca3af] font-normal">{m.tag}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
-          <button
-            onClick={handleClearChat}
-            className="p-2 text-slate-400 hover:text-rose-500 dark:hover:text-rose-400 rounded-xl hover:bg-slate-100 dark:hover:bg-[#181d2c] transition-colors"
-            title="Clear Chat History"
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
         </div>
       </div>
 
       {/* Selected Trade Banner for Deep Inspection (if active) */}
-      <div className="bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60 rounded-2xl p-3.5 sm:p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="bg-[#18181b] border border-[rgba(255,255,255,0.08)] rounded-2xl p-3.5 sm:p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
-            <Target className="w-4 h-4" />
+          <div className="w-8 h-8 rounded-xl bg-[#1f1f23] text-white flex items-center justify-center shrink-0 border border-[rgba(255,255,255,0.08)]">
+            <Target className="w-4 h-4 text-white" />
           </div>
           <div className="min-w-0">
-            <div className="text-xs font-bold text-indigo-900 dark:text-indigo-200 flex items-center gap-2">
+            <div className="text-xs font-bold text-white flex items-center gap-2">
               <span>Attached Trade for Deep Mistake Audit:</span>
               {activeTrade ? (
-                <span className="font-mono bg-indigo-200/60 dark:bg-indigo-900/60 px-2 py-0.5 rounded text-indigo-900 dark:text-indigo-200 font-bold truncate">
+                <span className="font-mono bg-[#1f1f23] px-2 py-0.5 rounded text-white font-bold truncate border border-[rgba(255,255,255,0.08)]">
                   {activeTrade.instrument} ({activeTrade.direction}) • PnL: ${activeTrade.netPnL.toFixed(2)}
                 </span>
               ) : (
-                <span className="text-slate-500 dark:text-slate-400 italic">None selected</span>
+                <span className="text-[#9ca3af] italic">None selected</span>
               )}
             </div>
-            <p className="text-[11px] text-indigo-700/80 dark:text-indigo-300/70 mt-0.5 truncate">
+            <p className="text-[11px] text-[#9ca3af] mt-0.5 truncate">
               {activeTrade
                 ? `Setup: ${activeTrade.setup} | Mistakes: ${activeTrade.mistakes?.join(', ') || 'None tagged'}`
                 : 'Select any trade from your journal to perform a deep surgical review.'}
@@ -577,14 +706,14 @@ ${recentTradesFormatted || 'No trades recorded yet.'}`;
                   )
                 }
                 disabled={isLoading}
-                className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold shadow transition-all flex items-center gap-1.5 cursor-pointer active:scale-95"
+                className="px-3 py-1.5 bg-[#e5e5e5] hover:bg-[#f0f0f0] text-[#0a0a0b] rounded-xl text-xs font-bold shadow-sm transition-all flex items-center gap-1.5 cursor-pointer active:scale-95"
               >
-                <AlertTriangle className="w-3.5 h-3.5" />
+                <AlertTriangle className="w-3.5 h-3.5 text-[#ef4444]" />
                 Run Mistake Audit
               </button>
               <button
                 onClick={handleClearTrade}
-                className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-white rounded-lg hover:bg-slate-200 dark:hover:bg-[#202738] transition-colors"
+                className="p-1.5 text-[#9ca3af] hover:text-white rounded-lg hover:bg-[#1f1f23] transition-colors"
                 title="Detach Trade"
               >
                 <X className="w-4 h-4" />
@@ -594,20 +723,20 @@ ${recentTradesFormatted || 'No trades recorded yet.'}`;
             <div className="relative">
               <button
                 onClick={() => setIsTradeSelectorOpen((prev) => !prev)}
-                className="px-3 py-1.5 bg-white dark:bg-[#161a26] border border-slate-200 dark:border-[#262d40] text-slate-700 dark:text-slate-200 hover:border-indigo-500 rounded-xl text-xs font-semibold shadow-sm transition-all flex items-center gap-1.5 cursor-pointer"
+                className="px-3 py-1.5 bg-[#1f1f23] hover:bg-[#26262b] border border-[rgba(255,255,255,0.08)] text-[#f5f5f5] rounded-xl text-xs font-semibold shadow-sm transition-all flex items-center gap-1.5 cursor-pointer"
               >
-                <Target className="w-3.5 h-3.5 text-indigo-500" />
+                <Target className="w-3.5 h-3.5 text-[#9ca3af]" />
                 Select Trade from Journal
-                <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                <ChevronDown className="w-3.5 h-3.5 text-[#9ca3af]" />
               </button>
 
               {isTradeSelectorOpen && (
-                <div className="absolute right-0 top-full mt-2 w-72 max-h-60 overflow-y-auto bg-white dark:bg-[#151924] border border-slate-200 dark:border-[#262d40] rounded-xl shadow-2xl z-50 py-1.5">
-                  <div className="px-3 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100 dark:border-[#222838]">
+                <div className="absolute right-0 top-full mt-2 w-72 max-h-60 overflow-y-auto bg-[#18181b] border border-[rgba(255,255,255,0.08)] rounded-xl shadow-2xl z-50 py-1.5">
+                  <div className="px-3 py-1.5 text-[10px] font-bold text-[#9ca3af] uppercase tracking-wider border-b border-[rgba(255,255,255,0.08)]">
                     Pick Trade to Audit
                   </div>
                   {trades.length === 0 ? (
-                    <div className="p-3 text-xs text-slate-400 text-center">No trades available in journal</div>
+                    <div className="p-3 text-xs text-[#9ca3af] text-center">No trades available in journal</div>
                   ) : (
                     trades.slice(0, 15).map((t) => (
                       <button
@@ -616,26 +745,26 @@ ${recentTradesFormatted || 'No trades recorded yet.'}`;
                           handleSelectTrade(t);
                           setIsTradeSelectorOpen(false);
                         }}
-                        className="w-full text-left px-3 py-2 hover:bg-indigo-50 dark:hover:bg-[#1d2334] transition-colors border-b border-slate-100 dark:border-[#1f2536] last:border-0 flex items-center justify-between"
+                        className="w-full text-left px-3 py-2 hover:bg-[#1f1f23] transition-colors border-b border-[rgba(255,255,255,0.08)] last:border-0 flex items-center justify-between"
                       >
                         <div>
-                          <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                          <div className="text-xs font-bold text-white flex items-center gap-1.5">
                             <span
-                              className={`px-1.5 py-0.2 rounded text-[10px] font-black ${
-                                t.direction === 'BUY' ? 'bg-emerald-500/20 text-emerald-500' : 'bg-rose-500/20 text-rose-500'
+                              className={`px-1.5 py-0.2 rounded text-[10px] font-bold ${
+                                t.direction === 'BUY' ? 'bg-[rgba(34,197,94,0.15)] text-[#22c55e]' : 'bg-[rgba(239,68,68,0.15)] text-[#ef4444]'
                               }`}
                             >
                               {t.direction}
                             </span>
                             {t.instrument}
                           </div>
-                          <div className="text-[10px] text-slate-400 font-mono">
+                          <div className="text-[10px] text-[#9ca3af] font-mono">
                             {t.date} • {t.setup}
                           </div>
                         </div>
                         <span
                           className={`text-xs font-bold font-mono ${
-                            t.netPnL >= 0 ? 'text-emerald-500' : 'text-rose-500'
+                            t.netPnL >= 0 ? 'text-[#22c55e]' : 'text-[#ef4444]'
                           }`}
                         >
                           {t.netPnL >= 0 ? `+$${t.netPnL.toFixed(1)}` : `-$${Math.abs(t.netPnL).toFixed(1)}`}
@@ -661,8 +790,8 @@ ${recentTradesFormatted || 'No trades recorded yet.'}`;
               disabled={isLoading || qp.disabled}
               className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all border shrink-0 ${
                 qp.disabled
-                  ? 'opacity-40 cursor-not-allowed bg-slate-100 dark:bg-[#141722] border-slate-200 dark:border-[#222838] text-slate-400'
-                  : 'bg-white dark:bg-[#141722] border-slate-200 dark:border-[#232a3c] text-slate-700 dark:text-slate-200 hover:border-indigo-500 hover:bg-indigo-50/50 dark:hover:bg-[#1c2234] shadow-xs cursor-pointer active:scale-95'
+                  ? 'opacity-40 cursor-not-allowed bg-[#18181b] border-[rgba(255,255,255,0.08)] text-[#9ca3af]'
+                  : 'bg-[#18181b] hover:bg-[#1f1f23] border-[rgba(255,255,255,0.08)] text-[#f5f5f5] shadow-xs cursor-pointer active:scale-95'
               }`}
             >
               <Icon className={`w-3.5 h-3.5 ${qp.color}`} />
@@ -673,8 +802,8 @@ ${recentTradesFormatted || 'No trades recorded yet.'}`;
       </div>
 
       {/* Main Chat Conversation Container */}
-      <div className="flex-1 bg-white dark:bg-[#121622] border border-slate-200 dark:border-[#22283a] rounded-2xl shadow-xl flex flex-col overflow-hidden min-h-[420px]">
-        {/* Messages List Area */}
+      <div className="flex-1 bg-[#18181b] border border-[rgba(255,255,255,0.08)] rounded-2xl shadow-xl flex flex-col overflow-hidden min-h-[420px]">
+        {/* Messages List Area (Scrollable Thread) */}
         <div className="flex-1 p-4 sm:p-6 overflow-y-auto space-y-4">
           {messages.map((msg) => {
             const isBot = msg.role === 'assistant';
@@ -684,16 +813,16 @@ ${recentTradesFormatted || 'No trades recorded yet.'}`;
                 className={`flex gap-3 sm:gap-4 ${isBot ? 'justify-start' : 'justify-end'} animate-in fade-in duration-200`}
               >
                 {isBot && (
-                  <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-600 to-sky-500 text-white flex items-center justify-center shrink-0 shadow-md shadow-indigo-600/20 mt-1">
-                    <Bot className="w-4 h-4" />
+                  <div className="w-8 h-8 rounded-xl bg-[#1f1f23] border border-[rgba(255,255,255,0.08)] text-white flex items-center justify-center shrink-0 mt-1">
+                    <Bot className="w-4 h-4 text-white" />
                   </div>
                 )}
 
                 <div
                   className={`max-w-[90%] sm:max-w-[80%] rounded-2xl p-4 shadow-sm relative group ${
                     isBot
-                      ? 'bg-slate-50 dark:bg-[#181d2a] border border-slate-200 dark:border-[#252c3e] text-slate-800 dark:text-slate-200'
-                      : 'bg-indigo-600 text-white shadow-indigo-600/20'
+                      ? 'bg-[#131315] border border-[rgba(255,255,255,0.08)] text-[#f5f5f5]'
+                      : 'bg-[#1f1f23] border border-[rgba(255,255,255,0.15)] text-white'
                   }`}
                 >
                   {/* Selected Trade Tag Header inside message */}
@@ -701,11 +830,11 @@ ${recentTradesFormatted || 'No trades recorded yet.'}`;
                     <div
                       className={`text-[10px] font-bold px-2 py-0.5 rounded-md mb-2 inline-flex items-center gap-1 ${
                         isBot
-                          ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300'
-                          : 'bg-indigo-700/80 text-indigo-100'
+                          ? 'bg-[#1f1f23] text-[#9ca3af] border border-[rgba(255,255,255,0.08)]'
+                          : 'bg-[#26262b] text-white'
                       }`}
                     >
-                      <Target className="w-3 h-3" />
+                      <Target className="w-3 h-3 text-[#9ca3af]" />
                       Auditing Trade: {msg.selectedTradeSummary}
                     </div>
                   )}
@@ -714,13 +843,17 @@ ${recentTradesFormatted || 'No trades recorded yet.'}`;
                   <div className="space-y-1">
                     {isBot ? (
                       msg.content ? (
-                        <div className="markdown-body prose dark:prose-invert max-w-none text-xs sm:text-sm leading-relaxed">
+                        <div className="markdown-body text-xs sm:text-sm leading-relaxed text-[#f5f5f5]">
                           <Markdown>{msg.content}</Markdown>
                         </div>
                       ) : (
-                        <div className="flex items-center gap-2.5 py-1 text-xs text-emerald-600 dark:text-emerald-400 font-semibold">
-                          <RefreshCw className="w-4 h-4 text-emerald-500 animate-spin" />
-                          <span>PipVAULT AI is analyzing your journal data and diagnosing execution...</span>
+                        <div className="flex items-center gap-2.5 py-1 text-xs text-[#9ca3af] font-semibold">
+                          <RefreshCw className="w-4 h-4 text-[#9ca3af] animate-spin" />
+                          <span>
+                            {useSearchGrounding || selectedRole === 'macro_analyst'
+                              ? 'Searching Google & analyzing market data with Gemini...'
+                              : 'PipVAULT AI is analyzing your journal data and diagnosing execution...'}
+                          </span>
                         </div>
                       )
                     ) : (
@@ -728,26 +861,58 @@ ${recentTradesFormatted || 'No trades recorded yet.'}`;
                     )}
                   </div>
 
+                  {/* Verified Google Search Grounding Citations */}
+                  {msg.groundingChunks && msg.groundingChunks.length > 0 && (
+                    <div className="mt-3 pt-2.5 border-t border-[rgba(255,255,255,0.08)]">
+                      <div className="text-[10px] font-semibold text-[#a1a1aa] flex items-center gap-1.5 mb-1.5">
+                        <Globe className="w-3 h-3 text-[#38bdf8]" />
+                        <span>Verified Google Search Sources:</span>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {msg.groundingChunks.map((chunk, cIdx) => {
+                          const uri = chunk.web?.uri;
+                          const title = chunk.web?.title || uri;
+                          if (!uri) return null;
+                          return (
+                            <a
+                              key={cIdx}
+                              href={uri}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-md bg-[#1f1f23] hover:bg-[#26262b] text-[#38bdf8] hover:text-[#7dd3fc] border border-[rgba(56,189,248,0.2)] transition-colors truncate max-w-[260px]"
+                            >
+                              <span className="truncate">{title}</span>
+                              <ExternalLink className="w-2.5 h-2.5 shrink-0 opacity-70" />
+                            </a>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
                   {/* Footer with Timestamp and Copy */}
                   {(msg.content || !isBot) && (
                     <div
-                      className={`mt-2.5 pt-2 border-t flex items-center justify-between text-[10px] ${
-                        isBot
-                          ? 'border-slate-200/80 dark:border-[#222838] text-slate-400'
-                          : 'border-indigo-500/60 text-indigo-200'
-                      }`}
+                      className={`mt-2.5 pt-2 border-t flex items-center justify-between text-[10px] border-[rgba(255,255,255,0.08)] text-[#9ca3af]`}
                     >
-                      <span>{msg.timestamp}</span>
+                      <div className="flex items-center gap-2">
+                        <span>{msg.timestamp}</span>
+                        {msg.modelUsed && (
+                          <span className="font-mono text-[9px] px-1 py-0.2 rounded bg-[#1f1f23] text-[#71717a]">
+                            {msg.modelUsed}
+                          </span>
+                        )}
+                      </div>
                       {isBot && msg.content && (
                         <button
                           onClick={() => handleCopy(msg.content, msg.id)}
-                          className="flex items-center gap-1 opacity-60 hover:opacity-100 transition-opacity text-slate-500 dark:text-slate-400 hover:text-indigo-500 dark:hover:text-indigo-400"
+                          className="flex items-center gap-1 opacity-60 hover:opacity-100 transition-opacity text-[#9ca3af] hover:text-white cursor-pointer"
                           title="Copy Response"
                         >
                           {copiedId === msg.id ? (
                             <>
-                              <Check className="w-3 h-3 text-emerald-500" />
-                              <span className="text-emerald-500">Copied</span>
+                              <Check className="w-3 h-3 text-[#22c55e]" />
+                              <span className="text-[#22c55e]">Copied</span>
                             </>
                           ) : (
                             <>
@@ -762,8 +927,8 @@ ${recentTradesFormatted || 'No trades recorded yet.'}`;
                 </div>
 
                 {!isBot && (
-                  <div className="w-8 h-8 rounded-xl bg-slate-800 dark:bg-slate-700 text-white flex items-center justify-center shrink-0 shadow-md mt-1">
-                    <User className="w-4 h-4 text-slate-200" />
+                  <div className="w-8 h-8 rounded-xl bg-[#1f1f23] border border-[rgba(255,255,255,0.08)] text-white flex items-center justify-center shrink-0 mt-1">
+                    <User className="w-4 h-4 text-[#9ca3af]" />
                   </div>
                 )}
               </div>
@@ -774,20 +939,22 @@ ${recentTradesFormatted || 'No trades recorded yet.'}`;
         </div>
 
         {/* Input Bar */}
-        <div className="p-3 sm:p-4 bg-slate-50 dark:bg-[#0e111a] border-t border-slate-200 dark:border-[#202636]">
-          <div className="flex items-end gap-2 bg-white dark:bg-[#161a26] border border-slate-200 dark:border-[#262d40] rounded-2xl p-2 focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-500/20 transition-all shadow-inner">
+        <div className="p-3 sm:p-4 bg-[#131315] border-t border-[rgba(255,255,255,0.08)]">
+          <div className="flex items-end gap-2 bg-[#1f1f23] border border-[rgba(255,255,255,0.08)] rounded-2xl p-2 focus-within:border-[rgba(255,255,255,0.15)] transition-all">
             <textarea
               ref={textareaRef}
               value={inputPrompt}
               onChange={(e) => setInputPrompt(e.target.value)}
               onKeyDown={handleKeyDown}
               placeholder={
-                selectedTradeForAudit
-                  ? `Ask PipVAULT AI about ${selectedTradeForAudit.instrument} (${selectedTradeForAudit.direction}) or any journal question... (Enter to send)`
-                  : 'Ask about trade mistakes, win rates, setups, or request motivation... (Enter to send)'
+                selectedRole === 'macro_analyst'
+                  ? 'Ask about live CPI data, upcoming central bank decisions, market news... (Enter to send)'
+                  : activeTrade
+                  ? `Ask about ${activeTrade.instrument} (${activeTrade.direction}) execution or journal insights... (Enter to send)`
+                  : 'Ask about trade leaks, psychology, setups, or market intelligence... (Enter to send)'
               }
               rows={2}
-              className="flex-1 bg-transparent resize-none outline-none text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 px-2 py-1 max-h-32 min-h-[44px]"
+              className="flex-1 bg-transparent resize-none outline-none text-xs sm:text-sm text-white placeholder:text-[#9ca3af] px-2 py-1 max-h-32 min-h-[44px]"
             />
 
             <button
@@ -795,16 +962,20 @@ ${recentTradesFormatted || 'No trades recorded yet.'}`;
               disabled={!inputPrompt.trim() || isLoading}
               className={`p-2.5 rounded-xl font-bold transition-all flex items-center justify-center shrink-0 ${
                 !inputPrompt.trim() || isLoading
-                  ? 'bg-slate-200 dark:bg-[#202738] text-slate-400 cursor-not-allowed'
-                  : 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-md shadow-indigo-600/30 cursor-pointer active:scale-95'
+                  ? 'bg-[#18181b] text-[#9ca3af] cursor-not-allowed border border-[rgba(255,255,255,0.08)]'
+                  : 'bg-[#e5e5e5] hover:bg-[#f0f0f0] text-[#0a0a0b] shadow-sm cursor-pointer active:scale-95'
               }`}
               title="Send to PipVAULT AI"
             >
               <Send className="w-4 h-4" />
             </button>
           </div>
-          <div className="flex items-center justify-between mt-2 px-1 text-[11px] text-slate-400">
-            <span>Powered by {geminiKeyService.getPreferredModel().replace(/-/g, ' ').toUpperCase()} • Full Journal Privacy & Grounded Reasoning</span>
+          <div className="flex items-center justify-between mt-2 px-1 text-[11px] text-[#9ca3af]">
+            <span>
+              Role: <strong className="text-white">{currentRoleConfig.name}</strong> • Model:{' '}
+              <strong className="text-white">{selectedModel}</strong>
+              {useSearchGrounding && ' • 🌐 Google Search Grounded'}
+            </span>
             <span className="hidden sm:inline">Shift + Enter for new line</span>
           </div>
         </div>

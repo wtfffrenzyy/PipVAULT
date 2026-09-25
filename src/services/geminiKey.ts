@@ -29,7 +29,12 @@ export const geminiKeyService = {
   },
 
   getPreferredModel(): string {
-    return localStorage.getItem(MODEL_STORAGE_KEY) || 'gemini-3.1-flash-lite';
+    const stored = localStorage.getItem(MODEL_STORAGE_KEY);
+    const validModels = ['gemini-3.5-flash', 'gemini-3.1-flash-lite', 'gemini-2.5-flash'];
+    if (stored && validModels.includes(stored)) {
+      return stored;
+    }
+    return 'gemini-3.5-flash';
   },
 
   setPreferredModel(model: string): void {
@@ -80,8 +85,8 @@ export const geminiKeyService = {
     } catch {
       return {
         serverKeyConfigured: false,
-        availableModels: ['gemini-3.7-flash', 'gemini-3.6-flash', 'gemini-flash-latest', 'gemini-3.1-flash-lite'],
-        defaultModel: 'gemini-3.7-flash',
+        availableModels: ['gemini-3.5-flash', 'gemini-3.1-flash-lite', 'gemini-2.5-flash'],
+        defaultModel: 'gemini-3.5-flash',
       };
     }
   }

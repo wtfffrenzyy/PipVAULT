@@ -9,63 +9,8 @@ export interface DriveFolderInfo {
 }
 
 /**
- * Searches for or creates a folder in Google Drive.
+ * Verifies if a given folder ID exists and is accessible.
  */
-async function getOrCreateFolder(accessToken: string, folderName: string, parentId?: string): Promise<string> {
-  const queryParts = [
-    `name = '${folderName}'`,
-    `mimeType = 'application/vnd.google-apps.folder'`,
-    'trashed = false',
-  ];
-  if (parentId) {
-    queryParts.push(`'${parentId}' in parents`);
-  } else {
-    queryParts.push(`'root' in parents`);
-  }
-
-  const searchUrl = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(queryParts.join(' and '))}&fields=files(id,name)`;
-  const searchRes = await fetch(searchUrl, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
-
-  if (searchRes.status === 401) {
-    throw new Error(`Failed to access Google Drive: 401 UNAUTHENTICATED`);
-  }
-
-  if (searchRes.ok) {
-    const searchData = await searchRes.json();
-    if (searchData.files && searchData.files.length > 0) {
-      return searchData.files[0].id;
-    }
-  }
-
-  // Create folder if not found
-  const createBody: { name: string; mimeType: string; parents?: string[] } = {
-    name: folderName,
-    mimeType: 'application/vnd.google-apps.folder',
-  };
-  if (parentId) {
-    createBody.parents = [parentId];
-  }
-
-  const createRes = await fetch('https://www.googleapis.com/drive/v3/files', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(createBody),
-  });
-
-  if (!createRes.ok) {
-    const errText = await createRes.text();
-    throw new Error(`Failed to create Google Drive folder '${folderName}': ${createRes.status} ${createRes.statusText} - ${errText}`);
-  }
-
-  const folderData = await createRes.json();
-  return folderData.id;
-}
-
 async function verifyFolderExists(accessToken: string, folderId: string): Promise<boolean> {
   try {
     const res = await fetch(`https://www.googleapis.com/drive/v3/files/${folderId}?fields=id,trashed,mimeType`, {
@@ -82,7 +27,105 @@ async function verifyFolderExists(accessToken: string, folderId: string): Promis
 }
 
 /**
- * Ensures the full PipVAULT folder hierarchy exists in Drive.
+ * Searches for or creates a subfolder in Google Drive.
+ */
+async function getOrCreateFolder(
+  accessToken: string,
+  folderName: string,
+  folderType: string,
+  parentId: string
+): Promise<string> {
+  // 1. Search existing by name within parent
+  try {
+    const nameQuery = `'${parentId}' in parents and name = '${folderName}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false`;
+    const searchUrl = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
+      nameQuery
+    )}&orderBy=modifiedTime desc&pageSize=5&fields=files(id,name,modifiedTime)`;
+
+    const searchRes = await fetch(searchUrl, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+
+    if (searchRes.status === 401) {
+      throw new Error(`401 UNAUTHENTICATED`);
+    }
+
+    if (searchRes.ok) {
+      const searchData = await searchRes.json();
+      if (searchData.files && searchData.files.length > 0) {
+        return searchData.files[0].id;
+      }
+    }
+  } catch (searchErr: any) {
+    if (searchErr?.message?.includes('401')) throw searchErr;
+  }
+
+  // 2. Create folder if not found
+  const createBody = {
+    name: folderName,
+    mimeType: 'application/vnd.google-apps.folder',
+    parents: [parentId],
+    appProperties: {
+      app: 'pipvault',
+      type: folderType,
+    },
+  };
+
+  const createRes = await fetch('https://www.googleapis.com/drive/v3/files?fields=id,name', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(createBody),
+  });
+
+  if (!createRes.ok) {
+    const errText = await createRes.text();
+    throw new Error(`Failed to create Google Drive folder '${folderName}': ${createRes.status} ${errText}`);
+  }
+
+  const folderData = await createRes.json();
+  return folderData.id;
+}
+
+/**
+ * Searches for the primary "PipVAULT" root folder in user's Drive.
+ */
+async function findPipVaultRootFolder(accessToken: string): Promise<string | null> {
+  try {
+    const query = `(name = 'PipVAULT' or name = 'SURGEX' or name = 'Frenzy Journal') and mimeType = 'application/vnd.google-apps.folder' and trashed = false`;
+    const searchUrl = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
+      query
+    )}&orderBy=modifiedTime desc&pageSize=5&fields=files(id,name,modifiedTime)`;
+
+    const searchRes = await fetch(searchUrl, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+
+    if (searchRes.status === 401) {
+      throw new Error('401 UNAUTHENTICATED');
+    }
+
+    if (searchRes.ok) {
+      const data = await searchRes.json();
+      if (data.files && data.files.length > 0) {
+        return data.files[0].id;
+      }
+    }
+  } catch (err: any) {
+    if (err?.message?.includes('401')) throw err;
+  }
+  return null;
+}
+
+/**
+ * Ensures the full standardized PipVAULT folder hierarchy exists in Drive:
+ * PipVAULT (Root)
+ *   ├── Backups
+ *   ├── Exports
+ *   ├── Reports
+ *   └── Screenshots
  */
 export async function ensureDriveFolders(
   accessToken: string,
@@ -94,49 +137,59 @@ export async function ensureDriveFolders(
     reportsFolderId?: string;
   }
 ): Promise<DriveFolderInfo> {
+  // 1. Resolve Root "PipVAULT" folder
   let mainFolderId = preferred?.mainFolderId;
   if (!mainFolderId || !(await verifyFolderExists(accessToken, mainFolderId))) {
-    // Try to find existing PipVAULT, SURGEX, or Frenzy Journal folder
-    try {
-      const searchRes = await fetch(
-        `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
-          "(name = 'PipVAULT' or name = 'SURGEX' or name = 'Frenzy Journal') and mimeType = 'application/vnd.google-apps.folder' and 'root' in parents and trashed = false"
-        )}&fields=files(id,name)`,
-        { headers: { Authorization: `Bearer ${accessToken}` } }
-      );
-      if (searchRes.ok) {
-        const searchData = await searchRes.json();
-        if (searchData.files && searchData.files.length > 0) {
-          mainFolderId = searchData.files[0].id;
-        }
-      }
-    } catch {
-      // ignore search error and create new
-    }
+    const existingRoot = await findPipVaultRootFolder(accessToken);
+    if (existingRoot) {
+      mainFolderId = existingRoot;
+    } else {
+      // Create new PipVAULT root folder
+      const createRes = await fetch('https://www.googleapis.com/drive/v3/files?fields=id,name', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          name: 'PipVAULT',
+          mimeType: 'application/vnd.google-apps.folder',
+          appProperties: {
+            app: 'pipvault',
+            type: 'root_folder',
+          },
+        }),
+      });
 
-    if (!mainFolderId) {
-      mainFolderId = await getOrCreateFolder(accessToken, 'PipVAULT');
+      if (!createRes.ok) {
+        const errText = await createRes.text();
+        throw new Error(`Failed to create root PipVAULT folder: ${createRes.status} ${errText}`);
+      }
+
+      const rootData = await createRes.json();
+      mainFolderId = rootData.id;
     }
   }
 
+  // 2. Resolve Subfolders inside PipVAULT
   let screenshotsFolderId = preferred?.screenshotsFolderId;
   if (!screenshotsFolderId || !(await verifyFolderExists(accessToken, screenshotsFolderId))) {
-    screenshotsFolderId = await getOrCreateFolder(accessToken, 'Screenshots', mainFolderId);
+    screenshotsFolderId = await getOrCreateFolder(accessToken, 'Screenshots', 'screenshots_folder', mainFolderId);
   }
 
   let backupsFolderId = preferred?.backupsFolderId;
   if (!backupsFolderId || !(await verifyFolderExists(accessToken, backupsFolderId))) {
-    backupsFolderId = await getOrCreateFolder(accessToken, 'Backups', mainFolderId);
+    backupsFolderId = await getOrCreateFolder(accessToken, 'Backups', 'backups_folder', mainFolderId);
   }
 
   let exportsFolderId = preferred?.exportsFolderId;
   if (!exportsFolderId || !(await verifyFolderExists(accessToken, exportsFolderId))) {
-    exportsFolderId = await getOrCreateFolder(accessToken, 'Exports', mainFolderId);
+    exportsFolderId = await getOrCreateFolder(accessToken, 'Exports', 'exports_folder', mainFolderId);
   }
 
   let reportsFolderId = preferred?.reportsFolderId;
   if (!reportsFolderId || !(await verifyFolderExists(accessToken, reportsFolderId))) {
-    reportsFolderId = await getOrCreateFolder(accessToken, 'Reports', mainFolderId);
+    reportsFolderId = await getOrCreateFolder(accessToken, 'Reports', 'reports_folder', mainFolderId);
   }
 
   return {
@@ -161,7 +214,6 @@ function base64ToUint8Array(base64DataUrl: string): { bytes: Uint8Array; mimeTyp
     base64String = parts[1];
   }
 
-  // Remove any whitespace
   base64String = base64String.replace(/[\r\n\s]/g, '');
 
   const binaryString = atob(base64String);
@@ -174,7 +226,7 @@ function base64ToUint8Array(base64DataUrl: string): { bytes: Uint8Array; mimeTyp
 }
 
 /**
- * Uploads a base64 image screenshot directly into the user's Screenshots folder in Drive.
+ * Uploads a trade chart screenshot into the user's Screenshots folder in Drive.
  */
 export async function uploadScreenshotToDrive(
   accessToken: string,
@@ -188,13 +240,16 @@ export async function uploadScreenshotToDrive(
     name: fileName,
     parents: [screenshotsFolderId],
     mimeType,
+    appProperties: {
+      app: 'pipvault',
+      type: 'screenshot',
+    },
   };
 
-  const boundary = '-------frenzy_boundary_' + Date.now();
+  const boundary = '-------pipvault_ss_' + Date.now();
   const metadataPart = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n--${boundary}\r\nContent-Type: ${mimeType}\r\n\r\n`;
   const footerPart = `\r\n--${boundary}--`;
 
-  // Combine metadata header, binary image bytes, and closing boundary into a single multipart Blob
   const blob = new Blob([metadataPart, bytes, footerPart], {
     type: `multipart/related; boundary=${boundary}`,
   });
@@ -212,30 +267,35 @@ export async function uploadScreenshotToDrive(
 
   if (!uploadRes.ok) {
     const errorText = await uploadRes.text();
-    console.warn('Screenshot upload error:', uploadRes.status, errorText);
     throw new Error(`Failed to upload screenshot to Drive: ${uploadRes.status} ${uploadRes.statusText} - ${errorText}`);
   }
 
-  const result = await uploadRes.json();
-  return result;
+  return await uploadRes.json();
 }
 
 /**
- * Uploads a JSON backup file to the Backups folder in Drive.
+ * Uploads a JSON backup file to the Backups subfolder in Drive.
  */
 export async function uploadBackupToDrive(
   accessToken: string,
   backupsFolderId: string,
-  jsonString: string
-): Promise<{ id: string; webViewLink?: string }> {
-  const fileName = `frenzy_journal_backup_${new Date().toISOString().split('T')[0]}.json`;
+  jsonString: string,
+  customFileName?: string
+): Promise<{ id: string; name: string; webViewLink?: string }> {
+  const dateStr = new Date().toISOString().split('T')[0];
+  const fileName = customFileName || `pipvault_backup_${dateStr}_${Date.now().toString().slice(-4)}.json`;
+
   const metadata = {
     name: fileName,
     parents: [backupsFolderId],
     mimeType: 'application/json',
+    appProperties: {
+      app: 'pipvault',
+      type: 'backup',
+    },
   };
 
-  const boundary = '-------frenzy_boundary_' + Date.now();
+  const boundary = '-------pipvault_bk_' + Date.now();
   const delimiter = `\r\n--${boundary}\r\n`;
   const closeDelim = `\r\n--${boundary}--`;
 
@@ -262,8 +322,106 @@ export async function uploadBackupToDrive(
 
   if (!uploadRes.ok) {
     const errorText = await uploadRes.text();
-    console.warn('Backup upload error:', uploadRes.status, errorText);
-    throw new Error(`Failed to save backup to Drive: ${uploadRes.status} ${uploadRes.statusText}`);
+    throw new Error(`Failed to save backup to Drive: ${uploadRes.status} ${errorText}`);
+  }
+
+  return await uploadRes.json();
+}
+
+/**
+ * Uploads an export file (CSV/JSON) directly into the Exports subfolder in Drive.
+ */
+export async function uploadExportToDrive(
+  accessToken: string,
+  exportsFolderId: string,
+  fileName: string,
+  content: string,
+  mimeType: string = 'text/csv'
+): Promise<{ id: string; name: string; webViewLink?: string }> {
+  const metadata = {
+    name: fileName,
+    parents: [exportsFolderId],
+    mimeType,
+    appProperties: {
+      app: 'pipvault',
+      type: 'export',
+    },
+  };
+
+  const boundary = '-------pipvault_exp_' + Date.now();
+  const delimiter = `\r\n--${boundary}\r\n`;
+  const closeDelim = `\r\n--${boundary}--`;
+
+  const multipartRequestBody =
+    delimiter +
+    'Content-Type: application/json; charset=UTF-8\r\n\r\n' +
+    JSON.stringify(metadata) +
+    delimiter +
+    `Content-Type: ${mimeType}\r\n\r\n` +
+    content +
+    closeDelim;
+
+  const uploadRes = await fetch(
+    'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,webViewLink',
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': `multipart/related; boundary=${boundary}`,
+      },
+      body: multipartRequestBody,
+    }
+  );
+
+  if (!uploadRes.ok) {
+    const errorText = await uploadRes.text();
+    throw new Error(`Failed to save export to Drive: ${uploadRes.status} ${errorText}`);
+  }
+
+  return await uploadRes.json();
+}
+
+/**
+ * Uploads a generated PDF performance report directly into the Reports subfolder in Drive.
+ */
+export async function uploadReportToDrive(
+  accessToken: string,
+  reportsFolderId: string,
+  fileName: string,
+  pdfArrayBuffer: ArrayBuffer
+): Promise<{ id: string; name: string; webViewLink?: string }> {
+  const metadata = {
+    name: fileName,
+    parents: [reportsFolderId],
+    mimeType: 'application/pdf',
+    appProperties: {
+      app: 'pipvault',
+      type: 'report',
+    },
+  };
+
+  const boundary = '-------pipvault_rep_' + Date.now();
+  const metadataPart = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n--${boundary}\r\nContent-Type: application/pdf\r\n\r\n`;
+  const footerPart = `\r\n--${boundary}--`;
+
+  const blob = new Blob([metadataPart, new Uint8Array(pdfArrayBuffer), footerPart], {
+    type: `multipart/related; boundary=${boundary}`,
+  });
+
+  const uploadRes = await fetch(
+    'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,webViewLink',
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: blob,
+    }
+  );
+
+  if (!uploadRes.ok) {
+    const errorText = await uploadRes.text();
+    throw new Error(`Failed to save report to Drive: ${uploadRes.status} ${errorText}`);
   }
 
   return await uploadRes.json();
@@ -279,7 +437,7 @@ export async function fetchBackupFromDrive(
   try {
     const searchUrl = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
       `'${backupsFolderId}' in parents and mimeType = 'application/json' and trashed = false`
-    )}&orderBy=createdTime desc&pageSize=1&fields=files(id,name)`;
+    )}&orderBy=modifiedTime desc&pageSize=1&fields=files(id,name)`;
 
     const searchRes = await fetch(searchUrl, {
       headers: { Authorization: `Bearer ${accessToken}` },
@@ -328,7 +486,6 @@ export async function deleteTradeFilesFromDrive(
 ): Promise<void> {
   const fileIdsToDelete = new Set<string>();
 
-  // 1. Collect direct screenshot driveFileIds
   if (trade.screenshots && trade.screenshots.length > 0) {
     for (const ss of trade.screenshots) {
       if (ss.driveFileId) {
@@ -337,7 +494,6 @@ export async function deleteTradeFilesFromDrive(
     }
   }
 
-  // 2. Search screenshots folder for any files referencing this trade ID
   if (screenshotsFolderId) {
     try {
       const query = `'${screenshotsFolderId}' in parents and (name contains '${trade.id}' or name contains '${trade.id.slice(0, 6)}') and trashed = false`;
@@ -360,7 +516,6 @@ export async function deleteTradeFilesFromDrive(
     }
   }
 
-  // 3. Delete all matched files from Google Drive
   for (const fileId of fileIdsToDelete) {
     await deleteDriveFile(accessToken, fileId);
   }
