@@ -1,6 +1,108 @@
+/// <reference types="vite/client" />
 import { Trade } from '../types';
 
-export type CertificatePreset = 'obsidian-aurora' | 'matte-charcoal';
+export type CertificateImagePresetId =
+  | 'silver-surfer'
+  | 'holo-liquid'
+  | 'liquid-chrome'
+  | 'world-is-yours'
+  | 'midnight-lambo'
+  | 'wolf-of-wall-street';
+
+export type CertificatePreset =
+  | 'obsidian-aurora'
+  | 'matte-charcoal'
+  | CertificateImagePresetId;
+
+export interface CertificateImagePresetConfig {
+  id: CertificateImagePresetId;
+  label: string;
+  filename: string;
+  defaultDimness: number;
+  defaultYOffset: number;
+  fallbackGradient: string;
+}
+
+export const CERTIFICATE_IMAGE_PRESETS: readonly CertificateImagePresetConfig[] = [
+  {
+    id: 'silver-surfer',
+    label: 'Silver Surfer',
+    filename: 'silver-surfer.jpg',
+    defaultDimness: 25,
+    defaultYOffset: 50,
+    fallbackGradient: 'linear-gradient(135deg, #252d38 0%, #12171e 55%, #070909 100%)',
+  },
+  {
+    id: 'holo-liquid',
+    label: 'Holo Liquid',
+    filename: 'holo-liquid.jpg',
+    defaultDimness: 58,
+    defaultYOffset: 50,
+    fallbackGradient: 'linear-gradient(135deg, #1f2e3b 0%, #131c26 55%, #080b0e 100%)',
+  },
+  {
+    id: 'liquid-chrome',
+    label: 'Liquid Chrome',
+    filename: 'liquid-chrome.jpg',
+    defaultDimness: 55,
+    defaultYOffset: 50,
+    fallbackGradient: 'linear-gradient(135deg, #2b303a 0%, #15181e 55%, #090b0e 100%)',
+  },
+  {
+    id: 'world-is-yours',
+    label: 'World Is Yours',
+    filename: 'world-is-yours.jpg',
+    defaultDimness: 45,
+    defaultYOffset: 45,
+    fallbackGradient: 'linear-gradient(135deg, #1d262b 0%, #10161a 55%, #070909 100%)',
+  },
+  {
+    id: 'midnight-lambo',
+    label: 'Midnight Lambo',
+    filename: 'midnight-lambo.jpg',
+    defaultDimness: 35,
+    defaultYOffset: 55,
+    fallbackGradient: 'linear-gradient(135deg, #181f27 0%, #0d1117 55%, #060809 100%)',
+  },
+  {
+    id: 'wolf-of-wall-street',
+    label: 'Wolf of Wall Street',
+    filename: 'wolf-of-wall-street.png',
+    defaultDimness: 48,
+    defaultYOffset: 35,
+    fallbackGradient: 'linear-gradient(135deg, #26221c 0%, #141310 55%, #080909 100%)',
+  },
+] as const;
+
+export const CERTIFICATE_PRESET_DEFAULTS: Record<
+  CertificatePreset,
+  { dimness: number; yOffset: number }
+> = {
+  'obsidian-aurora': { dimness: 60, yOffset: 50 },
+  'matte-charcoal': { dimness: 60, yOffset: 50 },
+  'silver-surfer': { dimness: 25, yOffset: 50 },
+  'holo-liquid': { dimness: 58, yOffset: 50 },
+  'liquid-chrome': { dimness: 55, yOffset: 50 },
+  'world-is-yours': { dimness: 45, yOffset: 45 },
+  'midnight-lambo': { dimness: 35, yOffset: 55 },
+  'wolf-of-wall-street': { dimness: 48, yOffset: 35 },
+};
+
+export function isCertificatePreset(value: unknown): value is CertificatePreset {
+  return typeof value === 'string' && value in CERTIFICATE_PRESET_DEFAULTS;
+}
+
+export function getCertificateImagePreset(
+  preset: CertificatePreset
+): CertificateImagePresetConfig | null {
+  return CERTIFICATE_IMAGE_PRESETS.find((item) => item.id === preset) || null;
+}
+
+export function getCertificateImagePresetUrl(filename: string): string {
+  const base = import.meta.env.BASE_URL || '/';
+  const normalizedBase = base.endsWith('/') ? base : `${base}/`;
+  return `${normalizedBase}certificates/${filename}`;
+}
 
 export interface CertificateRenderOptions {
   trade: Trade;
@@ -294,11 +396,21 @@ export async function renderTradeCertificateCanvas(
   drawRoundedRectPath(ctx, 0, 0, W, H, 36);
   ctx.clip();
 
-  // 1. Background Layer (Uploaded Photo with exact object-cover + Y-offset, or Built-in Preset)
-  let drewCustomImage = false;
-  if (customImageUrl) {
-    const isLocalUrl = customImageUrl.startsWith('blob:') || customImageUrl.startsWith('data:');
-    const bgImg = await loadImageSafe(customImageUrl, !isLocalUrl);
+  // 1. Background Layer (Uploaded Photo or Selected Preset Photo with exact object-cover + Y-offset, or Built-in Gradient)
+  const imagePresetConfig = !customImageUrl ? getCertificateImagePreset(preset) : null;
+  const activeBackgroundImageUrl =
+    customImageUrl ||
+    (imagePresetConfig ? getCertificateImagePresetUrl(imagePresetConfig.filename) : null);
+
+  let drewBackgroundImage = false;
+  if (activeBackgroundImageUrl) {
+    const isSameOriginOrLocal =
+      activeBackgroundImageUrl.startsWith('blob:') ||
+      activeBackgroundImageUrl.startsWith('data:') ||
+      activeBackgroundImageUrl.startsWith('/') ||
+      (typeof window !== 'undefined' &&
+        activeBackgroundImageUrl.startsWith(window.location.origin));
+    const bgImg = await loadImageSafe(activeBackgroundImageUrl, !isSameOriginOrLocal);
     if (bgImg && bgImg.naturalWidth > 0 && bgImg.naturalHeight > 0) {
       const imgRatio = bgImg.naturalWidth / bgImg.naturalHeight;
       const targetRatio = W / H;
@@ -322,12 +434,27 @@ export async function renderTradeCertificateCanvas(
       }
 
       ctx.drawImage(bgImg, dx, dy, drawW, drawH);
-      drewCustomImage = true;
+      drewBackgroundImage = true;
     }
   }
 
-  if (!drewCustomImage) {
-    if (preset === 'obsidian-aurora') {
+  if (!drewBackgroundImage) {
+    if (preset === 'matte-charcoal') {
+      // Matte Charcoal studio gradient
+      const bgGrad = ctx.createLinearGradient(0, 0, W, H);
+      bgGrad.addColorStop(0, '#111418');
+      bgGrad.addColorStop(0.55, '#171B21');
+      bgGrad.addColorStop(1, '#0A0D10');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, W, H);
+
+      const sheen = ctx.createRadialGradient(W * 0.82, H * 0.18, 20, W * 0.82, H * 0.18, 640);
+      sheen.addColorStop(0, 'rgba(255, 255, 255, 0.06)');
+      sheen.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = sheen;
+      ctx.fillRect(0, 0, W, H);
+    } else {
+      // Obsidian Aurora default & graceful fallback when a preset image file isn't present yet
       ctx.fillStyle = '#070909';
       ctx.fillRect(0, 0, W, H);
 
@@ -351,20 +478,6 @@ export async function renderTradeCertificateCanvas(
       orb3.addColorStop(0.6, 'rgba(16, 185, 129, 0.03)');
       orb3.addColorStop(1, 'rgba(7, 9, 9, 0)');
       ctx.fillStyle = orb3;
-      ctx.fillRect(0, 0, W, H);
-    } else {
-      // Matte Charcoal studio gradient
-      const bgGrad = ctx.createLinearGradient(0, 0, W, H);
-      bgGrad.addColorStop(0, '#111418');
-      bgGrad.addColorStop(0.55, '#171B21');
-      bgGrad.addColorStop(1, '#0A0D10');
-      ctx.fillStyle = bgGrad;
-      ctx.fillRect(0, 0, W, H);
-
-      const sheen = ctx.createRadialGradient(W * 0.82, H * 0.18, 20, W * 0.82, H * 0.18, 640);
-      sheen.addColorStop(0, 'rgba(255, 255, 255, 0.06)');
-      sheen.addColorStop(1, 'rgba(255, 255, 255, 0)');
-      ctx.fillStyle = sheen;
       ctx.fillRect(0, 0, W, H);
     }
   }
