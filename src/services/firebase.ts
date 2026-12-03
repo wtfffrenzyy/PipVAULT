@@ -8,28 +8,70 @@ import {
   inMemoryPersistence,
   browserPopupRedirectResolver,
   GoogleAuthProvider,
+  EmailAuthProvider,
   signInWithPopup,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  updateProfile as firebaseUpdateProfile,
+  sendPasswordResetEmail,
+  deleteUser,
+  reauthenticateWithPopup,
+  reauthenticateWithCredential,
   signOut as firebaseSignOut,
   onAuthStateChanged,
   User,
 } from 'firebase/auth';
 import {
   getFirestore,
+  collection,
   doc,
   getDoc,
+  getDocs,
   setDoc,
+  deleteDoc,
+  deleteField,
+  writeBatch,
+  serverTimestamp,
+  Timestamp,
   getDocFromServer,
   onSnapshot,
   Firestore,
   Unsubscribe,
+  DocumentReference,
+  WriteBatch,
 } from 'firebase/firestore';
-import firebaseConfig from '../../firebase-applet-config.json';
+import provisionedFirebaseConfig from '../../firebase-applet-config.json';
+
+const readEnv = (key: string): string | undefined => {
+  const val = (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.[key];
+  return typeof val === 'string' && val.trim().length > 0 ? val.trim() : undefined;
+};
+
+const resolvedFirebaseConfig = {
+  apiKey: readEnv('VITE_FIREBASE_API_KEY') || provisionedFirebaseConfig.apiKey,
+  authDomain: readEnv('VITE_FIREBASE_AUTH_DOMAIN') || provisionedFirebaseConfig.authDomain,
+  projectId: readEnv('VITE_FIREBASE_PROJECT_ID') || provisionedFirebaseConfig.projectId,
+  storageBucket: readEnv('VITE_FIREBASE_STORAGE_BUCKET') || provisionedFirebaseConfig.storageBucket,
+  messagingSenderId:
+    readEnv('VITE_FIREBASE_MESSAGING_SENDER_ID') || provisionedFirebaseConfig.messagingSenderId,
+  appId: readEnv('VITE_FIREBASE_APP_ID') || provisionedFirebaseConfig.appId,
+  firestoreDatabaseId:
+    readEnv('VITE_FIREBASE_DATABASE_ID') || provisionedFirebaseConfig.firestoreDatabaseId,
+};
+
+export const isFirebaseConfigured = Boolean(
+  resolvedFirebaseConfig.apiKey &&
+    resolvedFirebaseConfig.projectId &&
+    resolvedFirebaseConfig.appId
+);
 
 // Initialize Firebase App
-const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+const app = getApps().length > 0 ? getApp() : initializeApp(resolvedFirebaseConfig);
 
 // Initialize Firestore with configured databaseId (CRITICAL)
-export const db: Firestore = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const db: Firestore = resolvedFirebaseConfig.firestoreDatabaseId
+  ? getFirestore(app, resolvedFirebaseConfig.firestoreDatabaseId)
+  : getFirestore(app);
 
 // Initialize Firebase Auth with multiple persistence strategies and browserPopupRedirectResolver
 let authInstance: ReturnType<typeof getAuth>;
@@ -57,20 +99,10 @@ export function getFirebaseAuth(): ReturnType<typeof getAuth> {
 }
 
 export const auth = authInstance;
+// Open to any standard @gmail.com or Google Workspace account (no domain restriction)
 export const googleProvider = new GoogleAuthProvider();
-
-// Request Google OAuth scopes for Google Drive and Google Sheets backend
-googleProvider.addScope('https://www.googleapis.com/auth/spreadsheets');
-googleProvider.addScope('https://www.googleapis.com/auth/drive');
-googleProvider.addScope('https://www.googleapis.com/auth/drive.file');
-googleProvider.addScope('https://www.googleapis.com/auth/drive.appdata');
-googleProvider.addScope('https://www.googleapis.com/auth/userinfo.profile');
-googleProvider.addScope('https://www.googleapis.com/auth/userinfo.email');
-
-// Force offline access and explicit consent prompt so Google issues a refresh_token
 googleProvider.setCustomParameters({
-  prompt: 'consent',
-  access_type: 'offline',
+  prompt: 'select_account',
 });
 
 // --- Mandatory Firestore Error Handling Implementation ---
@@ -125,9 +157,13 @@ export function handleFirestoreError(error: unknown, operationType: OperationTyp
 
 // --- Connection Verification to Firestore ---
 export async function testFirestoreConnection(): Promise<void> {
+  if (!isFirebaseConfigured) return;
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
-    console.log('[Firestore] Successfully verified connection to Firestore database:', firebaseConfig.firestoreDatabaseId);
+    console.log(
+      '[Firestore] Successfully verified connection to Firestore database:',
+      resolvedFirebaseConfig.firestoreDatabaseId || '(default)'
+    );
   } catch (error) {
     if (error instanceof Error && error.message.includes('the client is offline')) {
       console.error('Please check your Firebase configuration.');
@@ -141,21 +177,18 @@ if (typeof window !== 'undefined') {
 }
 
 // --- Data Interfaces & Models ---
+export type AccountLifecycleStatus = 'active' | 'pending_deletion';
+
 export interface UserProfile {
   uid: string;
   email: string | null;
   displayName: string | null;
   photoURL: string | null;
-  spreadsheetId?: string;
-  spreadsheetUrl?: string;
-  driveFolderId?: string;
-  driveDbFileId?: string;
-  driveScreenshotsFolderId?: string;
-  driveBackupsFolderId?: string;
-  driveExportsFolderId?: string;
-  driveReportsFolderId?: string;
   createdAt: string;
   lastLoginAt: string;
+  accountStatus?: AccountLifecycleStatus;
+  deletionRequestedAt?: unknown;
+  permanentDeleteAt?: Timestamp | { seconds: number; nanoseconds?: number } | string | number | null;
 }
 
 export interface UserWorkspaceData {
@@ -171,6 +204,32 @@ export interface UserWorkspaceData {
   updatedAt: string;
 }
 
+// --- Firestore Payload Sanitizer ---
+/**
+ * Recursively removes `undefined` fields from objects and arrays so Cloud Firestore
+ * never throws `Unsupported field value: undefined` during setDoc writes.
+ */
+function sanitizeForFirestore<T>(value: T): T {
+  if (value === null || value === undefined || typeof value !== 'object') {
+    return value;
+  }
+  if (value instanceof Date) {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value
+      .filter((item) => item !== undefined)
+      .map((item) => sanitizeForFirestore(item)) as unknown as T;
+  }
+  const clean: Record<string, unknown> = {};
+  for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
+    if (val !== undefined) {
+      clean[key] = sanitizeForFirestore(val);
+    }
+  }
+  return clean as T;
+}
+
 // --- Firestore CRUD Persistence Operations ---
 
 /**
@@ -180,11 +239,11 @@ export async function saveUserProfileToFirestore(uid: string, profile: Partial<U
   const path = `users/${uid}`;
   try {
     const userRef = doc(db, 'users', uid);
-    const payload = {
+    const payload = sanitizeForFirestore({
       ...profile,
       uid,
       lastLoginAt: new Date().toISOString(),
-    };
+    });
     await setDoc(userRef, payload, { merge: true });
     console.log(`[Firestore] Saved profile for user ${uid}`);
   } catch (error) {
@@ -216,18 +275,35 @@ export async function saveUserWorkspaceToFirestore(uid: string, workspaceData: P
   const path = `users/${uid}/data/workspace`;
   try {
     const workspaceRef = doc(db, 'users', uid, 'data', 'workspace');
-    const payload: UserWorkspaceData = {
-      uid,
-      trades: workspaceData.trades || [],
-      accounts: workspaceData.accounts || [],
-      setups: workspaceData.setups || [],
-      plan: workspaceData.plan || {},
-      goals: workspaceData.goals || [],
-      psychLogs: workspaceData.psychLogs || [],
-      journals: workspaceData.journals || [],
-      metadata: workspaceData.metadata || {},
-      updatedAt: new Date().toISOString(),
-    };
+    let tradesToPersist = workspaceData.trades || [];
+
+    const buildPayload = (tradesList: any[]): UserWorkspaceData =>
+      sanitizeForFirestore({
+        uid,
+        trades: tradesList,
+        accounts: workspaceData.accounts || [],
+        setups: workspaceData.setups || [],
+        plan: workspaceData.plan || {},
+        goals: workspaceData.goals || [],
+        psychLogs: workspaceData.psychLogs || [],
+        journals: workspaceData.journals || [],
+        metadata: workspaceData.metadata || {},
+        updatedAt: new Date().toISOString(),
+      });
+
+    let payload = buildPayload(tradesToPersist);
+
+    // Stay safely below Firestore's 1 MB document limit if large inline screenshots exist
+    if (JSON.stringify(payload).length > 900_000) {
+      tradesToPersist = tradesToPersist.map((t: any) => ({
+        ...t,
+        screenshots: (t.screenshots || []).filter(
+          (s: any) => typeof s === 'object' && s?.url && !String(s.url).startsWith('data:')
+        ),
+      }));
+      payload = buildPayload(tradesToPersist);
+    }
+
     await setDoc(workspaceRef, payload, { merge: true });
     console.log(`[Firestore] Successfully saved trading workspace for user ${uid} (${payload.trades.length} trades)`);
   } catch (error) {
@@ -279,5 +355,180 @@ export function subscribeToUserWorkspace(
   );
 }
 
-export { signInWithPopup, firebaseSignOut, onAuthStateChanged, browserPopupRedirectResolver };
+// --- 7-Day Grace Period Account Deletion & Native Firestore TTL ---
+export const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+const FIRESTORE_BATCH_CHUNK_LIMIT = 450;
+const USER_SUBCOLLECTIONS = [
+  'data',
+  'trades',
+  'accounts',
+  'playbooks',
+  'notes',
+  'mindsetLogs',
+  'goals',
+  'settings',
+] as const;
+
+export function extractMillisFromTimestamp(value: unknown): number | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string') {
+    const parsed = Date.parse(value);
+    return Number.isNaN(parsed) ? null : parsed;
+  }
+  if (typeof value === 'object') {
+    const obj = value as { toMillis?: () => number; seconds?: number; nanoseconds?: number };
+    if (typeof obj.toMillis === 'function') {
+      const ms = obj.toMillis();
+      return Number.isFinite(ms) ? ms : null;
+    }
+    if (typeof obj.seconds === 'number' && Number.isFinite(obj.seconds)) {
+      const nanos = typeof obj.nanoseconds === 'number' && Number.isFinite(obj.nanoseconds) ? obj.nanoseconds : 0;
+      return obj.seconds * 1000 + Math.floor(nanos / 1_000_000);
+    }
+  }
+  return null;
+}
+
+export function formatDeletionDisplayDate(millis: number): string {
+  return new Date(millis).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+}
+
+async function commitChunkedBatchOps(ops: Array<(batch: WriteBatch) => void>): Promise<void> {
+  if (ops.length === 0) return;
+  for (let i = 0; i < ops.length; i += FIRESTORE_BATCH_CHUNK_LIMIT) {
+    const chunk = ops.slice(i, i + FIRESTORE_BATCH_CHUNK_LIMIT);
+    const batch = writeBatch(db);
+    for (const applyOp of chunk) {
+      applyOp(batch);
+    }
+    await batch.commit();
+  }
+}
+
+async function collectAllUserSubcollectionDocRefs(uid: string): Promise<DocumentReference[]> {
+  const refs: DocumentReference[] = [];
+  for (const subName of USER_SUBCOLLECTIONS) {
+    try {
+      const snap = await getDocs(collection(db, 'users', uid, subName));
+      snap.forEach((docSnap) => {
+        refs.push(docSnap.ref);
+      });
+    } catch (err) {
+      // Primary workspace lives in `data`; propagate real network/permission failures on `data`,
+      // while tolerating absent/unused subcollections gracefully.
+      if (subName === 'data') {
+        throw err;
+      }
+      console.warn(`[Firestore] Skipped subcollection users/${uid}/${subName}:`, err);
+    }
+  }
+  return refs;
+}
+
+/**
+ * Schedules a user's account for permanent deletion in 7 days and stamps `permanentDeleteAt`
+ * on the root profile document and every subcollection document for native Firestore TTL.
+ */
+export async function scheduleUserAccountDeletion(uid: string): Promise<{
+  deleteTimestamp: Timestamp;
+  deleteAtMillis: number;
+  formattedDate: string;
+}> {
+  const path = `users/${uid}`;
+  try {
+    const deleteAtMillis = Date.now() + SEVEN_DAYS_MS;
+    const deleteTimestamp = Timestamp.fromMillis(deleteAtMillis);
+    const formattedDate = formatDeletionDisplayDate(deleteAtMillis);
+
+    const userRef = doc(db, 'users', uid);
+    await setDoc(
+      userRef,
+      {
+        uid,
+        accountStatus: 'pending_deletion',
+        deletionRequestedAt: serverTimestamp(),
+        permanentDeleteAt: deleteTimestamp,
+      },
+      { merge: true }
+    );
+
+    const subDocRefs = await collectAllUserSubcollectionDocRefs(uid);
+    const ops = subDocRefs.map(
+      (ref) => (batch: WriteBatch) =>
+        batch.set(ref, { permanentDeleteAt: deleteTimestamp }, { merge: true })
+    );
+    await commitChunkedBatchOps(ops);
+
+    return { deleteTimestamp, deleteAtMillis, formattedDate };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+/**
+ * Cancels scheduled account deletion when the user signs back in within the 7-day grace window,
+ * removing `permanentDeleteAt` across the root profile and all subcollection documents.
+ */
+export async function cancelScheduledAccountDeletion(uid: string): Promise<void> {
+  const path = `users/${uid}`;
+  try {
+    const userRef = doc(db, 'users', uid);
+    await setDoc(
+      userRef,
+      {
+        uid,
+        accountStatus: 'active',
+        deletionRequestedAt: deleteField(),
+        permanentDeleteAt: deleteField(),
+      },
+      { merge: true }
+    );
+
+    const subDocRefs = await collectAllUserSubcollectionDocRefs(uid);
+    const ops = subDocRefs.map(
+      (ref) => (batch: WriteBatch) => batch.update(ref, { permanentDeleteAt: deleteField() })
+    );
+    await commitChunkedBatchOps(ops);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+/**
+ * Permanently purges every subcollection document under `users/{uid}` (450 ops/batch)
+ * and deletes the root `users/{uid}` document after the 7-day grace period expires.
+ */
+export async function purgeAllUserFirestoreData(uid: string): Promise<void> {
+  const path = `users/${uid}`;
+  try {
+    const subDocRefs = await collectAllUserSubcollectionDocRefs(uid);
+    const deleteOps = subDocRefs.map((ref) => (batch: WriteBatch) => batch.delete(ref));
+    await commitChunkedBatchOps(deleteOps);
+
+    await deleteDoc(doc(db, 'users', uid));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export {
+  EmailAuthProvider,
+  signInWithPopup,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  firebaseUpdateProfile,
+  sendPasswordResetEmail,
+  deleteUser,
+  reauthenticateWithPopup,
+  reauthenticateWithCredential,
+  firebaseSignOut,
+  onAuthStateChanged,
+  browserPopupRedirectResolver,
+  Timestamp,
+};
 export type { User };

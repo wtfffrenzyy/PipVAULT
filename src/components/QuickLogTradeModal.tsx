@@ -1,0 +1,465 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
+import { motion, AnimatePresence } from 'motion/react';
+import { X, ArrowUpRight, CheckCircle2, TrendingUp, TrendingDown } from 'lucide-react';
+import { Account, Setup, Trade, SessionName, TradeDirection } from '../types';
+import { generateUUID } from '../utils/uuid';
+import { EASE_OBSIDIAN } from '../utils/motionVariants';
+import { InstrumentSelect } from './InstrumentSelect';
+import {
+  calculateTradeAutoMetrics,
+  getInstrumentOption,
+  inferInstrumentAssetClass,
+} from '../utils/instruments';
+
+interface QuickLogTradeModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  account: Account;
+  accounts: Account[];
+  setups: Setup[];
+  onSaveTrade: (trade: Trade) => void;
+  onOpenFullForm: () => void;
+}
+
+const SESSIONS: SessionName[] = ['London', 'New York', 'Asia', 'Overlap'];
+
+export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
+  isOpen,
+  onClose,
+  account,
+  accounts,
+  setups,
+  onSaveTrade,
+  onOpenFullForm,
+}) => {
+  const [accountId, setAccountId] = useState(account?.id || accounts[0]?.id || '');
+  const [instrument, setInstrument] = useState('XAUUSD');
+  const [direction, setDirection] = useState<TradeDirection>('BUY');
+  const [lotSizeInput, setLotSizeInput] = useState('1.00');
+  const [entryInput, setEntryInput] = useState('');
+  const [exitInput, setExitInput] = useState('');
+  const [setup, setSetup] = useState(setups[0]?.name || 'General Setup');
+  const [session, setSession] = useState<SessionName>('New York');
+  const [notes, setNotes] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (account?.id) setAccountId(account.id);
+  }, [account?.id]);
+
+  useEffect(() => {
+    if (setups.length > 0 && !setups.some((s) => s.name === setup)) {
+      setSetup(setups[0].name);
+    }
+  }, [setups, setup]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isOpen]);
+
+  const parsedLot = lotSizeInput.trim() === '' ? null : parseFloat(lotSizeInput);
+  const parsedEntry = entryInput.trim() === '' ? null : parseFloat(entryInput);
+  const parsedExit = exitInput.trim() === '' ? null : parseFloat(exitInput);
+
+  const calc = useMemo(
+    () =>
+      calculateTradeAutoMetrics({
+        instrument,
+        direction,
+        entry: parsedEntry,
+        exit: parsedExit,
+        lotSize: parsedLot,
+      }),
+    [instrument, direction, parsedEntry, parsedExit, parsedLot]
+  );
+
+  const instMeta = getInstrumentOption(instrument);
+  const placeholderPrice = instMeta?.placeholderPrice || '2650.00';
+
+  if (typeof document === 'undefined') return null;
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const sym = instrument.trim().toUpperCase();
+    if (!sym) {
+      setError('Select an instrument.');
+      return;
+    }
+
+    if (parsedLot === null || isNaN(parsedLot) || parsedLot <= 0) {
+      setError('Enter a valid Lot Size greater than 0.');
+      return;
+    }
+
+    if (parsedEntry === null || isNaN(parsedEntry) || parsedEntry <= 0) {
+      setError('Enter a valid Entry Price.');
+      return;
+    }
+
+    if (parsedExit === null || isNaN(parsedExit) || parsedExit <= 0) {
+      setError('Enter a valid Exit Price.');
+      return;
+    }
+
+    const targetAcc = accounts.find((a) => a.id === accountId) || account;
+    const now = new Date();
+    const dateLocal = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(
+      2,
+      '0'
+    )}-${String(now.getDate()).padStart(2, '0')}`;
+    const timeLocal = `${String(now.getHours()).padStart(2, '0')}:${String(
+      now.getMinutes()
+    ).padStart(2, '0')}`;
+
+    const netPnL = calc.netPnL;
+    const result: 'WIN' | 'LOSS' | 'BE' =
+      netPnL > 0 ? 'WIN' : netPnL < 0 ? 'LOSS' : 'BE';
+
+    const newTrade: Trade = {
+      id: generateUUID(),
+      accountId: targetAcc?.id || accountId,
+      date: dateLocal,
+      time: timeLocal,
+      instrument: sym,
+      assetClass: inferInstrumentAssetClass(sym),
+      direction,
+      session,
+      entry: parsedEntry,
+      exit: parsedExit,
+      sl: 0,
+      tp: 0,
+      lotSize: parsedLot,
+      riskAmount: 0,
+      netPnL,
+      rMultiple: 0,
+      result,
+      setup: setup || 'General Setup',
+      timeframe: '15M',
+      confidence: 4,
+      whyEntered: notes.trim() || undefined,
+      psychology: {
+        confidence: 4,
+        fomo: false,
+        fear: false,
+        greed: false,
+        stress: 2,
+        patience: 4,
+        focus: 4,
+      },
+      mistakes: [],
+      screenshots: [],
+      tags: ['#quick-log'],
+      createdAt: now.toISOString(),
+      updatedAt: now.toISOString(),
+      syncStatus: 'pending',
+    };
+
+    onSaveTrade(newTrade);
+    setEntryInput('');
+    setExitInput('');
+    setNotes('');
+    setError(null);
+    onClose();
+  };
+
+  return createPortal(
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="quick-log-trade-title"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.16 }}
+          className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 glass-overlay font-sans"
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96, y: 10 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96, y: 8 }}
+            transition={{ duration: 0.2, ease: EASE_OBSIDIAN }}
+            className="w-full max-w-md glass-modal rounded-2xl shadow-2xl overflow-hidden relative flex flex-col max-h-[90vh]"
+          >
+            <div className="silk-shimmer-line" />
+
+            {/* Header */}
+            <div className="px-5 py-4 border-b border-white/[0.07] flex items-center justify-between bg-[#0a0d13]/80">
+              <div>
+                <h3
+                  id="quick-log-trade-title"
+                  className="font-display text-base font-bold text-white tracking-tight"
+                >
+                  Quick-Log Trade
+                </h3>
+                <p className="text-[11px] text-[#94a3b8] mt-0.5">
+                  Auto-calculates Net P&amp;L from entry, exit, and lot size.
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenFullForm();
+                  }}
+                  className="px-2.5 py-1.5 rounded-lg text-[11px] font-medium text-[#94a3b8] hover:text-white hover:bg-white/[0.06] inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <span>Full Form</span>
+                  <ArrowUpRight className="w-3 h-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close Quick-Log overlay"
+                  className="p-1.5 text-[#94a3b8] hover:text-white rounded-xl hover:bg-white/[0.06] transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto text-xs">
+              {error && (
+                <div className="p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-[11px] font-medium">
+                  {error}
+                </div>
+              )}
+
+              {/* Categorized Instrument Selector + BUY / SELL */}
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-medium text-[#94a3b8] block">
+                  Instrument &amp; Side
+                </label>
+                <div className="grid grid-cols-12 gap-2.5">
+                  <div className="col-span-7">
+                    <InstrumentSelect
+                      value={instrument}
+                      onChange={(sym) => {
+                        setInstrument(sym);
+                        if (error) setError(null);
+                      }}
+                      buttonClassName="h-[38px]"
+                    />
+                  </div>
+                  <div className="col-span-5 grid grid-cols-2 gap-1 p-1 rounded-xl bg-white/[0.03] border border-white/[0.07] h-[38px]">
+                    <button
+                      type="button"
+                      onClick={() => setDirection('BUY')}
+                      className={`flex items-center justify-center gap-1 rounded-lg font-mono font-bold text-[11px] transition-colors cursor-pointer ${
+                        direction === 'BUY'
+                          ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/35'
+                          : 'text-[#94a3b8] hover:text-white'
+                      }`}
+                    >
+                      <TrendingUp className="w-3 h-3" /> BUY
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDirection('SELL')}
+                      className={`flex items-center justify-center gap-1 rounded-lg font-mono font-bold text-[11px] transition-colors cursor-pointer ${
+                        direction === 'SELL'
+                          ? 'bg-red-500/20 text-red-400 border border-red-500/35'
+                          : 'text-[#94a3b8] hover:text-white'
+                      }`}
+                    >
+                      <TrendingDown className="w-3 h-3" /> SELL
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Lot Size, Entry Price, Exit Price */}
+              <div className="grid grid-cols-3 gap-2.5">
+                <div>
+                  <label className="text-[11px] font-medium text-[#94a3b8] block mb-1">
+                    Lot Size
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    value={lotSizeInput}
+                    onChange={(e) => {
+                      setLotSizeInput(e.target.value);
+                      if (error) setError(null);
+                    }}
+                    placeholder="1.00"
+                    className="w-full rounded-xl bg-white/[0.03] border border-white/[0.08] focus:border-emerald-500/40 px-3 py-2 font-mono tabular-nums font-semibold text-white focus:outline-none"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[11px] font-medium text-[#94a3b8] block mb-1">
+                    Entry Price
+                  </label>
+                  <input
+                    type="number"
+                    step="any"
+                    autoFocus
+                    value={entryInput}
+                    onChange={(e) => {
+                      setEntryInput(e.target.value);
+                      if (error) setError(null);
+                    }}
+                    placeholder={placeholderPrice}
+                    className="w-full rounded-xl bg-white/[0.03] border border-white/[0.08] focus:border-emerald-500/40 px-3 py-2 font-mono tabular-nums font-semibold text-white placeholder-[#64748b] focus:outline-none"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[11px] font-medium text-[#94a3b8] block mb-1">
+                    Exit Price
+                  </label>
+                  <input
+                    type="number"
+                    step="any"
+                    value={exitInput}
+                    onChange={(e) => {
+                      setExitInput(e.target.value);
+                      if (error) setError(null);
+                    }}
+                    placeholder={placeholderPrice}
+                    className="w-full rounded-xl bg-white/[0.03] border border-white/[0.08] focus:border-emerald-500/40 px-3 py-2 font-mono tabular-nums font-semibold text-white placeholder-[#64748b] focus:outline-none"
+                    required
+                  />
+                </div>
+              </div>
+
+              {/* Account, Session, Setup */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="text-[11px] font-medium text-[#94a3b8] block mb-1">
+                    Account
+                  </label>
+                  <select
+                    value={accountId}
+                    onChange={(e) => setAccountId(e.target.value)}
+                    className="w-full rounded-xl bg-white/[0.025] border border-white/[0.05] px-3 py-2 text-xs font-medium text-[#F8FAFC] focus:outline-none focus:border-emerald-500/40"
+                  >
+                    {accounts.map((acc) => (
+                      <option key={acc.id} value={acc.id}>
+                        {acc.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="text-[11px] font-medium text-[#94a3b8] block mb-1">
+                    Session
+                  </label>
+                  <select
+                    value={session}
+                    onChange={(e) => setSession(e.target.value as SessionName)}
+                    className="w-full rounded-xl bg-white/[0.025] border border-white/[0.05] px-3 py-2 text-xs font-medium text-[#F8FAFC] focus:outline-none focus:border-emerald-500/40"
+                  >
+                    {SESSIONS.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[11px] font-medium text-[#94a3b8] block mb-1">
+                  Playbook Setup
+                </label>
+                <select
+                  value={setup}
+                  onChange={(e) => setSetup(e.target.value)}
+                  className="w-full rounded-xl bg-white/[0.025] border border-white/[0.05] px-3 py-2 text-xs font-medium text-[#F8FAFC] focus:outline-none focus:border-emerald-500/40"
+                >
+                  {setups.length > 0 ? (
+                    setups.map((s) => (
+                      <option key={s.id} value={s.name}>
+                        {s.name}
+                      </option>
+                    ))
+                  ) : (
+                    <option value="General Setup">General Setup</option>
+                  )}
+                </select>
+              </div>
+
+              <div>
+                <label className="text-[11px] font-medium text-[#94a3b8] block mb-1">
+                  Quick Observation <span className="text-[#64748b]">(Optional)</span>
+                </label>
+                <textarea
+                  rows={2}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Clean liquidity sweep on M15, held to TP..."
+                  className="w-full rounded-xl bg-white/[0.03] border border-white/[0.08] focus:border-emerald-500/40 px-3 py-2 text-xs text-white placeholder-[#64748b] focus:outline-none resize-none"
+                />
+              </div>
+
+              {/* Live Read-Only Auto-Calculated Summary Bar */}
+              <div className="rounded-xl bg-[#0a0d13]/90 border border-white/[0.08] px-3.5 py-2.5 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-[10px] font-medium text-[#94a3b8]">
+                    Calculated Net P&amp;L
+                  </div>
+                  <div
+                    className={`text-base font-bold font-mono tabular-nums mt-0.5 ${
+                      !calc.hasExitData
+                        ? 'text-[#64748b]'
+                        : calc.netPnL > 0
+                        ? 'text-emerald-400'
+                        : calc.netPnL < 0
+                        ? 'text-red-400'
+                        : 'text-white'
+                    }`}
+                  >
+                    {!calc.hasExitData
+                      ? '$0.00'
+                      : calc.netPnL >= 0
+                      ? `+$${calc.netPnL.toLocaleString('en-US', {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        })}`
+                      : `-$${Math.abs(calc.netPnL).toLocaleString('en-US', {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        })}`}
+                  </div>
+                </div>
+
+                <div className="text-right shrink-0">
+                  <div className="text-[10px] font-medium text-[#94a3b8]">Position</div>
+                  <div className="text-xs font-mono tabular-nums font-semibold text-[#cbd5e1] mt-0.5">
+                    {instrument} · {direction} · {parsedLot && !isNaN(parsedLot) ? parsedLot : 0} Lots
+                  </div>
+                </div>
+              </div>
+
+              {/* Footer */}
+              <div className="pt-2 border-t border-white/[0.07] flex items-center justify-end">
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-xl btn-primary-obsidian text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>Log Trade</span>
+                </button>
+              </div>
+            </form>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>,
+    document.body
+  );
+};

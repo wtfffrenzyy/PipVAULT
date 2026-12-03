@@ -49,7 +49,7 @@ export function generatePerformancePdfReport(
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(18);
-  doc.text('PipVAULT TRADING JOURNAL', 14, 16);
+  doc.text('PipVault. TRADING JOURNAL', 14, 16);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(10);
@@ -301,7 +301,7 @@ export function generatePerformancePdfReport(
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.5);
   doc.setTextColor(100, 116, 139);
-  doc.text('Confidential Performance Report • PipVAULT', 14, 290);
+  doc.text('Confidential Performance Report • PipVault.', 14, 290);
   doc.text('Page 1 of 1', 196, 290, { align: 'right' });
 
   // SAVE FILE

@@ -1,10 +1,9 @@
-import React, { useState } from 'react';
-import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
+import React, { useState, useMemo, useCallback } from 'react';
+import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   ArrowUpRight,
   ArrowDownRight,
-  TrendingUp,
   Award,
   ChevronRight,
   Image as ImageIcon,
@@ -13,129 +12,581 @@ import {
   Maximize2,
   X,
   Tag,
-  Brain,
-  ShieldCheck,
-  Zap,
-  Moon,
   Plus,
-  AlertTriangle,
-  CheckCircle2,
-  Trash2,
-  Calendar,
-  DollarSign,
   Activity,
   Check,
+  Calendar,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
-import { Trade, Account, PsychologyLog } from '../../types';
+import { Trade, Account, PsychologyLog, JournalEntry } from '../../types';
 import {
   calculateMetrics,
   buildEquityCurve,
-  calculatePsychologyAnalytics,
   calculateTradingDayStreaks,
 } from '../../utils/calculations';
-import { useCountUp } from '../../utils/useCountUp';
-
-// Motion Animation Variants
-const containerVariants = {
-  hidden: { opacity: 0 },
-  show: {
-    opacity: 1,
-    transition: {
-      staggerChildren: 0.07,
-      delayChildren: 0.03,
-    },
-  },
-};
-
-const itemVariants = {
-  hidden: { opacity: 0, y: 16 },
-  show: {
-    opacity: 1,
-    y: 0,
-    transition: {
-      duration: 0.42,
-      ease: 'easeOut' as const,
-    },
-  },
-};
-
-const gridItemVariants = {
-  hidden: { opacity: 0, scale: 0.96, y: 12 },
-  show: {
-    opacity: 1,
-    scale: 1,
-    y: 0,
-    transition: {
-      duration: 0.38,
-      ease: 'easeOut' as const,
-    },
-  },
-};
+import { CountUpText } from '../CountUpText';
+import { AnimatedCounter } from '../AnimatedCounter';
+import { SpotlightCard } from '../SpotlightCard';
+import { QuickNoteFab } from '../QuickNoteFab';
+import {
+  containerVariants,
+  itemVariants,
+  gridItemVariants,
+  SPRING_SNAPPY,
+  EASE_OBSIDIAN,
+} from '../../utils/motionVariants';
 
 interface OverviewViewProps {
   trades: Trade[];
   account: Account;
   psychLogs?: PsychologyLog[];
+  journals?: JournalEntry[];
+  onAddQuickNote?: (entry: JournalEntry) => void;
+  onDeleteQuickNote?: (id: string) => void;
   onAddPsychLog?: (log: PsychologyLog) => void;
   onDeletePsychLog?: (id: string) => void;
   onSelectTrade: (trade: Trade) => void;
   onNavigateAddTrade: () => void;
   onNavigateTrades: () => void;
-  onNavigatePsychology?: () => void;
-  onAskCoach?: (trade?: Trade | null, prompt?: string) => void;
+  isPrivacyMode?: boolean;
+  onTogglePrivacyMode?: () => void;
   initialTab?: 'overview' | 'screenshots';
+  hideFloatingActions?: boolean;
 }
 
-export const OverviewView: React.FC<OverviewViewProps> = ({
+interface CustomTooltipProps {
+  active?: boolean;
+  payload?: Array<{ value: number }>;
+  label?: string;
+  initialBalance: number;
+  isPrivacyMode?: boolean;
+}
+
+const CustomEquityTooltip: React.FC<CustomTooltipProps> = ({
+  active,
+  payload,
+  label,
+  initialBalance,
+  isPrivacyMode = false,
+}) => {
+  if (!active || !payload || !payload.length) return null;
+  const equity = Number(payload[0].value || 0);
+  const delta = equity - initialBalance;
+  const deltaPct = initialBalance > 0 ? (delta / initialBalance) * 100 : 0;
+
+  return (
+    <div className="glass-modal rounded-xl px-3.5 py-2.5 text-xs shadow-2xl min-w-[168px] border border-white/[0.1]">
+      <div className="text-[11px] text-[#94a3b8] font-mono tabular-nums mb-1">{label}</div>
+      <div className="text-sm font-bold font-mono tabular-nums text-white">
+        {isPrivacyMode
+          ? '$••••••'
+          : `$${equity.toLocaleString('en-US', {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2,
+            })}`}
+      </div>
+      <div className="flex items-center gap-1.5 text-[11px] font-mono tabular-nums font-semibold mt-0.5">
+        <span className={delta >= 0 ? 'text-emerald-400' : 'text-red-400'}>
+          {isPrivacyMode
+            ? '$••••••'
+            : `${delta >= 0 ? '+' : '-'}$${Math.abs(delta).toLocaleString('en-US', {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+              })}`}
+        </span>
+        <span className={delta >= 0 ? 'text-emerald-400' : 'text-red-400'}>
+          ({deltaPct >= 0 ? '+' : ''}
+          {deltaPct.toFixed(2)}%)
+        </span>
+      </div>
+    </div>
+  );
+};
+
+interface GlowingCrosshairDotProps {
+  cx?: number;
+  cy?: number;
+  color: string;
+}
+
+const GlowingCrosshairDot: React.FC<GlowingCrosshairDotProps> = ({ cx, cy, color }) => {
+  if (typeof cx !== 'number' || typeof cy !== 'number') return null;
+  return (
+    <g>
+      <circle cx={cx} cy={cy} r={11} fill={color} fillOpacity={0.18} />
+      <circle cx={cx} cy={cy} r={6.5} fill={color} fillOpacity={0.32} />
+      <circle cx={cx} cy={cy} r={4} fill={color} stroke="#050608" strokeWidth={2} />
+    </g>
+  );
+};
+
+const renderProfitCrosshairDot = (props: { cx?: number; cy?: number }) => (
+  <GlowingCrosshairDot cx={props.cx} cy={props.cy} color="#10b981" />
+);
+
+const renderLossCrosshairDot = (props: { cx?: number; cy?: number }) => (
+  <GlowingCrosshairDot cx={props.cx} cy={props.cy} color="#ef4444" />
+);
+
+const EQUITY_CHART_MARGIN = { top: 10, right: 8, left: -8, bottom: 0 };
+const AXIS_TICK_STYLE = { fill: '#94a3b8', fontSize: 11, fontFamily: 'JetBrains Mono' };
+const Y_AXIS_DOMAIN: ['auto', 'auto'] = ['auto', 'auto'];
+const TOOLTIP_CURSOR = { stroke: 'rgba(16,185,129,0.38)', strokeWidth: 1, strokeDasharray: '4 4' };
+const formatYAxisTick = (v: number | string) => `$${Number(v).toLocaleString()}`;
+const formatMaskedYAxisTick = () => '$••••';
+
+const formatUsd2 = (v: number) =>
+  v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+interface OverviewEquityChartProps {
+  chartKey: string;
+  equityPoints: Array<{ date: string; equity: number }>;
+  initialBalance: number;
+  isAllLoss: boolean;
+  isAllProfit: boolean;
+  gradientSplit: number;
+  isPrivacyMode?: boolean;
+}
+
+const OverviewEquityChart = React.memo<OverviewEquityChartProps>(
+  ({
+    chartKey,
+    equityPoints,
+    initialBalance,
+    isAllLoss,
+    isAllProfit,
+    gradientSplit,
+    isPrivacyMode = false,
+  }) => {
+    const tooltipContent = useMemo(
+      () => (
+        <CustomEquityTooltip
+          initialBalance={initialBalance}
+          isPrivacyMode={isPrivacyMode}
+        />
+      ),
+      [initialBalance, isPrivacyMode]
+    );
+    const splitPct = `${Math.round(gradientSplit * 100)}%`;
+
+    return (
+      <div className="relative z-10 h-60 sm:h-72 mt-6 pt-4 border-t border-[rgba(255,255,255,0.06)]">
+        <ResponsiveContainer width="100%" height="100%">
+          <AreaChart key={chartKey} data={equityPoints} margin={EQUITY_CHART_MARGIN}>
+            <defs>
+              <linearGradient id="equityGradient" x1="0" y1="0" x2="0" y2="1">
+                {isAllLoss ? (
+                  <>
+                    <stop offset="5%" stopColor="#ef4444" stopOpacity={0.32} />
+                    <stop offset="95%" stopColor="#ef4444" stopOpacity={0.0} />
+                  </>
+                ) : isAllProfit ? (
+                  <>
+                    <stop offset="5%" stopColor="#10b981" stopOpacity={0.32} />
+                    <stop offset="95%" stopColor="#10b981" stopOpacity={0.0} />
+                  </>
+                ) : (
+                  <>
+                    <stop offset="0%" stopColor="#10b981" stopOpacity={0.3} />
+                    <stop offset={splitPct} stopColor="#10b981" stopOpacity={0.03} />
+                    <stop offset={splitPct} stopColor="#ef4444" stopOpacity={0.03} />
+                    <stop offset="100%" stopColor="#ef4444" stopOpacity={0.3} />
+                  </>
+                )}
+              </linearGradient>
+              <linearGradient id="equityStroke" x1="0" y1="0" x2="0" y2="1">
+                {isAllLoss ? (
+                  <stop offset="0%" stopColor="#ef4444" />
+                ) : isAllProfit ? (
+                  <stop offset="0%" stopColor="#10b981" />
+                ) : (
+                  <>
+                    <stop offset={splitPct} stopColor="#10b981" />
+                    <stop offset={splitPct} stopColor="#ef4444" />
+                  </>
+                )}
+              </linearGradient>
+            </defs>
+            <CartesianGrid
+              strokeDasharray="3 3"
+              stroke="rgba(255,255,255,0.05)"
+              vertical={false}
+            />
+            <XAxis
+              dataKey="date"
+              stroke="#64748b"
+              tick={AXIS_TICK_STYLE}
+              tickLine={false}
+              axisLine={false}
+            />
+            <YAxis
+              stroke="#64748b"
+              tick={AXIS_TICK_STYLE}
+              tickLine={false}
+              axisLine={false}
+              domain={Y_AXIS_DOMAIN}
+              tickFormatter={isPrivacyMode ? formatMaskedYAxisTick : formatYAxisTick}
+            />
+            <Tooltip content={tooltipContent} cursor={TOOLTIP_CURSOR} />
+            <Area
+              type="monotone"
+              dataKey="equity"
+              stroke={isAllLoss ? '#ef4444' : isAllProfit ? '#10b981' : 'url(#equityStroke)'}
+              strokeWidth={2.25}
+              fillOpacity={1}
+              fill="url(#equityGradient)"
+              activeDot={isAllLoss ? renderLossCrosshairDot : renderProfitCrosshairDot}
+              isAnimationActive={true}
+              animationBegin={20}
+              animationDuration={420}
+              animationEasing="ease-out"
+            />
+          </AreaChart>
+        </ResponsiveContainer>
+      </div>
+    );
+  }
+);
+
+interface OverviewKpiGridProps {
+  winRate: number;
+  winCount: number;
+  lossCount: number;
+  profitFactor: number;
+  avgR: number;
+  maxDrawdown: number;
+  maxDrawdownDollar: number;
+  expectancy: number;
+  totalTrades: number;
+  timeframe: '1W' | '1M' | '3M' | '6M' | 'ALL';
+  isPrivacyMode: boolean;
+  countReplayKey: string;
+}
+
+const OverviewKpiGrid = React.memo<OverviewKpiGridProps>(
+  ({
+    winRate,
+    winCount,
+    lossCount,
+    profitFactor,
+    avgR,
+    maxDrawdown,
+    maxDrawdownDollar,
+    expectancy,
+    totalTrades,
+    timeframe,
+    isPrivacyMode,
+    countReplayKey,
+  }) => {
+    const kpiItems = useMemo(
+      () => [
+        {
+          label: 'Win Rate',
+          value: (
+            <AnimatedCounter
+              value={winRate}
+              type="percentage"
+              decimals={1}
+              duration={0.45}
+              replayKey={countReplayKey}
+            />
+          ),
+          sub: `${winCount}W · ${lossCount}L`,
+          tone: 'text-emerald-400',
+        },
+        {
+          label: 'Profit Factor',
+          value: (
+            <CountUpText
+              value={profitFactor}
+              duration={420}
+              decimals={2}
+              replayKey={countReplayKey}
+            />
+          ),
+          sub: 'Target > 1.50',
+          tone: profitFactor >= 1.5 ? 'text-white' : 'text-[#f8fafc]',
+        },
+        {
+          label: 'Average R',
+          value: (
+            <CountUpText
+              value={avgR}
+              duration={420}
+              decimals={2}
+              replayKey={countReplayKey}
+              format={(v) => `${avgR >= 0 ? '+' : ''}${v}R`}
+            />
+          ),
+          sub: 'Per execution',
+          tone: avgR >= 0 ? 'text-emerald-400' : 'text-red-400',
+        },
+        {
+          label: 'Max Drawdown',
+          value: (
+            <CountUpText
+              value={maxDrawdown}
+              duration={420}
+              decimals={1}
+              replayKey={countReplayKey}
+              format={(v) => `${v}%`}
+            />
+          ),
+          sub: isPrivacyMode
+            ? '$•••• peak'
+            : `$${maxDrawdownDollar.toLocaleString('en-US', {
+                maximumFractionDigits: 0,
+              })} peak`,
+          tone: 'text-red-400',
+        },
+        {
+          label: 'Expectancy',
+          value: isPrivacyMode ? (
+            '$••••'
+          ) : (
+            <CountUpText
+              value={expectancy}
+              duration={400}
+              decimals={2}
+              replayKey={countReplayKey}
+              format={(v) => `${expectancy >= 0 ? '+' : '-'}$${Math.abs(v)}`}
+            />
+          ),
+          sub: 'Avg per trade',
+          tone: expectancy >= 0 ? 'text-white' : 'text-red-400',
+        },
+        {
+          label: 'Total Trades',
+          value: (
+            <AnimatedCounter
+              value={totalTrades}
+              type="integer"
+              duration={0.4}
+              replayKey={countReplayKey}
+            />
+          ),
+          sub: timeframe === 'ALL' ? 'All-time log' : `Last ${timeframe}`,
+          tone: 'text-[#F8FAFC]',
+        },
+      ],
+      [
+        winRate,
+        winCount,
+        lossCount,
+        profitFactor,
+        avgR,
+        maxDrawdown,
+        maxDrawdownDollar,
+        expectancy,
+        totalTrades,
+        timeframe,
+        isPrivacyMode,
+        countReplayKey,
+      ]
+    );
+
+    return (
+      <motion.div
+        variants={containerVariants}
+        className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3"
+      >
+        {kpiItems.map((kpi) => (
+          <SpotlightCard
+            key={kpi.label}
+            variants={gridItemVariants}
+            interactive
+            className="p-4 rounded-2xl flex flex-col justify-between min-w-0 cursor-default"
+          >
+            <div className="relative z-10 text-[11px] font-medium text-[#8B989E] truncate">
+              {kpi.label}
+            </div>
+            <div
+              className={`relative z-10 text-xl font-bold font-mono tabular-nums mt-1.5 truncate ${kpi.tone}`}
+            >
+              {kpi.value}
+            </div>
+            <div className="relative z-10 text-[11px] text-[#8B989E] font-mono tabular-nums mt-1 truncate">
+              {kpi.sub}
+            </div>
+          </SpotlightCard>
+        ))}
+      </motion.div>
+    );
+  }
+);
+
+interface RecentExecutionRowProps {
+  trade: Trade;
+  isPrivacyMode: boolean;
+  onSelectTrade: (trade: Trade) => void;
+}
+
+const RecentExecutionRow = React.memo<RecentExecutionRowProps>(
+  ({ trade, isPrivacyMode, onSelectTrade }) => {
+    const handleClick = useCallback(() => {
+      onSelectTrade(trade);
+    }, [onSelectTrade, trade]);
+
+    return (
+      <tr
+        onClick={handleClick}
+        className="h-11 bg-transparent hover:bg-white/[0.025] transition-colors cursor-pointer group"
+      >
+        <td className="py-2.5 pl-5 pr-3 font-mono tabular-nums text-[#8B989E]">{trade.date}</td>
+        <td className="py-2.5 px-3 font-semibold text-[#F8FAFC] group-hover:text-emerald-400 transition-colors">
+          {trade.instrument}
+        </td>
+        <td className="py-2.5 px-3">
+          <span
+            className={`font-mono text-[11px] font-semibold ${
+              trade.direction === 'BUY' ? 'text-emerald-400' : 'text-red-400'
+            }`}
+          >
+            {trade.direction}
+          </span>
+        </td>
+        <td className="py-2.5 px-3 text-[#94a3b8]">{trade.setup}</td>
+        <td className="py-2.5 px-3 text-right font-mono tabular-nums">{trade.entry}</td>
+        <td className="py-2.5 px-3 text-right font-mono tabular-nums">{trade.exit}</td>
+        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#94a3b8]">
+          {isPrivacyMode ? '$••••' : `$${trade.riskAmount}`}
+        </td>
+        <td
+          className={`py-2.5 px-3 text-right font-mono tabular-nums font-semibold ${
+            trade.netPnL >= 0 ? 'text-emerald-400' : 'text-red-400'
+          }`}
+        >
+          {isPrivacyMode
+            ? '$••••••'
+            : trade.netPnL >= 0
+            ? `+$${trade.netPnL.toFixed(2)}`
+            : `-$${Math.abs(trade.netPnL).toFixed(2)}`}
+        </td>
+        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#f8fafc]">
+          {trade.rMultiple >= 0 ? `+${trade.rMultiple}R` : `${trade.rMultiple}R`}
+        </td>
+        <td className="py-2.5 px-3">
+          <span
+            className={`text-[11px] font-semibold ${
+              trade.result === 'WIN'
+                ? 'text-emerald-400'
+                : trade.result === 'LOSS'
+                ? 'text-red-400'
+                : 'text-[#94a3b8]'
+            }`}
+          >
+            {trade.result}
+          </span>
+        </td>
+        <td className="py-2.5 pl-3 pr-5 text-right">
+          {trade.screenshots.length > 0 ? (
+            <ImageIcon className="w-4 h-4 text-[#94a3b8] group-hover:text-white inline-block transition-colors" />
+          ) : (
+            <span className="text-[#64748b]">—</span>
+          )}
+        </td>
+      </tr>
+    );
+  }
+);
+
+export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
   trades,
   account,
-  psychLogs = [],
+  journals = [],
+  onAddQuickNote,
+  onDeleteQuickNote,
   onSelectTrade,
   onNavigateAddTrade,
   onNavigateTrades,
-  onNavigatePsychology,
-  onAskCoach,
+  isPrivacyMode = false,
+  onTogglePrivacyMode,
   initialTab = 'overview',
+  hideFloatingActions = false,
 }) => {
   const [activeTab, setActiveTab] = useState<'overview' | 'screenshots'>(initialTab);
   const [timeframe, setTimeframe] = useState<'1W' | '1M' | '3M' | '6M' | 'ALL'>('ALL');
 
-  // Screenshots Gallery Filter State
   const [screenshotFilter, setScreenshotFilter] = useState<'ALL' | 'WIN' | 'LOSS'>('ALL');
   const [selectedImageModal, setSelectedImageModal] = useState<{
     url: string;
     trade: Trade;
   } | null>(null);
 
-  // Filter trades strictly belonging to the active account (or untagged if single account)
-  const accountTrades = trades.filter(
-    (t) => !t.deleted && (!t.accountId || t.accountId === account.id)
+  // Filter trades belonging to the active account
+  const accountTrades = useMemo(
+    () => trades.filter((t) => !t.deleted && (!t.accountId || t.accountId === account.id)),
+    [trades, account.id]
   );
 
-  const metrics = calculateMetrics(accountTrades, account.initialBalance);
-  const equityPoints = buildEquityCurve(accountTrades, account.initialBalance);
-  const psychAnalytics = calculatePsychologyAnalytics(accountTrades);
-  const streakStats = calculateTradingDayStreaks(accountTrades);
+  // Functional timeframe filter driving the hero chart, growth delta & 6 KPIs
+  const periodTrades = useMemo(() => {
+    if (timeframe === 'ALL') return accountTrades;
+    const now = new Date();
+    const daysMap: Record<'1W' | '1M' | '3M' | '6M', number> = {
+      '1W': 7,
+      '1M': 30,
+      '3M': 90,
+      '6M': 180,
+    };
+    const cutoff = new Date(now);
+    cutoff.setDate(now.getDate() - daysMap[timeframe]);
+    return accountTrades.filter((t) => {
+      if (!t.date) return false;
+      const d = new Date(t.date);
+      return !isNaN(d.getTime()) && d >= cutoff;
+    });
+  }, [accountTrades, timeframe]);
 
-  // Current day P&L calculations strictly derived from the active account's trades
+  const metrics = useMemo(
+    () => calculateMetrics(periodTrades, account.initialBalance),
+    [periodTrades, account.initialBalance]
+  );
+  const equityPoints = useMemo(
+    () => buildEquityCurve(periodTrades, account.initialBalance),
+    [periodTrades, account.initialBalance]
+  );
+  const streakStats = useMemo(() => calculateTradingDayStreaks(accountTrades), [accountTrades]);
+
+  // Today's P&L (always derived from active account's trades today)
   const todayISO = new Date().toISOString().split('T')[0];
-  const todayLocal = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-${String(new Date().getDate()).padStart(2, '0')}`;
+  const todayLocal = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(
+    2,
+    '0'
+  )}-${String(new Date().getDate()).padStart(2, '0')}`;
 
-  const todayTrades = accountTrades.filter((t) => {
-    if (!t.date) return false;
-    return t.date === todayISO || t.date === todayLocal || t.date.startsWith(todayISO) || t.date.startsWith(todayLocal);
-  });
+  const todayTrades = useMemo(
+    () =>
+      accountTrades.filter((t) => {
+        if (!t.date) return false;
+        return (
+          t.date === todayISO ||
+          t.date === todayLocal ||
+          t.date.startsWith(todayISO) ||
+          t.date.startsWith(todayLocal)
+        );
+      }),
+    [accountTrades, todayISO, todayLocal]
+  );
 
-  const todayPnL = Number(todayTrades.reduce((sum, t) => sum + (typeof t.netPnL === 'number' && !isNaN(t.netPnL) ? t.netPnL : 0), 0).toFixed(2));
-  const todayTotalR = Number(todayTrades.reduce((sum, t) => sum + (typeof t.rMultiple === 'number' && !isNaN(t.rMultiple) ? t.rMultiple : 0), 0).toFixed(2));
+  const todayPnL = Number(
+    todayTrades
+      .reduce((sum, t) => sum + (typeof t.netPnL === 'number' && !isNaN(t.netPnL) ? t.netPnL : 0), 0)
+      .toFixed(2)
+  );
+  const todayTotalR = Number(
+    todayTrades
+      .reduce((sum, t) => sum + (typeof t.rMultiple === 'number' && !isNaN(t.rMultiple) ? t.rMultiple : 0), 0)
+      .toFixed(2)
+  );
   const todayWins = todayTrades.filter((t) => t.result === 'WIN').length;
   const todayLosses = todayTrades.filter((t) => t.result === 'LOSS').length;
-  const todayBE = todayTrades.filter((t) => t.result === 'BE').length;
   const todayTradeCount = todayTrades.length;
   const todayPercent = account.initialBalance > 0 ? (todayPnL / account.initialBalance) * 100 : 0;
-  
+
   let todayBestTradePnL = -Infinity;
-  let todayBestTradeSymbol = 'N/A';
+  let todayBestTradeSymbol = '—';
   todayTrades.forEach((t) => {
     if (t.netPnL > todayBestTradePnL) {
       todayBestTradePnL = t.netPnL;
@@ -143,896 +594,856 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     }
   });
 
-  const monthGainDollar = metrics.totalPnL;
-  const monthGainPercent = account.initialBalance > 0 ? (monthGainDollar / account.initialBalance) * 100 : 0;
+  const periodGainDollar = metrics.totalPnL;
+  const periodGainPercent =
+    account.initialBalance > 0 ? (periodGainDollar / account.initialBalance) * 100 : 0;
+  const isPeriodInLoss = periodGainDollar < 0;
 
-  // Check if equity / performance is in loss
-  const isAccountInLoss = metrics.totalPnL < 0 || account.currentBalance < account.initialBalance;
-
-  // Calculate dynamic gradient offset based on initialBalance vs max/min equity
   const equities = equityPoints.map((p) => p.equity);
   const maxEquity = Math.max(...equities, account.initialBalance);
   const minEquity = Math.min(...equities, account.initialBalance);
 
   let gradientSplit = 0.5;
   if (maxEquity > minEquity) {
-    gradientSplit = Math.max(0, Math.min(1, (maxEquity - account.initialBalance) / (maxEquity - minEquity)));
+    gradientSplit = Math.max(
+      0,
+      Math.min(1, (maxEquity - account.initialBalance) / (maxEquity - minEquity))
+    );
   }
 
-  const isAllLoss = maxEquity <= account.initialBalance && (isAccountInLoss || accountTrades.length > 0);
-  const isAllProfit = minEquity >= account.initialBalance && !isAccountInLoss;
+  const isAllLoss = maxEquity <= account.initialBalance && (isPeriodInLoss || periodTrades.length > 0);
+  const isAllProfit = minEquity >= account.initialBalance && !isPeriodInLoss;
 
-  // Gather all screenshots across active account trades
-  const allScreenshots = accountTrades.flatMap((t) =>
-    (t.screenshots || []).map((img) => {
-      const url = typeof img === 'string' ? img : (img.url || img.driveUrl || '');
-      return {
-        url,
-        trade: t,
-      };
-    })
-  ).filter((s) => Boolean(s.url));
+  // Screenshots across active account
+  const allScreenshots = useMemo(
+    () =>
+      accountTrades
+        .flatMap((t) =>
+          (t.screenshots || []).map((img) => {
+            const url = typeof img === 'string' ? img : img.url || '';
+            return { url, trade: t };
+          })
+        )
+        .filter((s) => Boolean(s.url)),
+    [accountTrades]
+  );
 
-  const filteredScreenshots = allScreenshots.filter((item) => {
-    if (screenshotFilter === 'WIN') return item.trade.result === 'WIN';
-    if (screenshotFilter === 'LOSS') return item.trade.result === 'LOSS';
-    return true;
-  });
+  const filteredScreenshots = useMemo(
+    () =>
+      allScreenshots.filter((item) => {
+        if (screenshotFilter === 'WIN') return item.trade.result === 'WIN';
+        if (screenshotFilter === 'LOSS') return item.trade.result === 'LOSS';
+        return true;
+      }),
+    [allScreenshots, screenshotFilter]
+  );
 
-  // Smooth count-up animations for key overview metrics
-  const animatedBalance = useCountUp(account.currentBalance, 750, 2);
-  const animatedMonthGainDollar = useCountUp(monthGainDollar, 750, 2);
-  const animatedTodayPnL = useCountUp(todayPnL, 750, 2);
-  const animatedWinRate = useCountUp(metrics.winRate, 700, 1);
-  const animatedProfitFactor = useCountUp(metrics.profitFactor, 700, 2);
-  const animatedAvgR = useCountUp(metrics.avgR, 700, 2);
-  const animatedDrawdown = useCountUp(metrics.maxDrawdown, 700, 1);
-  const animatedExpectancy = useCountUp(metrics.expectancy, 700, 2);
-  const animatedTotalTrades = useCountUp(metrics.totalTrades, 600, 0);
+  // Replay key for 400ms rolling KPI count-ups on mount, account switch, or timeframe filter change
+  const countReplayKey = `${activeTab}-${account.id}-${timeframe}`;
+
+  // Daily drawdown guardrail metrics (uses configured account dailyDrawdownLimit or 3% default)
+  const dailyLossLimitDollar =
+    account.dailyDrawdownLimit && account.dailyDrawdownLimit > 0
+      ? account.dailyDrawdownLimit
+      : account.initialBalance > 0
+      ? account.initialBalance * 0.03
+      : 300;
+  const dailyLossLimitPct =
+    account.initialBalance > 0 ? (dailyLossLimitDollar / account.initialBalance) * 100 : 3;
+  const dailyDrawdownUsedDollar = todayPnL < 0 ? Math.abs(todayPnL) : 0;
+  const dailyDrawdownUsageRatio =
+    dailyLossLimitDollar > 0 ? Math.min(1, dailyDrawdownUsedDollar / dailyLossLimitDollar) : 0;
+  const dailyDrawdownUsagePct = Math.round(dailyDrawdownUsageRatio * 100);
+  const dailyGuardrailBarColor =
+    dailyDrawdownUsageRatio >= 0.8
+      ? 'from-red-500 to-rose-400'
+      : dailyDrawdownUsageRatio >= 0.5
+      ? 'from-amber-500 to-amber-300'
+      : 'from-emerald-500 to-emerald-300';
+  const dailyGuardrailTextColor =
+    dailyDrawdownUsageRatio >= 0.8
+      ? 'text-red-400'
+      : dailyDrawdownUsageRatio >= 0.5
+      ? 'text-amber-400'
+      : 'text-emerald-400';
+
+  const isAmbientNegative = todayPnL < 0;
+
+  const recentDisplayTrades = accountTrades.length > 0 ? accountTrades.slice(0, 5) : trades.slice(0, 5);
+  const timeframeLabel = timeframe === 'ALL' ? 'All-Time Growth' : `${timeframe} Period Growth`;
 
   return (
     <motion.div
       variants={containerVariants}
       initial="hidden"
       animate="show"
-      className="p-3.5 sm:p-6 space-y-4 sm:space-y-6 max-w-7xl mx-auto font-sans text-[#f5f5f5]"
+      className="p-4 sm:p-6 lg:p-7 space-y-5 sm:space-y-6 max-w-7xl mx-auto font-sans text-[#f8fafc]"
     >
-      {/* Top Header Navigation Tabs for Overview and Screenshots */}
+      {/* Top Control Ribbon: View Tabs + Timeframe / Filter */}
       <motion.div
         variants={itemVariants}
-        className="glass-card rounded-2xl p-3 sm:p-4 shadow-xl flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3"
+        className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3"
       >
-        <div className="flex items-center gap-1.5 sm:gap-2 bg-[#1f1f23]/80 p-1 sm:p-1.5 rounded-xl border border-[rgba(255,255,255,0.08)] w-full sm:w-auto overflow-x-auto relative">
-          <motion.button
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.97 }}
+        {/* View Switcher */}
+        <div className="inline-flex items-center gap-1 bg-white/[0.03] p-1 rounded-xl border border-white/[0.05] w-full sm:w-auto relative">
+          <button
+            type="button"
             onClick={() => setActiveTab('overview')}
-            className={`relative flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer z-10 ${
-              activeTab === 'overview'
-                ? 'text-[#0a0a0b]'
-                : 'text-[#9ca3af] hover:text-white'
+            className={`relative flex-1 sm:flex-none flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer z-10 ${
+              activeTab === 'overview' ? 'text-[#07080a]' : 'text-[#8B989E] hover:text-[#F8FAFC]'
             }`}
           >
             {activeTab === 'overview' && (
               <motion.div
                 layoutId="overviewTabBg"
-                className="absolute inset-0 bg-[#e5e5e5] rounded-lg shadow-sm -z-10"
-                transition={{ type: 'spring', stiffness: 450, damping: 32 }}
+                className="absolute inset-0 bg-[#f4f4f5] rounded-lg shadow-sm -z-10"
+                transition={SPRING_SNAPPY}
               />
             )}
             <LayoutDashboard className="w-3.5 h-3.5" />
-            <span>Overview Dashboard</span>
-          </motion.button>
+            <span>Overview</span>
+          </button>
 
-          <motion.button
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.97 }}
+          <button
+            type="button"
             onClick={() => setActiveTab('screenshots')}
-            className={`relative flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer z-10 ${
-              activeTab === 'screenshots'
-                ? 'text-[#0a0a0b]'
-                : 'text-[#9ca3af] hover:text-white'
+            className={`relative flex-1 sm:flex-none flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer z-10 ${
+              activeTab === 'screenshots' ? 'text-[#07080a]' : 'text-[#8B989E] hover:text-[#F8FAFC]'
             }`}
           >
             {activeTab === 'screenshots' && (
               <motion.div
                 layoutId="overviewTabBg"
-                className="absolute inset-0 bg-[#e5e5e5] rounded-lg shadow-sm -z-10"
-                transition={{ type: 'spring', stiffness: 450, damping: 32 }}
+                className="absolute inset-0 bg-[#f4f4f5] rounded-lg shadow-sm -z-10"
+                transition={SPRING_SNAPPY}
               />
             )}
             <ImageIcon className="w-3.5 h-3.5" />
-            <span>Screenshots ({allScreenshots.length})</span>
-          </motion.button>
+            <span>Screenshots · {allScreenshots.length}</span>
+          </button>
         </div>
 
+        {/* Timeframe Segmented Control */}
         {activeTab === 'overview' && (
-          <div className="flex items-center gap-1 bg-[#1f1f23]/80 p-1 sm:p-1.5 rounded-xl border border-[rgba(255,255,255,0.08)] w-full sm:w-auto justify-center overflow-x-auto relative">
+          <div className="inline-flex items-center gap-1 bg-white/[0.03] p-1 rounded-xl border border-white/[0.05] w-full sm:w-auto justify-center relative">
             {(['1W', '1M', '3M', '6M', 'ALL'] as const).map((tf) => (
-              <motion.button
+              <button
                 key={tf}
-                whileHover={{ scale: 1.04 }}
-                whileTap={{ scale: 0.96 }}
+                type="button"
                 onClick={() => setTimeframe(tf)}
-                className={`relative flex-1 sm:flex-none px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer z-10 ${
-                  timeframe === tf
-                    ? 'text-white'
-                    : 'text-[#9ca3af] hover:text-white'
+                className={`relative flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-xs font-mono font-semibold whitespace-nowrap transition-colors cursor-pointer z-10 ${
+                  timeframe === tf ? 'text-[#F8FAFC]' : 'text-[#8B989E] hover:text-[#F8FAFC]'
                 }`}
               >
                 {timeframe === tf && (
                   <motion.div
                     layoutId="overviewTfBg"
-                    className="absolute inset-0 bg-[#26262b] border border-[rgba(255,255,255,0.12)] rounded-lg shadow-sm -z-10"
-                    transition={{ type: 'spring', stiffness: 450, damping: 32 }}
+                    className="absolute inset-0 glass-pill-indicator rounded-lg -z-10"
+                    transition={SPRING_SNAPPY}
                   />
                 )}
                 {tf}
-              </motion.button>
+              </button>
             ))}
           </div>
         )}
 
+        {/* Screenshot Outcome Filter */}
         {activeTab === 'screenshots' && (
-          <div className="flex items-center justify-between sm:justify-start gap-2 w-full sm:w-auto">
-            <span className="text-xs font-bold text-[#9ca3af] flex items-center gap-1 shrink-0">
-              <Filter className="w-3.5 h-3.5" /> Filter:
+          <div className="flex items-center justify-between sm:justify-end gap-2.5 w-full sm:w-auto">
+            <span className="text-xs font-medium text-[#8B989E] flex items-center gap-1.5 shrink-0">
+              <Filter className="w-3.5 h-3.5" /> Outcome
             </span>
-            <div className="flex bg-[#1f1f23]/80 p-1 rounded-xl border border-[rgba(255,255,255,0.08)] overflow-x-auto relative">
+            <div className="inline-flex bg-white/[0.03] p-1 rounded-xl border border-white/[0.05] relative">
               {(['ALL', 'WIN', 'LOSS'] as const).map((f) => (
-                <motion.button
+                <button
                   key={f}
-                  whileHover={{ scale: 1.04 }}
-                  whileTap={{ scale: 0.96 }}
+                  type="button"
                   onClick={() => setScreenshotFilter(f)}
-                  className={`relative px-3 py-1 rounded-lg text-xs font-bold whitespace-nowrap transition-colors cursor-pointer z-10 ${
-                    screenshotFilter === f
-                      ? 'text-white'
-                      : 'text-[#9ca3af] hover:text-white'
+                  className={`relative px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer z-10 ${
+                    screenshotFilter === f ? 'text-[#F8FAFC]' : 'text-[#8B989E] hover:text-[#F8FAFC]'
                   }`}
                 >
                   {screenshotFilter === f && (
                     <motion.div
                       layoutId="overviewFilterBg"
-                      className="absolute inset-0 bg-[#26262b] border border-[rgba(255,255,255,0.12)] rounded-lg shadow-sm -z-10"
-                      transition={{ type: 'spring', stiffness: 450, damping: 32 }}
+                      className="absolute inset-0 glass-pill-indicator rounded-lg -z-10"
+                      transition={SPRING_SNAPPY}
                     />
                   )}
                   {f}
-                </motion.button>
+                </button>
               ))}
             </div>
           </div>
         )}
       </motion.div>
 
-      {/* Overview Dashboard Tab */}
-      {activeTab === 'overview' && (
-        <motion.div variants={containerVariants} className="space-y-6">
-          {/* Hero Performance Header */}
+      <AnimatePresence mode="wait">
+        {activeTab === 'overview' ? (
           <motion.div
-            variants={itemVariants}
-            className="glass-card rounded-2xl p-4 sm:p-6 shadow-xl relative overflow-hidden"
+            key="overview-tab"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.2, ease: EASE_OBSIDIAN }}
+            className="space-y-5 sm:space-y-6"
           >
-            {/* Subtle radial glow pseudo-element top-right for depth */}
-            <div
-              className="pointer-events-none absolute -top-24 -right-24 w-80 h-80 rounded-full blur-3xl opacity-75"
-              style={{
-                background: 'radial-gradient(circle, rgba(50,215,75,0.08) 0%, rgba(34,197,94,0.03) 50%, transparent 75%)',
-              }}
-            />
+            {/* Hero Performance Centerpiece with Dynamic Ambient Glow */}
+            <div className="relative">
+              {/* Dynamic Ambient Radial Glow (5%-7% opacity) behind Equity Card */}
+              <div
+                aria-hidden="true"
+                className={`pointer-events-none absolute -inset-4 rounded-3xl transition-opacity duration-700 ${
+                  isAmbientNegative ? 'opacity-0' : 'opacity-100'
+                }`}
+                style={{
+                  background:
+                    'radial-gradient(62% 58% at 50% 42%, rgba(16, 185, 129, 0.07) 0%, rgba(16, 185, 129, 0.02) 48%, transparent 76%)',
+                }}
+              />
+              <div
+                aria-hidden="true"
+                className={`pointer-events-none absolute -inset-4 rounded-3xl transition-opacity duration-700 ${
+                  isAmbientNegative ? 'opacity-100' : 'opacity-0'
+                }`}
+                style={{
+                  background:
+                    'radial-gradient(62% 58% at 50% 42%, rgba(239, 68, 68, 0.07) 0%, rgba(239, 68, 68, 0.02) 48%, transparent 76%)',
+                }}
+              />
 
-            <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-6">
-              <div className="min-w-0 max-w-full">
-                <div className="text-[11px] font-bold text-[#8b8b93] uppercase tracking-wider flex items-center gap-2">
-                  <span className="truncate">{account.name}</span>
-                  <span className="shrink-0 px-2.5 py-0.5 rounded-full bg-[rgba(52,211,153,0.1)] text-[#34d399] text-[10px] font-bold border border-[rgba(52,211,153,0.2)]">
-                    {account.type}
-                  </span>
-                </div>
-
-                <div className="text-2xl sm:text-3xl lg:text-4xl font-bold font-mono text-white mt-2 tracking-tight truncate max-w-full">
-                  ${animatedBalance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 sm:gap-3 mt-2 text-xs font-semibold">
-                  <span
-                    className={`flex items-center gap-1 font-mono px-2.5 py-1 rounded-lg shrink-0 ${
-                      monthGainDollar >= 0
-                        ? 'bg-[rgba(34,197,94,0.1)] text-[#22c55e] border border-[rgba(34,197,94,0.2)]'
-                        : 'bg-[rgba(239,68,68,0.1)] text-[#ef4444] border border-[rgba(239,68,68,0.2)]'
-                    }`}
-                  >
-                    {monthGainDollar >= 0 ? <ArrowUpRight className="w-3.5 h-3.5" /> : <ArrowDownRight className="w-3.5 h-3.5" />}
-                    {monthGainDollar >= 0
-                      ? `+$${animatedMonthGainDollar.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-                      : `-$${Math.abs(animatedMonthGainDollar).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
-                  </span>
-                  <span className={`font-mono shrink-0 ${monthGainPercent >= 0 ? 'text-[#22c55e]' : 'text-[#ef4444]'}`}>
-                    {monthGainPercent >= 0 ? `+${monthGainPercent.toFixed(2)}%` : `${monthGainPercent.toFixed(2)}%`}
-                  </span>
-                  <span className="text-[#9ca3af] text-[11px] sm:text-xs">Total Account Growth</span>
-                </div>
-              </div>
-
-              {/* Today's P&L Quick Widget */}
-              <motion.div
-                id="overview-today-pnl-widget"
-                whileHover={{ scale: 1.02 }}
-                whileTap={{ scale: 0.98 }}
-                transition={{ duration: 0.2 }}
-                className="p-3 sm:p-4 rounded-xl glass-card flex flex-col justify-between shrink-0 min-w-full sm:min-w-[240px] md:min-w-[260px] shadow-sm hover:border-[rgba(255,255,255,0.15)] transition-colors"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#8b8b93] uppercase tracking-wider">
-                    <Calendar className="w-3.5 h-3.5 text-[#9ca3af] shrink-0" />
-                    <span>Today's P&L</span>
-                  </div>
-                  <span className="text-[10px] font-mono text-[#9ca3af] px-1.5 py-0.5 rounded bg-[#131315]/80">
-                    {todayLocal}
-                  </span>
-                </div>
-
-                <div className="mt-2 flex items-baseline gap-2">
-                  <span
-                    className={`text-xl sm:text-2xl font-bold font-mono tracking-tight ${
-                      todayPnL > 0
-                        ? 'text-[#22c55e]'
-                        : todayPnL < 0
-                        ? 'text-[#ef4444]'
-                        : 'text-[#f5f5f5]'
-                    }`}
-                  >
-                    {todayPnL > 0
-                      ? `+$${animatedTodayPnL.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-                      : todayPnL < 0
-                      ? `-$${Math.abs(animatedTodayPnL).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-                      : `$0.00`}
-                  </span>
-
-                  <span
-                    className={`text-xs font-bold font-mono ${
-                      todayPnL > 0
-                        ? 'text-[#22c55e]'
-                        : todayPnL < 0
-                        ? 'text-[#ef4444]'
-                        : 'text-[#9ca3af]'
-                    }`}
-                  >
-                    {todayPercent >= 0 ? `+${todayPercent.toFixed(2)}%` : `${todayPercent.toFixed(2)}%`}
-                  </span>
-                </div>
-
-                <div className="mt-2 flex items-center justify-between text-[11px] font-medium text-[#9ca3af] pt-2 border-t border-[rgba(255,255,255,0.08)]">
-                  <span>
-                    {todayTradeCount === 0
-                      ? '0 trades logged'
-                      : `${todayTradeCount} Trade${todayTradeCount === 1 ? '' : 's'} (${todayWins}W - ${todayLosses}L)`}
-                  </span>
-                  <span className={`font-mono font-bold ${todayTotalR >= 0 ? 'text-[#22c55e]' : 'text-[#ef4444]'}`}>
-                    {todayTotalR >= 0 ? `+${todayTotalR}R` : `${todayTotalR}R`}
-                  </span>
-                </div>
-              </motion.div>
-            </div>
-
-            {/* Equity Curve Chart */}
-            <div className="h-56 sm:h-64 mt-6">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={equityPoints} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="equityGradient" x1="0" y1="0" x2="0" y2="1">
-                      {isAllLoss ? (
-                        <>
-                          <stop offset="5%" stopColor="#ef4444" stopOpacity={0.4} />
-                          <stop offset="95%" stopColor="#ef4444" stopOpacity={0.0} />
-                        </>
-                      ) : isAllProfit ? (
-                        <>
-                          <stop offset="5%" stopColor="#22c55e" stopOpacity={0.4} />
-                          <stop offset="95%" stopColor="#22c55e" stopOpacity={0.0} />
-                        </>
-                      ) : (
-                        <>
-                          <stop offset="0%" stopColor="#22c55e" stopOpacity={0.35} />
-                          <stop offset={`${Math.round(gradientSplit * 100)}%`} stopColor="#22c55e" stopOpacity={0.05} />
-                          <stop offset={`${Math.round(gradientSplit * 100)}%`} stopColor="#ef4444" stopOpacity={0.05} />
-                          <stop offset="100%" stopColor="#ef4444" stopOpacity={0.35} />
-                        </>
-                      )}
-                    </linearGradient>
-                    <linearGradient id="equityStroke" x1="0" y1="0" x2="0" y2="1">
-                      {isAllLoss ? (
-                        <stop offset="0%" stopColor="#ef4444" />
-                      ) : isAllProfit ? (
-                        <stop offset="0%" stopColor="#22c55e" />
-                      ) : (
-                        <>
-                          <stop offset={`${Math.round(gradientSplit * 100)}%`} stopColor="#22c55e" />
-                          <stop offset={`${Math.round(gradientSplit * 100)}%`} stopColor="#ef4444" />
-                        </>
-                      )}
-                    </linearGradient>
-                  </defs>
-                  <XAxis dataKey="date" stroke="#9ca3af" tick={{ fill: '#9ca3af', fontSize: 11 }} tickLine={false} />
-                  <YAxis stroke="#9ca3af" tick={{ fill: '#9ca3af', fontSize: 11 }} tickLine={false} domain={['auto', 'auto']} tickFormatter={(v) => `$${v}`} />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: '#18181b',
-                      borderColor: 'rgba(255, 255, 255, 0.12)',
-                      borderRadius: '12px',
-                      color: '#ffffff',
-                      fontSize: '12px',
-                      boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.5)',
-                    }}
-                    itemStyle={{
-                      color: isAccountInLoss ? '#ef4444' : '#22c55e',
-                      fontWeight: 600,
-                    }}
-                    labelStyle={{
-                      color: '#9ca3af',
-                      marginBottom: '4px',
-                      fontWeight: 500,
-                    }}
-                    formatter={(val: any) => [`$${Number(val || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, 'Equity']}
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="equity"
-                    stroke={isAllLoss ? '#ef4444' : isAllProfit ? '#22c55e' : 'url(#equityStroke)'}
-                    strokeWidth={2.5}
-                    fillOpacity={1}
-                    fill="url(#equityGradient)"
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          </motion.div>
-
-          {/* Metrics Row */}
-          <motion.div variants={containerVariants} className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-3">
-            <motion.div
-              variants={gridItemVariants}
-              whileHover={{ scale: 1.02, y: -2 }}
-              whileTap={{ scale: 0.97 }}
-              className="p-3 sm:p-3.5 glass-card hover:border-[rgba(255,255,255,0.15)] rounded-xl flex flex-col justify-between shadow-sm min-w-0 overflow-hidden transition-colors cursor-default"
-            >
-              <div className="text-[10px] font-bold text-[#8b8b93] uppercase tracking-wider truncate">Win Rate</div>
-              <div className="text-sm sm:text-base lg:text-lg xl:text-xl font-bold font-mono text-[#22c55e] mt-1 truncate" title={`${metrics.winRate}%`}>{animatedWinRate}%</div>
-              <div className="text-[10px] sm:text-[11px] text-[#9ca3af] mt-1 truncate">{metrics.winCount}W / {metrics.lossCount}L</div>
-            </motion.div>
-
-            <motion.div
-              variants={gridItemVariants}
-              whileHover={{ scale: 1.02, y: -2 }}
-              whileTap={{ scale: 0.97 }}
-              className="p-3 sm:p-3.5 glass-card hover:border-[rgba(255,255,255,0.15)] rounded-xl flex flex-col justify-between shadow-sm min-w-0 overflow-hidden transition-colors cursor-default"
-            >
-              <div className="text-[10px] font-bold text-[#8b8b93] uppercase tracking-wider truncate">Profit Factor</div>
-              <div className="text-sm sm:text-base lg:text-lg xl:text-xl font-bold font-mono text-white mt-1 truncate" title={`${metrics.profitFactor}`}>{animatedProfitFactor}</div>
-              <div className="text-[10px] sm:text-[11px] text-[#9ca3af] mt-1 truncate">Target: &gt; 1.5</div>
-            </motion.div>
-
-            <motion.div
-              variants={gridItemVariants}
-              whileHover={{ scale: 1.02, y: -2 }}
-              whileTap={{ scale: 0.97 }}
-              className="p-3 sm:p-3.5 glass-card hover:border-[rgba(255,255,255,0.15)] rounded-xl flex flex-col justify-between shadow-sm min-w-0 overflow-hidden transition-colors cursor-default"
-            >
-              <div className="text-[10px] font-bold text-[#8b8b93] uppercase tracking-wider truncate">Average R</div>
-              <div className="text-sm sm:text-base lg:text-lg xl:text-xl font-bold font-mono text-[#34d399] mt-1 truncate" title={`+${metrics.avgR}R`}>+{animatedAvgR}R</div>
-              <div className="text-[10px] sm:text-[11px] text-[#9ca3af] mt-1 truncate">Per trade payout</div>
-            </motion.div>
-
-            <motion.div
-              variants={gridItemVariants}
-              whileHover={{ scale: 1.02, y: -2 }}
-              whileTap={{ scale: 0.97 }}
-              className="p-3 sm:p-3.5 glass-card hover:border-[rgba(255,255,255,0.15)] rounded-xl flex flex-col justify-between shadow-sm min-w-0 overflow-hidden transition-colors cursor-default"
-            >
-              <div className="text-[10px] font-bold text-[#8b8b93] uppercase tracking-wider truncate">Drawdown</div>
-              <div className="text-sm sm:text-base lg:text-lg xl:text-xl font-bold font-mono text-[#ef4444] mt-1 truncate" title={`${metrics.maxDrawdown}%`}>{animatedDrawdown}%</div>
-              <div className="text-[10px] sm:text-[11px] text-[#9ca3af] mt-1 font-mono truncate" title={`$${metrics.maxDrawdownDollar.toLocaleString('en-US', { maximumFractionDigits: 0 })} peak dd`}>${metrics.maxDrawdownDollar.toLocaleString('en-US', { maximumFractionDigits: 0 })} peak</div>
-            </motion.div>
-
-            <motion.div
-              variants={gridItemVariants}
-              whileHover={{ scale: 1.02, y: -2 }}
-              whileTap={{ scale: 0.97 }}
-              className="p-3 sm:p-3.5 glass-card hover:border-[rgba(255,255,255,0.15)] rounded-xl flex flex-col justify-between shadow-sm min-w-0 overflow-hidden transition-colors cursor-default"
-            >
-              <div className="text-[10px] font-bold text-[#8b8b93] uppercase tracking-wider truncate">Expectancy</div>
-              <div className="text-sm sm:text-base lg:text-lg xl:text-xl font-bold font-mono text-white mt-1 truncate" title={`+${metrics.expectancy}`}>+${animatedExpectancy}</div>
-              <div className="text-[10px] sm:text-[11px] text-[#9ca3af] mt-1 truncate">Expected / trade</div>
-            </motion.div>
-
-            <motion.div
-              variants={gridItemVariants}
-              whileHover={{ scale: 1.02, y: -2 }}
-              whileTap={{ scale: 0.97 }}
-              className="p-3 sm:p-3.5 glass-card hover:border-[rgba(255,255,255,0.15)] rounded-xl flex flex-col justify-between shadow-sm min-w-0 overflow-hidden transition-colors cursor-default"
-            >
-              <div className="text-[10px] font-bold text-[#8b8b93] uppercase tracking-wider truncate">Total Trades</div>
-              <div className="text-sm sm:text-base lg:text-lg xl:text-xl font-bold font-mono text-white mt-1 truncate" title={`${metrics.totalTrades}`}>{animatedTotalTrades}</div>
-              <div className="text-[10px] sm:text-[11px] text-[#9ca3af] mt-1 truncate">Sample size</div>
-            </motion.div>
-          </motion.div>
-
-          {/* Today Performance, Milestones & Integrated Psychology Edge Widget */}
-          <motion.div variants={containerVariants} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
-            {/* Today Performance Card */}
-            <motion.div
-              id="overview-today-performance-card"
-              variants={itemVariants}
-              whileHover={{ scale: 1.01, y: -2 }}
-              whileTap={{ scale: 0.98 }}
-              className="glass-card rounded-2xl p-4 sm:p-5 flex flex-col justify-between shadow-sm min-w-0 overflow-hidden"
-            >
-              <div>
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-[#8b8b93] uppercase tracking-wider flex items-center gap-1.5">
-                    <Activity className="w-3.5 h-3.5 text-[#9ca3af]" />
-                    Today's Performance
-                  </span>
-                  <span className="text-[11px] font-mono text-[#9ca3af]">{todayLocal}</span>
-                </div>
-
-                <div className="mt-4 flex flex-wrap items-baseline gap-2 sm:gap-3 min-w-0">
-                  <span className={`text-2xl sm:text-3xl font-bold font-mono truncate max-w-full ${todayPnL >= 0 ? 'text-[#22c55e]' : 'text-[#ef4444]'}`}>
-                    {todayPnL >= 0 ? `+$${animatedTodayPnL.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : `-$${Math.abs(animatedTodayPnL).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
-                  </span>
-                  <span className={`text-xs sm:text-sm font-bold font-mono shrink-0 ${todayTotalR >= 0 ? 'text-[#22c55e]' : 'text-[#ef4444]'}`}>
-                    {todayTotalR >= 0 ? `+${todayTotalR}R` : `${todayTotalR}R`}
-                  </span>
-                </div>
-
-                <div className="mt-4 grid grid-cols-3 gap-1.5 sm:gap-2 text-xs">
-                  <div className="p-2 bg-[#1f1f23]/80 border border-[rgba(255,255,255,0.08)] rounded-lg min-w-0 overflow-hidden">
-                    <div className="text-[#9ca3af] text-[10px] truncate">Trades</div>
-                    <div className="font-bold font-mono text-white mt-0.5 truncate">{todayTradeCount}</div>
-                  </div>
-                  <div className="p-2 bg-[#1f1f23]/80 border border-[rgba(255,255,255,0.08)] rounded-lg min-w-0 overflow-hidden">
-                    <div className="text-[#9ca3af] text-[10px] truncate">Record</div>
-                    <div className="font-bold font-mono text-[#22c55e] mt-0.5 truncate">{todayWins}W - {todayLosses}L</div>
-                  </div>
-                  <div className="p-2 bg-[#1f1f23]/80 border border-[rgba(255,255,255,0.08)] rounded-lg min-w-0 overflow-hidden">
-                    <div className="text-[#9ca3af] text-[10px] truncate">Best Trade</div>
-                    <div className="font-bold font-mono text-white mt-0.5 truncate">{todayBestTradeSymbol}</div>
-                  </div>
-                </div>
-              </div>
-
-              <motion.button
-                whileHover={{ scale: 1.02 }}
-                whileTap={{ scale: 0.97 }}
-                onClick={onNavigateAddTrade}
-                className="w-full mt-4 py-2.5 rounded-xl bg-[#e5e5e5] hover:bg-[#f0f0f0] text-[#0a0a0b] font-bold text-xs transition-colors shadow-sm cursor-pointer"
-              >
-                + Log Today's Trade
-              </motion.button>
-            </motion.div>
-
-            {/* Trading Streaks & Milestone Widget */}
-            <motion.div
-              id="overview-trading-streaks-widget"
-              variants={itemVariants}
-              whileHover={{ scale: 1.01, y: -2 }}
-              whileTap={{ scale: 0.98 }}
-              className="glass-card rounded-2xl p-4 sm:p-5 flex flex-col justify-between shadow-sm min-w-0 overflow-hidden relative"
-            >
-              {/* Subtle ambient streak aura for active hot/warm streak */}
-              {streakStats.currentStreak >= 3 && (
-                <div className="pointer-events-none absolute -top-16 -right-16 w-36 h-36 bg-amber-500/10 rounded-full blur-2xl" />
-              )}
-
-              <div>
-                {/* Header */}
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold text-[#8b8b93] uppercase tracking-wider">
-                    Trading Streaks
-                  </span>
-
-                  {/* Active Streak status pill */}
-                  <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider font-mono ${
-                      streakStats.currentStreak >= 5
-                        ? 'bg-[rgba(245,158,11,0.15)] text-[#f59e0b] border border-[rgba(245,158,11,0.3)]'
-                        : streakStats.currentStreak >= 1
-                        ? 'bg-[rgba(34,197,94,0.12)] text-[#22c55e] border border-[rgba(34,197,94,0.25)]'
-                        : 'bg-[#1f1f23] text-[#9ca3af] border border-[rgba(255,255,255,0.08)]'
-                    }`}
-                  >
-                    {streakStats.currentStreak >= 1 ? (
-                      <span>{streakStats.currentStreak} Day{streakStats.currentStreak === 1 ? '' : 's'} Active</span>
-                    ) : (
-                      <span>0 Days Active</span>
-                    )}
-                  </span>
-                </div>
-
-                {/* Main Streak Counter Hero */}
-                <div className="mt-3.5 flex items-baseline justify-between gap-2">
-                  <div>
-                    <div className="flex items-baseline gap-2">
-                      <span className="text-3xl sm:text-4xl font-extrabold font-mono tracking-tight text-white">
-                        {streakStats.currentStreak}
-                      </span>
-                      <span className="text-xs sm:text-sm font-bold text-[#9ca3af] uppercase tracking-wider">
-                        Consecutive Day{streakStats.currentStreak === 1 ? '' : 's'}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Best record badge */}
-                  <div className="text-right shrink-0">
-                    <div className="text-[10px] uppercase font-bold text-[#8b8b93]">All-Time Best</div>
-                    <div className="text-sm font-bold font-mono text-white mt-0.5">
-                      <span>{streakStats.bestStreak} Day{streakStats.bestStreak === 1 ? '' : 's'}</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Milestone Progress & Counter */}
-                <div className="mt-4 p-3 bg-[#1f1f23]/80 border border-[rgba(255,255,255,0.08)] rounded-xl space-y-2">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-[#f5f5f5] flex items-center gap-1.5 truncate">
-                      <Award className="w-3.5 h-3.5 text-[#38bdf8] shrink-0" />
-                      <span className="truncate">Next Milestone: <strong className="text-white">{streakStats.nextMilestone.title}</strong></span>
+              <SpotlightCard variants={itemVariants} className="relative z-10 rounded-2xl p-5 sm:p-6">
+                <div className="relative z-10 flex flex-col items-center text-center">
+                  {/* Centered Account & Balance Hero Block */}
+                  <div className="text-xs font-medium text-[#94a3b8] flex flex-wrap items-center justify-center gap-2">
+                    <span className="truncate max-w-[260px] sm:max-w-none text-[#f8fafc] font-semibold">
+                      {account.name}
                     </span>
-                    <span className="font-mono text-[11px] font-bold text-[#38bdf8] shrink-0">
-                      {streakStats.nextMilestone.target} Days ({streakStats.nextMilestone.badge})
+                    <span className="text-[#64748b]" aria-hidden="true">·</span>
+                    <span className="text-emerald-400 font-medium shrink-0">{account.type}</span>
+                    <span className="text-[#64748b]" aria-hidden="true">·</span>
+                    <span className="font-mono tabular-nums text-[11px] text-[#94a3b8] shrink-0">
+                      <AnimatedCounter
+                        value={periodTrades.length}
+                        type="integer"
+                        duration={0.4}
+                        replayKey={countReplayKey}
+                      />{' '}
+                      trade{periodTrades.length === 1 ? '' : 's'}
                     </span>
                   </div>
 
-                  {/* Progress Bar */}
-                  <div className="w-full bg-[#131315] rounded-full h-2 overflow-hidden border border-[rgba(255,255,255,0.06)] relative">
-                    <div
-                      className="bg-gradient-to-r from-[#38bdf8] via-[#818cf8] to-[#f59e0b] h-full rounded-full transition-all duration-500 ease-out"
-                      style={{ width: `${Math.max(4, streakStats.nextMilestone.progressPercent)}%` }}
-                    />
-                  </div>
-
-                  <div className="flex items-center justify-between text-[10px] text-[#9ca3af]">
-                    <span>
-                      {streakStats.nextMilestone.daysNeeded === 0 ? (
-                        <span className="text-[#22c55e] font-semibold flex items-center gap-1">
-                          <Check className="w-3 h-3" /> Milestone achieved!
-                        </span>
+                  {/* Centered Large Balance + Privacy Eye Toggle */}
+                  <div className="mt-2 flex items-center justify-center gap-3">
+                    <div className="text-3xl sm:text-4xl lg:text-[42px] leading-tight font-bold font-mono tabular-nums text-white tracking-tight">
+                      {isPrivacyMode ? (
+                        '$••••••'
                       ) : (
-                        <span>
-                          <strong className="text-white font-mono">{streakStats.nextMilestone.daysNeeded}</strong> profitable day{streakStats.nextMilestone.daysNeeded === 1 ? '' : 's'} needed
-                        </span>
+                        <>
+                          $
+                          <CountUpText
+                            value={account.currentBalance}
+                            duration={400}
+                            decimals={2}
+                            replayKey={countReplayKey}
+                            delay={0}
+                            maxBlurPx={1.4}
+                            format={formatUsd2}
+                          />
+                        </>
                       )}
-                    </span>
-                    <span className="font-mono">{streakStats.nextMilestone.progressPercent}% Completed</span>
-                  </div>
-                </div>
-
-                {/* Milestone Checkpoints Row */}
-                <div className="mt-3 flex items-center justify-between gap-1 overflow-x-auto py-1">
-                  {streakStats.milestones.slice(0, 5).map((m) => (
-                    <div
-                      key={m.target}
-                      className={`flex-1 flex flex-col items-center p-1.5 rounded-lg text-center transition-all ${
-                        m.achieved
-                          ? 'bg-[rgba(34,197,94,0.1)] border border-[rgba(34,197,94,0.25)] text-[#22c55e]'
-                          : m.isCurrentTarget
-                          ? 'bg-[rgba(56,189,248,0.1)] border border-[rgba(56,189,248,0.3)] text-[#38bdf8]'
-                          : 'bg-[#18181b]/60 border border-[rgba(255,255,255,0.05)] text-[#6b7280]'
-                      }`}
-                    >
-                      <span className="text-[10px] font-bold font-mono">
-                        {m.badge}
-                      </span>
-                      <span className="text-[9px] mt-0.5 truncate max-w-full">
-                        {m.achieved ? '✓ Done' : m.isCurrentTarget ? 'Target' : 'Locked'}
-                      </span>
                     </div>
-                  ))}
-                </div>
-              </div>
 
-              {/* Bottom Footer: Recent Days Spark-Dots */}
-              <div className="mt-4 pt-3 border-t border-[rgba(255,255,255,0.08)] flex items-center justify-between text-xs text-[#9ca3af]">
-                <span className="text-[11px] font-medium text-[#9ca3af]">Recent Days</span>
-
-                {/* Recent Trading Days Mini-Dots */}
-                <div className="flex items-center gap-1.5" title="Recent trading days (Green: Profitable, Red: Loss)">
-                  {streakStats.recentDays.length > 0 ? (
-                    streakStats.recentDays.map((d) => (
-                      <div
-                        key={d.date}
-                        title={`${d.date}: ${d.pnl >= 0 ? `+$${d.pnl}` : `-$${Math.abs(d.pnl)}`} (${d.tradesCount} trade${d.tradesCount === 1 ? '' : 's'})`}
-                        className={`w-2.5 h-2.5 rounded-full transition-transform hover:scale-125 cursor-default ${
-                          d.isProfitable
-                            ? 'bg-[#22c55e] shadow-[0_0_6px_rgba(34,197,94,0.5)]'
-                            : 'bg-[#ef4444] shadow-[0_0_6px_rgba(239,68,68,0.5)]'
-                        }`}
-                      />
-                    ))
-                  ) : (
-                    <span className="text-[10px] text-[#6b7280]">No history</span>
-                  )}
-                </div>
-              </div>
-            </motion.div>
-
-            {/* Merged Psychology & Discipline Score Hub Widget */}
-            <motion.div
-              variants={itemVariants}
-              whileHover={{ scale: 1.01, y: -2 }}
-              whileTap={{ scale: 0.98 }}
-              className="glass-card rounded-2xl p-4 sm:p-5 flex flex-col justify-between shadow-sm min-w-0 overflow-hidden md:col-span-2 lg:col-span-1"
-            >
-              <div>
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-[#8b8b93] uppercase tracking-wider flex items-center gap-1.5 truncate">
-                    <Brain className="w-4 h-4 text-[#9ca3af] shrink-0" /> Psychology & Discipline
-                  </span>
-                  <span
-                    className={`shrink-0 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                      psychAnalytics.disciplineScore >= 80
-                        ? 'bg-[rgba(52,211,153,0.1)] text-[#34d399] border border-[rgba(52,211,153,0.2)]'
-                        : psychAnalytics.disciplineScore >= 50
-                        ? 'bg-[rgba(255,255,255,0.08)] text-[#f5f5f5]'
-                        : 'bg-[rgba(239,68,68,0.1)] text-[#ef4444] border border-[rgba(239,68,68,0.2)]'
-                    }`}
-                  >
-                    {psychAnalytics.disciplineScore >= 80 ? 'Peak' : psychAnalytics.disciplineScore >= 50 ? 'Minor Drift' : 'High Risk'}
-                  </span>
-                </div>
-
-                <div className="mt-4 flex items-center gap-3 sm:gap-4 min-w-0">
-                  <div className="p-3 rounded-2xl bg-[#1f1f23]/80 border border-[rgba(255,255,255,0.08)] text-center min-w-[75px] sm:min-w-[80px] shrink-0">
-                    <div className="text-[10px] uppercase font-bold text-[#8b8b93]">Score</div>
-                    <div
-                      className={`text-2xl font-bold font-mono mt-0.5 ${
-                        psychAnalytics.disciplineScore >= 80
-                          ? 'text-[#22c55e]'
-                          : psychAnalytics.disciplineScore >= 50
-                          ? 'text-white'
-                          : 'text-[#ef4444]'
-                      }`}
-                    >
-                      {psychAnalytics.disciplineScore}%
-                    </div>
-                  </div>
-
-                  <div className="space-y-1 text-xs min-w-0 flex-1">
-                    <div className="flex items-center gap-1 text-[#f5f5f5] font-medium truncate">
-                      <ShieldCheck className="w-3.5 h-3.5 text-[#22c55e] shrink-0" />
-                      <span className="truncate">{psychAnalytics.disciplinedTradesCount} Clean Trades</span>
-                    </div>
-                    <div className="flex items-center gap-1 text-[#f5f5f5] font-medium truncate">
-                      <Zap className="w-3.5 h-3.5 text-[#34d399] shrink-0" />
-                      <span className="truncate">
-                        {psychAnalytics.winRateAdvantage >= 0 ? `+${psychAnalytics.winRateAdvantage}% WR` : `${psychAnalytics.winRateAdvantage}% WR`} Edge
-                      </span>
-                    </div>
-                    {psychAnalytics.emotionalPnLDrag > 0 && (
-                      <div className="flex items-center gap-1 text-[#ef4444] font-medium truncate">
-                        <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate">-${psychAnalytics.emotionalPnLDrag.toLocaleString('en-US', { maximumFractionDigits: 0 })} Drag</span>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {onNavigatePsychology && (
-                <motion.button
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.97 }}
-                  onClick={onNavigatePsychology}
-                  className="w-full mt-4 py-2.5 rounded-xl bg-[#1f1f23] hover:bg-[#26262b] border border-[rgba(255,255,255,0.08)] text-white font-semibold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <Brain className="w-3.5 h-3.5 text-[#9ca3af]" /> Open Psychology Tracker
-                </motion.button>
-              )}
-            </motion.div>
-          </motion.div>
-
-          {/* Recent Trades Table */}
-          <motion.div
-            variants={itemVariants}
-            className="glass-card rounded-2xl overflow-hidden shadow-xl"
-          >
-            <div className="p-4 sm:p-5 border-b border-[rgba(255,255,255,0.08)] flex items-center justify-between">
-              <div>
-                <h3 className="font-bold text-white text-sm">Recent Trades</h3>
-                <p className="text-xs text-[#9ca3af] mt-0.5">Latest 5 logged executions</p>
-              </div>
-              <div className="flex items-center gap-3">
-                {onAskCoach && (
-                  <motion.button
-                    whileHover={{ scale: 1.03 }}
-                    whileTap={{ scale: 0.97 }}
-                    onClick={() => onAskCoach(null, 'Give me an overview of my recent 5 trades and key leaks.')}
-                    className="text-xs font-semibold text-[#f5f5f5] hover:text-white flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#1f1f23] hover:bg-[#26262b] border border-[rgba(255,255,255,0.08)] cursor-pointer"
-                  >
-                    <Zap className="w-3.5 h-3.5 text-[#34d399]" />
-                    <span>Ask Coach</span>
-                  </motion.button>
-                )}
-                <motion.button
-                  whileHover={{ scale: 1.03 }}
-                  whileTap={{ scale: 0.97 }}
-                  onClick={onNavigateTrades}
-                  className="text-xs font-semibold text-[#9ca3af] hover:text-white flex items-center gap-1 cursor-pointer"
-                >
-                  Full Log <ChevronRight className="w-3.5 h-3.5" />
-                </motion.button>
-              </div>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[720px] text-left text-xs text-[#f5f5f5] border-collapse">
-                <thead>
-                  <tr className="border-b border-[rgba(255,255,255,0.08)] bg-[#131315]/80 text-[#8b8b93] uppercase text-[10px] font-bold tracking-wider">
-                    <th className="p-3.5 pl-5">Date</th>
-                    <th className="p-3.5">Instrument</th>
-                    <th className="p-3.5">Direction</th>
-                    <th className="p-3.5">Setup</th>
-                    <th className="p-3.5">Entry</th>
-                    <th className="p-3.5">Exit</th>
-                    <th className="p-3.5">Risk</th>
-                    <th className="p-3.5">P&L</th>
-                    <th className="p-3.5">R</th>
-                    <th className="p-3.5">Result</th>
-                    <th className="p-3.5 pr-5 text-right">Chart</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[rgba(255,255,255,0.08)]">
-                  {trades.slice(0, 5).map((trade) => (
-                    <tr
-                      key={trade.id}
-                      onClick={() => onSelectTrade(trade)}
-                      className="hover:bg-white/5 transition-colors cursor-pointer group"
-                    >
-                      <td className="p-3.5 pl-5 font-mono text-[#9ca3af]">{trade.date}</td>
-                      <td className="p-3.5 font-bold text-white">{trade.instrument}</td>
-                      <td className="p-3.5">
-                        <span
-                          className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                            trade.direction === 'BUY'
-                              ? 'bg-[rgba(34,197,94,0.1)] text-[#22c55e]'
-                              : 'bg-[rgba(239,68,68,0.1)] text-[#ef4444]'
-                          }`}
-                        >
-                          {trade.direction}
-                        </span>
-                      </td>
-                      <td className="p-3.5 font-medium text-[#f5f5f5]">{trade.setup}</td>
-                      <td className="p-3.5 font-mono">{trade.entry}</td>
-                      <td className="p-3.5 font-mono">{trade.exit}</td>
-                      <td className="p-3.5 font-mono text-[#9ca3af]">${trade.riskAmount}</td>
-                      <td className={`p-3.5 font-mono font-bold ${trade.netPnL >= 0 ? 'text-[#22c55e]' : 'text-[#ef4444]'}`}>
-                        {trade.netPnL >= 0 ? `+$${trade.netPnL.toFixed(2)}` : `-$${Math.abs(trade.netPnL).toFixed(2)}`}
-                      </td>
-                      <td className="p-3.5 font-mono font-semibold text-[#f5f5f5]">
-                        {trade.rMultiple >= 0 ? `+${trade.rMultiple}R` : `${trade.rMultiple}R`}
-                      </td>
-                      <td className="p-3.5">
-                        <span
-                          className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                            trade.result === 'WIN'
-                              ? 'bg-[rgba(34,197,94,0.1)] text-[#22c55e]'
-                              : trade.result === 'LOSS'
-                              ? 'bg-[rgba(239,68,68,0.1)] text-[#ef4444]'
-                              : 'bg-[#1f1f23] text-[#9ca3af]'
-                          }`}
-                        >
-                          {trade.result}
-                        </span>
-                      </td>
-                      <td className="p-3.5 pr-5 text-right">
-                        {trade.screenshots.length > 0 ? (
-                          <ImageIcon className="w-4 h-4 text-[#9ca3af] inline-block" />
-                        ) : (
-                          <span className="text-[#6b7280] text-[10px]">-</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </motion.div>
-        </motion.div>
-      )}
-
-      {/* Screenshots Gallery Tab */}
-      {activeTab === 'screenshots' && (
-        <motion.div variants={containerVariants} initial="hidden" animate="show" className="space-y-6">
-          <motion.div variants={itemVariants} className="flex items-center justify-between">
-            <div>
-              <h3 className="text-base font-bold text-white">Execution Chart Screenshots Gallery</h3>
-              <p className="text-xs text-[#9ca3af]">Inspect full high-resolution execution case studies and trade chart setups.</p>
-            </div>
-            <span className="text-xs font-mono font-semibold text-[#f5f5f5]">
-              Showing {filteredScreenshots.length} of {allScreenshots.length} images
-            </span>
-          </motion.div>
-
-          {filteredScreenshots.length > 0 ? (
-            <motion.div variants={containerVariants} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-              {filteredScreenshots.map((item, idx) => (
-                <motion.div
-                  key={`${item.trade.id}_img_${idx}`}
-                  variants={gridItemVariants}
-                  whileHover={{ scale: 1.02, y: -4 }}
-                  whileTap={{ scale: 0.98 }}
-                  transition={{ duration: 0.2 }}
-                  className="glass-card rounded-2xl overflow-hidden shadow-lg hover:border-[rgba(255,255,255,0.15)] transition-all group flex flex-col justify-between"
-                >
-                  <div
-                    className="relative aspect-video bg-[#0a0a0b] overflow-hidden cursor-pointer"
-                    onClick={() => setSelectedImageModal(item)}
-                  >
-                    <img
-                      src={item.url}
-                      alt={item.trade.instrument}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                    />
-                    <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
-                      <span className="px-3 py-1.5 rounded-xl bg-[#1f1f23] text-white font-bold text-xs shadow-lg flex items-center gap-1.5 border border-[rgba(255,255,255,0.1)]">
-                        <Maximize2 className="w-3.5 h-3.5 text-[#34d399]" /> Expand Case Study
-                      </span>
-                    </div>
-                    <div className="absolute top-2 left-2">
-                      <span
-                        className={`px-2 py-0.5 rounded-lg text-[10px] font-mono font-bold shadow ${
-                          item.trade.result === 'WIN'
-                            ? 'bg-[#22c55e] text-white'
-                            : 'bg-[#ef4444] text-white'
+                    {onTogglePrivacyMode && (
+                      <motion.button
+                        type="button"
+                        whileTap={{ scale: 0.9 }}
+                        onClick={onTogglePrivacyMode}
+                        title={isPrivacyMode ? 'Show dollar balances' : 'Hide dollar balances (Privacy Mode)'}
+                        aria-label={isPrivacyMode ? 'Show balances' : 'Hide balances'}
+                        aria-pressed={isPrivacyMode}
+                        className={`p-2 rounded-xl border transition-colors cursor-pointer shrink-0 ${
+                          isPrivacyMode
+                            ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-400'
+                            : 'bg-white/[0.03] border-white/[0.07] text-[#94a3b8] hover:text-white hover:border-white/[0.15]'
                         }`}
                       >
-                        {item.trade.result} ({item.trade.netPnL >= 0 ? `+$${item.trade.netPnL.toFixed(2)}` : `-$${Math.abs(item.trade.netPnL).toFixed(2)}`})
-                      </span>
-                    </div>
+                        {isPrivacyMode ? (
+                          <EyeOff className="w-4 h-4" />
+                        ) : (
+                          <Eye className="w-4 h-4" />
+                        )}
+                      </motion.button>
+                    )}
                   </div>
 
-                  <div className="p-4 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-white text-sm">{item.trade.instrument}</span>
-                      <span className="text-xs font-mono text-[#9ca3af]">{item.trade.date}</span>
-                    </div>
-
-                    <div className="flex items-center justify-between text-xs text-[#9ca3af]">
-                      <span className="flex items-center gap-1 font-medium">
-                        <Tag className="w-3 h-3 text-[#9ca3af]" /> {item.trade.setup}
-                      </span>
-                      <span className="font-mono font-semibold text-white">
-                        {item.trade.rMultiple >= 0 ? `+${item.trade.rMultiple}R` : `${item.trade.rMultiple}R`}
-                      </span>
-                    </div>
-
-                    <motion.button
-                      whileHover={{ scale: 1.02 }}
-                      whileTap={{ scale: 0.97 }}
-                      onClick={() => onSelectTrade(item.trade)}
-                      className="w-full mt-2 py-1.5 rounded-lg bg-[#1f1f23] hover:bg-[#26262b] border border-[rgba(255,255,255,0.08)] text-[#f5f5f5] text-xs font-semibold transition-colors flex items-center justify-center gap-1 cursor-pointer"
+                  {/* Centered Growth Line */}
+                  <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 mt-2 text-xs font-medium">
+                    <span
+                      className={`inline-flex items-center gap-1 font-mono tabular-nums font-semibold ${
+                        periodGainDollar >= 0 ? 'text-emerald-400' : 'text-red-400'
+                      }`}
                     >
-                      View Full Trade Details <ChevronRight className="w-3.5 h-3.5" />
-                    </motion.button>
+                      {periodGainDollar >= 0 ? (
+                        <ArrowUpRight className="w-3.5 h-3.5" />
+                      ) : (
+                        <ArrowDownRight className="w-3.5 h-3.5" />
+                      )}
+                      <span>
+                        {isPrivacyMode ? (
+                          '$••••••'
+                        ) : (
+                          <AnimatedCounter
+                            value={periodGainDollar}
+                            type="currency"
+                            decimals={2}
+                            showSign
+                            duration={0.4}
+                            replayKey={countReplayKey}
+                          />
+                        )}
+                      </span>
+                    </span>
+                    <span className="text-[#64748b]" aria-hidden="true">·</span>
+                    <span
+                      className={`font-mono tabular-nums font-semibold ${
+                        periodGainPercent >= 0 ? 'text-emerald-400' : 'text-red-400'
+                      }`}
+                    >
+                      <AnimatedCounter
+                        value={periodGainPercent}
+                        type="percentage"
+                        decimals={2}
+                        showSign
+                        duration={0.4}
+                        replayKey={countReplayKey}
+                      />
+                    </span>
+                    <span className="text-[#64748b]" aria-hidden="true">·</span>
+                    <span className="text-[#94a3b8]">{timeframeLabel}</span>
                   </div>
-                </motion.div>
-              ))}
-            </motion.div>
-          ) : (
+
+                  {/* Centered Symmetrical Today's P&L & Daily Loss Guardrail Strip */}
+                  <div
+                    id="overview-today-pnl-widget"
+                    className="mt-4 inline-flex flex-col md:flex-row items-center justify-center gap-3 md:gap-5 px-4 sm:px-5 py-2.5 rounded-2xl frosted-pill max-w-full"
+                  >
+                    {/* Today's P&L Segment */}
+                    <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs">
+                      <span className="text-[#94a3b8] font-medium inline-flex items-center gap-1.5">
+                        <Calendar className="w-3.5 h-3.5 text-[#94a3b8]" />
+                        <span>Today&apos;s P&amp;L</span>
+                      </span>
+                      <span
+                        className={`font-bold font-mono tabular-nums text-sm ${
+                          todayPnL > 0
+                            ? 'text-emerald-400'
+                            : todayPnL < 0
+                            ? 'text-red-400'
+                            : 'text-[#f8fafc]'
+                        }`}
+                      >
+                        {isPrivacyMode ? (
+                          '$••••••'
+                        ) : todayPnL !== 0 ? (
+                          <AnimatedCounter
+                            value={todayPnL}
+                            type="currency"
+                            decimals={2}
+                            showSign
+                            duration={0.4}
+                            replayKey={countReplayKey}
+                          />
+                        ) : (
+                          '$0.00'
+                        )}
+                      </span>
+                      <span className="text-[#64748b]" aria-hidden="true">·</span>
+                      <span
+                        className={`font-mono tabular-nums font-semibold ${
+                          todayPnL > 0
+                            ? 'text-emerald-400'
+                            : todayPnL < 0
+                            ? 'text-red-400'
+                            : 'text-[#94a3b8]'
+                        }`}
+                      >
+                        <AnimatedCounter
+                          value={todayPercent}
+                          type="percentage"
+                          decimals={2}
+                          showSign
+                          duration={0.4}
+                          replayKey={countReplayKey}
+                        />
+                      </span>
+                      <span className="text-[#64748b]" aria-hidden="true">·</span>
+                      <span className="text-[11px] font-mono tabular-nums text-[#94a3b8]">
+                        {todayTradeCount === 0
+                          ? '0 trades'
+                          : `${todayTradeCount} trade${todayTradeCount === 1 ? '' : 's'} · ${todayWins}W ${todayLosses}L`}
+                      </span>
+                      <span className="text-[#64748b]" aria-hidden="true">·</span>
+                      <span
+                        className={`text-[11px] font-mono tabular-nums font-semibold ${
+                          todayTotalR >= 0 ? 'text-emerald-400' : 'text-red-400'
+                        }`}
+                      >
+                        <CountUpText
+                          value={todayTotalR}
+                          duration={400}
+                          decimals={2}
+                          replayKey={countReplayKey}
+                          delay={0}
+                          maxBlurPx={1.2}
+                          format={(v) =>
+                            todayTotalR >= 0
+                              ? `+${Number(Math.abs(v).toFixed(2))}R`
+                              : `-${Number(Math.abs(v).toFixed(2))}R`
+                          }
+                        />
+                      </span>
+                    </div>
+
+                    {/* Subtle Vertical Divider (Horizontal on Mobile) */}
+                    <span
+                      className="hidden md:block h-7 w-px bg-[rgba(255,255,255,0.08)] shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span
+                      className="block md:hidden w-full h-px bg-[rgba(255,255,255,0.08)]"
+                      aria-hidden="true"
+                    />
+
+                    {/* Daily Loss Guardrail Segment */}
+                    <div className="flex flex-col justify-center gap-1.5 min-w-[210px]">
+                      <div className="flex items-center justify-center md:justify-between gap-2 text-[11px] font-mono tabular-nums">
+                        <span className="text-[#94a3b8] font-sans font-medium whitespace-nowrap">
+                          Daily Loss Guardrail ({dailyLossLimitPct.toFixed(1)}%)
+                        </span>
+                        <span className="text-[#64748b] md:hidden" aria-hidden="true">·</span>
+                        <span className={`font-semibold whitespace-nowrap ${dailyGuardrailTextColor}`}>
+                          {dailyDrawdownUsagePct}% used
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-white/[0.04] border border-white/[0.05] overflow-hidden">
+                        <motion.div
+                          initial={{ scaleX: 0 }}
+                          animate={{ scaleX: Math.max(0.03, dailyDrawdownUsageRatio) }}
+                          transition={{ duration: 0.45, ease: EASE_OBSIDIAN }}
+                          className={`h-full w-full origin-left rounded-full bg-gradient-to-r ${dailyGuardrailBarColor}`}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Equity Curve Chart (Memoized to prevent Recharts v3 update-depth issues) */}
+                <OverviewEquityChart
+                  chartKey={`${account.id}-${timeframe}-${activeTab}`}
+                  equityPoints={equityPoints}
+                  initialBalance={account.initialBalance}
+                  isAllLoss={isAllLoss}
+                  isAllProfit={isAllProfit}
+                  gradientSplit={gradientSplit}
+                  isPrivacyMode={isPrivacyMode}
+                />
+              </SpotlightCard>
+            </div>
+
+            {/* 6-KPI Telemetry Strip (Memoized) */}
+            <OverviewKpiGrid
+              winRate={metrics.winRate}
+              winCount={metrics.winCount}
+              lossCount={metrics.lossCount}
+              profitFactor={metrics.profitFactor}
+              avgR={metrics.avgR}
+              maxDrawdown={metrics.maxDrawdown}
+              maxDrawdownDollar={metrics.maxDrawdownDollar}
+              expectancy={metrics.expectancy}
+              totalTrades={metrics.totalTrades}
+              timeframe={timeframe}
+              isPrivacyMode={isPrivacyMode}
+              countReplayKey={countReplayKey}
+            />
+
+            {/* Secondary Telemetry Row: Today's Session · Streaks */}
             <motion.div
-              variants={itemVariants}
-              className="p-12 text-center glass-card rounded-2xl space-y-3"
+              variants={containerVariants}
+              className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5"
             >
-              <ImageIcon className="w-10 h-10 text-[#6b7280] mx-auto" />
-              <h4 className="text-sm font-bold text-white">No Chart Screenshots Found</h4>
-              <p className="text-xs text-[#9ca3af] max-w-sm mx-auto">
-                Attach screenshots when logging or editing trades to build a complete visual playbook.
-              </p>
+              {/* Today's Session Card */}
+              <SpotlightCard
+                id="overview-today-performance-card"
+                variants={itemVariants}
+                className="rounded-2xl p-5 flex flex-col justify-between min-w-0"
+              >
+                <div className="relative z-10">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-[#f8fafc] flex items-center gap-2">
+                      <Activity className="w-4 h-4 text-emerald-400" />
+                      Today&apos;s Session
+                    </span>
+                    <span className="font-mono text-[11px] text-[#64748b]">{todayLocal}</span>
+                  </div>
+
+                  <div className="mt-4 flex items-baseline gap-2.5">
+                    <span
+                      className={`text-3xl font-bold font-mono tabular-nums ${
+                        todayPnL >= 0 ? 'text-emerald-400' : 'text-red-400'
+                      }`}
+                    >
+                      {isPrivacyMode ? (
+                        '$••••••'
+                      ) : (
+                        <CountUpText
+                          value={todayPnL}
+                          duration={400}
+                          decimals={2}
+                          replayKey={countReplayKey}
+                          delay={0}
+                          maxBlurPx={1.4}
+                          format={(v) =>
+                            todayPnL >= 0
+                              ? `+$${formatUsd2(Math.abs(v))}`
+                              : `-$${formatUsd2(Math.abs(v))}`
+                          }
+                        />
+                      )}
+                    </span>
+                    <span
+                      className={`text-xs font-mono tabular-nums font-semibold ${
+                        todayTotalR >= 0 ? 'text-emerald-400' : 'text-red-400'
+                      }`}
+                    >
+                      {todayTotalR >= 0 ? `+${todayTotalR}R` : `${todayTotalR}R`}
+                    </span>
+                  </div>
+
+                  {/* Single-elevation hairline stat strip */}
+                  <div className="mt-5 pt-4 border-t border-[rgba(255,255,255,0.07)] grid grid-cols-3 gap-3 text-xs">
+                    <div>
+                      <div className="text-[11px] text-[#94a3b8]">Trades</div>
+                      <div className="font-mono tabular-nums font-semibold text-white mt-0.5">
+                        {todayTradeCount}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] text-[#94a3b8]">Record</div>
+                      <div className="font-mono tabular-nums font-semibold text-emerald-400 mt-0.5">
+                        {todayWins}W · {todayLosses}L
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] text-[#94a3b8]">Best Pair</div>
+                      <div className="font-mono font-semibold text-white mt-0.5 truncate">
+                        {todayBestTradeSymbol}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <motion.button
+                  type="button"
+                  whileHover={{ scale: 1.01 }}
+                  whileTap={{ scale: 0.98 }}
+                  onClick={onNavigateAddTrade}
+                  className="relative z-10 w-full mt-5 py-2.5 rounded-xl btn-primary-obsidian text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Log Today&apos;s Trade</span>
+                </motion.button>
+              </SpotlightCard>
+
+              {/* Trading Streaks & Milestone Card */}
+              <SpotlightCard
+                id="overview-trading-streaks-widget"
+                variants={itemVariants}
+                className="rounded-2xl p-5 flex flex-col justify-between min-w-0"
+              >
+                <div className="relative z-10">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-[#f8fafc]">Trading Streaks</span>
+                    <span
+                      className={`font-mono text-[11px] font-semibold ${
+                        streakStats.currentStreak >= 5
+                          ? 'text-amber-400'
+                          : streakStats.currentStreak >= 1
+                          ? 'text-emerald-400'
+                          : 'text-[#64748b]'
+                      }`}
+                    >
+                      {streakStats.currentStreak} day{streakStats.currentStreak === 1 ? '' : 's'} active
+                    </span>
+                  </div>
+
+                  <div className="mt-3.5 flex items-baseline justify-between gap-3">
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-3xl sm:text-4xl font-bold font-mono tabular-nums tracking-tight text-white">
+                        {streakStats.currentStreak}
+                      </span>
+                      <span className="text-xs text-[#94a3b8]">
+                        consecutive day{streakStats.currentStreak === 1 ? '' : 's'}
+                      </span>
+                    </div>
+
+                    <div className="text-right shrink-0">
+                      <div className="text-[11px] text-[#94a3b8]">All-time best</div>
+                      <div className="text-sm font-mono tabular-nums font-semibold text-white">
+                        {streakStats.bestStreak}d
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Animated Milestone Bar */}
+                  <div className="mt-4 pt-4 border-t border-[rgba(255,255,255,0.07)] space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-[#94a3b8] flex items-center gap-1.5 truncate">
+                        <Award className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                        <span className="truncate">
+                          Next: <strong className="text-white">{streakStats.nextMilestone.title}</strong>
+                        </span>
+                      </span>
+                      <span className="font-mono tabular-nums text-[11px] font-semibold text-emerald-400 shrink-0">
+                        {streakStats.nextMilestone.progressPercent}%
+                      </span>
+                    </div>
+
+                    <div className="w-full bg-white/[0.04] border border-white/[0.05] rounded-full h-1.5 overflow-hidden">
+                      <motion.div
+                        initial={{ scaleX: 0 }}
+                        animate={{
+                          scaleX: Math.max(0.04, streakStats.nextMilestone.progressPercent / 100),
+                        }}
+                        transition={{ duration: 0.7, ease: EASE_OBSIDIAN }}
+                        className="h-full w-full origin-left bg-gradient-to-r from-emerald-500 to-emerald-300 rounded-full"
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-between text-[11px] text-[#94a3b8]">
+                      <span>
+                        {streakStats.nextMilestone.daysNeeded === 0 ? (
+                          <span className="text-emerald-400 font-medium inline-flex items-center gap-1">
+                            <Check className="w-3 h-3" /> Milestone achieved
+                          </span>
+                        ) : (
+                          <span>
+                            <strong className="text-white font-mono">
+                              {streakStats.nextMilestone.daysNeeded}
+                            </strong>{' '}
+                            green day{streakStats.nextMilestone.daysNeeded === 1 ? '' : 's'} to{' '}
+                            {streakStats.nextMilestone.badge}
+                          </span>
+                        )}
+                      </span>
+                      <span className="font-mono text-[#64748b]">
+                        Target {streakStats.nextMilestone.target}d
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Recent Trading Days Dots */}
+                <div className="relative z-10 mt-5 pt-3.5 border-t border-[rgba(255,255,255,0.07)] flex items-center justify-between text-xs">
+                  <span className="text-[11px] text-[#94a3b8]">Recent days</span>
+                  <div className="flex items-center gap-1.5">
+                    {streakStats.recentDays.length > 0 ? (
+                      streakStats.recentDays.map((d) => (
+                        <div
+                          key={d.date}
+                          title={`${d.date}: ${
+                            isPrivacyMode
+                              ? '$••••'
+                              : d.pnl >= 0
+                              ? `+$${d.pnl}`
+                              : `-$${Math.abs(d.pnl)}`
+                          } (${d.tradesCount} trade${d.tradesCount === 1 ? '' : 's'})`}
+                          className={`w-2.5 h-2.5 rounded-full transition-transform hover:scale-125 ${
+                            d.isProfitable ? 'bg-emerald-400' : 'bg-red-400'
+                          }`}
+                        />
+                      ))
+                    ) : (
+                      <span className="text-[11px] text-[#64748b]">No history yet</span>
+                    )}
+                  </div>
+                </div>
+              </SpotlightCard>
             </motion.div>
-          )}
-        </motion.div>
-      )}
+
+            {/* Recent Trades Table */}
+            <SpotlightCard variants={itemVariants} spotlight={false} className="rounded-2xl overflow-hidden">
+              <div className="px-5 py-4 border-b border-[rgba(255,255,255,0.04)] flex items-center justify-between gap-3">
+                <div>
+                  <h3 className="font-display font-semibold text-[#F8FAFC] text-sm">Recent Executions</h3>
+                  <p className="text-xs text-[#8B989E] mt-0.5">Latest 5 trades logged on this account</p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={onNavigateTrades}
+                    className="text-xs font-semibold text-[#8B989E] hover:text-[#F8FAFC] flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <span>Full Log</span>
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[720px] text-left text-xs text-[#F8FAFC] border-collapse bg-transparent">
+                  <thead className="bg-transparent">
+                    <tr className="border-b border-[rgba(255,255,255,0.04)] text-[#8B989E] text-[11px] font-medium bg-transparent">
+                      <th className="py-3 pl-5 pr-3">Date</th>
+                      <th className="py-3 px-3">Instrument</th>
+                      <th className="py-3 px-3">Side</th>
+                      <th className="py-3 px-3">Setup</th>
+                      <th className="py-3 px-3 text-right">Entry</th>
+                      <th className="py-3 px-3 text-right">Exit</th>
+                      <th className="py-3 px-3 text-right">Risk</th>
+                      <th className="py-3 px-3 text-right">Net P&amp;L</th>
+                      <th className="py-3 px-3 text-right">R</th>
+                      <th className="py-3 px-3">Result</th>
+                      <th className="py-3 pl-3 pr-5 text-right">Chart</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[rgba(255,255,255,0.04)] bg-transparent">
+                    {recentDisplayTrades.length > 0 ? (
+                      recentDisplayTrades.map((trade) => (
+                        <RecentExecutionRow
+                          key={trade.id}
+                          trade={trade}
+                          isPrivacyMode={isPrivacyMode}
+                          onSelectTrade={onSelectTrade}
+                        />
+                      ))
+                    ) : (
+                      <tr>
+                        <td colSpan={11} className="py-12 text-center">
+                          <p className="text-sm font-medium text-white">No trades logged yet</p>
+                          <p className="text-xs text-[#94a3b8] mt-1">
+                            Log your first execution to generate your equity curve and edge telemetry.
+                          </p>
+                          <button
+                            type="button"
+                            onClick={onNavigateAddTrade}
+                            className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl btn-primary-obsidian text-xs cursor-pointer"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            <span>Log First Trade</span>
+                          </button>
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </SpotlightCard>
+          </motion.div>
+        ) : (
+          <motion.div
+            key="screenshots-tab"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.2, ease: EASE_OBSIDIAN }}
+            className="space-y-5"
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="font-display text-base font-semibold text-white">
+                  Execution Chart Playbook
+                </h3>
+                <p className="text-xs text-[#94a3b8] mt-0.5">
+                  Review annotated trade setups and chart executions side by side.
+                </p>
+              </div>
+              <span className="text-xs font-mono tabular-nums text-[#94a3b8]">
+                {filteredScreenshots.length} / {allScreenshots.length} charts
+              </span>
+            </div>
+
+            {filteredScreenshots.length > 0 ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                {filteredScreenshots.map((item, idx) => (
+                  <SpotlightCard
+                    key={`${item.trade.id}_img_${idx}`}
+                    interactive
+                    className="rounded-2xl overflow-hidden flex flex-col justify-between group"
+                  >
+                    <div
+                      className="relative aspect-video bg-[#07080a] overflow-hidden cursor-pointer"
+                      onClick={() => setSelectedImageModal(item)}
+                    >
+                      <img
+                        src={item.url}
+                        alt={item.trade.instrument}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      />
+                      <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                        <span className="px-3.5 py-2 rounded-xl glass-modal text-white font-semibold text-xs flex items-center gap-1.5">
+                          <Maximize2 className="w-3.5 h-3.5 text-emerald-400" /> Expand Chart
+                        </span>
+                      </div>
+                      <div className="absolute top-2.5 left-2.5">
+                        <span
+                          className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold preserve-white ${
+                            item.trade.result === 'WIN'
+                              ? 'bg-emerald-500 text-white'
+                              : 'bg-red-500 text-white'
+                          }`}
+                        >
+                          {item.trade.result} ·{' '}
+                          {isPrivacyMode
+                            ? '$••••'
+                            : item.trade.netPnL >= 0
+                            ? `+$${item.trade.netPnL.toFixed(2)}`
+                            : `-$${Math.abs(item.trade.netPnL).toFixed(2)}`}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="relative z-10 p-4 space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <span className="font-semibold text-white text-sm">{item.trade.instrument}</span>
+                        <span className="text-xs font-mono tabular-nums text-[#94a3b8]">
+                          {item.trade.date}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between text-xs text-[#94a3b8]">
+                        <span className="flex items-center gap-1.5 truncate">
+                          <Tag className="w-3 h-3 shrink-0" /> {item.trade.setup}
+                        </span>
+                        <span className="font-mono tabular-nums font-semibold text-white shrink-0">
+                          {item.trade.rMultiple >= 0 ? `+${item.trade.rMultiple}R` : `${item.trade.rMultiple}R`}
+                        </span>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => onSelectTrade(item.trade)}
+                        className="w-full mt-1 py-2 rounded-xl bg-white/[0.025] hover:bg-white/[0.05] border border-white/[0.05] hover:border-emerald-500/25 text-[#F8FAFC] text-xs font-semibold transition-colors flex items-center justify-center gap-1 cursor-pointer"
+                      >
+                        <span>Inspect Trade</span>
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </SpotlightCard>
+                ))}
+              </div>
+            ) : (
+              <div className="p-12 text-center glass-card rounded-2xl space-y-2.5">
+                <h4 className="text-sm font-semibold text-white">No Chart Screenshots Found</h4>
+                <p className="text-xs text-[#94a3b8] max-w-sm mx-auto">
+                  Attach chart screenshots when logging trades to build your visual execution playbook.
+                </p>
+              </div>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Image Lightbox Modal */}
       <AnimatePresence>
@@ -1041,61 +1452,74 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4"
+            onClick={() => setSelectedImageModal(null)}
+            className="fixed inset-0 glass-overlay z-50 flex items-center justify-center p-4"
           >
             <motion.div
-              initial={{ scale: 0.94, opacity: 0, y: 12 }}
+              initial={{ scale: 0.96, opacity: 0, y: 10 }}
               animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.94, opacity: 0, y: 12 }}
-              transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-              className="w-full max-w-4xl glass-card rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+              exit={{ scale: 0.96, opacity: 0, y: 8 }}
+              transition={{ duration: 0.2, ease: EASE_OBSIDIAN }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-4xl glass-modal rounded-2xl overflow-hidden flex flex-col max-h-[90vh]"
             >
-              <div className="p-4 border-b border-[rgba(255,255,255,0.08)] flex items-center justify-between">
-                <div>
-                  <h3 className="font-bold text-white text-base">
-                    {selectedImageModal.trade.instrument} - Execution Chart
+              <div className="p-4 border-b border-[rgba(255,255,255,0.08)] flex items-center justify-between gap-4">
+                <div className="min-w-0">
+                  <h3 className="font-display font-semibold text-white text-base truncate">
+                    {selectedImageModal.trade.instrument} · Execution Chart
                   </h3>
-                  <p className="text-xs text-[#9ca3af] font-mono">
-                    {selectedImageModal.trade.date} | {selectedImageModal.trade.setup} | {selectedImageModal.trade.result} (${selectedImageModal.trade.netPnL.toFixed(2)})
+                  <p className="text-xs text-[#94a3b8] font-mono tabular-nums mt-0.5 truncate">
+                    {selectedImageModal.trade.date} · {selectedImageModal.trade.setup} ·{' '}
+                    {selectedImageModal.trade.result} (
+                    {isPrivacyMode ? '$••••' : `$${selectedImageModal.trade.netPnL.toFixed(2)}`})
                   </p>
                 </div>
                 <button
+                  type="button"
                   onClick={() => setSelectedImageModal(null)}
-                  className="p-1.5 text-[#9ca3af] hover:text-white rounded-lg cursor-pointer"
+                  className="p-1.5 text-[#94a3b8] hover:text-white rounded-lg hover:bg-white/[0.06] transition-colors cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
 
-              <div className="flex-1 bg-[#0a0a0b] overflow-auto p-4 flex items-center justify-center">
+              <div className="flex-1 bg-[#07080a] overflow-auto p-4 flex items-center justify-center">
                 <img
                   src={selectedImageModal.url}
                   alt="Full Chart"
-                  className="max-w-full max-h-[70vh] object-contain rounded-lg shadow-2xl"
+                  className="max-w-full max-h-[68vh] object-contain rounded-xl shadow-2xl"
                 />
               </div>
 
-              <div className="p-4 bg-[#131315]/80 border-t border-[rgba(255,255,255,0.08)] flex items-center justify-between">
-                <span className="text-xs text-[#9ca3af]">
-                  Notes: {selectedImageModal.trade.whyEntered || 'No trade context attached to this execution.'}
+              <div className="p-4 border-t border-[rgba(255,255,255,0.08)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <span className="text-xs text-[#94a3b8] truncate">
+                  {selectedImageModal.trade.whyEntered || 'No trade thesis attached to this execution.'}
                 </span>
-                <motion.button
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.97 }}
+                <button
+                  type="button"
                   onClick={() => {
                     const t = selectedImageModal.trade;
                     setSelectedImageModal(null);
                     onSelectTrade(t);
                   }}
-                  className="px-4 py-2 rounded-xl bg-[#e5e5e5] hover:bg-[#f0f0f0] text-[#0a0a0b] font-bold text-xs shadow-sm cursor-pointer"
+                  className="px-4 py-2 rounded-xl btn-primary-obsidian text-xs cursor-pointer whitespace-nowrap shrink-0"
                 >
-                  Open Full Trade Details Modal
-                </motion.button>
+                  Open Trade Details
+                </button>
               </div>
             </motion.div>
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* Floating Quick Note Action (unmounted during Welcome Screen) */}
+      {onAddQuickNote && !hideFloatingActions && (
+        <QuickNoteFab
+          journals={journals}
+          onSaveNote={onAddQuickNote}
+          onDeleteNote={onDeleteQuickNote}
+        />
+      )}
     </motion.div>
   );
-};
+});

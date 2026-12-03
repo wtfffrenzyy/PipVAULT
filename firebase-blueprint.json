@@ -2,20 +2,30 @@
   "entities": {
     "UserProfile": {
       "title": "UserProfile",
-      "description": "User profile with linked Google Sheets and Drive folder IDs",
+      "description": "User profile and account lifecycle state for authenticated traders",
       "type": "object",
       "properties": {
         "uid": { "type": "string" },
         "email": { "type": "string" },
         "displayName": { "type": "string" },
         "photoURL": { "type": "string" },
-        "spreadsheetId": { "type": "string" },
-        "spreadsheetUrl": { "type": "string" },
-        "driveFolderId": { "type": "string" },
-        "driveScreenshotsFolderId": { "type": "string" },
-        "driveBackupsFolderId": { "type": "string" },
         "createdAt": { "type": "string" },
-        "lastLoginAt": { "type": "string" }
+        "lastLoginAt": { "type": "string" },
+        "accountStatus": {
+          "type": "string",
+          "enum": ["active", "pending_deletion"],
+          "description": "Tracks whether the account is active or in the 7-day deletion grace period"
+        },
+        "deletionRequestedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when account deletion was scheduled"
+        },
+        "permanentDeleteAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Firestore TTL timestamp (7 days after request) for automatic permanent deletion"
+        }
       },
       "required": ["uid", "email"]
     },
@@ -32,7 +42,13 @@
         "psychLogs": { "type": "array" },
         "journals": { "type": "array" },
         "plan": { "type": "object" },
-        "updatedAt": { "type": "string" }
+        "metadata": { "type": "object" },
+        "updatedAt": { "type": "string" },
+        "permanentDeleteAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional Firestore TTL expiration timestamp stamped during scheduled account deletion"
+        }
       },
       "required": ["uid", "updatedAt"]
     }
@@ -40,11 +56,39 @@
   "firestore": {
     "/users/{userId}": {
       "schema": "UserProfile",
-      "description": "Stores user profile and Google service IDs"
+      "description": "Stores user profile metadata and account deletion grace period state"
     },
     "/users/{userId}/data/{docId}": {
       "schema": "UserJournalData",
-      "description": "Stores user journal data securely isolated per Firebase UID"
+      "description": "Stores user journal workspace data securely isolated per Firebase UID"
+    },
+    "/users/{userId}/trades/{docId}": {
+      "schema": "UserJournalData",
+      "description": "User-isolated trades subcollection"
+    },
+    "/users/{userId}/accounts/{docId}": {
+      "schema": "UserJournalData",
+      "description": "User-isolated trading accounts subcollection"
+    },
+    "/users/{userId}/playbooks/{docId}": {
+      "schema": "UserJournalData",
+      "description": "User-isolated playbooks subcollection"
+    },
+    "/users/{userId}/notes/{docId}": {
+      "schema": "UserJournalData",
+      "description": "User-isolated notes subcollection"
+    },
+    "/users/{userId}/mindsetLogs/{docId}": {
+      "schema": "UserJournalData",
+      "description": "User-isolated mindset logs subcollection"
+    },
+    "/users/{userId}/goals/{docId}": {
+      "schema": "UserJournalData",
+      "description": "User-isolated goals subcollection"
+    },
+    "/users/{userId}/settings/{docId}": {
+      "schema": "UserJournalData",
+      "description": "User-isolated settings subcollection"
     }
   }
 }

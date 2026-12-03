@@ -2,8 +2,6 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Image as ImageIcon,
-  HardDrive,
-  ExternalLink,
   ZoomIn,
   Download,
   X,
@@ -29,9 +27,6 @@ export const TradeScreenshotGallery: React.FC<TradeScreenshotGalleryProps> = ({
   if (!screenshots || screenshots.length === 0) {
     return (
       <div className={`p-6 sm:p-8 border border-dashed border-[rgba(255,255,255,0.08)] rounded-2xl sm:rounded-3xl text-center glass-card ${className}`}>
-        <div className="w-12 h-12 rounded-2xl bg-[#1f1f23]/80 text-[#9ca3af] flex items-center justify-center mx-auto mb-2.5">
-          <ImageIcon className="w-6 h-6" />
-        </div>
         <p className="text-xs font-semibold text-white">No Chart Screenshots Attached</p>
         <p className="text-[11px] text-[#9ca3af] mt-0.5">
           Upload Before Entry, Entry, and Exit chart images when logging or editing trades.
@@ -72,7 +67,6 @@ export const TradeScreenshotGallery: React.FC<TradeScreenshotGalleryProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5 sm:gap-4">
           {screenshots.map((ss, idx) => {
             const tagLabel = ss.tag || (idx === 0 ? 'Before Entry' : idx === 1 ? 'Entry' : idx === 2 ? 'Exit' : `Chart ${idx + 1}`);
-            const driveLink = ss.driveUrl || (ss.driveFileId ? `https://drive.google.com/file/d/${ss.driveFileId}/view` : null);
 
             return (
               <motion.div
@@ -100,24 +94,11 @@ export const TradeScreenshotGallery: React.FC<TradeScreenshotGalleryProps> = ({
                   </div>
                 </div>
 
-                {/* Google Drive indicator or Quick Action Badge at Top-Right */}
+                {/* Quick Zoom Badge at Top-Right */}
                 <div className="absolute top-3 right-3 z-10 opacity-0 group-hover:opacity-100 transition-opacity">
-                  {driveLink ? (
-                    <span
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        window.open(driveLink, '_blank', 'noreferrer');
-                      }}
-                      className="p-1.5 rounded-xl glass-card hover:bg-[#1f1f23] text-white border border-[rgba(255,255,255,0.12)] transition-colors flex items-center gap-1 text-[10px] font-semibold"
-                      title="Open in Google Drive"
-                    >
-                      <HardDrive className="w-3.5 h-3.5 text-[#22c55e]" />
-                    </span>
-                  ) : (
-                    <span className="p-1.5 rounded-xl glass-card text-white border border-[rgba(255,255,255,0.12)] flex items-center gap-1 text-[10px]">
-                      <ZoomIn className="w-3.5 h-3.5" />
-                    </span>
-                  )}
+                  <span className="p-1.5 rounded-xl glass-card text-white border border-[rgba(255,255,255,0.12)] flex items-center gap-1 text-[10px]">
+                    <ZoomIn className="w-3.5 h-3.5" />
+                  </span>
                 </div>
 
                 {/* Bottom Bar on Hover */}
@@ -125,11 +106,6 @@ export const TradeScreenshotGallery: React.FC<TradeScreenshotGalleryProps> = ({
                   <span className="font-medium flex items-center gap-1 text-[#f5f5f5]">
                     <Maximize2 className="w-3 h-3 text-[#9ca3af]" /> Click to enlarge
                   </span>
-                  {driveLink && (
-                    <span className="text-[10px] font-semibold text-[#22c55e] flex items-center gap-1">
-                      <HardDrive className="w-3 h-3" /> Drive Synced
-                    </span>
-                  )}
                 </div>
               </motion.div>
             );
@@ -164,24 +140,6 @@ export const TradeScreenshotGallery: React.FC<TradeScreenshotGalleryProps> = ({
 
               {/* Action Buttons */}
               <div className="flex items-center gap-2">
-                {(currentLightboxImage.driveUrl || currentLightboxImage.driveFileId) && (
-                  <motion.a
-                    whileHover={{ scale: 1.03 }}
-                    whileTap={{ scale: 0.97 }}
-                    href={
-                      currentLightboxImage.driveUrl ||
-                      `https://drive.google.com/file/d/${currentLightboxImage.driveFileId}/view`
-                    }
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl glass-card hover:bg-white/10 text-white border border-[rgba(255,255,255,0.12)] text-xs font-semibold transition-all shadow-md"
-                  >
-                    <HardDrive className="w-4 h-4 text-[#22c55e]" />
-                    <span className="hidden sm:inline">Google Drive</span>
-                    <ExternalLink className="w-3 h-3 text-[#9ca3af]" />
-                  </motion.a>
-                )}
-
                 <motion.button
                   whileHover={{ scale: 1.05 }}
                   whileTap={{ scale: 0.95 }}

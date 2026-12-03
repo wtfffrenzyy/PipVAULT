@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { X, ShieldAlert, PlusCircle, CheckCircle2 } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { X, PlusCircle, CheckCircle2 } from 'lucide-react';
 import { Account, AccountType } from '../types';
 import { generateUUID } from '../utils/uuid';
 
@@ -91,9 +92,11 @@ export const AccountRequiredModal: React.FC<AccountRequiredModalProps> = ({
     onClose();
   };
 
-  return (
-    <div className="fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4 font-sans animate-fade-in">
-      <div className="w-full max-w-md bg-[#18181b] border border-[rgba(255,255,255,0.08)] rounded-3xl shadow-2xl overflow-hidden relative">
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
+    <div className="fixed inset-0 glass-overlay z-[100] flex items-center justify-center p-4 font-sans animate-fade-in">
+      <div className="w-full max-w-md glass-modal rounded-2xl shadow-2xl overflow-hidden relative">
         {/* Close Button */}
         <button
           onClick={onClose}
@@ -103,11 +106,8 @@ export const AccountRequiredModal: React.FC<AccountRequiredModalProps> = ({
         </button>
 
         <div className="p-6 sm:p-8 space-y-6">
-          {/* Modal Header Badge */}
+          {/* Modal Header */}
           <div className="text-center space-y-3">
-            <div className="w-14 h-14 rounded-2xl bg-[#1f1f23] border border-[rgba(255,255,255,0.08)] flex items-center justify-center text-white shadow-xl mx-auto">
-              <ShieldAlert className="w-7 h-7" />
-            </div>
             <div>
               <h2 className="text-xl font-bold text-white tracking-tight">
                 Account Required to Log Trade
@@ -252,6 +252,7 @@ export const AccountRequiredModal: React.FC<AccountRequiredModalProps> = ({
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

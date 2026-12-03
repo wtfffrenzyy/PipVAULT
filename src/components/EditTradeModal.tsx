@@ -1,0 +1,528 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
+import { motion, AnimatePresence } from 'motion/react';
+import { X, CheckCircle2, TrendingUp, TrendingDown, Award } from 'lucide-react';
+import { Account, Setup, Trade, SessionName, TradeDirection } from '../types';
+import { EASE_OBSIDIAN } from '../utils/motionVariants';
+import { InstrumentSelect } from './InstrumentSelect';
+import {
+  calculateTradeAutoMetrics,
+  getInstrumentOption,
+  inferInstrumentAssetClass,
+} from '../utils/instruments';
+
+interface EditTradeModalProps {
+  trade: Trade | null;
+  accounts: Account[];
+  setups: Setup[];
+  onClose: () => void;
+  onSave: (updatedTrade: Trade) => void;
+  onOpenCertificate?: (trade: Trade) => void;
+}
+
+const SESSIONS: SessionName[] = ['London', 'New York', 'Asia', 'Overlap'];
+
+export const EditTradeModal: React.FC<EditTradeModalProps> = ({
+  trade,
+  accounts,
+  setups,
+  onClose,
+  onSave,
+  onOpenCertificate,
+}) => {
+  const [accountId, setAccountId] = useState('');
+  const [instrument, setInstrument] = useState('XAUUSD');
+  const [direction, setDirection] = useState<TradeDirection>('BUY');
+  const [lotSizeInput, setLotSizeInput] = useState('1.00');
+  const [entryInput, setEntryInput] = useState('');
+  const [exitInput, setExitInput] = useState('');
+  const [slInput, setSlInput] = useState('');
+  const [dateInput, setDateInput] = useState('');
+  const [timeInput, setTimeInput] = useState('');
+  const [session, setSession] = useState<SessionName>('New York');
+  const [setup, setSetup] = useState('General Setup');
+  const [notes, setNotes] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!trade) return;
+    setAccountId(trade.accountId || accounts[0]?.id || '');
+    setInstrument(trade.instrument || 'XAUUSD');
+    setDirection(trade.direction || 'BUY');
+    setLotSizeInput(trade.lotSize ? String(trade.lotSize) : '1.00');
+    setEntryInput(trade.entry > 0 ? String(trade.entry) : '');
+    setExitInput(trade.exit > 0 ? String(trade.exit) : '');
+    setSlInput(trade.sl > 0 ? String(trade.sl) : '');
+    setDateInput(trade.date || new Date().toISOString().split('T')[0]);
+    setTimeInput(trade.time || '12:00');
+    setSession(SESSIONS.includes(trade.session) ? trade.session : 'New York');
+    setSetup(trade.setup || setups[0]?.name || 'General Setup');
+    setNotes(trade.whyEntered || '');
+    setError(null);
+  }, [trade, accounts, setups]);
+
+  useEffect(() => {
+    if (!trade) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [trade, onClose]);
+
+  const parsedLot = lotSizeInput.trim() === '' ? null : parseFloat(lotSizeInput);
+  const parsedEntry = entryInput.trim() === '' ? null : parseFloat(entryInput);
+  const parsedExit = exitInput.trim() === '' ? null : parseFloat(exitInput);
+  const parsedSL = slInput.trim() === '' ? null : parseFloat(slInput);
+
+  const calc = useMemo(
+    () =>
+      calculateTradeAutoMetrics({
+        instrument,
+        direction,
+        entry: parsedEntry,
+        exit: parsedExit,
+        stopLoss: parsedSL,
+        lotSize: parsedLot,
+      }),
+    [instrument, direction, parsedEntry, parsedExit, parsedSL, parsedLot]
+  );
+
+  // If editing a legacy trade that had no entry/exit recorded and user leaves both blank, preserve original P&L
+  const effectiveNetPnL = calc.hasExitData ? calc.netPnL : trade?.netPnL ?? 0;
+  const effectiveRMultiple =
+    calc.rMultiple !== null
+      ? calc.rMultiple
+      : calc.hasExitData
+      ? 0
+      : trade?.rMultiple ?? null;
+  const effectiveRiskAmount = calc.hasRiskData
+    ? calc.dollarRisk
+    : calc.hasExitData
+    ? 0
+    : trade?.riskAmount ?? 0;
+
+  const instMeta = getInstrumentOption(instrument);
+  const placeholderPrice = instMeta?.placeholderPrice || '2650.00';
+
+  const setupOptions = useMemo(() => {
+    const names = setups.map((s) => s.name);
+    if (setup && !names.includes(setup)) {
+      return [setup, ...names];
+    }
+    return names.length > 0 ? names : ['General Setup'];
+  }, [setups, setup]);
+
+  if (typeof document === 'undefined') return null;
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!trade) return;
+
+    const sym = instrument.trim().toUpperCase();
+    if (!sym) {
+      setError('Select an instrument.');
+      return;
+    }
+
+    if (parsedLot === null || isNaN(parsedLot) || parsedLot <= 0) {
+      setError('Enter a valid Lot Size greater than 0.');
+      return;
+    }
+
+    // If either entry or exit is entered, require both for accurate calculation
+    if ((parsedEntry !== null || parsedExit !== null) && !calc.hasExitData) {
+      setError('Enter both Entry Price and Exit Price to recalculate P&L.');
+      return;
+    }
+
+    const result: 'WIN' | 'LOSS' | 'BE' =
+      effectiveNetPnL > 0 ? 'WIN' : effectiveNetPnL < 0 ? 'LOSS' : 'BE';
+
+    const updatedTrade: Trade = {
+      ...trade,
+      accountId: accountId || trade.accountId,
+      instrument: sym,
+      assetClass: inferInstrumentAssetClass(sym, trade.assetClass),
+      direction,
+      lotSize: parsedLot,
+      entry: parsedEntry && !isNaN(parsedEntry) && parsedEntry > 0 ? parsedEntry : 0,
+      exit: parsedExit && !isNaN(parsedExit) && parsedExit > 0 ? parsedExit : 0,
+      sl: parsedSL && !isNaN(parsedSL) && parsedSL > 0 ? parsedSL : 0,
+      date: dateInput || trade.date,
+      time: timeInput || trade.time,
+      session,
+      setup: setup || 'General Setup',
+      whyEntered: notes.trim() || undefined,
+      riskAmount: effectiveRiskAmount,
+      netPnL: Number(effectiveNetPnL.toFixed(2)),
+      rMultiple: effectiveRMultiple !== null ? Number(effectiveRMultiple.toFixed(2)) : 0,
+      result,
+      updatedAt: new Date().toISOString(),
+    };
+
+    onSave(updatedTrade);
+    onClose();
+  };
+
+  return createPortal(
+    <AnimatePresence>
+      {trade && (
+        <motion.div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-trade-modal-title"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.16 }}
+          onClick={onClose}
+          className="fixed inset-0 z-[110] flex items-center justify-center p-3 sm:p-4 glass-overlay font-sans"
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96, y: 10 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96, y: 8 }}
+            transition={{ duration: 0.2, ease: EASE_OBSIDIAN }}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg glass-modal rounded-2xl shadow-2xl overflow-hidden relative flex flex-col max-h-[92vh]"
+          >
+            <div className="silk-shimmer-line" />
+
+            {/* Header */}
+            <div className="px-5 py-4 border-b border-white/[0.07] flex items-center justify-between bg-[#0a0d13]/80">
+              <div>
+                <h3
+                  id="edit-trade-modal-title"
+                  className="font-display text-base font-bold text-white tracking-tight"
+                >
+                  Edit Logged Trade
+                </h3>
+                <p className="text-[11px] text-[#94a3b8] mt-0.5">
+                  Updates P&amp;L, account balance, daily guardrail, and equity curve immediately.
+                </p>
+              </div>
+              <div className="flex items-center gap-1">
+                {onOpenCertificate && trade && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenCertificate(trade)}
+                    title="Generate Trade Certificate"
+                    aria-label="Generate Trade Certificate"
+                    className="p-1.5 text-[#94a3b8] hover:text-emerald-400 rounded-xl hover:bg-emerald-500/10 transition-colors cursor-pointer"
+                  >
+                    <Award className="w-4 h-4" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close Edit Trade modal"
+                  className="p-1.5 text-[#94a3b8] hover:text-white rounded-xl hover:bg-white/[0.06] transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto text-xs">
+              {error && (
+                <div className="p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-[11px] font-medium">
+                  {error}
+                </div>
+              )}
+
+              {/* Instrument + BUY/SELL */}
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-medium text-[#94a3b8] block">
+                  Instrument &amp; Side
+                </label>
+                <div className="grid grid-cols-12 gap-2.5">
+                  <div className="col-span-7">
+                    <InstrumentSelect
+                      value={instrument}
+                      onChange={(sym) => {
+                        setInstrument(sym);
+                        if (error) setError(null);
+                      }}
+                      buttonClassName="h-[38px]"
+                    />
+                  </div>
+                  <div className="col-span-5 grid grid-cols-2 gap-1 p-1 rounded-xl bg-white/[0.03] border border-white/[0.07] h-[38px]">
+                    <button
+                      type="button"
+                      onClick={() => setDirection('BUY')}
+                      className={`flex items-center justify-center gap-1 rounded-lg font-mono font-bold text-[11px] transition-colors cursor-pointer ${
+                        direction === 'BUY'
+                          ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/35'
+                          : 'text-[#94a3b8] hover:text-white'
+                      }`}
+                    >
+                      <TrendingUp className="w-3 h-3" /> BUY
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDirection('SELL')}
+                      className={`flex items-center justify-center gap-1 rounded-lg font-mono font-bold text-[11px] transition-colors cursor-pointer ${
+                        direction === 'SELL'
+                          ? 'bg-red-500/20 text-red-400 border border-red-500/35'
+                          : 'text-[#94a3b8] hover:text-white'
+                      }`}
+                    >
+                      <TrendingDown className="w-3 h-3" /> SELL
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Lot Size, Entry, Exit, Stop Loss */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="text-[11px] font-medium text-[#94a3b8] block mb-1">
+                    Lot Size
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    value={lotSizeInput}
+                    onChange={(e) => {
+                      setLotSizeInput(e.target.value);
+                      if (error) setError(null);
+                    }}
+                    className="w-full rounded-xl bg-white/[0.03] border border-white/[0.08] focus:border-emerald-500/40 px-3 py-2 font-mono tabular-nums font-semibold text-white focus:outline-none"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[11px] font-medium text-[#94a3b8] block mb-1">
+                    Stop Loss <span className="text-[#64748b]">(Optional)</span>
+                  </label>
+                  <input
+                    type="number"
+                    step="any"
+                    value={slInput}
+                    onChange={(e) => setSlInput(e.target.value)}
+                    placeholder="For R-Multiple"
+                    className="w-full rounded-xl bg-white/[0.03] border border-white/[0.08] focus:border-emerald-500/40 px-3 py-2 font-mono tabular-nums font-semibold text-white placeholder-[#64748b] focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[11px] font-medium text-[#94a3b8] block mb-1">
+                    Entry Price
+                  </label>
+                  <input
+                    type="number"
+                    step="any"
+                    value={entryInput}
+                    onChange={(e) => {
+                      setEntryInput(e.target.value);
+                      if (error) setError(null);
+                    }}
+                    placeholder={placeholderPrice}
+                    className="w-full rounded-xl bg-white/[0.03] border border-white/[0.08] focus:border-emerald-500/40 px-3 py-2 font-mono tabular-nums font-semibold text-white placeholder-[#64748b] focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[11px] font-medium text-[#94a3b8] block mb-1">
+                    Exit Price
+                  </label>
+                  <input
+                    type="number"
+                    step="any"
+                    value={exitInput}
+                    onChange={(e) => {
+                      setExitInput(e.target.value);
+                      if (error) setError(null);
+                    }}
+                    placeholder={placeholderPrice}
+                    className="w-full rounded-xl bg-white/[0.03] border border-white/[0.08] focus:border-emerald-500/40 px-3 py-2 font-mono tabular-nums font-semibold text-white placeholder-[#64748b] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              {/* Date & Time */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="text-[11px] font-medium text-[#94a3b8] block mb-1">
+                    Date
+                  </label>
+                  <input
+                    type="date"
+                    value={dateInput}
+                    onChange={(e) => setDateInput(e.target.value)}
+                    className="w-full rounded-xl bg-white/[0.03] border border-white/[0.08] focus:border-emerald-500/40 px-3 py-2 font-mono tabular-nums text-xs text-white focus:outline-none"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] font-medium text-[#94a3b8] block mb-1">
+                    Time
+                  </label>
+                  <input
+                    type="time"
+                    value={timeInput}
+                    onChange={(e) => setTimeInput(e.target.value)}
+                    className="w-full rounded-xl bg-white/[0.03] border border-white/[0.08] focus:border-emerald-500/40 px-3 py-2 font-mono tabular-nums text-xs text-white focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              {/* Account, Session, Playbook Setup */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="text-[11px] font-medium text-[#94a3b8] block mb-1">
+                    Account
+                  </label>
+                  <select
+                    value={accountId}
+                    onChange={(e) => setAccountId(e.target.value)}
+                    className="w-full rounded-xl bg-white/[0.025] border border-white/[0.05] px-3 py-2 text-xs font-medium text-[#F8FAFC] focus:outline-none focus:border-emerald-500/40"
+                  >
+                    {accounts.map((acc) => (
+                      <option key={acc.id} value={acc.id}>
+                        {acc.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="text-[11px] font-medium text-[#94a3b8] block mb-1">
+                    Session
+                  </label>
+                  <select
+                    value={session}
+                    onChange={(e) => setSession(e.target.value as SessionName)}
+                    className="w-full rounded-xl bg-white/[0.025] border border-white/[0.05] px-3 py-2 text-xs font-medium text-[#F8FAFC] focus:outline-none focus:border-emerald-500/40"
+                  >
+                    {SESSIONS.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[11px] font-medium text-[#94a3b8] block mb-1">
+                  Playbook Setup
+                </label>
+                <select
+                  value={setup}
+                  onChange={(e) => setSetup(e.target.value)}
+                  className="w-full rounded-xl bg-white/[0.025] border border-white/[0.05] px-3 py-2 text-xs font-medium text-[#F8FAFC] focus:outline-none focus:border-emerald-500/40"
+                >
+                  {setupOptions.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="text-[11px] font-medium text-[#94a3b8] block mb-1">
+                  Notes
+                </label>
+                <textarea
+                  rows={2}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Entry thesis, execution notes, or adjustments..."
+                  className="w-full rounded-xl bg-white/[0.03] border border-white/[0.08] focus:border-emerald-500/40 px-3 py-2 text-xs text-white placeholder-[#64748b] focus:outline-none resize-none"
+                />
+              </div>
+
+              {/* Live Recalculated Summary Bar */}
+              <div className="rounded-xl bg-[#0a0d13]/90 border border-white/[0.08] px-3.5 py-2.5 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-[10px] font-medium text-[#94a3b8]">
+                    {calc.hasExitData ? 'Recalculated Net P&L' : 'Saved Net P&L'}
+                  </div>
+                  <div
+                    className={`text-base font-bold font-mono tabular-nums mt-0.5 ${
+                      effectiveNetPnL > 0
+                        ? 'text-emerald-400'
+                        : effectiveNetPnL < 0
+                        ? 'text-red-400'
+                        : 'text-white'
+                    }`}
+                  >
+                    {effectiveNetPnL >= 0
+                      ? `+$${effectiveNetPnL.toLocaleString('en-US', {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        })}`
+                      : `-$${Math.abs(effectiveNetPnL).toLocaleString('en-US', {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        })}`}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-4 shrink-0 text-right">
+                  {effectiveRiskAmount > 0 && (
+                    <div>
+                      <div className="text-[10px] font-medium text-[#94a3b8]">Risk</div>
+                      <div className="text-xs font-mono tabular-nums font-semibold text-[#cbd5e1] mt-0.5">
+                        ${effectiveRiskAmount.toLocaleString('en-US', {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        })}
+                      </div>
+                    </div>
+                  )}
+                  <div>
+                    <div className="text-[10px] font-medium text-[#94a3b8]">R-Multiple</div>
+                    <div
+                      className={`text-sm font-bold font-mono tabular-nums mt-0.5 ${
+                        effectiveRMultiple === null
+                          ? 'text-[#64748b]'
+                          : effectiveRMultiple >= 0
+                          ? 'text-emerald-400'
+                          : 'text-red-400'
+                      }`}
+                    >
+                      {effectiveRMultiple === null
+                        ? '—'
+                        : `${effectiveRMultiple >= 0 ? '+' : ''}${effectiveRMultiple.toFixed(2)}R`}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Footer */}
+              <div className="pt-2 border-t border-white/[0.07] flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="px-4 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-[#cbd5e1] hover:text-white font-semibold text-xs border border-white/[0.08] transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-xl btn-primary-obsidian text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>Save Changes</span>
+                </button>
+              </div>
+            </form>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>,
+    document.body
+  );
+};

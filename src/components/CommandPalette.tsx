@@ -1,166 +1,445 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { motion } from 'motion/react';
-import { Search, X, ChevronRight } from 'lucide-react';
-import { Trade, ActiveView, Setup, JournalEntry } from '../types';
+import {
+  Search,
+  X,
+  ChevronRight,
+  Wallet,
+  Eye,
+  EyeOff,
+  Maximize2,
+  Minimize2,
+  RefreshCw,
+  Plus,
+  Sun,
+  Moon,
+  Check,
+} from 'lucide-react';
+import { Trade, ActiveView, Setup, JournalEntry, Account } from '../types';
+import { modalBackdropVariants, modalPanelVariants } from '../utils/motionVariants';
 
 interface CommandPaletteProps {
   isOpen: boolean;
   onClose: () => void;
   trades: Trade[];
+  accounts?: Account[];
+  activeAccount?: Account;
   setups: Setup[];
   journals: JournalEntry[];
+  isPrivacyMode?: boolean;
+  isZenMode?: boolean;
+  theme?: 'dark' | 'light';
   onSelectView: (view: ActiveView) => void;
   onSelectTrade: (trade: Trade) => void;
+  onSelectAccount?: (accountId: string) => void;
+  onTogglePrivacyMode?: () => void;
+  onToggleZenMode?: () => void;
+  onTriggerSync?: () => void;
+  onOpenQuickLog?: () => void;
+  onToggleTheme?: () => void;
+}
+
+interface PaletteEntry {
+  id: string;
+  section: 'Quick Actions' | 'Switch Account' | 'Navigation' | 'Executed Trades';
+  label: string;
+  meta?: string;
+  icon?: React.ReactNode;
+  active?: boolean;
+  onRun: () => void;
 }
 
 export const CommandPalette: React.FC<CommandPaletteProps> = ({
   isOpen,
   onClose,
   trades,
+  accounts = [],
+  activeAccount,
+  isPrivacyMode = false,
+  isZenMode = false,
+  theme = 'dark',
   onSelectView,
   onSelectTrade,
+  onSelectAccount,
+  onTogglePrivacyMode,
+  onToggleZenMode,
+  onTriggerSync,
+  onOpenQuickLog,
+  onToggleTheme,
 }) => {
   const [query, setQuery] = useState('');
+  const [selectedIndex, setSelectedIndex] = useState(0);
+  const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
+    if (isOpen) {
+      setQuery('');
+      setSelectedIndex(0);
+      setTimeout(() => inputRef.current?.focus(), 40);
+    }
+  }, [isOpen]);
+
+  const entries = useMemo<PaletteEntry[]>(() => {
+    const q = query.trim().toLowerCase();
+    const list: PaletteEntry[] = [];
+
+    // 1. Quick Actions
+    const quickActions: PaletteEntry[] = [
+      ...(onOpenQuickLog
+        ? [
+            {
+              id: 'action-quick-log',
+              section: 'Quick Actions' as const,
+              label: 'Quick-Log Trade Overlay',
+              meta: 'Instant entry',
+              icon: <Plus className="w-3.5 h-3.5 text-emerald-400" />,
+              onRun: () => {
+                onClose();
+                onOpenQuickLog();
+              },
+            },
+          ]
+        : []),
+      ...(onTogglePrivacyMode
+        ? [
+            {
+              id: 'action-privacy',
+              section: 'Quick Actions' as const,
+              label: isPrivacyMode ? 'Disable Privacy Mode (Show Balances)' : 'Enable Privacy Mode (Blur Balances)',
+              meta: isPrivacyMode ? 'Active' : 'Off',
+              icon: isPrivacyMode ? (
+                <Eye className="w-3.5 h-3.5 text-emerald-400" />
+              ) : (
+                <EyeOff className="w-3.5 h-3.5 text-[#94a3b8]" />
+              ),
+              onRun: () => {
+                onTogglePrivacyMode();
+                onClose();
+              },
+            },
+          ]
+        : []),
+      ...(onToggleZenMode
+        ? [
+            {
+              id: 'action-zen',
+              section: 'Quick Actions' as const,
+              label: isZenMode ? 'Exit Zen / Focus Mode' : 'Enter Zen / Focus Mode',
+              meta: 'Shortcut: F',
+              icon: isZenMode ? (
+                <Minimize2 className="w-3.5 h-3.5 text-emerald-400" />
+              ) : (
+                <Maximize2 className="w-3.5 h-3.5 text-[#94a3b8]" />
+              ),
+              onRun: () => {
+                onToggleZenMode();
+                onClose();
+              },
+            },
+          ]
+        : []),
+      ...(onTriggerSync
+        ? [
+            {
+              id: 'action-sync',
+              section: 'Quick Actions' as const,
+              label: 'Sync Data to Cloud Now',
+              meta: 'Firestore',
+              icon: <RefreshCw className="w-3.5 h-3.5 text-emerald-400" />,
+              onRun: () => {
+                onTriggerSync();
+                onClose();
+              },
+            },
+          ]
+        : []),
+      ...(onToggleTheme
+        ? [
+            {
+              id: 'action-theme',
+              section: 'Quick Actions' as const,
+              label: theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Obsidian Dark Mode',
+              meta: 'Theme',
+              icon:
+                theme === 'dark' ? (
+                  <Sun className="w-3.5 h-3.5 text-[#94a3b8]" />
+                ) : (
+                  <Moon className="w-3.5 h-3.5 text-[#94a3b8]" />
+                ),
+              onRun: () => {
+                onToggleTheme();
+                onClose();
+              },
+            },
+          ]
+        : []),
+    ];
+
+    quickActions
+      .filter((a) => !q || a.label.toLowerCase().includes(q) || (a.meta || '').toLowerCase().includes(q))
+      .forEach((a) => list.push(a));
+
+    // 2. Switch Account
+    if (onSelectAccount && accounts.length > 0) {
+      accounts
+        .filter(
+          (acc) =>
+            !q ||
+            acc.name.toLowerCase().includes(q) ||
+            acc.type.toLowerCase().includes(q) ||
+            'account'.includes(q) ||
+            'switch'.includes(q)
+        )
+        .forEach((acc) => {
+          const isCurrent = acc.id === activeAccount?.id;
+          list.push({
+            id: `acc-${acc.id}`,
+            section: 'Switch Account',
+            label: acc.name,
+            meta: `${acc.type} · ${acc.currency} ${acc.initialBalance.toLocaleString()}`,
+            icon: isCurrent ? (
+              <Check className="w-3.5 h-3.5 text-emerald-400" />
+            ) : (
+              <Wallet className="w-3.5 h-3.5 text-[#64748b]" />
+            ),
+            active: isCurrent,
+            onRun: () => {
+              onSelectAccount(acc.id);
+              onClose();
+            },
+          });
+        });
+    }
+
+    // 3. Navigation Pages
+    const pages: { id: ActiveView; label: string; category: string }[] = [
+      { id: 'overview', label: 'Overview Dashboard', category: 'Primary' },
+      { id: 'trades', label: 'Trades Log', category: 'Primary' },
+      { id: 'add-trade', label: 'Add Trade (Full Form)', category: 'Primary' },
+      { id: 'analytics', label: 'Performance Analytics', category: 'Primary' },
+      { id: 'calendar', label: 'Trading Calendar', category: 'Primary' },
+      { id: 'mindset-logs', label: 'Daily Mindset', category: 'Edge' },
+      { id: 'setups', label: 'Playbook Setups', category: 'Edge' },
+      { id: 'trading-plan', label: 'Trading Plan', category: 'Edge' },
+      { id: 'prop-firm', label: 'Prop Firm Desk', category: 'Workspace' },
+      { id: 'accounts', label: 'Accounts', category: 'Workspace' },
+      { id: 'goals', label: 'Goals Tracker', category: 'Workspace' },
+      { id: 'settings', label: 'Settings', category: 'Workspace' },
+    ];
+
+    pages
+      .filter(
+        (p) =>
+          !q ||
+          p.label.toLowerCase().includes(q) ||
+          p.category.toLowerCase().includes(q)
+      )
+      .forEach((p) =>
+        list.push({
+          id: `page-${p.id}`,
+          section: 'Navigation',
+          label: p.label,
+          meta: p.category,
+          icon: <ChevronRight className="w-3.5 h-3.5 text-[#64748b]" />,
+          onRun: () => {
+            onSelectView(p.id);
+            onClose();
+          },
+        })
+      );
+
+    // 4. Executed Trades (when user types a query)
+    if (q.length > 0) {
+      trades
+        .filter(
+          (t) =>
+            t.instrument.toLowerCase().includes(q) ||
+            t.setup.toLowerCase().includes(q) ||
+            t.session.toLowerCase().includes(q) ||
+            (t.whyEntered && t.whyEntered.toLowerCase().includes(q))
+        )
+        .slice(0, 6)
+        .forEach((t) =>
+          list.push({
+            id: `trade-${t.id}`,
+            section: 'Executed Trades',
+            label: `${t.direction} ${t.instrument} · ${t.date}`,
+            meta: isPrivacyMode
+              ? `${t.rMultiple >= 0 ? '+' : ''}${t.rMultiple}R`
+              : t.netPnL >= 0
+              ? `+$${t.netPnL.toFixed(2)}`
+              : `-$${Math.abs(t.netPnL).toFixed(2)}`,
+            onRun: () => {
+              onSelectTrade(t);
+              onClose();
+            },
+          })
+        );
+    }
+
+    return list;
+  }, [
+    query,
+    trades,
+    accounts,
+    activeAccount,
+    isPrivacyMode,
+    isZenMode,
+    theme,
+    onSelectView,
+    onSelectTrade,
+    onSelectAccount,
+    onTogglePrivacyMode,
+    onToggleZenMode,
+    onTriggerSync,
+    onOpenQuickLog,
+    onToggleTheme,
+    onClose,
+  ]);
+
+  useEffect(() => {
+    setSelectedIndex(0);
+  }, [query]);
+
+  useEffect(() => {
+    if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+      if (e.key === 'Escape') {
         e.preventDefault();
-        if (isOpen) onClose();
-        else setQuery('');
-      }
-      if (e.key === 'Escape' && isOpen) {
         onClose();
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setSelectedIndex((prev) => (entries.length ? (prev + 1) % entries.length : 0));
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setSelectedIndex((prev) =>
+          entries.length ? (prev - 1 + entries.length) % entries.length : 0
+        );
+      } else if (e.key === 'Enter' && entries[selectedIndex]) {
+        e.preventDefault();
+        entries[selectedIndex].onRun();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, entries, selectedIndex]);
 
-  if (!isOpen) return null;
+  if (!isOpen || typeof document === 'undefined') return null;
 
-  const filteredTrades = trades.filter(
-    (t) =>
-      t.instrument.toLowerCase().includes(query.toLowerCase()) ||
-      t.setup.toLowerCase().includes(query.toLowerCase()) ||
-      t.session.toLowerCase().includes(query.toLowerCase()) ||
-      (t.whyEntered && t.whyEntered.toLowerCase().includes(query.toLowerCase()))
-  );
-
-  const pages: { id: ActiveView; label: string; category: string }[] = [
-    { id: 'overview', label: 'Overview Dashboard', category: 'Pages' },
-    { id: 'news', label: 'Economic News & Macro Calendar', category: 'Pages' },
-    { id: 'chatbot', label: 'PipVAULT AI Coach', category: 'Pages' },
-    { id: 'trades', label: 'Trades Log', category: 'Pages' },
-    { id: 'add-trade', label: 'Add New Trade', category: 'Actions' },
-    { id: 'analytics', label: 'Analytics Workspace', category: 'Pages' },
-    { id: 'calendar', label: 'Trading Calendar', category: 'Pages' },
-    { id: 'psychology', label: 'Psychology Analytics', category: 'Pages' },
-    { id: 'mindset-logs', label: 'Daily Mindset Logs', category: 'Pages' },
-    { id: 'setups', label: 'Playbook & Setups', category: 'Pages' },
-    { id: 'trading-plan', label: 'Trading Plan Rules', category: 'Pages' },
-    { id: 'prop-firm', label: 'Prop Firm Funded Dashboard', category: 'Pages' },
-    { id: 'accounts', label: 'Trading Accounts', category: 'Pages' },
-    { id: 'goals', label: 'Goals Tracker', category: 'Pages' },
-    { id: 'settings', label: 'Account & Profile Settings', category: 'Pages' },
-    { id: 'admin', label: 'Developer & Admin Diagnostics Console', category: 'Admin' },
+  const groupedSections: PaletteEntry['section'][] = [
+    'Quick Actions',
+    'Switch Account',
+    'Navigation',
+    'Executed Trades',
   ];
 
-  const filteredPages = pages.filter((p) => p.label.toLowerCase().includes(query.toLowerCase()));
+  let runningIndex = -1;
 
-  return (
-    <div className="fixed inset-0 glass-overlay z-50 flex items-start justify-center pt-20 px-4 font-sans">
+  return createPortal(
+    <motion.div
+      variants={modalBackdropVariants}
+      initial="hidden"
+      animate="visible"
+      exit="exit"
+      onClick={onClose}
+      className="fixed inset-0 glass-overlay z-[100] flex items-start justify-center pt-16 sm:pt-24 px-4 font-sans"
+    >
       <motion.div
-        initial={{ scale: 0.92, filter: 'blur(20px)', opacity: 0, y: -10 }}
-        animate={{ scale: 1, filter: 'blur(0px)', opacity: 1, y: 0 }}
-        exit={{ scale: 0.92, filter: 'blur(16px)', opacity: 0, y: -10 }}
-        transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-        className="w-full max-w-2xl glass-modal border border-[rgba(255,255,255,0.18)] rounded-3xl shadow-2xl overflow-hidden flex flex-col"
+        variants={modalPanelVariants}
+        initial="hidden"
+        animate="visible"
+        exit="exit"
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-2xl glass-modal rounded-2xl overflow-hidden flex flex-col border border-white/[0.1]"
       >
-        {/* Search Input Header */}
-        <div className="p-4 border-b border-[rgba(255,255,255,0.08)] flex items-center gap-3 bg-white/[0.02]">
-          <Search className="w-5 h-5 text-[#9ca3af] flex-shrink-0" />
+        <div className="silk-shimmer-line" />
+
+        {/* Search Header */}
+        <div className="px-4 py-3.5 border-b border-white/[0.08] flex items-center gap-3">
+          <Search className="w-4 h-4 text-emerald-400 flex-shrink-0" />
           <input
+            ref={inputRef}
             type="text"
-            autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search trades, symbols (e.g. XAUUSD), setups, or pages..."
-            className="w-full bg-transparent text-white text-sm focus:outline-none placeholder-[#9ca3af] font-medium"
+            placeholder="Jump to page, switch account, toggle Privacy/Zen, or search trades..."
+            className="w-full bg-transparent text-white text-sm focus:outline-none placeholder-[#64748b] font-medium"
           />
-          <button onClick={onClose} className="p-1 text-[#9ca3af] hover:text-white rounded-md hover:bg-[#1f1f23] transition-colors cursor-pointer">
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 text-[#94a3b8] hover:text-white rounded-lg hover:bg-white/[0.06] transition-colors cursor-pointer"
+            aria-label="Close command palette"
+          >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Results Body */}
-        <div className="max-h-[380px] overflow-y-auto p-2 space-y-3">
-          {/* Pages */}
-          {filteredPages.length > 0 && (
-            <div>
-              <div className="px-3 py-1 text-[10px] font-bold text-[#9ca3af] uppercase tracking-wider">Navigation & Actions</div>
-              <div className="space-y-0.5 mt-1">
-                {filteredPages.map((page) => (
-                  <button
-                    key={page.id}
-                    onClick={() => {
-                      onSelectView(page.id);
-                      onClose();
-                    }}
-                    className="w-full flex items-center justify-between p-2.5 rounded-xl hover:bg-[#1f1f23] text-[#f5f5f5] hover:text-white text-xs font-medium transition-colors group cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2">
-                      <ChevronRight className="w-3.5 h-3.5 text-[#9ca3af] group-hover:text-white transition-colors" />
-                      <span>{page.label}</span>
-                    </span>
-                    <span className="text-[10px] px-2 py-0.5 rounded bg-[#1f1f23] border border-[rgba(255,255,255,0.08)] text-[#9ca3af]">{page.category}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
+        {/* Grouped Interactive Results */}
+        <div className="max-h-[420px] overflow-y-auto p-2.5 space-y-3.5">
+          {groupedSections.map((sectionName) => {
+            const sectionItems = entries.filter((e) => e.section === sectionName);
+            if (sectionItems.length === 0) return null;
 
-          {/* Trades matching query */}
-          {query.trim().length > 0 && filteredTrades.length > 0 && (
-            <div>
-              <div className="px-3 py-1 text-[10px] font-bold text-[#9ca3af] uppercase tracking-wider">Executed Trades ({filteredTrades.length})</div>
-              <div className="space-y-1 mt-1">
-                {filteredTrades.slice(0, 5).map((t) => (
-                  <button
-                    key={t.id}
-                    onClick={() => {
-                      onSelectTrade(t);
-                      onClose();
-                    }}
-                    className="w-full flex items-center justify-between p-2.5 rounded-xl hover:bg-[#1f1f23] text-xs transition-colors cursor-pointer"
-                  >
-                    <div className="flex items-center gap-3">
-                      <span
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                          t.direction === 'BUY' ? 'bg-[#22c55e]/15 text-[#22c55e]' : 'bg-[#ef4444]/15 text-[#ef4444]'
+            return (
+              <div key={sectionName}>
+                <div className="px-3 pb-1.5 text-[11px] font-medium text-[#64748b]">
+                  {sectionName}
+                </div>
+                <div className="space-y-0.5">
+                  {sectionItems.map((item) => {
+                    runningIndex += 1;
+                    const idx = runningIndex;
+                    const isFocused = idx === selectedIndex;
+
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onMouseEnter={() => setSelectedIndex(idx)}
+                        onClick={item.onRun}
+                        className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-medium transition-colors cursor-pointer ${
+                          isFocused
+                            ? 'bg-white/[0.07] text-white border border-emerald-500/30'
+                            : 'text-[#e2e8f0] hover:bg-white/[0.04] border border-transparent'
                         }`}
                       >
-                        {t.direction}
-                      </span>
-                      <span className="font-bold text-white">{t.instrument}</span>
-                      <span className="text-[#9ca3af] font-mono text-[11px]">{t.date}</span>
-                    </div>
-                    <div className="font-mono font-bold text-white">
-                      {t.netPnL >= 0 ? `+$${t.netPnL.toFixed(2)}` : `-$${Math.abs(t.netPnL).toFixed(2)}`}
-                    </div>
-                  </button>
-                ))}
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          {item.icon}
+                          <span className="truncate">{item.label}</span>
+                        </span>
+                        {item.meta && (
+                          <span className="text-[11px] font-mono tabular-nums text-[#94a3b8] shrink-0 ml-3">
+                            {item.meta}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })}
 
-          {filteredPages.length === 0 && (query.trim().length === 0 || filteredTrades.length === 0) && (
-            <div className="p-8 text-center text-[#9ca3af] text-xs">
-              No matching pages or trade records found for "{query}".
+          {entries.length === 0 && (
+            <div className="py-10 text-center text-[#94a3b8] text-xs">
+              No matching commands, accounts, pages, or trades for &ldquo;{query}&rdquo;.
             </div>
           )}
         </div>
+
+        {/* Footer Hints */}
+        <div className="px-4 py-2.5 border-t border-white/[0.06] bg-[#0a0d13]/70 flex items-center justify-between text-[10px] font-mono text-[#64748b]">
+          <div className="flex items-center gap-3">
+            <span>↑↓ Navigate</span>
+            <span>↵ Select</span>
+            <span>Esc Close</span>
+          </div>
+          <span>F · Zen Mode</span>
+        </div>
       </motion.div>
-    </div>
+    </motion.div>,
+    document.body
   );
 };

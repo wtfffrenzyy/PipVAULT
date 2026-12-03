@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
-import { X, CheckCircle2, FileSpreadsheet, HardDrive, RefreshCw, AlertCircle, ArrowRight, Lock } from 'lucide-react';
+import { X, CheckCircle2, Cloud, RefreshCw, AlertCircle, Lock } from 'lucide-react';
 import { AppMetadata } from '../types';
 import { PipVaultLogo } from './PipVaultLogo';
 import { repository } from '../services/repository';
@@ -26,14 +26,25 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [stepText, setStepText] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [syncFeedback, setSyncFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [avatarFailed, setAvatarFailed] = useState(false);
 
   if (!isOpen) return null;
+
+  const isGoogleSignedIn = Boolean(metadata.isLoggedIn && !metadata.isGuest);
+  const displayName = metadata.userName?.trim() || metadata.userEmail?.split('@')[0] || 'Trader';
+  const initials = displayName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() || '')
+    .join('') || 'TR';
+  const showPhoto = Boolean(metadata.userAvatar && !avatarFailed);
 
   const handleManualSync = async () => {
     if (!onTriggerSync) return;
     setLoading(true);
     setSyncFeedback(null);
-    setStepText('Syncing trades & accounts to Google Sheets and Drive...');
+    setStepText('Syncing trades & accounts to Cloud Firestore...');
 
     try {
       const res = await onTriggerSync();
@@ -65,7 +76,18 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           onClose();
         }, 1000);
       } else {
-        setErrorMsg('Sign-in popup was closed before completion. Please try again.');
+        const lastErr = repository.getLastAuthError();
+        if (lastErr?.code === 'auth/popup-blocked') {
+          setErrorMsg('Popup was blocked by your browser. Please allow popups for PipVault and try again.');
+        } else if (lastErr?.code === 'auth/popup-closed-by-user' || lastErr?.code === 'auth/cancelled-popup-request') {
+          setErrorMsg('Sign-in popup was closed before completion. Please try again.');
+        } else {
+          const cleanMsg = (lastErr?.message || '').replace(/oval-meridian-ht8c4\.firebaseapp\.com/gi, 'PipVault');
+          setErrorMsg(
+            cleanMsg ||
+              'Sign-in popup was closed before completion. Please try again.'
+          );
+        }
         setLoading(false);
         setStepText(null);
       }
@@ -75,9 +97,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
         setErrorMsg('Sign-in was cancelled or the popup was closed. Click below to try again.');
       } else if (code === 'auth/popup-blocked') {
-        setErrorMsg('Popup was blocked by your browser. Please allow popups for this app and try again.');
+        setErrorMsg('Popup was blocked by your browser. Please allow popups for PipVault and try again.');
       } else {
-        setErrorMsg(errorObj?.message || 'An error occurred during Google authentication.');
+        const cleanMsg = (errorObj?.message || '').replace(/oval-meridian-ht8c4\.firebaseapp\.com/gi, 'PipVault');
+        setErrorMsg(cleanMsg || 'An error occurred during Google authentication.');
       }
       setLoading(false);
       setStepText(null);
@@ -98,10 +121,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   return (
     <div className="fixed inset-0 glass-overlay z-50 flex items-center justify-center p-4 font-sans">
       <motion.div
-        initial={{ scale: 0.9, filter: 'blur(20px)', opacity: 0 }}
-        animate={{ scale: 1, filter: 'blur(0px)', opacity: 1 }}
-        exit={{ scale: 0.92, filter: 'blur(16px)', opacity: 0 }}
-        transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+        initial={{ scale: 0.96, y: 8, opacity: 0 }}
+        animate={{ scale: 1, y: 0, opacity: 1 }}
+        exit={{ scale: 0.97, y: 6, opacity: 0 }}
+        transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+        style={{ willChange: 'transform, opacity' }}
         className="w-full max-w-md glass-modal border border-[rgba(255,255,255,0.18)] rounded-3xl shadow-2xl overflow-hidden relative"
       >
         {/* Close Button */}
@@ -118,60 +142,35 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             <PipVaultLogo size="lg" subtitle="CLOUD SYNC & SECURITY" />
           </div>
 
-          {metadata.isLoggedIn ? (
+          {isGoogleSignedIn ? (
             /* Logged In State */
             <div className="space-y-4 text-left">
               <div className="p-4 bg-[#1f1f23] border border-[rgba(255,255,255,0.08)] rounded-2xl flex items-center gap-3">
-                <img
-                  src={metadata.userAvatar}
-                  alt={metadata.userName}
-                  className="w-10 h-10 rounded-full object-cover border border-[rgba(255,255,255,0.15)]"
-                />
+                {showPhoto ? (
+                  <img
+                    src={metadata.userAvatar}
+                    alt={displayName}
+                    referrerPolicy="no-referrer"
+                    onError={() => setAvatarFailed(true)}
+                    className="w-10 h-10 rounded-full object-cover border border-[rgba(255,255,255,0.15)]"
+                  />
+                ) : (
+                  <div className="w-10 h-10 rounded-full bg-emerald-500/15 border border-emerald-400/30 flex items-center justify-center text-xs font-bold text-emerald-300 shrink-0">
+                    {initials}
+                  </div>
+                )}
                 <div className="overflow-hidden">
-                  <div className="text-sm font-bold text-white truncate">{metadata.userName}</div>
+                  <div className="text-sm font-bold text-white truncate">{displayName}</div>
                   <div className="text-xs text-[#9ca3af] truncate">{metadata.userEmail}</div>
                 </div>
               </div>
 
               <div className="space-y-2 text-xs text-[#9ca3af]">
-                {metadata.needsReconnect && (
-                  <div className="p-3 bg-amber-950/80 border border-amber-500/40 rounded-xl text-amber-200 text-xs flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <AlertCircle className="w-4 h-4 text-amber-400 shrink-0" />
-                      <span>{metadata.reconnectReason || 'Google session expired (HTTP 401/424). Reconnection required.'}</span>
-                    </div>
-                    <button
-                      onClick={handleSignIn}
-                      className="px-2.5 py-1 bg-amber-500 hover:bg-amber-400 text-black font-bold rounded-lg text-[11px] shrink-0 cursor-pointer"
-                    >
-                      Reconnect
-                    </button>
-                  </div>
-                )}
-
                 <div className="p-3 bg-[#1f1f23] rounded-xl border border-[rgba(255,255,255,0.08)] flex items-center justify-between">
                   <span className="flex items-center gap-2 font-medium text-[#f5f5f5]">
-                    <FileSpreadsheet className="w-4 h-4 text-[#9ca3af]" /> Google Sheet
+                    <Cloud className="w-4 h-4 text-emerald-400" /> Cloud Firestore
                   </span>
-                  {metadata.spreadsheetUrl ? (
-                    <a
-                      href={metadata.spreadsheetUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-white hover:underline font-bold flex items-center gap-1"
-                    >
-                      Open Sheet <ArrowRight className="w-3 h-3 text-[#9ca3af]" />
-                    </a>
-                  ) : (
-                    <span className="text-[#22c55e] font-bold">Connected</span>
-                  )}
-                </div>
-
-                <div className="p-3 bg-[#1f1f23] rounded-xl border border-[rgba(255,255,255,0.08)] flex items-center justify-between">
-                  <span className="flex items-center gap-2 font-medium text-[#f5f5f5]">
-                    <HardDrive className="w-4 h-4 text-[#9ca3af]" /> Drive Folder
-                  </span>
-                  <span className="text-[#9ca3af]">PipVAULT/</span>
+                  <span className="text-[#22c55e] font-bold">Connected</span>
                 </div>
 
                 {metadata.lastSyncedAt && (
@@ -211,7 +210,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 disabled={loading}
                 className="w-full py-2.5 rounded-xl bg-[#1f1f23] hover:bg-[#26262b] text-[#ef4444] font-bold text-xs transition-all border border-[rgba(255,255,255,0.08)] cursor-pointer"
               >
-                Sign Out from Google
+                Sign Out
               </button>
             </div>
           ) : (
@@ -222,10 +221,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   <Lock className="w-4 h-4 text-[#9ca3af]" /> Safe & User-Isolated Sync:
                 </div>
                 <ul className="space-y-1.5 pl-6 list-disc text-[#9ca3af] text-[11px]">
-                  <li>Automatically connects your personal Google Sheet</li>
-                  <li>Saves screenshots directly to your Google Drive</li>
-                  <li>Zero technical setup or manual spreadsheet IDs</li>
-                  <li>Local-first architecture ensures your data is never lost</li>
+                  <li>Real-time sync across devices via private Cloud Firestore</li>
+                  <li>User-isolated workspace tied strictly to your signed-in account</li>
+                  <li>Instant local CSV and JSON backup exports anytime</li>
+                  <li>Local-first architecture ensures your data is always accessible</li>
                 </ul>
               </div>
 
@@ -245,13 +244,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <button
                   onClick={handleSignIn}
                   disabled={loading}
-                  className="w-full py-3.5 px-4 rounded-2xl bg-[#e5e5e5] hover:bg-white text-[#0a0a0b] font-bold text-xs shadow-sm flex items-center justify-center gap-3 transition-all cursor-pointer"
+                  className="w-full py-3.5 px-4 rounded-2xl bg-[#f8fafc] hover:bg-white text-[#0f172a] font-bold text-xs shadow-sm flex items-center justify-center gap-3 transition-all cursor-pointer"
                 >
-                  <svg className="w-4 h-4" viewBox="0 0 24 24">
-                    <path fill="#0a0a0b" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.66-5.17 3.66-9.17z" />
-                    <path fill="#0a0a0b" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.15C3.26 21.3 7.31 24 12 24z" />
-                    <path fill="#0a0a0b" d="M5.28 14.24c-.25-.72-.38-1.49-.38-2.24s.13-1.52.38-2.24V6.61H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.39l3.99-3.15z" />
-                    <path fill="#0a0a0b" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.61l3.99 3.15c.95-2.85 3.6-4.96 6.72-4.96z" />
+                  <svg className="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
+                    <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.66-5.17 3.66-9.17z" />
+                    <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.15C3.26 21.3 7.31 24 12 24z" />
+                    <path fill="#FBBC05" d="M5.28 14.24c-.25-.72-.38-1.49-.38-2.24s.13-1.52.38-2.24V6.61H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.39l3.99-3.15z" />
+                    <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.61l3.99 3.15c.95-2.85 3.6-4.96 6.72-4.96z" />
                   </svg>
                   <span>Continue with Google</span>
                 </button>

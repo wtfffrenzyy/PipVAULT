@@ -1,21 +1,23 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Sidebar } from './components/Sidebar';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { CommandRails } from './components/CommandRails';
 import { TopBar } from './components/TopBar';
 import { CommandPalette } from './components/CommandPalette';
 import { TradeDetailModal } from './components/TradeDetailModal';
 import { AuthModal } from './components/AuthModal';
 import { AboutModal } from './components/AboutModal';
 import { LoginGate } from './components/LoginGate';
-import { LandingPage } from './components/LandingPage';
-import { LandingIntroSequence } from './components/LandingIntroSequence';
+import { WelcomeSplash } from './components/WelcomeSplash';
 import { ConfirmationModal } from './components/ConfirmationModal';
+import { QuickLogTradeModal } from './components/QuickLogTradeModal';
+import { EditTradeModal } from './components/EditTradeModal';
+import { TradeCertificateModal } from './components/TradeCertificateModal';
+import { AccountPurgeOverlay } from './components/AccountPurgeOverlay';
 
 import { OverviewView } from './components/views/OverviewView';
 import { TradesView } from './components/views/TradesView';
 import { AddTradeView } from './components/views/AddTradeView';
 import { AnalyticsView } from './components/views/AnalyticsView';
 import { CalendarView } from './components/views/CalendarView';
-import { PsychologyView } from './components/views/PsychologyView';
 import { MindsetLogsView } from './components/views/MindsetLogsView';
 import { SetupsView } from './components/views/SetupsView';
 import { TradingPlanView } from './components/views/TradingPlanView';
@@ -24,25 +26,21 @@ import { PropFirmView } from './components/views/PropFirmView';
 import { AccountsView } from './components/views/AccountsView';
 import { GoalsView } from './components/views/GoalsView';
 import { SettingsView } from './components/views/SettingsView';
-import { ChatbotView } from './components/views/ChatbotView';
-import { NewsView } from './components/views/NewsView';
-import { AdminConsoleView } from './components/views/AdminConsoleView';
-import { CoachDrawer } from './components/CoachDrawer';
+import { LiquidGlassBackground } from './components/LiquidGlassBackground';
 
-import { repository } from './services/repository';
+import { repository, AccountPurgeState, LoginStatusBanner } from './services/repository';
+import { exportTradesToCSV } from './utils/csvExport';
 import { ActiveView, Trade, Account } from './types';
 import { LayoutDashboard, List, Plus, BarChart3, Calendar, CheckCircle2, AlertCircle, RefreshCw, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import { pageTransitionVariants, SPRING_SNAPPY, EASE_OBSIDIAN } from './utils/motionVariants';
 
 const VALID_VIEWS: ActiveView[] = [
-  'landing',
   'overview',
-  'news',
   'trades',
   'add-trade',
   'analytics',
   'calendar',
-  'psychology',
   'mindset-logs',
   'setups',
   'trading-plan',
@@ -50,26 +48,32 @@ const VALID_VIEWS: ActiveView[] = [
   'prop-firm',
   'accounts',
   'goals',
-  'chatbot',
   'settings',
-  'admin',
 ];
 
 export default function App() {
   const [activeView, setActiveView] = useState<ActiveView>('overview');
   const [selectedTrade, setSelectedTrade] = useState<Trade | null>(null);
-  const [selectedTradeForAudit, setSelectedTradeForAudit] = useState<Trade | null>(null);
-  const [isCoachDrawerOpen, setIsCoachDrawerOpen] = useState(false);
-  const [coachSelectedTrade, setCoachSelectedTrade] = useState<Trade | null>(null);
-  const [coachInitialPrompt, setCoachInitialPrompt] = useState<string | undefined>(undefined);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isAboutModalOpen, setIsAboutModalOpen] = useState(false);
-  const [showReconnectPrompt, setShowReconnectPrompt] = useState(false);
-  const [reconnectReason, setReconnectReason] = useState<string>('');
+  const [isQuickLogOpen, setIsQuickLogOpen] = useState(false);
+  const [isZenMode, setIsZenMode] = useState(false);
+  const [isPrivacyMode, setIsPrivacyMode] = useState<boolean>(() => repository.getPrivacyMode());
   const [toast, setToast] = useState<{ type: 'info' | 'success' | 'error'; message: string } | null>(null);
   const [tradePendingDelete, setTradePendingDelete] = useState<Trade | null>(null);
+  const [editingTrade, setEditingTrade] = useState<Trade | null>(null);
+  const [certificateTrade, setCertificateTrade] = useState<Trade | null>(null);
+  const initialMetadata = repository.getMetadata();
+  const initialSessionKey = initialMetadata.isLoggedIn
+    ? initialMetadata.isGuest
+      ? 'guest'
+      : initialMetadata.uid || initialMetadata.userEmail || 'authenticated'
+    : null;
+  const [showWelcomeSplash, setShowWelcomeSplash] = useState<boolean>(() => Boolean(initialSessionKey));
+  const [isWelcomeHolding, setIsWelcomeHolding] = useState<boolean>(() => Boolean(initialSessionKey));
+  const lastWelcomedSessionRef = useRef<string | null>(initialSessionKey);
 
   // Synchronization refs for popstate and back-button history navigation
   const activeViewRef = useRef<ActiveView>(activeView);
@@ -77,9 +81,6 @@ export default function App() {
 
   const selectedTradeRef = useRef<Trade | null>(selectedTrade);
   selectedTradeRef.current = selectedTrade;
-
-  const isCoachDrawerOpenRef = useRef(isCoachDrawerOpen);
-  isCoachDrawerOpenRef.current = isCoachDrawerOpen;
 
   const isCommandPaletteOpenRef = useRef(isCommandPaletteOpen);
   isCommandPaletteOpenRef.current = isCommandPaletteOpen;
@@ -99,7 +100,6 @@ export default function App() {
 
     // Close transient modals/drawers when navigating views
     if (selectedTradeRef.current) setSelectedTrade(null);
-    if (isCoachDrawerOpenRef.current) setIsCoachDrawerOpen(false);
     if (isCommandPaletteOpenRef.current) setIsCommandPaletteOpen(false);
     if (isAuthModalOpenRef.current) setIsAuthModalOpen(false);
     if (isAboutModalOpenRef.current) setIsAboutModalOpen(false);
@@ -122,17 +122,6 @@ export default function App() {
         `#${activeViewRef.current}?trade=${trade.id}`
       );
     }
-  }, []);
-
-  const handleOpenCoach = useCallback((trade?: Trade | null, prompt?: string) => {
-    setCoachSelectedTrade(trade || null);
-    setCoachInitialPrompt(prompt);
-    setIsCoachDrawerOpen(true);
-    window.history.pushState(
-      { view: activeViewRef.current, drawer: 'coach' },
-      '',
-      `#${activeViewRef.current}?coach=1`
-    );
   }, []);
 
   const handleOpenCommandPalette = useCallback(() => {
@@ -166,10 +155,6 @@ export default function App() {
     // If any modal/drawer is open, back closes it
     if (selectedTradeRef.current) {
       setSelectedTrade(null);
-      return;
-    }
-    if (isCoachDrawerOpenRef.current) {
-      setIsCoachDrawerOpen(false);
       return;
     }
     if (isCommandPaletteOpenRef.current) {
@@ -208,10 +193,6 @@ export default function App() {
       // Priority 1: If any overlay / modal / drawer is open, close it on back
       if (selectedTradeRef.current) {
         setSelectedTrade(null);
-        return;
-      }
-      if (isCoachDrawerOpenRef.current) {
-        setIsCoachDrawerOpen(false);
         return;
       }
       if (isCommandPaletteOpenRef.current) {
@@ -269,10 +250,47 @@ export default function App() {
     }
   }, [theme]);
 
-  const handleAuditTradeWithAi = (trade: Trade) => {
-    setSelectedTradeForAudit(trade);
-    handleNavigateView('chatbot');
-  };
+  const handleTogglePrivacyMode = useCallback(() => {
+    setIsPrivacyMode((prev) => {
+      const next = !prev;
+      repository.setPrivacyMode(next);
+      return next;
+    });
+  }, []);
+
+  // Global keyboard shortcuts: Cmd/Ctrl+K (Command Palette) and F (Zen Focus Mode)
+  useEffect(() => {
+    const handleGlobalShortcuts = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setIsCommandPaletteOpen((prev) => !prev);
+        return;
+      }
+
+      if (
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        e.key.toLowerCase() === 'f' &&
+        !isCommandPaletteOpenRef.current
+      ) {
+        const target = e.target as HTMLElement | null;
+        const tag = target?.tagName?.toLowerCase();
+        const isTyping =
+          tag === 'input' ||
+          tag === 'textarea' ||
+          tag === 'select' ||
+          Boolean(target?.isContentEditable);
+        if (!isTyping) {
+          e.preventDefault();
+          setIsZenMode((prev) => !prev);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleGlobalShortcuts);
+    return () => window.removeEventListener('keydown', handleGlobalShortcuts);
+  }, []);
 
   // Toast timer auto-dismiss
   useEffect(() => {
@@ -295,6 +313,12 @@ export default function App() {
   const [journals, setJournals] = useState(repository.getJournals());
   const [metadata, setMetadata] = useState(repository.getMetadata());
   const [syncStatus, setSyncStatus] = useState(repository.getSyncStatus());
+  const [accountPurgeState, setAccountPurgeState] = useState<AccountPurgeState | null>(() =>
+    repository.getAccountPurgeState()
+  );
+  const [loginStatusBanner, setLoginStatusBanner] = useState<LoginStatusBanner | null>(() =>
+    repository.getLoginStatusBanner()
+  );
 
   useEffect(() => {
     const unsubscribe = repository.subscribe(() => {
@@ -306,31 +330,89 @@ export default function App() {
       setGoals(repository.getGoals());
       setPsychLogs(repository.getPsychologyLogs());
       setJournals(repository.getJournals());
-      const currentMeta = repository.getMetadata();
-      setMetadata(currentMeta);
+      setMetadata(repository.getMetadata());
       setSyncStatus(repository.getSyncStatus());
-      if (currentMeta.needsReconnect) {
-        setShowReconnectPrompt(true);
-        if (currentMeta.reconnectReason) {
-          setReconnectReason(currentMeta.reconnectReason);
-        }
-      }
-    });
-
-    const unsubscribeReconnect = repository.onReconnectRequired((reason, status) => {
-      setShowReconnectPrompt(true);
-      setReconnectReason(reason || `Google Drive authentication required (HTTP ${status || 401})`);
-      setToast({
-        type: 'error',
-        message: 'Google Drive connection requires re-authentication. Please click Reconnect Google Drive.',
-      });
+      setIsPrivacyMode(repository.getPrivacyMode());
+      setAccountPurgeState(repository.getAccountPurgeState());
+      setLoginStatusBanner(repository.getLoginStatusBanner());
     });
 
     return () => {
       unsubscribe();
-      unsubscribeReconnect();
     };
   }, []);
+
+  // Trigger the frosted-glass Welcome Splash on every login or page open/refresh while authenticated
+  const authenticatedSessionKey = metadata.isLoggedIn
+    ? metadata.isGuest
+      ? 'guest'
+      : metadata.uid || metadata.userEmail || 'authenticated'
+    : null;
+
+  useEffect(() => {
+    if (!authenticatedSessionKey) {
+      lastWelcomedSessionRef.current = null;
+      setShowWelcomeSplash(false);
+      setIsWelcomeHolding(false);
+      return;
+    }
+    if (lastWelcomedSessionRef.current !== authenticatedSessionKey) {
+      lastWelcomedSessionRef.current = authenticatedSessionKey;
+      setShowWelcomeSplash(true);
+      setIsWelcomeHolding(true);
+    }
+  }, [authenticatedSessionKey]);
+
+  const handleWelcomeFadeOutStart = useCallback(() => {
+    setIsWelcomeHolding(false);
+  }, []);
+
+  const handleDismissWelcomeSplash = useCallback(() => {
+    setIsWelcomeHolding(false);
+    setShowWelcomeSplash(false);
+  }, []);
+
+  // Show emerald confirmation toast once the Welcome Screen clears after auto-canceling a scheduled deletion
+  useEffect(() => {
+    if (!metadata.isLoggedIn || showWelcomeSplash) return;
+    const restoreNotice = repository.consumePendingRestoreNotice();
+    if (restoreNotice) {
+      setToast({
+        type: 'success',
+        message: restoreNotice,
+      });
+    }
+  }, [metadata, showWelcomeSplash]);
+
+  // Ensure document title always stays cleanly branded as PipVault.
+  useEffect(() => {
+    document.title = 'PipVault. — Precision Trading Journal';
+  }, []);
+
+  // Derive Today's P&L polarity for reactive ambient zenith lighting
+  const isTodayPnLNegative = useMemo(() => {
+    const now = new Date();
+    const todayISO = now.toISOString().split('T')[0];
+    const todayLocal = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(
+      2,
+      '0'
+    )}-${String(now.getDate()).padStart(2, '0')}`;
+
+    const todaySum = trades.reduce((sum, t) => {
+      if (t.deleted) return sum;
+      if (t.accountId && activeAccount?.id && t.accountId !== activeAccount.id) return sum;
+      if (!t.date) return sum;
+      const isToday =
+        t.date === todayISO ||
+        t.date === todayLocal ||
+        t.date.startsWith(todayISO) ||
+        t.date.startsWith(todayLocal);
+      if (!isToday) return sum;
+      return sum + (typeof t.netPnL === 'number' && !isNaN(t.netPnL) ? t.netPnL : 0);
+    }, 0);
+
+    return todaySum < 0;
+  }, [trades, activeAccount?.id]);
 
   const handleSelectAccount = (idOrAccount: string | Account) => {
     const id = typeof idOrAccount === 'string' ? idOrAccount : idOrAccount.id;
@@ -349,6 +431,18 @@ export default function App() {
     setToast({
       type: 'success',
       message: `Trade for ${trade.instrument} saved successfully!`,
+    });
+  };
+
+  const handleUpdateTrade = (updatedTrade: Trade) => {
+    repository.updateTrade(updatedTrade);
+    if (selectedTrade?.id === updatedTrade.id) {
+      setSelectedTrade(updatedTrade);
+    }
+    setEditingTrade(null);
+    setToast({
+      type: 'success',
+      message: `Trade for ${updatedTrade.instrument} updated!`,
     });
   };
 
@@ -399,240 +493,258 @@ export default function App() {
   };
 
   const handleConnectGoogle = async () => {
-    return await repository.loginWithGoogle();
-  };
-
-  const handleReconnectGoogle = async () => {
-    setToast({
-      type: 'info',
-      message: 'Reconnecting Google Drive & Sheets...',
-    });
-    const success = await repository.loginWithGoogle();
-    if (success) {
-      setShowReconnectPrompt(false);
+    const ok = await repository.loginWithGoogle();
+    if (ok) {
+      const meta = repository.getMetadata();
       setToast({
         type: 'success',
-        message: 'Google Drive & Sheets successfully reconnected!',
-      });
-      await repository.syncNow();
-    } else {
-      setToast({
-        type: 'error',
-        message: 'Could not complete Google reconnection. Please try again.',
+        message: `Signed in as ${meta.userName || meta.userEmail || 'Trader'}.`,
       });
     }
+    return ok;
+  };
+
+  const handleSignInWithEmail = async (email: string, password: string) => {
+    const ok = await repository.loginWithEmail(email, password);
+    if (ok) {
+      const meta = repository.getMetadata();
+      setToast({
+        type: 'success',
+        message: `Signed in as ${meta.userName || meta.userEmail || 'Trader'}.`,
+      });
+    }
+    return ok;
+  };
+
+  const handleCreateAccountWithEmail = async (
+    fullName: string,
+    email: string,
+    password: string
+  ) => {
+    const ok = await repository.registerWithEmail(fullName, email, password);
+    if (ok) {
+      const meta = repository.getMetadata();
+      setToast({
+        type: 'success',
+        message: `Welcome to PipVault, ${meta.userName || 'Trader'}.`,
+      });
+    }
+    return ok;
+  };
+
+  const handleResetPassword = async (email: string) => {
+    return repository.sendPasswordReset(email);
   };
 
   const handleLogoutGoogle = async () => {
     await repository.logoutGoogle();
-    setShowReconnectPrompt(false);
+    setSelectedTrade(null);
+    setEditingTrade(null);
+    setCertificateTrade(null);
+    setIsQuickLogOpen(false);
+    setIsCommandPaletteOpen(false);
+    setActiveView('overview');
     setToast({
       type: 'info',
-      message: 'Signed out of Google account.',
+      message: 'Signed out of your PipVault account.',
     });
   };
 
   const handleTriggerSync = async () => {
-    if (!metadata.isLoggedIn) {
+    if (!metadata.isLoggedIn || metadata.isGuest) {
       handleOpenAuthModal();
       return;
     }
 
     setToast({
       type: 'info',
-      message: 'Syncing with Google Sheets & Drive...',
+      message: 'Syncing with Cloud Firestore...',
     });
 
     const res = await repository.syncNow();
     if (res.success) {
       setToast({
         type: 'success',
-        message: res.message || 'All trades, accounts, and backups synced to Google Sheets & Drive!',
+        message: res.message || 'All trades, accounts, and workspace data synced to Cloud Firestore!',
       });
     } else {
       setToast({
         type: 'error',
-        message: res.message || 'Sync encountered an issue. Click to re-authenticate.',
+        message: res.message || 'Cloud sync encountered an issue. Please try again.',
       });
     }
     return res;
   };
 
-  if (metadata.authLoading && !metadata.isLoggedIn) {
+  const handleScheduleAccountDeletion = useCallback(async () => {
+    const res = await repository.scheduleAccountDeletion();
+    if (res.success) {
+      setSelectedTrade(null);
+      setEditingTrade(null);
+      setCertificateTrade(null);
+      setIsQuickLogOpen(false);
+      setIsCommandPaletteOpen(false);
+      setIsAuthModalOpen(false);
+      setIsAboutModalOpen(false);
+      setIsMobileSidebarOpen(false);
+      setActiveView('overview');
+    }
+    return res;
+  }, []);
+
+  if (accountPurgeState) {
     return (
-      <div className="min-h-screen bg-[#0a0a0b] text-[#f5f5f5] flex flex-col items-center justify-center font-sans p-6">
-        <div className="flex flex-col items-center space-y-4 text-center">
-          <div className="w-14 h-14 rounded-2xl bg-neutral-900 border border-neutral-700/80 flex items-center justify-center shadow-2xl shadow-black/80">
-            <RefreshCw className="w-6 h-6 text-emerald-400 animate-spin" />
-          </div>
-          <div>
-            <h2 className="text-xl font-bold tracking-tight text-white">PipVAULT</h2>
-            <p className="text-xs text-neutral-400 mt-1">Restoring verified cloud session...</p>
-          </div>
-        </div>
-      </div>
+      <AccountPurgeOverlay
+        purgeState={accountPurgeState}
+        theme={theme}
+        onReauthGoogle={() => repository.completePendingPurgeWithGoogleReauth()}
+        onReauthPassword={(password) => repository.completePendingPurgeWithPasswordReauth(password)}
+        onSignOutFallback={() => repository.signOutFromPendingPurge()}
+      />
     );
   }
 
   if (!metadata.isLoggedIn) {
     return (
-      <LandingIntroSequence>
-        <LandingPage
-          onSignInWithGoogle={handleConnectGoogle}
-          onExploreAsGuest={() => {
-            repository.updateMetadata({ isLoggedIn: true });
-          }}
-          isLoggedIn={false}
-        />
-      </LandingIntroSequence>
-    );
-  }
-
-  if (activeView === 'landing') {
-    return (
-      <LandingIntroSequence>
-        <LandingPage
-          isLoggedIn={metadata.isLoggedIn}
-          onOpenDashboard={() => handleNavigateView('overview')}
-          onSignInWithGoogle={handleConnectGoogle}
-          onExploreAsGuest={() => {
-            repository.updateMetadata({ isLoggedIn: true });
-            handleNavigateView('overview');
-          }}
-        />
-      </LandingIntroSequence>
+      <LoginGate
+        theme={theme}
+        onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+        onSignInWithGoogle={handleConnectGoogle}
+        onSignInWithEmail={handleSignInWithEmail}
+        onCreateAccountWithEmail={handleCreateAccountWithEmail}
+        onResetPassword={handleResetPassword}
+        statusBanner={loginStatusBanner}
+        onDismissBanner={() => repository.clearLoginStatusBanner()}
+      />
     );
   }
 
   return (
-    <div className={`min-h-screen flex selection:bg-neutral-500 selection:text-white font-sans ${theme === 'dark' ? 'bg-[#0a0a0b] text-[#f5f5f5] dark' : 'bg-[#f8fafc] text-[#0f172a] light'}`}>
-      {/* Real-time Global Sync Toast Notification */}
-      {toast && (
-        <div className="fixed top-20 right-4 sm:right-6 z-50 animate-bounce-short">
-          <div
-            className={`flex items-center gap-3 px-4 py-3 rounded-2xl shadow-2xl border text-xs font-semibold backdrop-blur-lg ${
-              toast.type === 'success'
-                ? 'bg-[#18181b] border-[rgba(34,197,94,0.3)] text-[#22c55e]'
-                : toast.type === 'error'
-                ? 'bg-[#18181b] border-[rgba(239,68,68,0.3)] text-[#ef4444]'
-                : 'bg-[#18181b] border-[rgba(255,255,255,0.12)] text-[#f5f5f5]'
-            }`}
-          >
-            {toast.type === 'success' ? (
-              <CheckCircle2 className="w-4 h-4 text-[#22c55e] flex-shrink-0" />
-            ) : toast.type === 'error' ? (
-              <AlertCircle className="w-4 h-4 text-[#ef4444] flex-shrink-0" />
-            ) : (
-              <RefreshCw className="w-4 h-4 text-[#9ca3af] animate-spin flex-shrink-0" />
-            )}
-            <span>{toast.message}</span>
-            <button
-              onClick={() => setToast(null)}
-              className="p-1 hover:bg-white/10 rounded-lg text-[#9ca3af] hover:text-white transition-colors ml-1"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-      )}
+    <div
+      className={`h-screen overflow-hidden flex flex-col relative isolate selection:bg-emerald-500/30 selection:text-white font-sans ${
+        theme === 'dark' ? 'bg-transparent text-[#f5f7fa] dark' : 'bg-transparent text-[#0f172a] light'
+      }`}
+    >
+      {/* Fixed Moving Emerald & Teal Aurora Background Layer (Always Rendered Behind Welcome Screen & Journal) */}
+      <LiquidGlassBackground
+        theme={theme}
+        isNegativePnL={isTodayPnLNegative}
+        className="!-z-10"
+      />
 
-      {/* Mobile Drawer Backdrop */}
-      {isMobileSidebarOpen && (
-        <div
-          className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-35 md:hidden transition-opacity duration-200"
-          onClick={() => setIsMobileSidebarOpen(false)}
-          aria-hidden="true"
+      {/* Minimalist Translucent Welcome Screen (5s Auto-Fade or Instant Single-Tap Fade-Out) */}
+      {showWelcomeSplash && (
+        <WelcomeSplash
+          key={authenticatedSessionKey || 'welcome'}
+          userName={metadata.userName}
+          cachedFirstName={repository.getCachedFirstName()}
+          isGuest={Boolean(metadata.isGuest)}
+          theme={theme}
+          onFadeOutStart={handleWelcomeFadeOutStart}
+          onComplete={handleDismissWelcomeSplash}
         />
       )}
 
-      {/* High Density Navigation Sidebar */}
-      <Sidebar
+      {/* Dashboard Shell (Crossfades smoothly into view as Welcome Screen dissolves) */}
+      <div
+        className={`flex-1 flex flex-col min-h-0 transition-opacity duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          isWelcomeHolding ? 'opacity-0 pointer-events-none' : 'opacity-100'
+        }`}
+        style={{ willChange: 'opacity' }}
+      >
+      {/* Real-time Global Sync Toast Notification */}
+      <AnimatePresence>
+        {toast && !showWelcomeSplash && (
+          <motion.div
+            key="global-toast"
+            initial={{ opacity: 0, y: -14, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -10, scale: 0.96 }}
+            transition={{ duration: 0.2, ease: EASE_OBSIDIAN }}
+            className="fixed top-20 right-4 sm:right-6 z-50"
+          >
+            <div
+              className={`flex items-center gap-3 px-4 py-3 rounded-2xl shadow-2xl border text-xs font-semibold glass-modal ${
+                toast.type === 'success'
+                  ? 'border-emerald-500/35 text-emerald-400'
+                  : toast.type === 'error'
+                  ? 'border-red-500/35 text-red-400'
+                  : 'border-[rgba(255,255,255,0.12)] text-[#f8fafc]'
+              }`}
+            >
+              {toast.type === 'success' ? (
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0" />
+              ) : toast.type === 'error' ? (
+                <AlertCircle className="w-4 h-4 text-red-400 flex-shrink-0" />
+              ) : (
+                <RefreshCw className="w-4 h-4 text-[#94a3b8] animate-spin flex-shrink-0" />
+              )}
+              <span>{toast.message}</span>
+              <button
+                type="button"
+                onClick={() => setToast(null)}
+                className="p-1 hover:bg-white/10 rounded-lg text-[#94a3b8] hover:text-white transition-colors ml-1 cursor-pointer"
+                aria-label="Dismiss notification"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Fixed Top Header Bar (Brand + Account Left · 5-Item Nav Dock Center · Utilities Right) */}
+      <TopBar
         activeView={activeView}
         setActiveView={handleNavigateView}
         accounts={accounts}
         activeAccount={activeAccount}
         onSelectAccount={handleSelectAccount}
-        metadata={metadata}
         syncStatus={syncStatus}
-        isMobileOpen={isMobileSidebarOpen}
-        onCloseMobile={() => setIsMobileSidebarOpen(false)}
+        metadata={metadata}
+        theme={theme}
+        setTheme={setTheme}
+        isZenMode={isZenMode}
+        onToggleZenMode={() => setIsZenMode((prev) => !prev)}
+        onOpenQuickLog={() => setIsQuickLogOpen(true)}
+        onOpenCommandPalette={handleOpenCommandPalette}
+        onToggleMobileSidebar={() => setIsMobileSidebarOpen(!isMobileSidebarOpen)}
         onOpenAuthModal={handleOpenAuthModal}
-        onOpenAboutModal={handleOpenAboutModal}
-        onTriggerSync={handleTriggerSync}
         onConnectGoogle={handleConnectGoogle}
+        onLogoutGoogle={handleLogoutGoogle}
+        onTriggerSync={handleTriggerSync}
       />
 
-      {/* Main Content Workspace */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-x-hidden">
-        {/* Reconnect Google Drive Prompt Banner */}
-        {(showReconnectPrompt || metadata.needsReconnect) && (
-          <div
-            id="reconnect-google-drive-banner"
-            className="bg-amber-950/90 border-b border-amber-500/40 px-4 py-2.5 text-xs text-amber-200 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-40 backdrop-blur-md shadow-lg shadow-black/40"
-          >
-            <div className="flex items-center gap-2.5 min-w-0 flex-1">
-              <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 animate-pulse" />
-              <div className="truncate">
-                <strong className="text-amber-300 mr-1.5">Action Required:</strong>
-                <span>
-                  {reconnectReason ||
-                    metadata.reconnectReason ||
-                    'Google Drive session requires re-authentication (HTTP 401/424). Reconnect to continue syncing.'}
-                </span>
-              </div>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                id="banner-reconnect-google-btn"
-                onClick={handleReconnectGoogle}
-                className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 active:scale-95 text-black font-bold rounded-lg text-xs transition-all flex items-center gap-1.5 shadow-sm cursor-pointer"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-                Reconnect Google Drive
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowReconnectPrompt(false);
-                  repository.clearReconnectRequired();
-                }}
-                className="p-1 text-amber-400/70 hover:text-amber-200 rounded transition-colors cursor-pointer"
-                title="Dismiss prompt"
-                aria-label="Dismiss banner"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        )}
+      {/* Symmetrical Fixed Left & Right Vertical Navigation Rails + Mobile Drawer */}
+      <CommandRails
+        activeView={activeView}
+        isAboutModalOpen={isAboutModalOpen}
+        isZenMode={isZenMode}
+        onNavigate={handleNavigateView}
+        onOpenAboutModal={handleOpenAboutModal}
+        isMobileDrawerOpen={isMobileSidebarOpen}
+        onCloseMobileDrawer={() => setIsMobileSidebarOpen(false)}
+      />
 
-        {/* Top Header Bar */}
-        <TopBar
-          activeView={activeView}
-          setActiveView={handleNavigateView}
-          accounts={accounts}
-          activeAccount={activeAccount}
-          onSelectAccount={handleSelectAccount}
-          syncStatus={syncStatus}
-          metadata={metadata}
-          theme={theme}
-          setTheme={setTheme}
-          onOpenCommandPalette={handleOpenCommandPalette}
-          onToggleMobileSidebar={() => setIsMobileSidebarOpen(!isMobileSidebarOpen)}
-          onOpenAuthModal={handleOpenAuthModal}
-          onTriggerSync={handleTriggerSync}
-        />
-
-        {/* View Component Renderer with Page Transitions */}
-        <main className="flex-1 overflow-y-auto pb-24 md:pb-12">
+      {/* Independently Scrollable Centered Main Workspace Area */}
+      <main
+        className={`flex-1 overflow-y-auto pt-16 pb-24 md:pb-10 relative z-10 ${
+          isZenMode ? 'lg:px-6' : 'lg:px-[88px]'
+        }`}
+      >
+        <div
+          className={`w-full mx-auto ${
+            isZenMode ? 'max-w-[1440px]' : 'max-w-[1260px]'
+          }`}
+        >
           <AnimatePresence mode="wait">
             <motion.div
               key={activeView}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              transition={{ duration: 0.2, ease: 'easeOut' }}
+              variants={pageTransitionVariants}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              style={{ willChange: 'transform, opacity' }}
               className="w-full"
             >
               {activeView === 'overview' && (
@@ -640,11 +752,21 @@ export default function App() {
                   trades={trades}
                   account={activeAccount}
                   psychLogs={psychLogs}
+                  journals={journals}
+                  isPrivacyMode={isPrivacyMode}
+                  onTogglePrivacyMode={handleTogglePrivacyMode}
+                  onAddQuickNote={(entry) => {
+                    repository.addJournalEntry(entry);
+                    setToast({
+                      type: 'success',
+                      message: 'Quick note saved to journal.',
+                    });
+                  }}
+                  onDeleteQuickNote={(id) => repository.deleteJournalEntry(id)}
                   onSelectTrade={handleSelectTrade}
                   onNavigateAddTrade={() => handleNavigateView('add-trade')}
                   onNavigateTrades={() => handleNavigateView('trades')}
-                  onNavigatePsychology={() => handleNavigateView('psychology')}
-                  onAskCoach={handleOpenCoach}
+                  hideFloatingActions={showWelcomeSplash}
                 />
               )}
 
@@ -652,6 +774,8 @@ export default function App() {
                 <TradesView
                   trades={trades}
                   onSelectTrade={handleSelectTrade}
+                  onEditTrade={(t) => setEditingTrade(t)}
+                  onOpenCertificate={(t) => setCertificateTrade(t)}
                   onNavigateAddTrade={() => handleNavigateView('add-trade')}
                   onDeleteTrade={handleDeleteTrade}
                   onBulkDeleteTrades={(ids) => {
@@ -661,33 +785,6 @@ export default function App() {
                       message: `Deleted ${ids.length} trades.`,
                     });
                   }}
-                  onAuditTradeWithAi={handleAuditTradeWithAi}
-                  onAskCoach={handleOpenCoach}
-                />
-              )}
-
-              {activeView === 'chatbot' && (
-                <ChatbotView
-                  trades={trades}
-                  account={activeAccount}
-                  activeAccount={activeAccount}
-                  plan={plan}
-                  tradingPlan={plan}
-                  psychLogs={psychLogs}
-                  psychologyLogs={psychLogs}
-                  journals={journals}
-                  journalEntries={journals}
-                  selectedTradeForAudit={selectedTradeForAudit}
-                  initialSelectedTrade={selectedTradeForAudit}
-                  onClearSelectedTrade={() => setSelectedTradeForAudit(null)}
-                  onSelectTradeForAudit={(t) => setSelectedTradeForAudit(t)}
-                />
-              )}
-
-              {activeView === 'news' && (
-                <NewsView
-                  onNavigateAddTrade={() => handleNavigateView('add-trade')}
-                  onAskCoach={(prompt) => handleOpenCoach(null, prompt)}
                 />
               )}
 
@@ -703,7 +800,6 @@ export default function App() {
                   onSignInWithGoogle={handleConnectGoogle}
                   onCreateTradingAccount={(acc) => repository.addAccount(acc)}
                   onSelectAccount={handleSelectAccount}
-                  onAskCoach={handleOpenCoach}
                 />
               )}
 
@@ -720,16 +816,6 @@ export default function App() {
                 <CalendarView
                   trades={trades}
                   onSelectTrade={handleSelectTrade}
-                />
-              )}
-
-              {activeView === 'psychology' && (
-                <PsychologyView
-                  trades={trades}
-                  activeAccount={activeAccount}
-                  accounts={accounts}
-                  onSelectAccount={handleSelectAccount}
-                  onNavigateAddTrade={() => handleNavigateView('add-trade')}
                 />
               )}
 
@@ -797,78 +883,108 @@ export default function App() {
               {activeView === 'settings' && (
                 <SettingsView
                   metadata={metadata}
+                  trades={trades}
                   onUpdateProfile={(name, avatar) => repository.updateProfile(name, avatar)}
                   onExportData={() => repository.exportData()}
+                  onExportTradesCsv={() => {
+                    const res = exportTradesToCSV(trades);
+                    setToast({
+                      type: 'success',
+                      message: `Exported ${res.count} trade${res.count === 1 ? '' : 's'} to CSV (${res.filename})`,
+                    });
+                  }}
                   onImportData={(json) => repository.importData(json)}
                   onResetData={() => repository.resetToSampleData()}
                   onTriggerSync={() => repository.syncNow()}
                   onOpenAuthModal={() => setIsAuthModalOpen(true)}
+                  onScheduleAccountDeletion={handleScheduleAccountDeletion}
                   theme={theme}
                   setTheme={setTheme}
                 />
               )}
-
-              {activeView === 'admin' && (
-                <AdminConsoleView
-                  metadata={metadata}
-                  onTriggerSync={handleTriggerSync}
-                />
-              )}
             </motion.div>
           </AnimatePresence>
-        </main>
-      </div>
+        </div>
+      </main>
 
-      {/* Mobile Bottom Navigation Bar */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-[#131315]/95 backdrop-blur-md border-t border-[rgba(255,255,255,0.08)] px-3 py-2 z-40 flex items-center justify-around shadow-2xl">
-        <button
-          onClick={() => handleNavigateView('overview')}
-          className={`flex flex-col items-center gap-1 p-1.5 transition-colors cursor-pointer ${
-            activeView === 'overview' ? 'text-white font-bold' : 'text-[#9ca3af]'
-          }`}
-        >
-          <LayoutDashboard className="w-5 h-5" />
-          <span className="text-[10px]">Home</span>
-        </button>
+      {/* Mobile Floating Obsidian Glass Dock */}
+      {!showWelcomeSplash && (
+      <nav
+        aria-label="Mobile Navigation"
+        className="md:hidden fixed bottom-3 left-3 right-3 h-14 glass-modal rounded-2xl px-2 z-40 flex items-center justify-around"
+      >
+        {(
+          [
+            { id: 'overview', label: 'Home', icon: LayoutDashboard },
+            { id: 'trades', label: 'Trades', icon: List },
+          ] as const
+        ).map((tab) => {
+          const Icon = tab.icon;
+          const isActive = activeView === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => handleNavigateView(tab.id)}
+              className={`relative flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition-colors cursor-pointer ${
+                isActive ? 'text-white font-semibold' : 'text-[#94a3b8]'
+              }`}
+            >
+              {isActive && (
+                <motion.div
+                  layoutId="mobile-dock-active"
+                  className="absolute inset-0 rounded-xl glass-pill-indicator -z-10"
+                  transition={SPRING_SNAPPY}
+                />
+              )}
+              <Icon className={`w-4 h-4 ${isActive ? 'text-emerald-400' : ''}`} />
+              <span className="text-[10px]">{tab.label}</span>
+            </button>
+          );
+        })}
 
-        <button
-          onClick={() => handleNavigateView('trades')}
-          className={`flex flex-col items-center gap-1 p-1.5 transition-colors cursor-pointer ${
-            activeView === 'trades' ? 'text-white font-bold' : 'text-[#9ca3af]'
-          }`}
-        >
-          <List className="w-5 h-5" />
-          <span className="text-[10px]">Trades</span>
-        </button>
-
-        {/* Prominent Plus Button */}
-        <button
+        {/* Elevated Center Add Trade Action */}
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.92 }}
           onClick={() => handleNavigateView('add-trade')}
-          className="flex flex-col items-center justify-center w-12 h-12 rounded-full bg-[#e5e5e5] text-[#0a0a0b] shadow-lg shadow-black/40 -mt-5 transform active:scale-95 transition-all cursor-pointer"
+          aria-label="Add Trade"
+          className="flex items-center justify-center w-11 h-11 rounded-2xl btn-primary-obsidian shadow-xl -mt-3 cursor-pointer"
         >
-          <Plus className="w-6 h-6" />
-        </button>
+          <Plus className="w-5 h-5" />
+        </motion.button>
 
-        <button
-          onClick={() => handleNavigateView('analytics')}
-          className={`flex flex-col items-center gap-1 p-1.5 transition-colors cursor-pointer ${
-            activeView === 'analytics' ? 'text-white font-bold' : 'text-[#9ca3af]'
-          }`}
-        >
-          <BarChart3 className="w-5 h-5" />
-          <span className="text-[10px]">Analytics</span>
-        </button>
-
-        <button
-          onClick={() => handleNavigateView('calendar')}
-          className={`flex flex-col items-center gap-1 p-1.5 transition-colors cursor-pointer ${
-            activeView === 'calendar' ? 'text-white font-bold' : 'text-[#9ca3af]'
-          }`}
-        >
-          <Calendar className="w-5 h-5" />
-          <span className="text-[10px]">Calendar</span>
-        </button>
+        {(
+          [
+            { id: 'analytics', label: 'Analytics', icon: BarChart3 },
+            { id: 'calendar', label: 'Calendar', icon: Calendar },
+          ] as const
+        ).map((tab) => {
+          const Icon = tab.icon;
+          const isActive = activeView === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => handleNavigateView(tab.id)}
+              className={`relative flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition-colors cursor-pointer ${
+                isActive ? 'text-white font-semibold' : 'text-[#94a3b8]'
+              }`}
+            >
+              {isActive && (
+                <motion.div
+                  layoutId="mobile-dock-active"
+                  className="absolute inset-0 rounded-xl glass-pill-indicator -z-10"
+                  transition={SPRING_SNAPPY}
+                />
+              )}
+              <Icon className={`w-4 h-4 ${isActive ? 'text-emerald-400' : ''}`} />
+              <span className="text-[10px]">{tab.label}</span>
+            </button>
+          );
+        })}
       </nav>
+      )}
 
       {/* Auth Modal */}
       <AuthModal
@@ -886,58 +1002,80 @@ export default function App() {
         onClose={() => setIsAboutModalOpen(false)}
       />
 
-      {/* Command Palette Modal */}
-      <CommandPalette
-        isOpen={isCommandPaletteOpen}
-        onClose={() => setIsCommandPaletteOpen(false)}
-        trades={trades}
+      {/* Quick-Log Trade Floating Overlay */}
+      <QuickLogTradeModal
+        isOpen={isQuickLogOpen}
+        onClose={() => setIsQuickLogOpen(false)}
+        account={activeAccount}
+        accounts={accounts}
         setups={setups}
-        journals={journals}
-        onSelectView={(v) => handleNavigateView(v)}
-        onSelectTrade={handleSelectTrade}
+        onSaveTrade={handleSaveTrade}
+        onOpenFullForm={() => handleNavigateView('add-trade')}
       />
 
-      {/* Trade Detail Modal */}
-      {selectedTrade && (
-        <TradeDetailModal
-          trade={selectedTrade}
-          onClose={() => setSelectedTrade(null)}
-          onDelete={handleDeleteTrade}
-          onEdit={(t) => {
-            repository.updateTrade(t);
-            setSelectedTrade(t);
-          }}
-          onAuditWithAi={(t) => {
-            setSelectedTrade(null);
-            handleAuditTradeWithAi(t);
-          }}
-          onAskCoach={(t) => {
-            setSelectedTrade(null);
-            handleOpenCoach(t, 'Audit my execution and risk on this trade.');
-          }}
-        />
-      )}
+      {/* Command Palette Modal */}
+      <AnimatePresence>
+        {isCommandPaletteOpen && (
+          <CommandPalette
+            isOpen={isCommandPaletteOpen}
+            onClose={() => setIsCommandPaletteOpen(false)}
+            trades={trades}
+            accounts={accounts}
+            activeAccount={activeAccount}
+            setups={setups}
+            journals={journals}
+            isPrivacyMode={isPrivacyMode}
+            isZenMode={isZenMode}
+            theme={theme}
+            onSelectView={(v) => handleNavigateView(v)}
+            onSelectTrade={handleSelectTrade}
+            onSelectAccount={handleSelectAccount}
+            onTogglePrivacyMode={handleTogglePrivacyMode}
+            onToggleZenMode={() => setIsZenMode((prev) => !prev)}
+            onTriggerSync={handleTriggerSync}
+            onOpenQuickLog={() => setIsQuickLogOpen(true)}
+            onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+          />
+        )}
+      </AnimatePresence>
 
-      {/* Slide-In AI Trading Coach Drawer */}
-      <CoachDrawer
-        isOpen={isCoachDrawerOpen}
-        onClose={() => {
-          setIsCoachDrawerOpen(false);
-          setCoachInitialPrompt(undefined);
-        }}
-        selectedTrade={coachSelectedTrade}
-        trades={trades}
-        activeAccount={activeAccount}
-        tradingPlan={plan}
-        psychologyLogs={psychLogs}
-        journalEntries={journals}
-        onSelectTrade={(t) => setCoachSelectedTrade(t)}
-        onOpenFullView={() => {
-          setIsCoachDrawerOpen(false);
-          setSelectedTradeForAudit(coachSelectedTrade);
-          handleNavigateView('chatbot');
-        }}
-        initialPrompt={coachInitialPrompt}
+      {/* Trade Detail Modal */}
+      <AnimatePresence>
+        {selectedTrade && (
+          <TradeDetailModal
+            key={selectedTrade.id}
+            trade={selectedTrade}
+            onClose={() => setSelectedTrade(null)}
+            onDelete={handleDeleteTrade}
+            onOpenEditModal={(t) => setEditingTrade(t)}
+            onOpenCertificate={(t) => setCertificateTrade(t)}
+            onEdit={(t) => {
+              repository.updateTrade(t);
+              setSelectedTrade(t);
+            }}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* Edit Logged Trade Modal */}
+      <EditTradeModal
+        trade={editingTrade}
+        accounts={accounts}
+        setups={setups}
+        onClose={() => setEditingTrade(null)}
+        onSave={handleUpdateTrade}
+        onOpenCertificate={(t) => setCertificateTrade(t)}
+      />
+
+      {/* Editorial 16:9 Trade Certificate (Share Card) Generator Modal */}
+      <TradeCertificateModal
+        trade={certificateTrade}
+        accountBalance={activeAccount?.currentBalance}
+        userName={metadata.userName}
+        userEmail={metadata.userEmail}
+        userAvatar={metadata.userAvatar}
+        onClose={() => setCertificateTrade(null)}
+        onNotify={(message, type) => setToast({ type, message })}
       />
 
       {/* Confirmation Modal for Trade Deletion */}
@@ -960,6 +1098,7 @@ export default function App() {
         onConfirm={handleConfirmDeleteTrade}
         onCancel={() => setTradePendingDelete(null)}
       />
+      </div>
     </div>
   );
 }

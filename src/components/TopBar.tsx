@@ -2,22 +2,23 @@ import React, { useState, useRef, useEffect } from 'react';
 import {
   Search,
   Plus,
-  HardDrive,
-  RefreshCw,
   CheckCircle2,
-  AlertCircle,
   Sun,
   Moon,
   Menu,
   LogIn,
-  UserCheck,
-  Cloud,
-  CloudOff,
+  LogOut,
   ChevronDown,
   Wallet,
+  Maximize2,
+  Minimize2,
+  RefreshCw,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ActiveView, Account, SyncStatus, AppMetadata } from '../types';
+import { PipVaultLogo } from './PipVaultLogo';
+import { PRIMARY_TOP_NAV } from './CommandRails';
+import { EASE_OBSIDIAN, SPRING_SNAPPY } from '../utils/motionVariants';
 
 interface TopBarProps {
   activeView: ActiveView;
@@ -29,32 +30,25 @@ interface TopBarProps {
   metadata: AppMetadata;
   theme?: 'dark' | 'light';
   setTheme?: (theme: 'dark' | 'light') => void;
+  isZenMode?: boolean;
+  onToggleZenMode?: () => void;
+  onOpenQuickLog?: () => void;
   onOpenCommandPalette: () => void;
   onToggleMobileSidebar?: () => void;
   onOpenAuthModal?: () => void;
+  onConnectGoogle?: () => Promise<boolean>;
+  onLogoutGoogle?: () => Promise<void>;
   onTriggerSync?: () => void;
 }
 
-const VIEW_TITLES: Record<ActiveView, string> = {
-  landing: 'Landing Page',
-  overview: 'Overview',
-  news: 'Economic News & Macro Calendar',
-  trades: 'Trades Log',
-  'add-trade': 'Add Trade',
-  analytics: 'Performance Analytics',
-  calendar: 'Trading Calendar',
-  psychology: 'Psychology Analytics',
-  'mindset-logs': 'Daily Mindset Logs',
-  setups: 'Playbook Setups',
-  'trading-plan': 'Trading Plan Rules',
-  journal: 'Trading Journal',
-  'prop-firm': 'Prop Firm Mode',
-  accounts: 'Trading Accounts',
-  goals: 'Goals Tracker',
-  chatbot: 'PipVAULT AI Coach',
-  settings: 'Settings',
-  admin: 'Developer & Admin Diagnostics Console',
-};
+function getUserInitials(name?: string, email?: string): string {
+  const source = (name || '').trim() || (email ? email.split('@')[0] : '') || 'T';
+  const parts = source.split(/[\s._-]+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  }
+  return source.slice(0, 2).toUpperCase();
+}
 
 export const TopBar: React.FC<TopBarProps> = ({
   activeView,
@@ -66,33 +60,95 @@ export const TopBar: React.FC<TopBarProps> = ({
   metadata,
   theme = 'dark',
   setTheme,
+  isZenMode = false,
+  onToggleZenMode,
+  onOpenQuickLog,
   onOpenCommandPalette,
   onToggleMobileSidebar,
   onOpenAuthModal,
+  onConnectGoogle,
+  onLogoutGoogle,
   onTriggerSync,
 }) => {
   const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false);
+  const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
+  const [avatarLoadError, setAvatarLoadError] = useState(false);
+  const [isSigningOut, setIsSigningOut] = useState(false);
+  const [isSigningInFromMenu, setIsSigningInFromMenu] = useState(false);
+
   const accountMenuRef = useRef<HTMLDivElement>(null);
+  const profileMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setAvatarLoadError(false);
+  }, [metadata.userAvatar]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (accountMenuRef.current && !accountMenuRef.current.contains(event.target as Node)) {
         setIsAccountMenuOpen(false);
       }
+      if (profileMenuRef.current && !profileMenuRef.current.contains(event.target as Node)) {
+        setIsProfileMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsAccountMenuOpen(false);
+        setIsProfileMenuOpen(false);
+      }
     };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
+
+  const displayName = metadata.isGuest
+    ? 'Guest Mode'
+    : metadata.userName?.trim() || metadata.userEmail?.split('@')[0] || 'Trader';
+  const initials = getUserInitials(metadata.userName, metadata.userEmail);
+  const hasValidPhoto = Boolean(metadata.userAvatar && !avatarLoadError);
+
+  const handleSignOutClick = async () => {
+    if (!onLogoutGoogle) return;
+    setIsSigningOut(true);
+    try {
+      await onLogoutGoogle();
+    } finally {
+      setIsSigningOut(false);
+      setIsProfileMenuOpen(false);
+    }
+  };
+
+  const handleSignInFromMenu = async () => {
+    if (!onConnectGoogle) {
+      setIsProfileMenuOpen(false);
+      onOpenAuthModal?.();
+      return;
+    }
+    setIsSigningInFromMenu(true);
+    try {
+      const ok = await onConnectGoogle();
+      if (ok) {
+        setIsProfileMenuOpen(false);
+      }
+    } finally {
+      setIsSigningInFromMenu(false);
+    }
+  };
 
   return (
     <header
       id="app-topbar-header"
-      className="relative min-h-16 bg-[#0a0a0b]/95 backdrop-blur-md border-b border-[rgba(255,255,255,0.08)] px-2.5 sm:px-4 lg:px-6 flex items-center justify-between gap-2 sm:gap-3 sticky top-0 z-30 font-sans select-none overflow-visible transition-colors"
+      className="fixed top-0 inset-x-0 h-16 obsidian-topbar px-3 sm:px-4 lg:px-5 grid grid-cols-[1fr_auto] lg:grid-cols-[1fr_auto_1fr] items-center gap-2.5 sm:gap-3 z-40 font-sans select-none overflow-visible"
     >
-      {/* Mobile Hamburger + Account Selector Container */}
+      {/* ZONE 1 (Top-Left): Mobile Drawer Trigger + PipVault. Brand + Account Selector */}
       <div
         id="topbar-left-section"
-        className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 flex-1 max-w-[55%] sm:max-w-none overflow-visible"
+        className="flex items-center gap-2 sm:gap-3 min-w-0 justify-start overflow-visible"
       >
         {onToggleMobileSidebar && (
           <motion.button
@@ -100,19 +156,35 @@ export const TopBar: React.FC<TopBarProps> = ({
             type="button"
             id="topbar-mobile-menu-btn"
             onClick={onToggleMobileSidebar}
-            className="h-9 w-9 md:hidden flex items-center justify-center text-[#9ca3af] hover:text-white rounded-xl bg-[#1f1f23] border border-[rgba(255,255,255,0.08)] hover:bg-[#26262b] transition-colors flex-shrink-0 cursor-pointer"
-            title="Open Menu"
+            className="h-9 w-9 lg:hidden flex items-center justify-center text-[#8B989E] hover:text-[#F8FAFC] rounded-xl bg-white/[0.03] border border-white/[0.06] hover:bg-white/[0.06] transition-colors flex-shrink-0 cursor-pointer"
+            title="Open Navigation"
             aria-label="Toggle Navigation"
           >
-            <Menu className="w-4.5 h-4.5" />
+            <Menu className="w-4 h-4" />
           </motion.button>
         )}
 
-        {/* Account Selector Pill in TopBar */}
+        <motion.button
+          type="button"
+          whileHover={{ scale: 1.02 }}
+          whileTap={{ scale: 0.98 }}
+          onClick={() => setActiveView('overview')}
+          className="flex items-center cursor-pointer shrink-0 rounded-lg focus-visible:outline-none"
+          title="PipVault Overview"
+        >
+          <PipVaultLogo size="md" showWordmark />
+        </motion.button>
+
+        <span
+          className="hidden sm:block h-4 w-px bg-[rgba(255,255,255,0.09)] shrink-0"
+          aria-hidden="true"
+        />
+
+        {/* Account Switcher */}
         {accounts.length > 0 && onSelectAccount ? (
           <div
             id="topbar-account-dropdown-container"
-            className="relative min-w-0 flex-1 max-w-[150px] xs:max-w-[190px] sm:max-w-[230px] md:max-w-[270px] z-40"
+            className="relative min-w-0 max-w-[140px] sm:max-w-[200px] xl:max-w-[230px] z-40"
             ref={accountMenuRef}
           >
             <motion.button
@@ -121,62 +193,64 @@ export const TopBar: React.FC<TopBarProps> = ({
               id="topbar-account-selector-btn"
               onClick={(e) => {
                 e.stopPropagation();
+                setIsProfileMenuOpen(false);
                 setIsAccountMenuOpen((prev) => !prev);
               }}
-              className="h-9 w-full flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 rounded-xl bg-[#1f1f23] border border-[rgba(255,255,255,0.08)] hover:border-[rgba(255,255,255,0.15)] active:bg-[#26262b] text-[#f5f5f5] text-xs font-semibold transition-all shadow-sm min-w-0 cursor-pointer"
+              className="h-9 w-full flex items-center gap-2 px-2.5 sm:px-3 rounded-xl bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.06] hover:border-white/[0.12] text-[#F8FAFC] text-xs font-medium transition-colors min-w-0 cursor-pointer"
             >
-              <Wallet className="w-3.5 h-3.5 text-[#9ca3af] flex-shrink-0" />
-              <span className="truncate flex-1 text-left">{activeAccount?.name || 'Primary Account'}</span>
-              <span className="text-[10px] text-[#9ca3af] font-mono hidden xl:inline shrink-0">
-                {activeAccount?.currency || 'USD'} {(activeAccount?.initialBalance || 0).toLocaleString()}
+              <Wallet className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" />
+              <span className="truncate flex-1 text-left font-semibold">
+                {activeAccount?.name || 'Primary Account'}
               </span>
               <ChevronDown
-                className={`w-3.5 h-3.5 text-[#9ca3af] flex-shrink-0 transition-transform duration-200 ${
+                className={`w-3.5 h-3.5 text-[#94a3b8] flex-shrink-0 transition-transform duration-200 ${
                   isAccountMenuOpen ? 'rotate-180' : ''
                 }`}
               />
             </motion.button>
 
-            {/* Dropdown Menu */}
             <AnimatePresence>
               {isAccountMenuOpen && (
                 <motion.div
-                  initial={{ opacity: 0, y: -6, scale: 0.96 }}
+                  initial={{ opacity: 0, y: -6, scale: 0.97 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -6, scale: 0.96 }}
-                  transition={{ duration: 0.15, ease: 'easeOut' }}
-                  className="absolute left-0 top-full mt-1.5 w-60 sm:w-72 glass-card rounded-xl shadow-2xl overflow-hidden py-1.5 z-50"
+                  exit={{ opacity: 0, y: -6, scale: 0.97 }}
+                  transition={{ duration: 0.18, ease: EASE_OBSIDIAN }}
+                  style={{ willChange: 'transform, opacity' }}
+                  className="absolute left-0 top-full mt-2 w-64 sm:w-72 glass-modal rounded-2xl overflow-hidden py-1.5 z-50"
                 >
-                  <div className="px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-[#9ca3af] border-b border-[rgba(255,255,255,0.08)]">
-                    Switch Account
+                  <div className="px-3.5 py-2 text-[11px] font-medium text-[#94a3b8] border-b border-[rgba(255,255,255,0.07)]">
+                    Switch Trading Account
                   </div>
-                  <div className="max-h-56 overflow-y-auto py-1">
-                    {accounts.map((acc) => (
-                      <motion.button
-                        whileHover={{ x: 2 }}
-                        key={acc.id}
-                        type="button"
-                        onClick={() => {
-                          onSelectAccount(acc);
-                          setIsAccountMenuOpen(false);
-                        }}
-                        className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between gap-2 hover:bg-[#1f1f23] transition-colors ${
-                          acc.id === activeAccount?.id
-                            ? 'bg-[#1f1f23] text-white font-bold'
-                            : 'text-[#9ca3af] font-medium hover:text-white'
-                        }`}
-                      >
-                        <div className="truncate">
-                          <div className="truncate text-[#f5f5f5]">{acc.name}</div>
-                          <div className="text-[10px] text-[#9ca3af] font-normal">
-                            {acc.type} • {acc.currency} {acc.initialBalance.toLocaleString()}
+                  <div className="max-h-60 overflow-y-auto py-1">
+                    {accounts.map((acc) => {
+                      const isSelected = acc.id === activeAccount?.id;
+                      return (
+                        <button
+                          key={acc.id}
+                          type="button"
+                          onClick={() => {
+                            onSelectAccount(acc);
+                            setIsAccountMenuOpen(false);
+                          }}
+                          className={`w-full text-left px-3.5 py-2.5 text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                            isSelected
+                              ? 'bg-white/[0.06] text-white font-semibold'
+                              : 'text-[#94a3b8] hover:bg-white/[0.04] hover:text-white'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="truncate text-[#f5f7fa]">{acc.name}</div>
+                            <div className="text-[11px] text-[#94a3b8] font-mono tabular-nums mt-0.5">
+                              {acc.type} · {acc.currency} {acc.initialBalance.toLocaleString()}
+                            </div>
                           </div>
-                        </div>
-                        {acc.id === activeAccount?.id && (
-                          <CheckCircle2 className="w-3.5 h-3.5 text-white flex-shrink-0" />
-                        )}
-                      </motion.button>
-                    ))}
+                          {isSelected && (
+                            <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0" />
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
                 </motion.div>
               )}
@@ -184,203 +258,327 @@ export const TopBar: React.FC<TopBarProps> = ({
           </div>
         ) : (
           <motion.button
-            whileTap={{ scale: 0.96 }}
+            whileTap={{ scale: 0.97 }}
             type="button"
             onClick={() => setActiveView('accounts')}
-            className="h-9 flex items-center gap-1.5 px-3 rounded-xl bg-[#1f1f23] border border-dashed border-[rgba(255,255,255,0.15)] hover:border-[rgba(255,255,255,0.3)] text-[#9ca3af] hover:text-white text-xs font-semibold transition-all shadow-sm cursor-pointer shrink-0"
-            title="Create your first trading account"
+            className="h-9 flex items-center gap-1.5 px-3 rounded-xl bg-white/[0.03] border border-dashed border-white/[0.14] hover:border-white/[0.26] text-[#8B989E] hover:text-[#F8FAFC] text-xs font-medium transition-colors cursor-pointer shrink-0 whitespace-nowrap"
           >
-            <Plus className="w-3.5 h-3.5 text-[#9ca3af]" />
+            <Plus className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Add Account</span>
           </motion.button>
         )}
       </div>
 
-      {/* Center / Right controls with robust flex spacing */}
-      <div id="topbar-right-controls" className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0 ml-auto">
+      {/* ZONE 2 (Top-Center): Centered Primary 5-Item Navigation Pill Dock */}
+      <nav
+        aria-label="Primary Navigation"
+        className="hidden lg:flex items-center justify-center"
+      >
+        <div className="command-dock inline-flex items-center gap-1 p-1 rounded-2xl">
+          {PRIMARY_TOP_NAV.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeView === item.id;
+            return (
+              <motion.button
+                key={item.id}
+                type="button"
+                whileTap={{ scale: 0.97 }}
+                onClick={() => setActiveView(item.id as ActiveView)}
+                aria-current={isActive ? 'page' : undefined}
+                className={`relative flex items-center gap-2 px-3 xl:px-3.5 py-2 rounded-xl text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 z-10 ${
+                  isActive
+                    ? 'text-white font-semibold'
+                    : 'text-[#94a3b8] hover:text-white hover:bg-white/[0.035]'
+                }`}
+              >
+                {isActive && (
+                  <motion.div
+                    layoutId="command-top-active-pill"
+                    className="absolute inset-0 rounded-xl command-active-pill -z-10"
+                    transition={SPRING_SNAPPY}
+                  />
+                )}
+                <Icon
+                  className={`w-3.5 h-3.5 shrink-0 transition-colors ${
+                    isActive ? 'text-emerald-400' : 'text-[#7c8aa0]'
+                  }`}
+                />
+                <span>{item.label}</span>
+              </motion.button>
+            );
+          })}
+        </div>
+      </nav>
+
+      {/* ZONE 3 (Top-Right): Utility Controls (Search ⌘K, Theme Toggle, Zen, Dynamic Profile Dropdown, + Add Trade) */}
+      <div
+        id="topbar-right-controls"
+        className="flex items-center justify-end gap-1.5 sm:gap-2 flex-shrink-0"
+      >
         {/* Command Palette Trigger */}
         <motion.button
-          whileHover={{ scale: 1.02 }}
-          whileTap={{ scale: 0.98 }}
+          whileTap={{ scale: 0.97 }}
+          type="button"
           id="topbar-search-trigger-btn"
           onClick={onOpenCommandPalette}
           title="Search trades & shortcuts (⌘K)"
-          className="h-9 w-9 sm:w-auto flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 px-0 sm:px-2.5 md:px-3 rounded-xl bg-[#1f1f23] border border-[rgba(255,255,255,0.08)] hover:border-[rgba(255,255,255,0.15)] text-[#9ca3af] hover:text-white text-xs font-medium transition-all shadow-sm flex-shrink-0 cursor-pointer"
+          className="h-9 w-9 xl:w-auto flex items-center justify-center xl:justify-start gap-2 px-0 xl:px-3 rounded-xl bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.06] hover:border-white/[0.12] text-[#8B989E] hover:text-[#F8FAFC] text-xs font-medium transition-colors flex-shrink-0 cursor-pointer whitespace-nowrap"
         >
-          <Search className="w-3.5 h-3.5 text-[#9ca3af] shrink-0" />
-          <span className="hidden md:inline">Search trades...</span>
-          <span className="hidden sm:inline md:hidden">Search</span>
-          <kbd className="hidden lg:inline-block ml-1 px-1.5 py-0.5 text-[10px] bg-[#18181b] text-[#9ca3af] rounded border border-[rgba(255,255,255,0.08)] font-mono leading-none">
+          <Search className="w-3.5 h-3.5 shrink-0" />
+          <span className="hidden xl:inline">Search...</span>
+          <kbd className="hidden 2xl:inline-block ml-0.5 px-1.5 py-0.5 text-[10px] bg-white/[0.04] text-[#8B989E] rounded-md border border-white/[0.06] font-mono leading-none">
             ⌘K
           </kbd>
         </motion.button>
 
-        {/* Real-time Google / Cloud Sync Button */}
-        {metadata.isLoggedIn ? (
-          metadata.needsReconnect ? (
-            <motion.button
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.98 }}
-              id="topbar-reconnect-status-btn"
-              onClick={onOpenAuthModal || onTriggerSync}
-              title="Google Drive authentication required (HTTP 401/424). Click to reconnect."
-              className="h-9 flex items-center justify-center gap-1.5 px-2.5 sm:px-3 rounded-xl border border-amber-500/40 bg-amber-950/70 hover:bg-amber-900/80 text-amber-200 text-xs font-bold transition-all shadow-sm shrink-0 cursor-pointer animate-pulse"
-            >
-              <AlertCircle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-              <span className="hidden sm:inline">Reconnect Google Drive</span>
-              <span className="sm:hidden">Reconnect</span>
-            </motion.button>
-          ) : (
-            <motion.button
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.98 }}
-              id="topbar-sync-status-btn"
-              onClick={onTriggerSync || onOpenAuthModal}
-              title={`Auto-syncs on every entry • Click to Sync Now (Status: ${syncStatus}${
-                metadata.lastSyncedAt ? `, Last: ${metadata.lastSyncedAt}` : ''
-              })`}
-              className="h-9 flex items-center justify-center gap-1.5 px-2 sm:px-2.5 md:px-3 rounded-xl border border-[rgba(255,255,255,0.08)] bg-[#1f1f23] hover:bg-[#26262b] text-xs font-semibold transition-all shadow-sm shrink-0 cursor-pointer"
-            >
-              <RefreshCw
-                className={`w-3.5 h-3.5 shrink-0 ${
-                  syncStatus === 'syncing'
-                    ? 'animate-spin text-[#22c55e]'
-                    : syncStatus === 'synced'
-                    ? 'text-[#22c55e]'
-                    : 'text-[#ef4444]'
-                }`}
-              />
-              <span className="hidden md:inline text-[#f5f5f5]">
-                {syncStatus === 'syncing' ? 'Syncing...' : syncStatus === 'synced' ? 'Synced' : 'Sync Now'}
-              </span>
-              {metadata.lastSyncedAt && syncStatus === 'synced' && (
-                <span className="hidden xl:inline text-[10px] text-[#22c55e] font-mono">
-                  {metadata.lastSyncedAt}
-                </span>
-              )}
-            </motion.button>
-          )
-        ) : (
-          <motion.button
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.98 }}
-            id="topbar-sync-cloud-btn"
-            onClick={onOpenAuthModal}
-            className="h-9 flex items-center justify-center gap-1.5 px-2 sm:px-2.5 md:px-3 rounded-xl bg-[#1f1f23] hover:bg-[#26262b] border border-[rgba(255,255,255,0.08)] text-[#f5f5f5] text-xs font-semibold transition-all shadow-sm shrink-0"
-            title="Connect Google Account to Sync Data to Google Sheets & Drive"
-          >
-            <Cloud className="w-3.5 h-3.5 text-[#9ca3af] shrink-0" />
-            <span className="hidden md:inline">Sync Cloud</span>
-          </motion.button>
-        )}
-
-        {/* Theme Toggle Button */}
+        {/* Animated Theme Toggle */}
         {setTheme && (
           <motion.button
-            whileHover={{ scale: 1.08 }}
             whileTap={{ scale: 0.92 }}
+            type="button"
             id="topbar-theme-toggle-btn"
             onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-            className="h-9 w-9 flex items-center justify-center rounded-xl bg-[#1f1f23] border border-[rgba(255,255,255,0.08)] hover:border-[rgba(255,255,255,0.15)] text-[#9ca3af] hover:text-white transition-all shadow-sm shrink-0 cursor-pointer"
-            title={theme === 'dark' ? 'Enable Light Mode' : 'Enable Dark Mode'}
-            aria-label="Toggle Dark Mode"
+            className="h-9 w-9 flex items-center justify-center rounded-xl bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.06] hover:border-white/[0.12] text-[#8B989E] hover:text-[#F8FAFC] transition-colors shrink-0 cursor-pointer overflow-hidden"
+            title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+            aria-label="Toggle Theme"
           >
-            {theme === 'dark' ? (
-              <Sun className="w-4 h-4 text-[#e5e5e5]" />
-            ) : (
-              <Moon className="w-4 h-4 text-[#9ca3af]" />
-            )}
+            <AnimatePresence mode="wait" initial={false}>
+              {theme === 'dark' ? (
+                <motion.span
+                  key="sun"
+                  initial={{ rotate: -65, opacity: 0, scale: 0.7 }}
+                  animate={{ rotate: 0, opacity: 1, scale: 1 }}
+                  exit={{ rotate: 65, opacity: 0, scale: 0.7 }}
+                  transition={{ duration: 0.2, ease: EASE_OBSIDIAN }}
+                >
+                  <Sun className="w-4 h-4 text-[#f5f7fa]" />
+                </motion.span>
+              ) : (
+                <motion.span
+                  key="moon"
+                  initial={{ rotate: 65, opacity: 0, scale: 0.7 }}
+                  animate={{ rotate: 0, opacity: 1, scale: 1 }}
+                  exit={{ rotate: -65, opacity: 0, scale: 0.7 }}
+                  transition={{ duration: 0.2, ease: EASE_OBSIDIAN }}
+                >
+                  <Moon className="w-4 h-4 text-[#475569]" />
+                </motion.span>
+              )}
+            </AnimatePresence>
           </motion.button>
         )}
 
-        {/* Google Login / Profile Trigger */}
-        {onOpenAuthModal && (
+        {/* Zen / Focus Mode Toggle (F) */}
+        {onToggleZenMode && (
+          <motion.button
+            whileTap={{ scale: 0.92 }}
+            type="button"
+            id="topbar-zen-mode-btn"
+            onClick={onToggleZenMode}
+            className={`hidden lg:flex h-9 w-9 items-center justify-center rounded-xl border transition-colors shrink-0 cursor-pointer ${
+              isZenMode
+                ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-400'
+                : 'bg-white/[0.03] hover:bg-white/[0.05] border-white/[0.06] hover:border-white/[0.12] text-[#8B989E] hover:text-[#F8FAFC]'
+            }`}
+            title={isZenMode ? 'Exit Zen Focus Mode (F)' : 'Zen Focus Mode (F)'}
+            aria-label="Toggle Zen Focus Mode"
+            aria-pressed={isZenMode}
+          >
+            {isZenMode ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+          </motion.button>
+        )}
+
+        {/* Dynamic Google Profile Pill & Translucent Glass Dropdown */}
+        <div className="relative z-40 shrink-0" ref={profileMenuRef}>
+          <motion.button
+            whileTap={{ scale: 0.97 }}
+            type="button"
+            id="topbar-auth-modal-btn"
+            aria-haspopup="menu"
+            aria-expanded={isProfileMenuOpen}
+            onClick={(e) => {
+              e.stopPropagation();
+              setIsAccountMenuOpen(false);
+              setIsProfileMenuOpen((prev) => !prev);
+            }}
+            className="h-9 flex items-center justify-center gap-2 px-2 sm:px-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.06] hover:border-white/[0.12] text-[#F8FAFC] text-xs font-medium transition-colors shrink-0 cursor-pointer whitespace-nowrap"
+          >
+            {hasValidPhoto ? (
+              <img
+                src={metadata.userAvatar}
+                alt={displayName}
+                referrerPolicy="no-referrer"
+                onError={() => setAvatarLoadError(true)}
+                className="w-5 h-5 rounded-full object-cover border border-[rgba(255,255,255,0.16)] shrink-0"
+              />
+            ) : (
+              <span
+                aria-hidden="true"
+                className="w-5 h-5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[10px] font-bold flex items-center justify-center shrink-0"
+              >
+                {metadata.isGuest ? 'G' : initials}
+              </span>
+            )}
+            <span className="hidden 2xl:inline max-w-[116px] truncate">{displayName}</span>
+            <ChevronDown
+              className={`hidden 2xl:block w-3 h-3 text-[#8B989E] shrink-0 transition-transform duration-200 ${
+                isProfileMenuOpen ? 'rotate-180' : ''
+              }`}
+            />
+          </motion.button>
+
+          <AnimatePresence>
+            {isProfileMenuOpen && (
+              <motion.div
+                role="menu"
+                initial={{ opacity: 0, y: -6, scale: 0.97 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -6, scale: 0.97 }}
+                transition={{ duration: 0.18, ease: EASE_OBSIDIAN }}
+                style={{ willChange: 'transform, opacity' }}
+                className="absolute right-0 top-full mt-2 w-64 glass-modal rounded-2xl overflow-hidden py-1.5 z-50"
+              >
+                {/* User Identity Header */}
+                <div className="px-3.5 py-3 border-b border-[rgba(255,255,255,0.06)] flex items-center gap-3">
+                  {hasValidPhoto ? (
+                    <img
+                      src={metadata.userAvatar}
+                      alt={displayName}
+                      referrerPolicy="no-referrer"
+                      onError={() => setAvatarLoadError(true)}
+                      className="w-9 h-9 rounded-full object-cover border border-[rgba(255,255,255,0.14)] shrink-0"
+                    />
+                  ) : (
+                    <div className="w-9 h-9 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs font-bold flex items-center justify-center shrink-0">
+                      {metadata.isGuest ? 'G' : initials}
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-semibold text-[#F8FAFC] truncate">
+                      {displayName}
+                    </div>
+                    <div className="text-[11px] text-[#8B989E] truncate mt-0.5">
+                      {metadata.isGuest
+                        ? 'Local preview session'
+                        : metadata.userEmail || 'PipVault Account'}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Actions */}
+                <div className="p-1.5 space-y-1">
+                  {metadata.isGuest ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={isSigningInFromMenu}
+                      onClick={handleSignInFromMenu}
+                      className="w-full px-3 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.06] text-[#F8FAFC] text-xs font-semibold flex items-center gap-2.5 transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      {isSigningInFromMenu ? (
+                        <RefreshCw className="w-3.5 h-3.5 text-emerald-400 animate-spin shrink-0" />
+                      ) : (
+                        <LogIn className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                      )}
+                      <span>{isSigningInFromMenu ? 'Opening Google...' : 'Sign in with Google'}</span>
+                    </button>
+                  ) : (
+                    onTriggerSync && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setIsProfileMenuOpen(false);
+                          onTriggerSync();
+                        }}
+                        className="w-full px-3 py-2 rounded-xl hover:bg-white/[0.04] text-[#F8FAFC] text-xs font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                      >
+                        <span className="flex items-center gap-2.5">
+                          <RefreshCw
+                            className={`w-3.5 h-3.5 text-emerald-400 shrink-0 ${
+                              syncStatus === 'syncing' ? 'animate-spin' : ''
+                            }`}
+                          />
+                          <span>Sync Now</span>
+                        </span>
+                        {metadata.lastSyncedAt && (
+                          <span className="text-[10px] font-mono tabular-nums text-[#8B989E]">
+                            {metadata.lastSyncedAt}
+                          </span>
+                        )}
+                      </button>
+                    )
+                  )}
+
+                  {onLogoutGoogle && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      id="topbar-signout-btn"
+                      disabled={isSigningOut}
+                      onClick={handleSignOutClick}
+                      className="w-full px-3 py-2 rounded-xl hover:bg-red-500/10 text-red-400 text-xs font-semibold flex items-center gap-2.5 transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      {isSigningOut ? (
+                        <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />
+                      ) : (
+                        <LogOut className="w-3.5 h-3.5 shrink-0" />
+                      )}
+                      <span>
+                        {isSigningOut
+                          ? 'Signing out...'
+                          : metadata.isGuest
+                          ? 'Exit Guest Mode'
+                          : 'Sign Out'}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+
+        {/* Quick-Log + Add Trade Trigger */}
+        {onOpenQuickLog && (
           <motion.button
             whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.98 }}
-            id="topbar-auth-modal-btn"
-            onClick={onOpenAuthModal}
-            className={`h-9 flex items-center justify-center gap-1.5 px-2 sm:px-2.5 md:px-3 rounded-xl border border-[rgba(255,255,255,0.08)] text-xs font-semibold transition-all shadow-sm shrink-0 cursor-pointer ${
-              metadata.isLoggedIn
-                ? 'bg-[#1f1f23] text-[#f5f5f5] hover:bg-[#26262b]'
-                : 'bg-[#e5e5e5] hover:bg-[#f0f0f0] text-[#0a0a0b]'
-            }`}
+            whileTap={{ scale: 0.97 }}
+            type="button"
+            id="topbar-quick-log-trade-btn"
+            onClick={onOpenQuickLog}
+            title="Quick-Log Trade Overlay"
+            className="h-9 flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 rounded-xl btn-primary-obsidian text-xs whitespace-nowrap shrink-0 cursor-pointer"
           >
-            {metadata.isLoggedIn ? (
-              <>
-                <img
-                  src={metadata.userAvatar}
-                  alt="Avatar"
-                  className="w-4 h-4 rounded-full object-cover border border-[rgba(255,255,255,0.15)] shrink-0"
-                />
-                <span className="hidden md:inline max-w-[90px] truncate">{metadata.userName}</span>
-              </>
-            ) : (
-              <>
-                <LogIn className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden sm:inline">Sign In</span>
-              </>
-            )}
-          </motion.button>
-        )}
-
-        {/* Quick Add Trade Button */}
-        {activeView !== 'add-trade' && (
-          <motion.button
-            whileHover={{ scale: 1.03 }}
-            whileTap={{ scale: 0.96 }}
-            id="topbar-add-trade-btn"
-            onClick={() => setActiveView('add-trade')}
-            className="h-9 flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 rounded-xl bg-[#e5e5e5] hover:bg-[#f0f0f0] text-[#0a0a0b] font-bold text-xs shadow-sm transition-all whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <Plus className="w-4 h-4 shrink-0" />
+            <Plus className="w-3.5 h-3.5 shrink-0" />
             <span className="hidden sm:inline">Add Trade</span>
-            <span className="sm:hidden text-[11px]">Add</span>
           </motion.button>
         )}
       </div>
 
-      {/* Subtle Indeterminate Linear Progress Bar during Active Google Sync */}
+      {/* Indeterminate Linear Progress Wave during Active Sync */}
       <AnimatePresence>
         {syncStatus === 'syncing' && (
           <motion.div
-            id="topbar-google-sync-progress-bar"
-            initial={{ opacity: 0, scaleY: 0 }}
-            animate={{ opacity: 1, scaleY: 1 }}
-            exit={{ opacity: 0, scaleY: 0 }}
+            id="topbar-cloud-sync-progress-bar"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
-            className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-[#22c55e]/15 overflow-hidden z-40 pointer-events-none origin-bottom"
+            className="absolute bottom-0 left-0 right-0 h-[2px] bg-emerald-500/15 overflow-hidden z-40 pointer-events-none"
             role="progressbar"
-            aria-label="Google Syncing data..."
+            aria-label="Syncing data to Cloud..."
             aria-busy="true"
           >
-            {/* Primary smooth wave */}
             <motion.div
-              className="absolute top-0 bottom-0 bg-[#22c55e] rounded-full shadow-[0_0_8px_rgba(34,197,94,0.7)]"
-              initial={{ left: '-35%', right: '100%' }}
-              animate={{
-                left: ['-35%', '100%'],
-                right: ['100%', '-90%'],
-              }}
+              className="absolute inset-y-0 left-0 w-1/3 bg-emerald-400 rounded-full"
+              style={{ willChange: 'transform' }}
+              initial={{ x: '-120%' }}
+              animate={{ x: '420%' }}
               transition={{
                 repeat: Infinity,
-                duration: 1.5,
-                ease: [0.65, 0.815, 0.735, 0.395],
-              }}
-            />
-            {/* Secondary staggered accent wave */}
-            <motion.div
-              className="absolute top-0 bottom-0 bg-[#34d399]/90 rounded-full"
-              initial={{ left: '-100%', right: '100%' }}
-              animate={{
-                left: ['-100%', '100%'],
-                right: ['100%', '-10%'],
-              }}
-              transition={{
-                repeat: Infinity,
-                duration: 1.5,
-                delay: 0.45,
-                ease: [0.165, 0.84, 0.44, 1],
+                duration: 1.25,
+                ease: [0.22, 1, 0.36, 1],
               }}
             />
           </motion.div>

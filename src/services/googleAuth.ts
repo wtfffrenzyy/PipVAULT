@@ -2,226 +2,291 @@ import {
   auth,
   getFirebaseAuth,
   googleProvider,
+  EmailAuthProvider,
   signInWithPopup,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  firebaseUpdateProfile,
+  sendPasswordResetEmail,
+  deleteUser,
+  reauthenticateWithPopup,
+  reauthenticateWithCredential,
   firebaseSignOut,
   onAuthStateChanged,
   browserPopupRedirectResolver,
   User,
 } from './firebase';
-import { GoogleAuthProvider } from 'firebase/auth';
-import { apiClient } from './apiClient';
-
-const TOKEN_STORAGE_KEY = 'pipvault_google_access_token_v2';
-
-export interface GoogleUserProfile {
-  id: string;
-  email: string;
-  name: string;
-  picture: string;
-}
-
-let inMemoryAccessToken: string | null = (() => {
-  if (typeof window !== 'undefined') {
-    return localStorage.getItem(TOKEN_STORAGE_KEY);
-  }
-  return null;
-})();
-
-export function getGoogleAccessToken(): string | null {
-  return inMemoryAccessToken;
-}
-
-export function setGoogleAccessToken(token: string | null) {
-  inMemoryAccessToken = token;
-  if (typeof window !== 'undefined') {
-    if (token) {
-      localStorage.setItem(TOKEN_STORAGE_KEY, token);
-    } else {
-      localStorage.removeItem(TOKEN_STORAGE_KEY);
-    }
-  }
-}
 
 /**
- * Obtains an offline authorization code via Google Identity Services (GIS)
- * with prompt: "consent" and access_type: "offline" to guarantee Google issues a refresh_token.
+ * Formats Firebase Auth error codes into clean, human-readable messages.
  */
-export async function requestOfflineAuthCode(clientId: string): Promise<string> {
-  return new Promise((resolve, reject) => {
-    if (typeof window === 'undefined' || !(window as any).google?.accounts?.oauth2) {
-      const err = new Error('Google Identity Services (GIS) library is not loaded.');
-      (err as any).code = 'auth/gis-not-loaded';
-      return reject(err);
-    }
+export function formatFirebaseAuthError(err: unknown): { code: string; message: string } {
+  const errorObj = err as { code?: string; message?: string };
+  const code = errorObj?.code || '';
+  const rawMsg = String(errorObj?.message || '');
+  const lower = rawMsg.toLowerCase();
 
-    try {
-      const codeClient = (window as any).google.accounts.oauth2.initCodeClient({
-        client_id: clientId,
-        scope: 'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email',
-        ux_mode: 'popup',
-        access_type: 'offline',
-        prompt: 'consent',
-        callback: (response: any) => {
-          if (response.error) {
-            const isClosed =
-              response.error === 'popup_closed_by_user' ||
-              response.error === 'access_denied' ||
-              response.error === 'user_cancelled';
-            const err = new Error(response.error_description || (isClosed ? 'Sign-in popup was closed.' : response.error));
-            (err as any).code = isClosed ? 'auth/popup-closed-by-user' : (response.error === 'popup_blocked' ? 'auth/popup-blocked' : response.error);
-            reject(err);
-          } else if (response.code) {
-            console.log('[GIS OAuth] Captured offline authorization code from Google.');
-            resolve(response.code);
-          } else {
-            const err = new Error('No authorization code returned from Google.');
-            (err as any).code = 'auth/no-code';
-            reject(err);
-          }
-        },
-        error_callback: (err: any) => {
-          const isClosed =
-            err?.type === 'popup_closed' ||
-            err?.type === 'user_cancelled' ||
-            String(err?.message || '').toLowerCase().includes('closed');
-          const isBlocked = err?.type === 'popup_blocked' || String(err?.message || '').toLowerCase().includes('blocked');
-          const error = new Error(err?.message || (isClosed ? 'Sign-in popup was closed.' : 'Google OAuth consent popup was closed or blocked'));
-          (error as any).code = isClosed ? 'auth/popup-closed-by-user' : (isBlocked ? 'auth/popup-blocked' : 'auth/popup-closed-by-user');
-          reject(error);
-        },
-      });
-
-      codeClient.requestCode();
-    } catch (err: any) {
-      reject(err);
-    }
-  });
-}
-
-/**
- * Initiates clean, complete Google OAuth authentication with offline refresh_token capture.
- * Requests Google Drive and Google Sheets access permissions via Google Identity Services (GIS).
- */
-export async function authenticateWithGoogle(): Promise<{
-  firebaseUser: User;
-  accessToken: string;
-}> {
-  try {
-    // 1. Authenticate user identity with Firebase
-    const activeAuth = auth || getFirebaseAuth();
-    const result = await signInWithPopup(activeAuth, googleProvider, browserPopupRedirectResolver);
-
-    // 2. Fetch server-configured Google OAuth client ID
-    const authConfig = await apiClient.fetchAuthConfig();
-    const clientId = authConfig.clientId || ((import.meta as any).env?.VITE_GOOGLE_CLIENT_ID || '').trim();
-
-    if (!clientId) {
-      throw new Error('Google OAuth Client ID is missing. Please configure GOOGLE_CLIENT_ID in the backend environment.');
-    }
-
-    // 3. Request offline authorization code via Google Identity Services (GIS)
-    console.log('[GoogleAuth] Initiating GIS offline code client (prompt=consent, access_type=offline)...');
-    const code = await requestOfflineAuthCode(clientId);
-    if (!code) {
-      throw new Error('Authorization code was not returned by Google.');
-    }
-
-    // 4. POST authorization code directly to backend /api/auth/exchange for server-side token exchange and session persistence
-    console.log('[GoogleAuth] POSTing authorization code to /api/auth/exchange...');
-    const exchangeRes = await apiClient.exchangeAuthCode({
-      code,
-      userId: result.user.uid,
-      email: result.user.email || '',
-    });
-
-    if (!exchangeRes.success || !exchangeRes.accessToken) {
-      throw new Error(exchangeRes.error || 'Backend failed to exchange OAuth authorization code with Google.');
-    }
-
-    console.log('[GoogleAuth] OAuth exchange complete: refresh_token saved server-side, access_token active.');
-    setGoogleAccessToken(exchangeRes.accessToken);
-
+  if (
+    code === 'auth/popup-closed-by-user' ||
+    code === 'auth/cancelled-popup-request' ||
+    lower.includes('popup-closed-by-user') ||
+    lower.includes('popup window closed') ||
+    lower.includes('popup was closed')
+  ) {
     return {
-      firebaseUser: result.user,
-      accessToken: exchangeRes.accessToken,
+      code: 'auth/popup-closed-by-user',
+      message: 'Sign-in popup was closed before completion. Please try again.',
     };
-  } catch (err: unknown) {
-    const errorObj = err as { code?: string; message?: string };
-    const code = errorObj?.code || '';
-    const msg = String(errorObj?.message || '').toLowerCase();
-
-    const isPopupClosed =
-      code === 'auth/popup-closed-by-user' ||
-      code === 'auth/cancelled-popup-request' ||
-      msg.includes('popup-closed-by-user') ||
-      msg.includes('popup window closed') ||
-      msg.includes('popup was closed') ||
-      msg.includes('closed by user') ||
-      msg.includes('user cancelled') ||
-      msg.includes('popup_closed');
-
-    const isPopupBlocked =
-      code === 'auth/popup-blocked' ||
-      msg.includes('popup-blocked') ||
-      msg.includes('blocked by browser') ||
-      msg.includes('popup was blocked');
-
-    if (isPopupClosed) {
-      console.info('[GoogleAuth] Google sign-in was cancelled (popup window closed).');
-      const normalizedErr = new Error('Sign-in popup was closed.');
-      (normalizedErr as any).code = 'auth/popup-closed-by-user';
-      throw normalizedErr;
-    } else if (isPopupBlocked) {
-      console.warn('[GoogleAuth] Google sign-in popup was blocked by the browser.');
-      const normalizedErr = new Error('Popup was blocked by your browser. Please allow popups.');
-      (normalizedErr as any).code = 'auth/popup-blocked';
-      throw normalizedErr;
-    } else {
-      console.error('Google Sign-In Error:', errorObj?.message || err);
-      throw err;
-    }
-  }
-}
-
-/**
- * Requests/refreshes Google OAuth access token using Firebase popup if required.
- */
-export async function requestGoogleAccessToken(): Promise<string> {
-  const { accessToken } = await authenticateWithGoogle();
-  if (!accessToken) {
-    throw new Error('Could not obtain a valid Google OAuth access token.');
-  }
-  return accessToken;
-}
-
-/**
- * Fetches user profile info from Google OAuth API.
- */
-export async function fetchGoogleUserProfile(accessToken: string): Promise<GoogleUserProfile> {
-  const res = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', {
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-    },
-  });
-
-  if (!res.ok) {
-    throw new Error(`Failed to fetch Google profile (${res.status}): ${res.statusText}`);
   }
 
-  const data = await res.json();
+  if (
+    code === 'auth/popup-blocked' ||
+    lower.includes('popup-blocked') ||
+    lower.includes('popup was blocked')
+  ) {
+    return {
+      code: 'auth/popup-blocked',
+      message: 'Popup was blocked by your browser. Please allow popups for PipVault and try again.',
+    };
+  }
+
+  if (
+    code === 'auth/invalid-credential' ||
+    code === 'auth/wrong-password' ||
+    code === 'auth/user-not-found'
+  ) {
+    return {
+      code,
+      message: 'Invalid email or password. Please verify your credentials and try again.',
+    };
+  }
+
+  if (code === 'auth/invalid-email') {
+    return {
+      code,
+      message: 'Please enter a valid email address.',
+    };
+  }
+
+  if (code === 'auth/email-already-in-use') {
+    return {
+      code,
+      message: 'An account with this email already exists. Switch to Sign In to continue.',
+    };
+  }
+
+  if (code === 'auth/weak-password') {
+    return {
+      code,
+      message: 'Password is too weak. Please enter at least 6 characters.',
+    };
+  }
+
+  if (code === 'auth/missing-password') {
+    return {
+      code,
+      message: 'Please enter your password to continue.',
+    };
+  }
+
+  if (code === 'auth/too-many-requests') {
+    return {
+      code,
+      message: 'Too many sign-in attempts. Please wait a moment and try again.',
+    };
+  }
+
+  if (code === 'auth/user-disabled') {
+    return {
+      code,
+      message: 'This account has been disabled. Please contact support.',
+    };
+  }
+
+  if (code === 'auth/operation-not-allowed') {
+    return {
+      code,
+      message:
+        'Email & Password authentication is not yet enabled in Firebase Console (Authentication → Sign-in method).',
+    };
+  }
+
+  if (code === 'auth/network-request-failed') {
+    return {
+      code,
+      message: 'Network error. Check your internet connection and try again.',
+    };
+  }
+
+  const sanitized = rawMsg
+    .replace(/oval-meridian-ht8c4\.firebaseapp\.com/gi, 'PipVault')
+    .replace(/^Firebase:\s*/i, '')
+    .replace(/\s*\(auth\/[^)]+\)\.?$/i, '')
+    .trim();
+
   return {
-    id: data.id,
-    email: data.email || '',
-    name: data.name || data.email || 'Trader',
-    picture: data.picture || '',
+    code,
+    message: sanitized || 'Unable to complete authentication right now. Please try again.',
   };
 }
 
 /**
- * Signs out from Firebase and clears Google OAuth tokens.
+ * Authenticates the user with Firebase Google Sign-In (basic identity only;
+ * no Google Drive or Google Sheets scopes are requested).
+ */
+export async function authenticateWithGoogle(): Promise<{ firebaseUser: User }> {
+  try {
+    const activeAuth = auth || getFirebaseAuth();
+    const result = await signInWithPopup(activeAuth, googleProvider, browserPopupRedirectResolver);
+    return { firebaseUser: result.user };
+  } catch (err: unknown) {
+    const formatted = formatFirebaseAuthError(err);
+    const normalizedErr = new Error(formatted.message);
+    (normalizedErr as { code?: string }).code = formatted.code;
+    throw normalizedErr;
+  }
+}
+
+/**
+ * Signs in an existing user with Firebase Email & Password authentication.
+ */
+export async function authenticateWithEmailPassword(
+  email: string,
+  password: string
+): Promise<{ firebaseUser: User }> {
+  try {
+    const activeAuth = auth || getFirebaseAuth();
+    const result = await signInWithEmailAndPassword(activeAuth, email.trim(), password);
+    return { firebaseUser: result.user };
+  } catch (err: unknown) {
+    const formatted = formatFirebaseAuthError(err);
+    const normalizedErr = new Error(formatted.message);
+    (normalizedErr as { code?: string }).code = formatted.code;
+    throw normalizedErr;
+  }
+}
+
+/**
+ * Creates a new Firebase Email & Password account and updates the user's displayName.
+ */
+export async function registerWithEmailPassword(
+  fullName: string,
+  email: string,
+  password: string
+): Promise<{ firebaseUser: User; displayName: string }> {
+  try {
+    const activeAuth = auth || getFirebaseAuth();
+    const trimmedName = fullName.trim();
+    const result = await createUserWithEmailAndPassword(activeAuth, email.trim(), password);
+
+    if (trimmedName) {
+      await firebaseUpdateProfile(result.user, { displayName: trimmedName });
+    }
+
+    return {
+      firebaseUser: result.user,
+      displayName: trimmedName || result.user.displayName || email.trim().split('@')[0] || 'Trader',
+    };
+  } catch (err: unknown) {
+    const formatted = formatFirebaseAuthError(err);
+    const normalizedErr = new Error(formatted.message);
+    (normalizedErr as { code?: string }).code = formatted.code;
+    throw normalizedErr;
+  }
+}
+
+/**
+ * Sends a Firebase password reset email.
+ */
+export async function requestPasswordReset(email: string): Promise<void> {
+  try {
+    const activeAuth = auth || getFirebaseAuth();
+    await sendPasswordResetEmail(activeAuth, email.trim());
+  } catch (err: unknown) {
+    const formatted = formatFirebaseAuthError(err);
+    const normalizedErr = new Error(formatted.message);
+    (normalizedErr as { code?: string }).code = formatted.code;
+    throw normalizedErr;
+  }
+}
+
+/**
+ * Permanently deletes the currently authenticated Firebase user record.
+ * Throws normalized error with `code: 'auth/requires-recent-login'` when re-authentication is required.
+ */
+export async function deleteCurrentFirebaseUser(targetUser?: User | null): Promise<void> {
+  const activeAuth = auth || getFirebaseAuth();
+  const userToDelete = targetUser || activeAuth.currentUser;
+  if (!userToDelete) return;
+  try {
+    await deleteUser(userToDelete);
+  } catch (err: unknown) {
+    const errorObj = err as { code?: string; message?: string };
+    if (errorObj?.code === 'auth/requires-recent-login') {
+      const reauthErr = new Error(
+        'For your security, please verify your identity one more time to complete permanent account deletion.'
+      );
+      (reauthErr as { code?: string }).code = 'auth/requires-recent-login';
+      throw reauthErr;
+    }
+    const formatted = formatFirebaseAuthError(err);
+    const normalizedErr = new Error(formatted.message);
+    (normalizedErr as { code?: string }).code = formatted.code;
+    throw normalizedErr;
+  }
+}
+
+/**
+ * Re-authenticates a Google user via popup so deleteUser() can succeed.
+ */
+export async function reauthenticateWithGoogleForDelete(): Promise<User> {
+  const activeAuth = auth || getFirebaseAuth();
+  const currentUser = activeAuth.currentUser;
+  if (!currentUser) {
+    throw new Error('No active session found to verify.');
+  }
+  try {
+    const res = await reauthenticateWithPopup(currentUser, googleProvider, browserPopupRedirectResolver);
+    return res.user;
+  } catch (err: unknown) {
+    const formatted = formatFirebaseAuthError(err);
+    const normalizedErr = new Error(formatted.message);
+    (normalizedErr as { code?: string }).code = formatted.code;
+    throw normalizedErr;
+  }
+}
+
+/**
+ * Re-authenticates an Email & Password user with their password so deleteUser() can succeed.
+ */
+export async function reauthenticateWithPasswordForDelete(
+  email: string,
+  password: string
+): Promise<User> {
+  const activeAuth = auth || getFirebaseAuth();
+  const currentUser = activeAuth.currentUser;
+  if (!currentUser) {
+    throw new Error('No active session found to verify.');
+  }
+  try {
+    const cred = EmailAuthProvider.credential(email.trim(), password);
+    const res = await reauthenticateWithCredential(currentUser, cred);
+    return res.user;
+  } catch (err: unknown) {
+    const formatted = formatFirebaseAuthError(err);
+    const normalizedErr = new Error(formatted.message);
+    (normalizedErr as { code?: string }).code = formatted.code;
+    throw normalizedErr;
+  }
+}
+
+/**
+ * Signs out the current user from Firebase Auth.
  */
 export async function signOutUser(): Promise<void> {
-  setGoogleAccessToken(null);
+  if (typeof window !== 'undefined') {
+    localStorage.removeItem('pipvault_google_access_token_v2');
+  }
   await firebaseSignOut(auth);
 }
 

@@ -86,10 +86,10 @@ export const TradingPlanView: React.FC<TradingPlanViewProps> = ({ plan, onSavePl
       {/* Header Banner - Standalone Header */}
       <motion.div
         variants={itemVariants}
-        className="flex items-center justify-between glass-card rounded-2xl p-4 sm:p-5 shadow-xl"
+        className="flex items-center justify-between glass-card rounded-2xl p-4 sm:p-5"
       >
-        <h2 className="text-lg sm:text-xl font-bold text-white flex items-center gap-2">
-          <FileCode className="w-5 h-5 text-[#9ca3af]" /> Trading Plan & Risk Guidelines
+        <h2 className="text-lg sm:text-xl font-bold text-[#F8FAFC] flex items-center gap-2">
+          <FileCode className="w-5 h-5 text-[#8B989E]" /> Trading Plan & Risk Guidelines
         </h2>
 
         <motion.button
@@ -107,13 +107,13 @@ export const TradingPlanView: React.FC<TradingPlanViewProps> = ({ plan, onSavePl
         {/* Risk Thresholds */}
         <motion.div
           variants={itemVariants}
-          className="glass-card rounded-2xl p-6 space-y-4 shadow-xl"
+          className="glass-card rounded-2xl p-6 space-y-4"
         >
-          <h3 className="text-xs font-bold text-white uppercase tracking-wider">Risk Parameters</h3>
+          <h3 className="text-xs font-bold text-[#F8FAFC] uppercase tracking-wider">Risk Parameters</h3>
 
           <div className="space-y-3 text-xs">
             <div>
-              <label className="text-[#9ca3af] font-semibold block mb-1">Max Risk Per Trade (%)</label>
+              <label className="text-[#8B989E] font-semibold block mb-1">Max Risk Per Trade (%)</label>
               <input
                 type="number"
                 step="any"
@@ -122,12 +122,12 @@ export const TradingPlanView: React.FC<TradingPlanViewProps> = ({ plan, onSavePl
                 value={maxRisk}
                 onChange={(e) => setMaxRisk(e.target.value)}
                 placeholder="e.g. 0.5 or 1.0"
-                className="w-full bg-[#1f1f23]/80 border border-[rgba(255,255,255,0.08)] rounded-xl px-3 py-2 text-white font-mono font-bold focus:outline-none focus:border-[rgba(255,255,255,0.2)] [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                className="w-full bg-white/[0.025] border border-white/[0.05] rounded-xl px-3 py-2 text-[#F8FAFC] font-mono tabular-nums font-bold focus:outline-none focus:border-emerald-500/40 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
               />
             </div>
 
             <div>
-              <label className="text-[#9ca3af] font-semibold block mb-1">Max Executions Per Day</label>
+              <label className="text-[#8B989E] font-semibold block mb-1">Max Executions Per Day</label>
               <input
                 type="number"
                 step="1"
@@ -136,12 +136,12 @@ export const TradingPlanView: React.FC<TradingPlanViewProps> = ({ plan, onSavePl
                 value={maxTrades}
                 onChange={(e) => setMaxTrades(e.target.value)}
                 placeholder="e.g. 3"
-                className="w-full bg-[#1f1f23]/80 border border-[rgba(255,255,255,0.08)] rounded-xl px-3 py-2 text-white font-mono font-bold focus:outline-none focus:border-[rgba(255,255,255,0.2)] [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                className="w-full bg-white/[0.025] border border-white/[0.05] rounded-xl px-3 py-2 text-[#F8FAFC] font-mono tabular-nums font-bold focus:outline-none focus:border-emerald-500/40 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
               />
             </div>
 
             <div>
-              <label className="text-[#9ca3af] font-semibold block mb-1">Max Losses Per Day (Circuit Breaker)</label>
+              <label className="text-[#8B989E] font-semibold block mb-1">Max Losses Per Day (Circuit Breaker)</label>
               <input
                 type="number"
                 step="1"
@@ -150,7 +150,7 @@ export const TradingPlanView: React.FC<TradingPlanViewProps> = ({ plan, onSavePl
                 value={maxLosses}
                 onChange={(e) => setMaxLosses(e.target.value)}
                 placeholder="e.g. 2"
-                className="w-full bg-[#1f1f23]/80 border border-[rgba(255,255,255,0.08)] rounded-xl px-3 py-2 text-white font-mono font-bold focus:outline-none focus:border-[rgba(255,255,255,0.2)] [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                className="w-full bg-white/[0.025] border border-white/[0.05] rounded-xl px-3 py-2 text-[#F8FAFC] font-mono tabular-nums font-bold focus:outline-none focus:border-emerald-500/40 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
               />
             </div>
           </div>
@@ -159,9 +159,9 @@ export const TradingPlanView: React.FC<TradingPlanViewProps> = ({ plan, onSavePl
         {/* Session Rules */}
         <motion.div
           variants={itemVariants}
-          className="glass-card rounded-2xl p-6 space-y-4 shadow-xl"
+          className="glass-card rounded-2xl p-6 space-y-4"
         >
-          <h3 className="text-xs font-bold text-white uppercase tracking-wider">Allowed Killzones</h3>
+          <h3 className="text-xs font-bold text-[#F8FAFC] uppercase tracking-wider">Allowed Killzones</h3>
           <div className="space-y-2">
             {(['London', 'New York', 'Asia', 'Overlap'] as SessionName[]).map((sess) => {
               const active = allowedSessions.includes(sess);
@@ -171,14 +171,14 @@ export const TradingPlanView: React.FC<TradingPlanViewProps> = ({ plan, onSavePl
                   whileTap={{ scale: 0.98 }}
                   key={sess}
                   onClick={() => toggleSession(sess)}
-                  className={`w-full flex items-center justify-between p-3 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
+                  className={`w-full flex items-center justify-between p-3 rounded-xl border text-xs font-semibold transition-all duration-200 cursor-pointer ${
                     active
-                      ? 'bg-[#1f1f23]/90 border-[rgba(255,255,255,0.15)] text-white'
-                      : 'bg-[#18181b]/60 border-[rgba(255,255,255,0.08)] text-[#9ca3af] hover:text-white'
+                      ? 'bg-emerald-500/[0.06] border-emerald-500/25 text-[#F8FAFC]'
+                      : 'bg-white/[0.025] border-white/[0.05] text-[#8B989E] hover:text-[#F8FAFC] hover:bg-white/[0.04]'
                   }`}
                 >
                   <span>{sess} Session</span>
-                  <span className={active ? 'text-[#22c55e] font-bold' : 'text-[#6b7280]'}>
+                  <span className={active ? 'text-[#22c55e] font-bold' : 'text-[#8B989E]'}>
                     {active ? '✓ Allowed' : 'Blocked'}
                   </span>
                 </motion.button>
@@ -190,26 +190,25 @@ export const TradingPlanView: React.FC<TradingPlanViewProps> = ({ plan, onSavePl
         {/* Core Rules Checklist */}
         <motion.div
           variants={itemVariants}
-          className="glass-card rounded-2xl p-6 space-y-4 shadow-xl"
+          className="glass-card rounded-2xl p-6 space-y-4"
         >
           <div className="flex items-center justify-between">
-            <h3 className="text-xs font-bold text-white uppercase tracking-wider">Golden Execution Rules</h3>
-            <span className="text-[10px] font-mono text-[#9ca3af] bg-[#1f1f23] px-2 py-0.5 rounded-md border border-[rgba(255,255,255,0.06)]">
+            <h3 className="text-xs font-bold text-[#F8FAFC] uppercase tracking-wider">Golden Execution Rules</h3>
+            <span className="text-[10px] font-mono text-[#8B989E] bg-white/[0.025] px-2 py-0.5 rounded-md border border-white/[0.05]">
               {rules.length} {rules.length === 1 ? 'Rule' : 'Rules'}
             </span>
           </div>
 
           <div className="space-y-2">
             {rules.length === 0 ? (
-              <div className="p-4 text-center text-xs text-[#9ca3af] bg-[#1f1f23]/60 border border-dashed border-[rgba(255,255,255,0.08)] rounded-xl">
+              <div className="p-4 text-center text-xs text-[#8B989E] bg-white/[0.025] border border-dashed border-white/[0.08] rounded-xl">
                 No golden execution rules added yet. Add your core non-negotiable rules below.
               </div>
             ) : (
               rules.map((rule, idx) => (
                 <motion.div
-                  whileHover={{ scale: 1.01 }}
                   key={idx}
-                  className="group p-3 bg-[#1f1f23]/80 hover:bg-[#232328] border border-[rgba(255,255,255,0.08)] hover:border-[rgba(255,255,255,0.14)] rounded-xl flex items-center justify-between text-xs text-[#f5f5f5] transition-all gap-2"
+                  className="group p-3 bg-white/[0.025] hover:bg-white/[0.04] border border-white/[0.05] hover:border-emerald-500/22 rounded-xl flex items-center justify-between text-xs text-[#F8FAFC] transition-all duration-200 gap-2"
                 >
                   <span className="flex-1 break-words leading-relaxed">
                     <span className="text-[#22c55e] mr-1.5 font-bold">✓</span>
@@ -220,7 +219,7 @@ export const TradingPlanView: React.FC<TradingPlanViewProps> = ({ plan, onSavePl
                     onClick={() => setRuleToDelete({ index: idx, text: rule })}
                     title="Delete rule"
                     aria-label={`Delete rule: ${rule}`}
-                    className="p-1.5 text-[#9ca3af] hover:text-[#ef4444] hover:bg-[rgba(239,68,68,0.12)] rounded-lg transition-colors cursor-pointer flex-shrink-0"
+                    className="p-1.5 text-[#8B989E] hover:text-[#ef4444] hover:bg-[rgba(239,68,68,0.12)] rounded-lg transition-colors cursor-pointer flex-shrink-0"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -241,7 +240,7 @@ export const TradingPlanView: React.FC<TradingPlanViewProps> = ({ plan, onSavePl
                 }
               }}
               placeholder="Add new rule..."
-              className="flex-1 bg-[#1f1f23]/80 border border-[rgba(255,255,255,0.08)] rounded-xl px-3 py-2 text-xs text-white placeholder-[#6b7280] focus:outline-none focus:border-[rgba(255,255,255,0.2)]"
+              className="flex-1 bg-white/[0.025] border border-white/[0.05] rounded-xl px-3 py-2 text-xs text-[#F8FAFC] placeholder-[#8B989E]/70 focus:outline-none focus:border-emerald-500/40"
             />
             <motion.button
               whileHover={{ scale: 1.02 }}

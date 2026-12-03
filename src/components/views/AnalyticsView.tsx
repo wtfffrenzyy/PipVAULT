@@ -1,12 +1,24 @@
-import React, { useState } from 'react';
-import { motion } from 'motion/react';
-import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
-import { Download, FileText, Calendar, AlertTriangle, TrendingUp, TrendingDown } from 'lucide-react';
+import React, { useState, useMemo } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
+import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
+import { Download, FileText, Calendar, AlertTriangle, TrendingUp } from 'lucide-react';
 import { Trade, Account } from '../../types';
-import { calculateMetrics, buildEquityCurve, calculateMistakeCost, formatCurrency } from '../../utils/calculations';
+import {
+  calculateMetrics,
+  buildEquityCurve,
+  calculateMistakeCost,
+  formatCurrency,
+} from '../../utils/calculations';
 import { generatePerformancePdfReport } from '../../utils/pdfReport';
-import { containerVariants, itemVariants } from '../../utils/motionVariants';
-import { useCountUp } from '../../utils/useCountUp';
+import { SpotlightCard } from '../SpotlightCard';
+import {
+  containerVariants,
+  itemVariants,
+  gridItemVariants,
+  SPRING_SNAPPY,
+  EASE_OBSIDIAN,
+} from '../../utils/motionVariants';
+import { CountUpText } from '../CountUpText';
 
 interface AnalyticsViewProps {
   trades: Trade[];
@@ -17,54 +29,93 @@ interface AnalyticsViewProps {
 
 type TimeframeOption = '1W' | '1M' | '3M' | '6M' | 'YTD' | 'ALL';
 
-export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ trades, account, traderName = 'Alex Rivers' }) => {
+const AnalyticsTooltip: React.FC<{
+  active?: boolean;
+  payload?: Array<{ value: number }>;
+  label?: string;
+}> = ({ active, payload, label }) => {
+  if (!active || !payload || !payload.length) return null;
+  const val = Number(payload[0].value || 0);
+  return (
+    <div className="glass-modal rounded-xl px-3.5 py-2.5 text-xs shadow-2xl">
+      <div className="text-[11px] font-mono text-[#94a3b8] mb-0.5">{label}</div>
+      <div className="text-sm font-bold font-mono tabular-nums text-white">
+        ${val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+      </div>
+    </div>
+  );
+};
+
+const ANALYTICS_CHART_MARGIN = { top: 8, right: 8, left: -8, bottom: 0 };
+const ANALYTICS_AXIS_TICK = { fill: '#94a3b8', fontSize: 11, fontFamily: 'JetBrains Mono' };
+const ANALYTICS_TOOLTIP_CURSOR = { stroke: 'rgba(255,255,255,0.16)', strokeDasharray: '4 4' };
+const ANALYTICS_TOOLTIP_ELEMENT = <AnalyticsTooltip />;
+const ANALYTICS_DOT_PROFIT = { r: 5, fill: '#10b981', stroke: '#07080a', strokeWidth: 2 };
+const ANALYTICS_DOT_LOSS = { r: 5, fill: '#ef4444', stroke: '#07080a', strokeWidth: 2 };
+const formatAnalyticsYAxisTick = (v: number | string) => `$${Number(v).toLocaleString()}`;
+const formatUsd2 = (v: number) =>
+  v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
+  trades,
+  account,
+  traderName = 'Alex Rivers',
+}) => {
   const [subTab, setSubTab] = useState<'Overview' | 'Mistakes' | 'Time'>('Overview');
   const [timeframe, setTimeframe] = useState<TimeframeOption>('1M');
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
 
-  // Filter trades based on selected time period
-  const filteredTrades = trades.filter((t) => {
-    if (t.deleted) return false;
-    if (timeframe === 'ALL') return true;
+  const filteredTrades = useMemo(() => {
+    return trades.filter((t) => {
+      if (t.deleted) return false;
+      if (timeframe === 'ALL') return true;
 
-    const now = new Date();
-    const tradeDate = new Date(t.date);
+      const now = new Date();
+      const tradeDate = new Date(t.date);
 
-    if (timeframe === '1W') {
-      const cutoff = new Date(now);
-      cutoff.setDate(now.getDate() - 7);
-      return tradeDate >= cutoff;
-    }
-    if (timeframe === '1M') {
-      const cutoff = new Date(now);
-      cutoff.setDate(now.getDate() - 30);
-      return tradeDate >= cutoff;
-    }
-    if (timeframe === '3M') {
-      const cutoff = new Date(now);
-      cutoff.setDate(now.getDate() - 90);
-      return tradeDate >= cutoff;
-    }
-    if (timeframe === '6M') {
-      const cutoff = new Date(now);
-      cutoff.setDate(now.getDate() - 180);
-      return tradeDate >= cutoff;
-    }
-    if (timeframe === 'YTD') {
-      const cutoff = new Date(now.getFullYear(), 0, 1);
-      return tradeDate >= cutoff;
-    }
-    return true;
-  });
+      if (timeframe === '1W') {
+        const cutoff = new Date(now);
+        cutoff.setDate(now.getDate() - 7);
+        return tradeDate >= cutoff;
+      }
+      if (timeframe === '1M') {
+        const cutoff = new Date(now);
+        cutoff.setDate(now.getDate() - 30);
+        return tradeDate >= cutoff;
+      }
+      if (timeframe === '3M') {
+        const cutoff = new Date(now);
+        cutoff.setDate(now.getDate() - 90);
+        return tradeDate >= cutoff;
+      }
+      if (timeframe === '6M') {
+        const cutoff = new Date(now);
+        cutoff.setDate(now.getDate() - 180);
+        return tradeDate >= cutoff;
+      }
+      if (timeframe === 'YTD') {
+        const cutoff = new Date(now.getFullYear(), 0, 1);
+        return tradeDate >= cutoff;
+      }
+      return true;
+    });
+  }, [trades, timeframe]);
 
-  const metrics = calculateMetrics(filteredTrades, account.initialBalance);
-  const equityPoints = buildEquityCurve(filteredTrades, account.initialBalance);
-  const mistakeStats = calculateMistakeCost(filteredTrades);
+  const metrics = useMemo(
+    () => calculateMetrics(filteredTrades, account.initialBalance),
+    [filteredTrades, account.initialBalance]
+  );
+  const equityPoints = useMemo(
+    () => buildEquityCurve(filteredTrades, account.initialBalance),
+    [filteredTrades, account.initialBalance]
+  );
+  const mistakeStats = useMemo(() => calculateMistakeCost(filteredTrades), [filteredTrades]);
+  const maxMistakeCost = useMemo(
+    () => Math.max(...mistakeStats.map((m) => m.cost), 1),
+    [mistakeStats]
+  );
 
-  const animatedPnL = useCountUp(metrics.totalPnL, 600, 2);
-  const animatedWinRate = useCountUp(metrics.winRate, 600, 1);
-  const animatedPF = useCountUp(metrics.profitFactor, 600, 2);
-  const animatedAvgR = useCountUp(metrics.avgR, 600, 2);
+  const countReplayKey = `${subTab}-${account.id}`;
 
   const handleDownloadPdf = () => {
     setIsGeneratingPdf(true);
@@ -77,237 +128,367 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ trades, account, t
     }
   };
 
-  // Group by session
-  const sessionData = ['London', 'New York', 'Asia', 'Overlap'].map((sess) => {
-    const sessionTrades = filteredTrades.filter((t) => t.session === sess);
-    const winCount = sessionTrades.filter((t) => t.result === 'WIN').length;
-    const total = sessionTrades.length;
-    const winRate = total > 0 ? (winCount / total) * 100 : 0;
-    const pnl = sessionTrades.reduce((acc, t) => acc + t.netPnL, 0);
-    return { name: sess, total, winRate: Number(winRate.toFixed(1)), pnl: Number(pnl.toFixed(2)) };
-  });
+  const sessionData = useMemo(
+    () =>
+      ['London', 'New York', 'Asia', 'Overlap'].map((sess) => {
+        const sessionTrades = filteredTrades.filter((t) => t.session === sess);
+        const winCount = sessionTrades.filter((t) => t.result === 'WIN').length;
+        const total = sessionTrades.length;
+        const winRate = total > 0 ? (winCount / total) * 100 : 0;
+        const pnl = sessionTrades.reduce((acc, t) => acc + t.netPnL, 0);
+        return {
+          name: sess,
+          total,
+          winRate: Number(winRate.toFixed(1)),
+          pnl: Number(pnl.toFixed(2)),
+        };
+      }),
+    [filteredTrades]
+  );
+
+  const curveColor = metrics.totalPnL < 0 ? '#ef4444' : '#10b981';
 
   return (
     <motion.div
       variants={containerVariants}
       initial="hidden"
       animate="show"
-      className="p-3.5 sm:p-6 space-y-4 sm:space-y-6 max-w-7xl mx-auto font-sans text-[#f5f5f5]"
+      className="p-4 sm:p-6 lg:p-7 space-y-5 sm:space-y-6 max-w-7xl mx-auto font-sans text-[#f8fafc]"
     >
-      {/* Header Controls: Navigation Tabs + Timeframe Filter + PDF Export */}
+      {/* Header Control Bar */}
       <motion.div
         variants={itemVariants}
-        className="flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3 glass-card rounded-2xl p-3 shadow-xl"
+        className="flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3"
       >
         {/* Navigation Tabs */}
-        <div className="flex border-b xl:border-b-0 border-[rgba(255,255,255,0.08)] pb-2 xl:pb-0 gap-1.5 overflow-x-auto relative">
+        <div className="inline-flex items-center gap-1 bg-white/[0.03] p-1 rounded-xl border border-white/[0.05] overflow-x-auto relative">
           {(['Overview', 'Mistakes', 'Time'] as const).map((tab) => (
-            <motion.button
+            <button
               key={tab}
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.98 }}
+              type="button"
               onClick={() => setSubTab(tab)}
-              className={`relative px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors flex items-center gap-1.5 cursor-pointer ${
-                subTab === tab ? 'text-[#0a0a0b]' : 'text-[#9ca3af] hover:text-white hover:bg-white/5'
+              className={`relative px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors flex items-center gap-1.5 cursor-pointer z-10 ${
+                subTab === tab ? 'text-[#07080a]' : 'text-[#8B989E] hover:text-[#F8FAFC]'
               }`}
             >
               {subTab === tab && (
                 <motion.div
                   layoutId="activeAnalyticsTab"
-                  className="absolute inset-0 bg-[#e5e5e5] rounded-xl shadow-sm -z-0"
-                  transition={{ type: 'spring', bounce: 0.15, duration: 0.35 }}
+                  className="absolute inset-0 bg-[#f4f4f5] rounded-lg shadow-sm -z-10"
+                  transition={SPRING_SNAPPY}
                 />
               )}
-              <span className="relative z-10 flex items-center gap-1.5">
-                {tab === 'Overview' && <TrendingUp className="w-3.5 h-3.5" />}
-                {tab === 'Mistakes' && <AlertTriangle className="w-3.5 h-3.5" />}
-                {tab === 'Time' && <Calendar className="w-3.5 h-3.5" />}
-                {tab === 'Time' ? 'Sessions & Time' : tab}
-              </span>
-            </motion.button>
+              {tab === 'Overview' && <TrendingUp className="w-3.5 h-3.5" />}
+              {tab === 'Mistakes' && <AlertTriangle className="w-3.5 h-3.5" />}
+              {tab === 'Time' && <Calendar className="w-3.5 h-3.5" />}
+              <span>{tab === 'Time' ? 'Sessions & Time' : tab}</span>
+            </button>
           ))}
         </div>
 
-        {/* Time Period Filter & Download Action */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-          {/* Timeframe Selector Pill */}
-          <div className="flex items-center gap-1 bg-[#1f1f23]/80 p-1.5 rounded-xl border border-[rgba(255,255,255,0.08)] overflow-x-auto justify-center">
-            <div className="hidden sm:flex items-center text-[#6b7280] pl-1 pr-1">
-              <Calendar className="w-3.5 h-3.5" />
-            </div>
+        {/* Timeframe Segmented Selector + PDF Export */}
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+          <div className="inline-flex items-center gap-1 bg-white/[0.03] p-1 rounded-xl border border-white/[0.05] overflow-x-auto justify-center relative">
             {(['1W', '1M', '3M', '6M', 'YTD', 'ALL'] as const).map((tf) => (
-              <motion.button
+              <button
                 key={tf}
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
+                type="button"
                 onClick={() => setTimeframe(tf)}
-                className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                  timeframe === tf
-                    ? 'bg-[#e5e5e5] text-[#0a0a0b] shadow-sm'
-                    : 'text-[#9ca3af] hover:text-white'
+                className={`relative px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-mono font-semibold transition-colors cursor-pointer z-10 whitespace-nowrap ${
+                  timeframe === tf ? 'text-[#F8FAFC]' : 'text-[#8B989E] hover:text-[#F8FAFC]'
                 }`}
               >
+                {timeframe === tf && (
+                  <motion.div
+                    layoutId="analyticsTfPill"
+                    className="absolute inset-0 glass-pill-indicator rounded-lg -z-10"
+                    transition={SPRING_SNAPPY}
+                  />
+                )}
                 {tf}
-              </motion.button>
+              </button>
             ))}
           </div>
 
-          {/* Generate PDF Button */}
           <motion.button
-            whileHover={{ scale: 1.02 }}
+            type="button"
             whileTap={{ scale: 0.97 }}
             onClick={handleDownloadPdf}
             disabled={isGeneratingPdf}
-            className="flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#1f1f23] hover:bg-[#26262b] border border-[rgba(255,255,255,0.08)] text-[#f5f5f5] font-semibold text-xs transition-all disabled:opacity-50 whitespace-nowrap cursor-pointer"
+            className="h-10 flex items-center justify-center gap-2 px-4 rounded-xl bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.05] hover:border-emerald-500/25 text-[#F8FAFC] font-semibold text-xs transition-colors disabled:opacity-50 whitespace-nowrap cursor-pointer"
             title={`Download ${timeframe} PDF Performance Report`}
           >
             {isGeneratingPdf ? (
-              <FileText className="w-4 h-4 animate-bounce text-[#34d399]" />
+              <FileText className="w-4 h-4 text-emerald-400" />
             ) : (
-              <Download className="w-4 h-4 text-[#9ca3af]" />
+              <Download className="w-4 h-4 text-[#8B989E]" />
             )}
-            <span>{isGeneratingPdf ? 'Generating PDF...' : `Download PDF (${timeframe})`}</span>
+            <span>{isGeneratingPdf ? 'Generating PDF...' : `PDF Report (${timeframe})`}</span>
           </motion.button>
         </div>
       </motion.div>
 
-      {subTab === 'Overview' && (
-        <div className="space-y-6">
-          {/* Key Metrics */}
-          <motion.div variants={itemVariants} className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
-            <motion.div
-              whileHover={{ scale: 1.02 }}
-              className="p-4 glass-card rounded-2xl shadow-sm min-w-0 overflow-hidden"
-            >
-              <div className="text-[10px] font-bold text-[#8b8b93] uppercase tracking-wider truncate">Net P&L ({timeframe})</div>
-              <div
-                className={`text-lg sm:text-xl lg:text-2xl font-bold font-mono mt-1 truncate ${metrics.totalPnL >= 0 ? 'text-[#22c55e]' : 'text-[#ef4444]'}`}
-                title={formatCurrency(metrics.totalPnL, { showSign: true })}
-              >
-                {animatedPnL >= 0 ? `+$${animatedPnL.toLocaleString()}` : `-$${Math.abs(animatedPnL).toLocaleString()}`}
-              </div>
-            </motion.div>
-
-            <motion.div
-              whileHover={{ scale: 1.02 }}
-              className="p-4 glass-card rounded-2xl shadow-sm min-w-0 overflow-hidden"
-            >
-              <div className="text-[10px] font-bold text-[#8b8b93] uppercase tracking-wider truncate">Win Rate</div>
-              <div className="text-lg sm:text-xl lg:text-2xl font-bold font-mono text-[#22c55e] mt-1 truncate" title={`${metrics.winRate}%`}>
-                {animatedWinRate}%
-              </div>
-            </motion.div>
-
-            <motion.div
-              whileHover={{ scale: 1.02 }}
-              className="p-4 glass-card rounded-2xl shadow-sm min-w-0 overflow-hidden"
-            >
-              <div className="text-[10px] font-bold text-[#8b8b93] uppercase tracking-wider truncate">Profit Factor</div>
-              <div className="text-lg sm:text-xl lg:text-2xl font-bold font-mono text-white mt-1 truncate" title={`${metrics.profitFactor}`}>
-                {animatedPF}
-              </div>
-            </motion.div>
-
-            <motion.div
-              whileHover={{ scale: 1.02 }}
-              className="p-4 glass-card rounded-2xl shadow-sm min-w-0 overflow-hidden"
-            >
-              <div className="text-[10px] font-bold text-[#8b8b93] uppercase tracking-wider truncate">Average R Multiple</div>
-              <div className="text-lg sm:text-xl lg:text-2xl font-bold font-mono text-white mt-1 truncate" title={`+${metrics.avgR}R`}>
-                +{animatedAvgR}R
-              </div>
-            </motion.div>
-          </motion.div>
-
-          {/* Equity & PnL Chart */}
-          <motion.div variants={itemVariants} className="glass-card rounded-2xl p-6 shadow-xl">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-sm font-bold text-white">Cumulative Equity Curve</h3>
-              <span className="text-xs text-[#9ca3af] font-mono">Period: {timeframe} ({filteredTrades.length} Trades)</span>
-            </div>
-            <div className="h-72">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={equityPoints}>
-                  <defs>
-                    <linearGradient id="analyticsGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#22c55e" stopOpacity={0.3} />
-                      <stop offset="95%" stopColor="#22c55e" stopOpacity={0.0} />
-                    </linearGradient>
-                  </defs>
-                  <XAxis dataKey="date" stroke="#6b7280" tick={{ fill: '#9ca3af', fontSize: 11 }} />
-                  <YAxis stroke="#6b7280" tick={{ fill: '#9ca3af', fontSize: 11 }} tickFormatter={(v) => `$${v}`} />
-                  <Tooltip
-                    contentStyle={{ backgroundColor: '#18181b', borderColor: 'rgba(255,255,255,0.1)', borderRadius: '12px', color: '#f5f5f5', fontSize: '12px' }}
-                    formatter={(val: any) => [`$${Number(val || 0).toFixed(2)}`, 'Equity']}
-                  />
-                  <Area type="monotone" dataKey="equity" stroke="#22c55e" strokeWidth={2} fillOpacity={1} fill="url(#analyticsGrad)" />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          </motion.div>
-        </div>
-      )}
-
-      {subTab === 'Mistakes' && (
-        <motion.div variants={itemVariants} className="glass-card rounded-2xl p-4 sm:p-6 shadow-xl space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="text-sm font-bold text-white">Cost of Trading Mistakes ({timeframe})</h3>
-              <p className="text-xs text-[#9ca3af] mt-0.5">Quantifying how much undisciplined mistakes cost your account in this period.</p>
-            </div>
-          </div>
-
-          <div className="space-y-3 pt-2">
-            {mistakeStats.length > 0 ? (
-              mistakeStats.map((m) => (
-                <motion.div
-                  key={m.name}
-                  whileHover={{ scale: 1.01 }}
-                  className="p-3.5 sm:p-4 bg-[#1f1f23]/80 border border-[rgba(239,68,68,0.2)] rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+      <AnimatePresence mode="wait">
+        {subTab === 'Overview' && (
+          <motion.div
+            key="analytics-overview"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.2, ease: EASE_OBSIDIAN }}
+            className="space-y-5"
+          >
+            {/* 4 Headline KPI Tiles */}
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
+              <SpotlightCard variants={gridItemVariants} interactive className="p-4 sm:p-5 rounded-2xl">
+                <div className="relative z-10 text-xs text-[#8B989E]">Net P&amp;L · {timeframe}</div>
+                <div
+                  className={`relative z-10 text-xl sm:text-2xl font-bold font-mono tabular-nums mt-1.5 truncate ${
+                    metrics.totalPnL >= 0 ? 'text-emerald-400' : 'text-red-400'
+                  }`}
+                  title={formatCurrency(metrics.totalPnL, { showSign: true })}
                 >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-8 h-8 rounded-lg bg-[rgba(239,68,68,0.1)] border border-[rgba(239,68,68,0.2)] flex items-center justify-center text-[#ef4444] font-bold shrink-0">
-                      ⚠️
-                    </div>
-                    <div className="min-w-0">
-                      <div className="font-bold text-[#ef4444] text-xs sm:text-sm truncate">{m.name}</div>
-                      <div className="text-xs text-[#9ca3af] truncate">{m.count} affected trades</div>
-                    </div>
-                  </div>
-                  <div className="text-left sm:text-right font-mono font-bold text-[#ef4444] text-sm shrink-0 pl-11 sm:pl-0">-${m.cost.toFixed(2)}</div>
-                </motion.div>
-              ))
-            ) : (
-              <div className="p-8 text-center text-[#6b7280] text-xs">No execution mistakes recorded in selected timeframe ({timeframe})!</div>
-            )}
-          </div>
-        </motion.div>
-      )}
-
-      {subTab === 'Time' && (
-        <motion.div variants={itemVariants} className="glass-card rounded-2xl p-4 sm:p-6 shadow-xl space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-white">Session Profitability Breakdown ({timeframe})</h3>
-            <span className="text-xs text-[#9ca3af] font-mono">{filteredTrades.length} Total Trades</span>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 pt-2">
-            {sessionData.map((s) => (
-              <motion.div
-                key={s.name}
-                whileHover={{ scale: 1.02 }}
-                className="p-3.5 sm:p-4 bg-[#1f1f23]/80 border border-[rgba(255,255,255,0.08)] rounded-xl"
-              >
-                <div className="text-xs font-bold text-[#f5f5f5] truncate">{s.name}</div>
-                <div className="text-xs text-[#9ca3af] mt-1">{s.total} Trades</div>
-                <div className="text-base sm:text-lg font-bold font-mono text-[#22c55e] mt-2">{s.winRate}% WR</div>
-                <div className={`text-xs font-mono font-bold mt-1 truncate ${s.pnl >= 0 ? 'text-[#22c55e]' : 'text-[#ef4444]'}`}>
-                  {s.pnl >= 0 ? `+$${s.pnl.toFixed(2)}` : `-$${Math.abs(s.pnl).toFixed(2)}`}
+                  <CountUpText
+                    value={metrics.totalPnL}
+                    duration={1150}
+                    decimals={2}
+                    replayKey={countReplayKey}
+                    delay={70}
+                    maxBlurPx={2.2}
+                    format={(v) =>
+                      metrics.totalPnL >= 0
+                        ? `+$${formatUsd2(Math.abs(v))}`
+                        : `-$${formatUsd2(Math.abs(v))}`
+                    }
+                  />
                 </div>
-              </motion.div>
-            ))}
-          </div>
-        </motion.div>
-      )}
+              </SpotlightCard>
+
+              <SpotlightCard variants={gridItemVariants} interactive className="p-4 sm:p-5 rounded-2xl">
+                <div className="relative z-10 text-xs text-[#8B989E]">Win Rate</div>
+                <div className="relative z-10 text-xl sm:text-2xl font-bold font-mono tabular-nums text-emerald-400 mt-1.5">
+                  <CountUpText
+                    value={metrics.winRate}
+                    duration={1050}
+                    decimals={1}
+                    replayKey={countReplayKey}
+                    delay={90}
+                    maxBlurPx={1.9}
+                    format={(v) => `${v}%`}
+                  />
+                </div>
+              </SpotlightCard>
+
+              <SpotlightCard variants={gridItemVariants} interactive className="p-4 sm:p-5 rounded-2xl">
+                <div className="relative z-10 text-xs text-[#8B989E]">Profit Factor</div>
+                <div className="relative z-10 text-xl sm:text-2xl font-bold font-mono tabular-nums text-[#F8FAFC] mt-1.5">
+                  <CountUpText
+                    value={metrics.profitFactor}
+                    duration={1050}
+                    decimals={2}
+                    replayKey={countReplayKey}
+                    delay={100}
+                    maxBlurPx={1.9}
+                  />
+                </div>
+              </SpotlightCard>
+
+              <SpotlightCard variants={gridItemVariants} interactive className="p-4 sm:p-5 rounded-2xl">
+                <div className="relative z-10 text-xs text-[#8B989E]">Average R Multiple</div>
+                <div
+                  className={`relative z-10 text-xl sm:text-2xl font-bold font-mono tabular-nums mt-1.5 ${
+                    metrics.avgR >= 0 ? 'text-[#F8FAFC]' : 'text-red-400'
+                  }`}
+                >
+                  <CountUpText
+                    value={metrics.avgR}
+                    duration={1050}
+                    decimals={2}
+                    replayKey={countReplayKey}
+                    delay={110}
+                    maxBlurPx={1.9}
+                    format={(v) => `${metrics.avgR >= 0 ? '+' : ''}${v}R`}
+                  />
+                </div>
+              </SpotlightCard>
+            </div>
+
+            {/* Equity Curve Card */}
+            <SpotlightCard className="rounded-2xl p-5 sm:p-6">
+              <div className="relative z-10 flex items-center justify-between mb-5">
+                <h3 className="font-display text-sm font-semibold text-white">
+                  Cumulative Equity Curve
+                </h3>
+                <span className="text-xs text-[#94a3b8] font-mono tabular-nums">
+                  {timeframe} · {filteredTrades.length} trade{filteredTrades.length === 1 ? '' : 's'}
+                </span>
+              </div>
+              <div className="relative z-10 h-72 sm:h-80">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={equityPoints} margin={ANALYTICS_CHART_MARGIN}>
+                    <defs>
+                      <linearGradient id="analyticsGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor={curveColor} stopOpacity={0.3} />
+                        <stop offset="95%" stopColor={curveColor} stopOpacity={0.0} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      stroke="rgba(255,255,255,0.05)"
+                      vertical={false}
+                    />
+                    <XAxis
+                      dataKey="date"
+                      stroke="#64748b"
+                      tick={ANALYTICS_AXIS_TICK}
+                      tickLine={false}
+                      axisLine={false}
+                    />
+                    <YAxis
+                      stroke="#64748b"
+                      tick={ANALYTICS_AXIS_TICK}
+                      tickLine={false}
+                      axisLine={false}
+                      tickFormatter={formatAnalyticsYAxisTick}
+                    />
+                    <Tooltip
+                      content={ANALYTICS_TOOLTIP_ELEMENT}
+                      cursor={ANALYTICS_TOOLTIP_CURSOR}
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="equity"
+                      stroke={curveColor}
+                      strokeWidth={2.25}
+                      fillOpacity={1}
+                      fill="url(#analyticsGrad)"
+                      activeDot={metrics.totalPnL < 0 ? ANALYTICS_DOT_LOSS : ANALYTICS_DOT_PROFIT}
+                      animationDuration={650}
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            </SpotlightCard>
+          </motion.div>
+        )}
+
+        {subTab === 'Mistakes' && (
+          <motion.div
+            key="analytics-mistakes"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.2, ease: EASE_OBSIDIAN }}
+          >
+            <SpotlightCard spotlight={false} className="rounded-2xl p-5 sm:p-6 space-y-5">
+              <div>
+                <h3 className="font-display text-sm font-semibold text-white">
+                  Cost of Execution Mistakes · {timeframe}
+                </h3>
+                <p className="text-xs text-[#94a3b8] mt-1">
+                  Quantifying capital leaked by rule violations during this period.
+                </p>
+              </div>
+
+              <div className="divide-y divide-[rgba(255,255,255,0.04)]">
+                {mistakeStats.length > 0 ? (
+                  mistakeStats.map((m) => (
+                    <div key={m.name} className="py-4 first:pt-1 last:pb-1 space-y-2">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="min-w-0">
+                            <div className="font-semibold text-[#F8FAFC] text-sm truncate">{m.name}</div>
+                            <div className="text-xs text-[#8B989E] font-mono tabular-nums">
+                              {m.count} affected trade{m.count === 1 ? '' : 's'}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="font-mono tabular-nums font-bold text-red-400 text-sm shrink-0">
+                          -${m.cost.toFixed(2)}
+                        </div>
+                      </div>
+
+                      <div className="w-full h-1.5 bg-white/[0.04] border border-white/[0.05] rounded-full overflow-hidden">
+                        <motion.div
+                          initial={{ scaleX: 0 }}
+                          animate={{ scaleX: Math.max(0.06, m.cost / maxMistakeCost) }}
+                          transition={{ duration: 0.6, ease: EASE_OBSIDIAN }}
+                          className="h-full w-full origin-left bg-gradient-to-r from-red-500/80 to-red-400 rounded-full"
+                        />
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <div className="py-12 text-center text-[#94a3b8] text-xs">
+                    Zero execution mistakes tagged in {timeframe}. Disciplined work.
+                  </div>
+                )}
+              </div>
+            </SpotlightCard>
+          </motion.div>
+        )}
+
+        {subTab === 'Time' && (
+          <motion.div
+            key="analytics-time"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.2, ease: EASE_OBSIDIAN }}
+          >
+            <SpotlightCard spotlight={false} className="rounded-2xl p-5 sm:p-6 space-y-5">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="font-display text-sm font-semibold text-white">
+                    Session Profitability · {timeframe}
+                  </h3>
+                  <p className="text-xs text-[#94a3b8] mt-0.5">
+                    Compare win rate and net P&amp;L across liquidity sessions.
+                  </p>
+                </div>
+                <span className="text-xs text-[#94a3b8] font-mono tabular-nums">
+                  {filteredTrades.length} trades
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {sessionData.map((s) => (
+                  <SpotlightCard key={s.name} interactive className="p-4 rounded-2xl space-y-3">
+                    <div className="relative z-10 flex items-center justify-between">
+                      <span className="font-semibold text-white text-sm">{s.name}</span>
+                      <span className="text-[11px] font-mono tabular-nums text-[#94a3b8]">
+                        {s.total} trade{s.total === 1 ? '' : 's'}
+                      </span>
+                    </div>
+
+                    <div className="relative z-10">
+                      <div className="text-xl font-bold font-mono tabular-nums text-emerald-400">
+                        {s.winRate}% WR
+                      </div>
+                      <div
+                        className={`text-xs font-mono tabular-nums font-semibold mt-1 ${
+                          s.pnl >= 0 ? 'text-emerald-400' : 'text-red-400'
+                        }`}
+                      >
+                        {s.pnl >= 0 ? `+$${s.pnl.toFixed(2)}` : `-$${Math.abs(s.pnl).toFixed(2)}`}
+                      </div>
+                    </div>
+
+                    <div className="relative z-10 w-full h-1.5 bg-white/[0.04] border border-white/[0.05] rounded-full overflow-hidden">
+                      <motion.div
+                        initial={{ scaleX: 0 }}
+                        animate={{ scaleX: Math.max(0.03, s.winRate / 100) }}
+                        transition={{ duration: 0.65, ease: EASE_OBSIDIAN }}
+                        className="h-full w-full origin-left bg-emerald-400 rounded-full"
+                      />
+                    </div>
+                  </SpotlightCard>
+                ))}
+              </div>
+            </SpotlightCard>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </motion.div>
   );
 };

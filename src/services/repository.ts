@@ -1,69 +1,317 @@
-import { Trade, Account, Setup, TradingPlan, Goal, JournalEntry, PsychologyLog, AppMetadata, SyncStatus } from '../types';
-import { sampleAccounts, sampleSetups, sampleTradingPlan, sampleGoals } from '../utils/sampleData';
-import { ensureDriveFolders, uploadScreenshotToDrive, uploadBackupToDrive, uploadExportToDrive, uploadReportToDrive, fetchBackupFromDrive, deleteTradeFilesFromDrive, deleteSetupFilesFromDrive, deleteDriveFile } from './googleDrive';
-import { ensureSpreadsheet, syncAllEntitiesToSheet, loadAllEntitiesFromSheet } from './googleSheets';
-import { authenticateWithGoogle, fetchGoogleUserProfile, getGoogleAccessToken, requestGoogleAccessToken, setGoogleAccessToken, signOutUser } from './googleAuth';
+import {
+  Trade,
+  Account,
+  Setup,
+  TradingPlan,
+  Goal,
+  JournalEntry,
+  PsychologyLog,
+  AppMetadata,
+  SyncStatus,
+} from '../types';
+import {
+  createDefaultPrimaryAccount,
+  createStarterSetups,
+  createGuestDemoWorkspace,
+  sampleTradingPlan,
+} from '../utils/sampleData';
+import {
+  authenticateWithGoogle,
+  authenticateWithEmailPassword,
+  registerWithEmailPassword,
+  requestPasswordReset,
+  deleteCurrentFirebaseUser,
+  reauthenticateWithGoogleForDelete,
+  reauthenticateWithPasswordForDelete,
+  formatFirebaseAuthError,
+  signOutUser,
+} from './googleAuth';
 import {
   auth,
+  isFirebaseConfigured,
   onAuthStateChanged,
-  UserProfile,
   saveUserProfileToFirestore,
+  loadUserProfileFromFirestore,
   saveUserWorkspaceToFirestore,
   loadUserWorkspaceFromFirestore,
+  subscribeToUserWorkspace,
+  scheduleUserAccountDeletion,
+  cancelScheduledAccountDeletion,
+  purgeAllUserFirestoreData,
+  extractMillisFromTimestamp,
 } from './firebase';
-import { apiClient } from './apiClient';
+import { exportTradesToCSV } from '../utils/csvExport';
+import type { Unsubscribe } from 'firebase/firestore';
 
-const GUEST_STORAGE_KEY = 'pipvault_guest_workspace_v5';
-const USER_STORAGE_PREFIX = 'pipvault_user_data_v5_';
+export interface AccountPurgeState {
+  status: 'purging' | 'needs_reauth';
+  uid: string;
+  email: string;
+  usesGoogleProvider: boolean;
+  error: string | null;
+}
+
+export interface LoginStatusBanner {
+  tone: 'warning' | 'danger' | 'info';
+  message: string;
+}
+
+const GUEST_STORAGE_KEY = 'pipvault_guest_workspace';
+const GUEST_PRIVACY_KEY = 'pipvault_guest_privacy_mode';
 const LAST_ACTIVE_UID_KEY = 'pipvault_active_user_uid';
-const LEGACY_GUEST_KEYS = ['surgex_guest_workspace_v5', 'frenzy_guest_workspace_v5'];
-const LEGACY_USER_PREFIXES = ['surgex_user_data_v5_', 'frenzy_user_data_v5_'];
+const CACHED_FIRST_NAME_KEY = 'pipvault_cached_first_name';
+const LOGIN_STATUS_BANNER_KEY = 'pipvault_login_status_banner';
+
+const LEGACY_GUEST_KEYS = ['pipvault_guest_workspace_v5', 'surgex_guest_workspace_v5', 'frenzy_guest_workspace_v5'];
+const LEGACY_USER_PREFIXES = ['pipvault_user_data_v5_', 'surgex_user_data_v5_', 'frenzy_user_data_v5_'];
 const LEGACY_ACTIVE_UID_KEYS = ['surgex_active_user_uid', 'frenzy_active_user_uid'];
 
-export type ReconnectRequiredCallback = (reason?: string, status?: number) => void;
+const getUserWorkspaceKey = (uid: string) => `pipvault_${uid}_workspace`;
+const getUserPrivacyKey = (uid: string) => `pipvault_${uid}_privacy_mode`;
 
 export class LocalRepository {
   private trades: Trade[] = [];
   private accounts: Account[] = [];
   private setups: Setup[] = [];
-  private plan: TradingPlan = sampleTradingPlan;
+  private plan: TradingPlan = { ...sampleTradingPlan };
   private goals: Goal[] = [];
   private psychLogs: PsychologyLog[] = [];
   private journals: JournalEntry[] = [];
   private metadata: AppMetadata = {
     isLoggedIn: false,
+    isGuest: false,
     syncEnabled: false,
-    authLoading: true,
-    userName: 'Trader',
-    userAvatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
+    authLoading: false,
+    userName: '',
+    userEmail: '',
+    userAvatar: '',
+    privacyMode: false,
   };
   private listeners: Set<() => void> = new Set();
-  private reconnectCallbacks: Set<ReconnectRequiredCallback> = new Set();
   private syncState: SyncStatus = 'synced';
   private currentUid: string | null = null;
   private isInitializingUser = false;
-  private syncDebounceTimer: any = null;
-  private periodicSyncTimer: any = null;
-  private pendingDeletedDriveFileIds: string[] = [];
-  private syncPromiseChain: Promise<void> = Promise.resolve();
-  private syncSequenceCount = 0;
+  private hasHydratedFromAuth = false;
+  private pendingRegistrationDisplayName: string | null = null;
   private hasPendingUnsyncedChanges = false;
-  private pendingChanges: Map<string, { id: string; entity: 'trade' | 'account' | 'setup' | 'goal' | 'psychLog' | 'journal' | 'plan'; action: 'create' | 'update' | 'delete'; data?: any; timestamp: number }> = new Map();
-  private initGoogleBackendPromise: Promise<void> | null = null;
-  private firestoreSyncDebounceTimer: any = null;
+  private firestoreSyncDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+  private unsubscribeWorkspaceSnapshot: Unsubscribe | null = null;
+  private lastLocalWriteIso = '';
+  private lastAuthError: { code?: string; message?: string } | null = null;
+  private accountPurgeState: AccountPurgeState | null = null;
+  private pendingRestoreNotice: string | null = null;
+  private loginStatusBanner: LoginStatusBanner | null = null;
 
-  public hasUnsyncedData(): boolean {
-    return this.hasPendingUnsyncedChanges || this.pendingChanges.size > 0;
+  constructor() {
+    this.restoreLoginBannerFromSession();
+    this.hydrateCachedSessionOnStartup();
+    this.setupAuthListener();
   }
 
-  private syncWorkspaceToFirestore() {
-    if (!this.currentUid) return;
+  private restoreLoginBannerFromSession() {
+    if (typeof window === 'undefined') return;
+    try {
+      const raw = sessionStorage.getItem(LOGIN_STATUS_BANNER_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as LoginStatusBanner;
+        if (parsed && typeof parsed.message === 'string' && parsed.message.trim()) {
+          this.loginStatusBanner = parsed;
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  private setLoginStatusBanner(banner: LoginStatusBanner | null) {
+    this.loginStatusBanner = banner;
+    if (typeof window !== 'undefined') {
+      try {
+        if (banner) {
+          sessionStorage.setItem(LOGIN_STATUS_BANNER_KEY, JSON.stringify(banner));
+        } else {
+          sessionStorage.removeItem(LOGIN_STATUS_BANNER_KEY);
+        }
+      } catch {
+        // ignore storage errors
+      }
+    }
+  }
+
+  public getLoginStatusBanner(): LoginStatusBanner | null {
+    return this.loginStatusBanner;
+  }
+
+  public clearLoginStatusBanner() {
+    this.setLoginStatusBanner(null);
+    this.notify();
+  }
+
+  public getAccountPurgeState(): AccountPurgeState | null {
+    return this.accountPurgeState;
+  }
+
+  public consumePendingRestoreNotice(): string | null {
+    const notice = this.pendingRestoreNotice;
+    this.pendingRestoreNotice = null;
+    return notice;
+  }
+
+  private clearAllLocalStorageForUser(uid: string) {
+    if (typeof window === 'undefined') return;
+    try {
+      const prefix = `pipvault_${uid}_`;
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < localStorage.length; i += 1) {
+        const key = localStorage.key(i);
+        if (!key) continue;
+        if (key.startsWith(prefix)) {
+          keysToRemove.push(key);
+        }
+      }
+      for (const legacyPrefix of LEGACY_USER_PREFIXES) {
+        keysToRemove.push(`${legacyPrefix}${uid}`);
+      }
+      keysToRemove.push(LAST_ACTIVE_UID_KEY, CACHED_FIRST_NAME_KEY, ...LEGACY_ACTIVE_UID_KEYS);
+      for (const k of keysToRemove) {
+        localStorage.removeItem(k);
+      }
+    } catch {
+      // ignore storage cleanup errors
+    }
+  }
+
+  public hasUnsyncedData(): boolean {
+    return this.hasPendingUnsyncedChanges;
+  }
+
+  public getLastAuthError(): { code?: string; message?: string } | null {
+    return this.lastAuthError;
+  }
+
+  public getPrivacyMode(): boolean {
+    if (typeof window === 'undefined') return Boolean(this.metadata.privacyMode);
+    try {
+      if (this.currentUid && !this.metadata.isGuest) {
+        const stored = localStorage.getItem(getUserPrivacyKey(this.currentUid));
+        if (stored !== null) return stored === '1';
+      } else if (this.metadata.isGuest) {
+        const stored = localStorage.getItem(GUEST_PRIVACY_KEY);
+        if (stored !== null) return stored === '1';
+      }
+    } catch {
+      // ignore storage access issues
+    }
+    return Boolean(this.metadata.privacyMode);
+  }
+
+  public setPrivacyMode(enabled: boolean) {
+    this.metadata = {
+      ...this.metadata,
+      privacyMode: enabled,
+    };
+    if (typeof window !== 'undefined') {
+      try {
+        if (this.currentUid && !this.metadata.isGuest) {
+          localStorage.setItem(getUserPrivacyKey(this.currentUid), enabled ? '1' : '0');
+        } else if (this.metadata.isGuest) {
+          localStorage.setItem(GUEST_PRIVACY_KEY, enabled ? '1' : '0');
+        }
+      } catch {
+        // ignore storage quota errors
+      }
+    }
+    this.persistUserData();
+  }
+
+  private detachWorkspaceListener() {
+    if (this.unsubscribeWorkspaceSnapshot) {
+      try {
+        this.unsubscribeWorkspaceSnapshot();
+      } catch {
+        // ignore listener cleanup errors
+      }
+      this.unsubscribeWorkspaceSnapshot = null;
+    }
+  }
+
+  private attachWorkspaceListener(uid: string) {
+    this.detachWorkspaceListener();
+    if (!isFirebaseConfigured) return;
+
+    this.unsubscribeWorkspaceSnapshot = subscribeToUserWorkspace(
+      uid,
+      (cloudData) => {
+        if (!cloudData || this.currentUid !== uid || this.metadata.isGuest) return;
+        // Ignore echo snapshots triggered by our own recent write
+        if (
+          cloudData.updatedAt &&
+          this.lastLocalWriteIso &&
+          cloudData.updatedAt <= this.lastLocalWriteIso
+        ) {
+          return;
+        }
+        const hasCloudPayload =
+          Boolean(cloudData.trades?.length) ||
+          Boolean(cloudData.accounts?.length) ||
+          Boolean(cloudData.setups?.length) ||
+          Boolean(cloudData.goals?.length) ||
+          Boolean(cloudData.psychLogs?.length) ||
+          Boolean(cloudData.journals?.length);
+
+        if (!hasCloudPayload) return;
+
+        const { changesDetected } = this.mergeBackendEntities({
+          trades: cloudData.trades,
+          accounts: cloudData.accounts,
+          setups: cloudData.setups,
+          plan: cloudData.plan,
+          goals: cloudData.goals,
+          psychLogs: cloudData.psychLogs,
+          journals: cloudData.journals,
+        });
+
+        if (typeof cloudData.metadata?.privacyMode === 'boolean') {
+          this.metadata.privacyMode = cloudData.metadata.privacyMode;
+          try {
+            localStorage.setItem(
+              getUserPrivacyKey(uid),
+              cloudData.metadata.privacyMode ? '1' : '0'
+            );
+          } catch {
+            // ignore
+          }
+        }
+
+        if (changesDetected) {
+          this.saveToLocalOnly();
+          this.notify();
+        }
+      },
+      (err) => {
+        console.warn('[Firestore] Real-time workspace listener notice:', err);
+      }
+    );
+  }
+
+  private scheduleFirestoreSync(immediate = false) {
+    if (!isFirebaseConfigured || !this.currentUid || !this.metadata.isLoggedIn || this.metadata.isGuest) {
+      return;
+    }
+    this.hasPendingUnsyncedChanges = true;
+
     if (this.firestoreSyncDebounceTimer) {
       clearTimeout(this.firestoreSyncDebounceTimer);
+      this.firestoreSyncDebounceTimer = null;
     }
-    this.firestoreSyncDebounceTimer = setTimeout(async () => {
-      if (!this.currentUid) return;
+
+    const runSync = async () => {
+      if (!this.currentUid || this.metadata.isGuest) return;
+      this.syncState = 'syncing';
+      this.notify();
       try {
+        const syncedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        this.lastLocalWriteIso = new Date().toISOString();
         await saveUserWorkspaceToFirestore(this.currentUid, {
           trades: this.trades,
           accounts: this.accounts,
@@ -72,152 +320,192 @@ export class LocalRepository {
           goals: this.goals,
           psychLogs: this.psychLogs,
           journals: this.journals,
-          metadata: this.metadata,
+          metadata: {
+            uid: this.currentUid,
+            userEmail: this.metadata.userEmail || '',
+            userName: this.metadata.userName || 'Trader',
+            userAvatar: this.metadata.userAvatar || '',
+            lastSyncedAt: syncedAt,
+            isLoggedIn: true,
+            isGuest: false,
+            syncEnabled: true,
+            privacyMode: Boolean(this.metadata.privacyMode),
+          },
         });
+        this.hasPendingUnsyncedChanges = false;
+        this.metadata.lastSyncedAt = syncedAt;
+        this.syncState = 'synced';
+        this.notify();
       } catch (e) {
         console.warn('[Firestore] Background workspace sync deferred:', e);
+        this.syncState = 'error';
+        this.notify();
       }
-    }, 1200);
-  }
+    };
 
-  private recordPendingChange(change: { id: string; entity: 'trade' | 'account' | 'setup' | 'goal' | 'psychLog' | 'journal' | 'plan'; action: 'create' | 'update' | 'delete'; data?: any }) {
-    const key = `${change.entity}:${change.id}`;
-    const existing = this.pendingChanges.get(key);
-
-    if (change.action === 'delete') {
-      if (existing && existing.action === 'create') {
-        this.pendingChanges.delete(key);
-      } else {
-        this.pendingChanges.set(key, { ...change, timestamp: Date.now() });
-      }
-    } else if (change.action === 'update') {
-      if (existing && existing.action === 'create') {
-        this.pendingChanges.set(key, { ...existing, data: change.data, timestamp: Date.now() });
-      } else {
-        this.pendingChanges.set(key, { ...change, timestamp: Date.now() });
-      }
+    if (immediate) {
+      void runSync();
     } else {
-      this.pendingChanges.set(key, { ...change, timestamp: Date.now() });
-    }
-    this.hasPendingUnsyncedChanges = this.pendingChanges.size > 0;
-  }
-
-  constructor() {
-    const cachedUid = this.getCachedActiveUid();
-    if (cachedUid) {
-      this.currentUid = cachedUid;
-      this.loadCachedUserData(cachedUid);
-    } else {
-      this.loadGuestData();
-    }
-    this.setupAuthListener();
-    this.setupPeriodicSync();
-
-    if (typeof window !== 'undefined') {
-      window.addEventListener('pipvault:reauth-required', (e: any) => {
-        const reason = e?.detail?.reason || 'Google Drive session expired or requires re-authentication (HTTP 401/424)';
-        const status = e?.detail?.status || 401;
-        this.triggerReconnectRequired(reason, status);
-      });
+      this.firestoreSyncDebounceTimer = setTimeout(() => {
+        this.firestoreSyncDebounceTimer = null;
+        void runSync();
+      }, 900);
     }
   }
 
-  private setupPeriodicSync() {
-    if (this.periodicSyncTimer) {
-      clearInterval(this.periodicSyncTimer);
-      this.periodicSyncTimer = null;
+  private extractFirstName(fullName?: string, email?: string): string {
+    const cleaned = (fullName || '').trim();
+    if (cleaned && cleaned.toLowerCase() !== 'guest' && cleaned.toLowerCase() !== 'guest trader') {
+      const first = cleaned.split(/\s+/)[0];
+      if (first) return first;
     }
-
-    // Fallback sync check for any pending unsynced changes
-    this.periodicSyncTimer = setInterval(async () => {
-      if (!this.metadata.isLoggedIn || this.syncState === 'syncing' || !this.hasPendingUnsyncedChanges) {
-        return;
-      }
-
-      const token = getGoogleAccessToken();
-      if (!token) return;
-
-      try {
-        this.enqueueSequentialSync();
-      } catch (err) {
-        console.warn('Fallback sync check notice:', err);
-      }
-    }, 60 * 1000);
+    const emailPrefix = (email || '').split('@')[0]?.trim();
+    return emailPrefix || 'Trader';
   }
 
-  private getCachedActiveUid(): string | null {
-    let uid = localStorage.getItem(LAST_ACTIVE_UID_KEY);
-    if (!uid) {
-      for (const legKey of LEGACY_ACTIVE_UID_KEYS) {
-        const val = localStorage.getItem(legKey);
-        if (val) {
-          uid = val;
-          localStorage.setItem(LAST_ACTIVE_UID_KEY, val);
-          break;
-        }
+  private setCachedFirstName(firstName: string | null) {
+    if (typeof window === 'undefined') return;
+    try {
+      if (firstName && firstName.trim()) {
+        localStorage.setItem(CACHED_FIRST_NAME_KEY, firstName.trim());
+      } else {
+        localStorage.removeItem(CACHED_FIRST_NAME_KEY);
       }
+    } catch {
+      // ignore storage quota errors
     }
-    return uid;
+  }
+
+  public getCachedFirstName(): string | null {
+    if (typeof window === 'undefined') return null;
+    try {
+      const val = localStorage.getItem(CACHED_FIRST_NAME_KEY);
+      return val && val.trim() ? val.trim() : null;
+    } catch {
+      return null;
+    }
   }
 
   private setCachedActiveUid(uid: string | null) {
-    if (uid) {
-      localStorage.setItem(LAST_ACTIVE_UID_KEY, uid);
-    } else {
-      localStorage.removeItem(LAST_ACTIVE_UID_KEY);
-      for (const legKey of LEGACY_ACTIVE_UID_KEYS) {
-        localStorage.removeItem(legKey);
+    if (typeof window === 'undefined') return;
+    try {
+      if (uid) {
+        localStorage.setItem(LAST_ACTIVE_UID_KEY, uid);
+      } else {
+        localStorage.removeItem(LAST_ACTIVE_UID_KEY);
+        for (const legKey of LEGACY_ACTIVE_UID_KEYS) {
+          localStorage.removeItem(legKey);
+        }
       }
+    } catch {
+      // ignore storage errors
     }
   }
 
-  private loadCachedUserData(uid: string) {
+  private hydrateCachedSessionOnStartup() {
+    if (typeof window === 'undefined') return;
     try {
-      const localUserKey = `${USER_STORAGE_PREFIX}${uid}`;
-      let raw = localStorage.getItem(localUserKey);
-      if (!raw) {
-        for (const legacyPrefix of LEGACY_USER_PREFIXES) {
-          const legacyData = localStorage.getItem(`${legacyPrefix}${uid}`);
-          if (legacyData) {
-            raw = legacyData;
-            localStorage.setItem(localUserKey, legacyData);
+      let cachedUid = localStorage.getItem(LAST_ACTIVE_UID_KEY);
+      if (!cachedUid) {
+        for (const legKey of LEGACY_ACTIVE_UID_KEYS) {
+          const legacyUid = localStorage.getItem(legKey);
+          if (legacyUid) {
+            cachedUid = legacyUid;
+            localStorage.setItem(LAST_ACTIVE_UID_KEY, legacyUid);
             break;
           }
         }
       }
 
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed.trades)) this.trades = parsed.trades;
-        if (Array.isArray(parsed.accounts) && parsed.accounts.length > 0) this.accounts = parsed.accounts;
-        if (Array.isArray(parsed.setups) && parsed.setups.length > 0) this.setups = parsed.setups;
-        if (parsed.plan) this.plan = parsed.plan;
-        if (Array.isArray(parsed.goals)) this.goals = parsed.goals;
-        if (Array.isArray(parsed.psychLogs)) this.psychLogs = parsed.psychLogs;
-        if (Array.isArray(parsed.journals)) this.journals = parsed.journals;
-        if (parsed.metadata) {
-          this.metadata = {
-            ...parsed.metadata,
-            isLoggedIn: true,
-            authLoading: true,
-          };
-        } else {
-          this.metadata.isLoggedIn = true;
-          this.metadata.authLoading = true;
-        }
-        this.recalculateAccountBalances();
-        return;
-      }
-    } catch (e) {
-      console.warn('Error reading cached user data on boot:', e);
-    }
+      if (!cachedUid) return;
 
-    // Fallback if no specific cache exists yet
-    this.metadata.isLoggedIn = true;
-    this.metadata.authLoading = true;
+      const localUserData = this.readLocalUserWorkspace(cachedUid);
+      const cachedFirstName = this.getCachedFirstName();
+      const email = localUserData?.metadata?.userEmail || '';
+      const displayName =
+        localUserData?.metadata?.userName ||
+        cachedFirstName ||
+        (email ? email.split('@')[0] : 'Trader');
+
+      if (!cachedFirstName && displayName && displayName !== 'Trader') {
+        this.setCachedFirstName(this.extractFirstName(displayName, email));
+      }
+
+      const storedAvatar =
+        typeof localUserData?.metadata?.userAvatar === 'string' &&
+        !localUserData.metadata.userAvatar.includes('>PV</text>')
+          ? localUserData.metadata.userAvatar
+          : '';
+
+      let userPrivacy = false;
+      try {
+        const storedPrivacy = localStorage.getItem(getUserPrivacyKey(cachedUid));
+        userPrivacy =
+          storedPrivacy !== null
+            ? storedPrivacy === '1'
+            : Boolean(localUserData?.metadata?.privacyMode);
+      } catch {
+        userPrivacy = Boolean(localUserData?.metadata?.privacyMode);
+      }
+
+      this.currentUid = cachedUid;
+      this.trades = Array.isArray(localUserData?.trades) ? localUserData.trades : [];
+      this.accounts =
+        Array.isArray(localUserData?.accounts) && localUserData.accounts.length > 0
+          ? localUserData.accounts
+          : [createDefaultPrimaryAccount()];
+      this.setups =
+        Array.isArray(localUserData?.setups) && localUserData.setups.length > 0
+          ? localUserData.setups
+          : createStarterSetups();
+      this.plan = localUserData?.plan || { ...sampleTradingPlan };
+      this.goals = Array.isArray(localUserData?.goals) ? localUserData.goals : [];
+      this.psychLogs = Array.isArray(localUserData?.psychLogs) ? localUserData.psychLogs : [];
+      this.journals = Array.isArray(localUserData?.journals) ? localUserData.journals : [];
+      this.recalculateAccountBalances();
+
+      this.metadata = {
+        uid: cachedUid,
+        isLoggedIn: true,
+        isGuest: false,
+        syncEnabled: isFirebaseConfigured,
+        authLoading: false,
+        userEmail: email,
+        userName: displayName,
+        userAvatar: storedAvatar,
+        lastSyncedAt: localUserData?.metadata?.lastSyncedAt,
+        privacyMode: userPrivacy,
+      };
+      this.syncState = isFirebaseConfigured ? 'synced' : 'offline';
+    } catch {
+      // Ignore startup cache hydration errors and let auth listener resolve cleanly
+    }
   }
 
-  private loadGuestData() {
+  private readLocalUserWorkspace(uid: string): any | null {
+    if (typeof window === 'undefined') return null;
+    try {
+      const primaryKey = getUserWorkspaceKey(uid);
+      let raw = localStorage.getItem(primaryKey);
+      if (!raw) {
+        for (const legacyPrefix of LEGACY_USER_PREFIXES) {
+          const legacyData = localStorage.getItem(`${legacyPrefix}${uid}`);
+          if (legacyData) {
+            raw = legacyData;
+            localStorage.setItem(primaryKey, legacyData);
+            break;
+          }
+        }
+      }
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) {
+      console.warn('Error reading cached user data:', e);
+      return null;
+    }
+  }
+
+  private loadGuestDemoData() {
+    let loaded = false;
     try {
       let raw = localStorage.getItem(GUEST_STORAGE_KEY);
       if (!raw) {
@@ -225,34 +513,75 @@ export class LocalRepository {
           const legacyData = localStorage.getItem(legacyKey);
           if (legacyData) {
             raw = legacyData;
-            localStorage.setItem(GUEST_STORAGE_KEY, legacyData);
             break;
           }
         }
       }
+
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed.trades)) this.trades = parsed.trades;
-        if (Array.isArray(parsed.accounts) && parsed.accounts.length > 0) {
+        if (Array.isArray(parsed.accounts) && parsed.accounts.length > 0 && Array.isArray(parsed.trades) && parsed.trades.length > 0) {
+          this.trades = parsed.trades;
           this.accounts = parsed.accounts;
+          this.setups =
+            Array.isArray(parsed.setups) && parsed.setups.length > 0
+              ? parsed.setups
+              : createStarterSetups();
+          this.plan = parsed.plan || { ...sampleTradingPlan };
+          this.goals = Array.isArray(parsed.goals) ? parsed.goals : [];
+          this.psychLogs = Array.isArray(parsed.psychLogs) ? parsed.psychLogs : [];
+          this.journals = Array.isArray(parsed.journals) ? parsed.journals : [];
+          loaded = true;
         }
-        if (Array.isArray(parsed.setups) && parsed.setups.length > 0) {
-          this.setups = parsed.setups;
-        }
-        if (parsed.plan) this.plan = parsed.plan;
-        if (Array.isArray(parsed.goals)) this.goals = parsed.goals;
-        if (Array.isArray(parsed.psychLogs)) this.psychLogs = parsed.psychLogs;
-        if (Array.isArray(parsed.journals)) this.journals = parsed.journals;
       }
     } catch (e) {
       console.warn('Guest data parse error:', e);
     }
 
-    // For guest users with no saved data, do not auto-create arbitrary accounts
-    if (this.setups.length === 0) {
-      this.setups = sampleSetups;
+    if (!loaded) {
+      const demo = createGuestDemoWorkspace();
+      this.accounts = demo.accounts;
+      this.trades = demo.trades;
+      this.setups = demo.setups;
+      this.plan = demo.plan;
+      this.goals = demo.goals;
+      this.psychLogs = demo.psychLogs;
+      this.journals = demo.journals;
     }
+
+    let guestPrivacy = false;
+    try {
+      guestPrivacy = localStorage.getItem(GUEST_PRIVACY_KEY) === '1';
+    } catch {
+      guestPrivacy = false;
+    }
+
     this.recalculateAccountBalances();
+    this.metadata = {
+      uid: undefined,
+      isLoggedIn: true,
+      isGuest: true,
+      syncEnabled: false,
+      authLoading: false,
+      userName: 'Guest Trader',
+      userEmail: '',
+      userAvatar: '',
+      privacyMode: guestPrivacy,
+    };
+    this.syncState = 'offline';
+    this.saveToLocalOnly();
+  }
+
+  public enterGuestMode() {
+    this.detachWorkspaceListener();
+    if (this.firestoreSyncDebounceTimer) {
+      clearTimeout(this.firestoreSyncDebounceTimer);
+      this.firestoreSyncDebounceTimer = null;
+    }
+    this.currentUid = null;
+    this.hasPendingUnsyncedChanges = false;
+    this.loadGuestDemoData();
+    this.notify();
   }
 
   public subscribe(listener: () => void): () => void {
@@ -265,159 +594,323 @@ export class LocalRepository {
   }
 
   private setupAuthListener() {
+    if (!isFirebaseConfigured) {
+      if (!this.metadata.isLoggedIn) {
+        this.clearActiveSessionData();
+      }
+      return;
+    }
+
     onAuthStateChanged(auth, async (user) => {
+      if (this.accountPurgeState) {
+        // An expired-account hard purge / re-auth flow is actively running
+        return;
+      }
+
       if (user) {
-        this.setCachedActiveUid(user.uid);
-        if (this.currentUid === user.uid && !this.isInitializingUser && this.trades.length > 0) {
-          this.metadata.authLoading = false;
+        if (this.isInitializingUser && this.currentUid === user.uid) {
+          return;
+        }
+        if (
+          this.hasHydratedFromAuth &&
+          this.currentUid === user.uid &&
+          this.metadata.isLoggedIn &&
+          !this.metadata.isGuest &&
+          !this.isInitializingUser
+        ) {
+          const resolvedName =
+            user.displayName || this.metadata.userName || user.email?.split('@')[0] || 'Trader';
+          this.setCachedFirstName(this.extractFirstName(resolvedName, user.email || this.metadata.userEmail));
+          this.metadata = {
+            ...this.metadata,
+            uid: user.uid,
+            authLoading: false,
+            userEmail: user.email || this.metadata.userEmail || '',
+            userName: resolvedName,
+            userAvatar: user.photoURL || this.metadata.userAvatar || '',
+          };
           this.notify();
           return;
         }
         await this.loadUserDataForUser(user.uid, user);
       } else {
-        // User is not authenticated in Firebase
-        // Only clear if there was no active session or if user triggered logout
-        const cachedUid = this.getCachedActiveUid();
-        if (!cachedUid) {
-          this.clearActiveSessionData();
-        } else {
+        // Stay in Guest Mode if the user explicitly chose Guest Mode in this session
+        if (this.metadata.isGuest && this.metadata.isLoggedIn) {
           this.metadata.authLoading = false;
           this.notify();
+          return;
         }
+        this.setCachedActiveUid(null);
+        this.setCachedFirstName(null);
+        this.clearActiveSessionData();
       }
     });
   }
 
-  /**
-   * Loads and restores an authenticated user's complete data from Google Drive and local cache.
-   * Ensures User A's data is isolated and User B never sees User A's records.
-   */
-  public async loadUserDataForUser(uid: string, userObj?: import('firebase/auth').User | null): Promise<void> {
-    this.isInitializingUser = true;
-    this.currentUid = uid;
-    this.setCachedActiveUid(uid);
-    this.syncState = 'syncing';
+  private async executeExpiredAccountHardPurge(
+    uid: string,
+    userObj?: import('firebase/auth').User | null
+  ): Promise<void> {
+    const activeUser = userObj || auth.currentUser;
+    const email = activeUser?.email || this.metadata.userEmail || '';
+    const usesGoogleProvider = Boolean(
+      activeUser?.providerData?.some((p) => p.providerId === 'google.com')
+    );
+
+    // Block dashboard access immediately and present minimalist purge overlay
+    this.detachWorkspaceListener();
+    if (this.firestoreSyncDebounceTimer) {
+      clearTimeout(this.firestoreSyncDebounceTimer);
+      this.firestoreSyncDebounceTimer = null;
+    }
+    this.metadata = {
+      ...this.metadata,
+      isLoggedIn: false,
+      authLoading: false,
+    };
+    this.accountPurgeState = {
+      status: 'purging',
+      uid,
+      email,
+      usesGoogleProvider,
+      error: null,
+    };
     this.notify();
 
     try {
-      // 1. Fetch User Journal Data from Local User Storage (instant responsive render)
-      const localUserKey = `${USER_STORAGE_PREFIX}${uid}`;
-      let localUserRaw = localStorage.getItem(localUserKey);
-      if (!localUserRaw) {
-        for (const legacyPrefix of LEGACY_USER_PREFIXES) {
-          const legacyData = localStorage.getItem(`${legacyPrefix}${uid}`);
-          if (legacyData) {
-            localUserRaw = legacyData;
-            localStorage.setItem(localUserKey, legacyData);
-            break;
-          }
-        }
+      // 1. Recursively batch-delete all subcollections and root users/{uid} document
+      if (isFirebaseConfigured) {
+        await purgeAllUserFirestoreData(uid);
       }
-      let localUserData: any = null;
-      if (localUserRaw) {
+
+      // 2. Permanently delete Firebase Authentication user record
+      await deleteCurrentFirebaseUser(activeUser);
+
+      // 3. Wipe local storage, ensure signed out, and return to LoginGate with status notice
+      await this.finalizeErasedAccountExit(uid);
+    } catch (err: unknown) {
+      const errorObj = err as { code?: string; message?: string };
+      if (errorObj?.code === 'auth/requires-recent-login') {
+        this.accountPurgeState = {
+          status: 'needs_reauth',
+          uid,
+          email,
+          usesGoogleProvider,
+          error: null,
+        };
+        this.notify();
+        return;
+      }
+
+      // If Firestore data is already purged or an unexpected error occurred, clear session cleanly
+      this.accountPurgeState = {
+        status: 'needs_reauth',
+        uid,
+        email,
+        usesGoogleProvider,
+        error: errorObj?.message || 'Unable to finalize account erasure. Please verify your identity to finish.',
+      };
+      this.notify();
+    }
+  }
+
+  private async finalizeErasedAccountExit(uid: string): Promise<void> {
+    this.clearAllLocalStorageForUser(uid);
+    this.accountPurgeState = null;
+    this.setLoginStatusBanner({
+      tone: 'danger',
+      message:
+        'This account passed its 7-day deletion window and all associated data has been permanently erased.',
+    });
+    try {
+      await signOutUser();
+    } catch {
+      // User may already be signed out after deleteUser()
+    }
+    this.clearActiveSessionData();
+  }
+
+  public async loadUserDataForUser(uid: string, userObj?: import('firebase/auth').User | null): Promise<void> {
+    this.isInitializingUser = true;
+    this.detachWorkspaceListener();
+    if (this.firestoreSyncDebounceTimer) {
+      clearTimeout(this.firestoreSyncDebounceTimer);
+      this.firestoreSyncDebounceTimer = null;
+    }
+
+    this.currentUid = uid;
+    this.hasPendingUnsyncedChanges = false;
+    this.syncState = 'syncing';
+
+    try {
+      // Check account deletion lifecycle BEFORE loading the workspace
+      if (isFirebaseConfigured) {
         try {
-          localUserData = JSON.parse(localUserRaw);
-        } catch {
-          localUserData = null;
+          const cloudProfile = await loadUserProfileFromFirestore(uid);
+          if (cloudProfile?.accountStatus === 'pending_deletion') {
+            const deleteAtMs = extractMillisFromTimestamp(cloudProfile.permanentDeleteAt);
+            if (deleteAtMs !== null && Date.now() >= deleteAtMs) {
+              // Grace period expired -> Hard Purge & Auth Wipe
+              await this.executeExpiredAccountHardPurge(uid, userObj);
+              return;
+            }
+            // Within 7-day grace period -> Auto-Cancel & Restore full journal
+            await cancelScheduledAccountDeletion(uid);
+            this.pendingRestoreNotice =
+              'Welcome back — your scheduled account deletion has been canceled.';
+          }
+        } catch (profileErr) {
+          console.warn('[Firestore] Profile lifecycle check notice:', profileErr);
         }
       }
+
+      // Account is active; clear any previous login screen banner
+      this.setLoginStatusBanner(null);
+      this.setCachedActiveUid(uid);
+
+      const localUserData = this.readLocalUserWorkspace(uid);
 
       const email = userObj?.email || localUserData?.metadata?.userEmail || '';
-      const displayName = userObj?.displayName || localUserData?.metadata?.userName || email.split('@')[0] || 'Trader';
-      const photoURL = userObj?.photoURL || localUserData?.metadata?.userAvatar || this.metadata.userAvatar;
+      const displayName =
+        this.pendingRegistrationDisplayName ||
+        userObj?.displayName ||
+        localUserData?.metadata?.userName ||
+        (email ? email.split('@')[0] : 'Trader');
+      this.setCachedFirstName(this.extractFirstName(displayName, email));
+      // Always prefer real Google photoURL when available; keep custom avatar if saved; else '' for initials fallback
+      const storedAvatar =
+        typeof localUserData?.metadata?.userAvatar === 'string' &&
+        !localUserData.metadata.userAvatar.includes('>PV</text>')
+          ? localUserData.metadata.userAvatar
+          : '';
+      const photoURL = userObj?.photoURL || storedAvatar || '';
+
+      let userPrivacy = false;
+      try {
+        const storedPrivacy = localStorage.getItem(getUserPrivacyKey(uid));
+        userPrivacy =
+          storedPrivacy !== null
+            ? storedPrivacy === '1'
+            : Boolean(localUserData?.metadata?.privacyMode);
+      } catch {
+        userPrivacy = Boolean(localUserData?.metadata?.privacyMode);
+      }
 
       this.metadata = {
+        uid,
         isLoggedIn: true,
-        syncEnabled: true,
+        isGuest: false,
+        syncEnabled: isFirebaseConfigured,
         authLoading: false,
         userEmail: email,
         userName: displayName,
         userAvatar: photoURL,
-        spreadsheetId: localUserData?.metadata?.spreadsheetId,
-        spreadsheetUrl: localUserData?.metadata?.spreadsheetUrl,
-        driveFolderId: localUserData?.metadata?.driveFolderId,
-        driveDbFileId: localUserData?.metadata?.driveDbFileId,
-        driveScreenshotsFolderId: localUserData?.metadata?.driveScreenshotsFolderId,
-        driveBackupsFolderId: localUserData?.metadata?.driveBackupsFolderId,
-        driveExportsFolderId: localUserData?.metadata?.driveExportsFolderId,
-        driveReportsFolderId: localUserData?.metadata?.driveReportsFolderId,
         lastSyncedAt: localUserData?.metadata?.lastSyncedAt,
+        privacyMode: userPrivacy,
       };
+      this.hasHydratedFromAuth = true;
 
-      // 2. State Merging Strategy:
-      // Priority 1: Local user cache for instant responsive render
-      // Priority 2: Backend Google Sheets will hydrate fresh data on connect
-      if (localUserData && (localUserData.trades?.length > 0 || localUserData.accounts?.length > 0 || localUserData.setups?.length > 0)) {
-        this.trades = localUserData.trades || [];
-        this.accounts = localUserData.accounts || [];
-        this.setups = localUserData.setups || [];
-        this.plan = localUserData.plan || sampleTradingPlan;
-        this.goals = localUserData.goals || [];
-        this.psychLogs = localUserData.psychLogs || [];
-        this.journals = localUserData.journals || [];
+      const hasLocalWorkspace = Boolean(
+        localUserData &&
+          ((Array.isArray(localUserData.trades) && localUserData.trades.length > 0) ||
+            (Array.isArray(localUserData.accounts) && localUserData.accounts.length > 0))
+      );
+
+      if (hasLocalWorkspace) {
+        this.trades = Array.isArray(localUserData.trades) ? localUserData.trades : [];
+        this.accounts = Array.isArray(localUserData.accounts) ? localUserData.accounts : [];
+        this.setups =
+          Array.isArray(localUserData.setups) && localUserData.setups.length > 0
+            ? localUserData.setups
+            : createStarterSetups();
+        this.plan = localUserData.plan || { ...sampleTradingPlan };
+        this.goals = Array.isArray(localUserData.goals) ? localUserData.goals : [];
+        this.psychLogs = Array.isArray(localUserData.psychLogs) ? localUserData.psychLogs : [];
+        this.journals = Array.isArray(localUserData.journals) ? localUserData.journals : [];
       } else {
-        // Brand new user: initialize clean empty workspace without auto-generating unrequested accounts
+        // Brand-new Google user starts completely clean (0 trades, no guest leakage)
         this.trades = [];
         this.accounts = [];
-        this.setups = sampleSetups;
+        this.setups = createStarterSetups();
         this.goals = [];
         this.psychLogs = [];
         this.journals = [];
-        this.plan = sampleTradingPlan;
+        this.plan = { ...sampleTradingPlan, updatedAt: new Date().toISOString() };
+      }
+
+      // Immediately notify UI with local state so transition feels instant
+      this.recalculateAccountBalances();
+      this.notify();
+
+      // Persist user profile to Firestore at /users/{uid}
+      if (isFirebaseConfigured) {
+        saveUserProfileToFirestore(uid, {
+          email,
+          displayName,
+          photoURL: photoURL || null,
+        }).catch((e) => console.warn('[Firestore] Profile save deferred:', e));
+
+        // Hydrate workspace from Cloud Firestore at /users/{uid}/data/workspace
+        try {
+          const cloudData = await loadUserWorkspaceFromFirestore(uid);
+          if (
+            cloudData &&
+            ((Array.isArray(cloudData.trades) && cloudData.trades.length > 0) ||
+              (Array.isArray(cloudData.accounts) && cloudData.accounts.length > 0) ||
+              (Array.isArray(cloudData.setups) && cloudData.setups.length > 0))
+          ) {
+            this.mergeBackendEntities({
+              trades: cloudData.trades,
+              accounts: cloudData.accounts,
+              setups: cloudData.setups,
+              plan: cloudData.plan,
+              goals: cloudData.goals,
+              psychLogs: cloudData.psychLogs,
+              journals: cloudData.journals,
+            });
+            if (typeof cloudData.metadata?.privacyMode === 'boolean') {
+              this.metadata.privacyMode = cloudData.metadata.privacyMode;
+              try {
+                localStorage.setItem(
+                  getUserPrivacyKey(uid),
+                  cloudData.metadata.privacyMode ? '1' : '0'
+                );
+              } catch {
+                // ignore
+              }
+            }
+          }
+        } catch (e) {
+          console.warn('[Firestore] Cloud hydration deferred:', e);
+        }
+      }
+
+      // Initialize new Google users with a clean Primary Account ($10,000, 0 trades)
+      let initializedDefaultAccount = false;
+      if (this.accounts.length === 0) {
+        this.accounts = [createDefaultPrimaryAccount()];
+        initializedDefaultAccount = true;
       }
 
       this.recalculateAccountBalances();
+      this.saveToLocalOnly();
 
-      // Save to current user's local cache and Firestore
-      this.saveToUserStorage();
-
-      // 3. Persist profile and hydrate from Firestore
-      saveUserProfileToFirestore(uid, {
-        email,
-        displayName,
-        photoURL,
-        spreadsheetId: this.metadata.spreadsheetId,
-        spreadsheetUrl: this.metadata.spreadsheetUrl,
-        driveFolderId: this.metadata.driveFolderId,
-      }).catch((e) => console.warn('[Firestore] Profile save deferred:', e));
-
-      // Attempt hydration from Firestore cloud if available
-      loadUserWorkspaceFromFirestore(uid)
-        .then((cloudData) => {
-          if (cloudData && (cloudData.trades?.length || cloudData.accounts?.length)) {
-            const cloudTradesCount = cloudData.trades?.length || 0;
-            if (!localUserData || cloudTradesCount >= this.trades.length) {
-              console.log(`[Firestore] Hydrated ${cloudTradesCount} trades from Firestore for user ${uid}`);
-              this.trades = cloudData.trades || [];
-              this.accounts = cloudData.accounts || [];
-              this.setups = cloudData.setups?.length ? cloudData.setups : sampleSetups;
-              this.plan = cloudData.plan?.riskPerTradePercentage ? cloudData.plan : sampleTradingPlan;
-              this.goals = cloudData.goals || [];
-              this.psychLogs = cloudData.psychLogs || [];
-              this.journals = cloudData.journals || [];
-              this.recalculateAccountBalances();
-              this.saveToUserStorage();
-              this.notify();
-            }
-          } else if (this.trades.length > 0) {
-            this.syncWorkspaceToFirestore();
-          }
-        })
-        .catch((e) => console.warn('[Firestore] Cloud load deferred:', e));
-
-      // 4. Connect Google Drive & Sheets backend if access token exists
-      const token = getGoogleAccessToken();
-      if (token) {
-        this.initGoogleBackend(token).catch((err) => {
-          console.warn('Deferred Google backend initialization:', err?.message || err);
-        });
-      } else {
-        this.syncState = 'synced';
+      if (isFirebaseConfigured && (initializedDefaultAccount || hasLocalWorkspace)) {
+        this.scheduleFirestoreSync(true);
       }
 
+      if (isFirebaseConfigured) {
+        this.attachWorkspaceListener(uid);
+      }
+
+      this.metadata.lastSyncedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      this.syncState = isFirebaseConfigured ? 'synced' : 'offline';
       this.notify();
     } catch (err) {
       console.error('Error loading user data:', err);
+      if (this.accounts.length === 0) {
+        this.accounts = [createDefaultPrimaryAccount()];
+      }
       this.syncState = 'offline';
       this.notify();
     } finally {
@@ -425,31 +918,39 @@ export class LocalRepository {
     }
   }
 
-  /**
-   * Clears the current user's in-memory data and session state.
-   * Guarantees zero data leakage to any subsequent user or logged-out view.
-   */
   private clearActiveSessionData() {
+    this.detachWorkspaceListener();
+    if (this.firestoreSyncDebounceTimer) {
+      clearTimeout(this.firestoreSyncDebounceTimer);
+      this.firestoreSyncDebounceTimer = null;
+    }
     this.currentUid = null;
+    this.hasHydratedFromAuth = false;
+    this.hasPendingUnsyncedChanges = false;
+    this.lastLocalWriteIso = '';
     this.trades = [];
     this.accounts = [];
     this.setups = [];
     this.goals = [];
     this.psychLogs = [];
     this.journals = [];
-    this.plan = sampleTradingPlan;
+    this.plan = { ...sampleTradingPlan };
     this.metadata = {
+      uid: undefined,
       isLoggedIn: false,
+      isGuest: false,
       syncEnabled: false,
       authLoading: false,
-      userName: 'Trader',
-      userAvatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
+      userName: '',
+      userEmail: '',
+      userAvatar: '',
+      privacyMode: false,
     };
     this.syncState = 'offline';
     this.notify();
   }
 
-  private saveToUserStorage() {
+  private saveToLocalOnly() {
     const payload = {
       trades: this.trades,
       accounts: this.accounts,
@@ -463,11 +964,9 @@ export class LocalRepository {
     };
 
     try {
-      if (this.currentUid) {
-        localStorage.setItem(`${USER_STORAGE_PREFIX}${this.currentUid}`, JSON.stringify(payload));
-        // Also persist to Firestore cloud database
-        this.syncWorkspaceToFirestore();
-      } else {
+      if (this.currentUid && !this.metadata.isGuest) {
+        localStorage.setItem(getUserWorkspaceKey(this.currentUid), JSON.stringify(payload));
+      } else if (this.metadata.isGuest) {
         localStorage.setItem(GUEST_STORAGE_KEY, JSON.stringify(payload));
       }
     } catch (err) {
@@ -475,15 +974,14 @@ export class LocalRepository {
     }
   }
 
-  /**
-   * Persists changes to user-scoped storage and updates sync state.
-   */
-  private persistUserData() {
-    this.saveToUserStorage();
+  private persistUserData(immediateCloudSync = false) {
+    this.saveToLocalOnly();
     const timeNow = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     this.metadata.lastSyncedAt = timeNow;
-    if (this.syncState !== 'syncing') {
-      this.syncState = 'synced';
+    if (this.currentUid && this.metadata.isLoggedIn && !this.metadata.isGuest) {
+      this.scheduleFirestoreSync(immediateCloudSync);
+    } else {
+      this.syncState = this.metadata.isGuest ? 'offline' : 'synced';
     }
     this.notify();
   }
@@ -503,15 +1001,15 @@ export class LocalRepository {
     if (this.accounts.length > 0) return this.accounts[0];
     return {
       id: 'no_account',
-      name: 'No Account',
+      name: 'Primary Account',
       type: 'Personal',
       currency: 'USD',
-      initialBalance: 0,
-      currentBalance: 0,
-      profitTarget: 0,
-      dailyDrawdownLimit: 0,
-      overallDrawdownLimit: 0,
-      minTradingDays: 0,
+      initialBalance: 10000,
+      currentBalance: 10000,
+      profitTarget: 2000,
+      dailyDrawdownLimit: 300,
+      overallDrawdownLimit: 1000,
+      minTradingDays: 5,
       riskLimitPerTradePercent: 1.0,
       active: true,
       createdAt: new Date().toISOString(),
@@ -544,66 +1042,14 @@ export class LocalRepository {
 
   public updateMetadata(meta: Partial<AppMetadata>) {
     this.metadata = { ...this.metadata, ...meta };
-    this.saveToUserStorage();
-    this.notify();
+    this.persistUserData();
   }
 
   public getSyncStatus(): SyncStatus {
     return this.syncState;
   }
 
-  public onReconnectRequired(callback: ReconnectRequiredCallback): () => void {
-    this.reconnectCallbacks.add(callback);
-    return () => {
-      this.reconnectCallbacks.delete(callback);
-    };
-  }
-
-  public triggerReconnectRequired(
-    reason = 'Google Drive connection requires re-authentication (HTTP 401/424)',
-    status = 401
-  ) {
-    console.warn(`[PipVAULT Sync] Reconnect required (HTTP ${status}): ${reason}`);
-    this.syncState = 'error';
-    this.metadata.needsReconnect = true;
-    this.metadata.reconnectReason = reason;
-    this.notify();
-
-    for (const callback of this.reconnectCallbacks) {
-      try {
-        callback(reason, status);
-      } catch (err) {
-        console.warn('Error in onReconnectRequired callback:', err);
-      }
-    }
-  }
-
-  public clearReconnectRequired() {
-    if (this.metadata.needsReconnect) {
-      this.metadata.needsReconnect = false;
-      this.metadata.reconnectReason = undefined;
-      this.notify();
-    }
-  }
-
-  public isReconnectError(err: any): boolean {
-    if (!err) return false;
-    const status = err?.status || err?.statusCode || err?.response?.status;
-    if (status === 401 || status === 424) return true;
-    const msg = (err?.message || err?.error || String(err)).toLowerCase();
-    return (
-      msg.includes('401') ||
-      msg.includes('424') ||
-      msg.includes('google_reauthentication_required') ||
-      msg.includes('unauthenticated') ||
-      msg.includes('invalid_grant') ||
-      msg.includes('invalid credentials') ||
-      msg.includes('failed dependency') ||
-      msg.includes('reconnect') ||
-      msg.includes('re-auth')
-    );
-  }
-
+  // Export & Import
   public exportData() {
     const payload = {
       trades: this.trades,
@@ -625,27 +1071,13 @@ export class LocalRepository {
     URL.revokeObjectURL(url);
   }
 
+  public exportTradesCSV(tradesToExport?: Trade[]): { success: boolean; count: number; filename: string } {
+    const list = tradesToExport || this.getTrades();
+    return exportTradesToCSV(list);
+  }
+
   public importData(jsonStr: string): boolean {
-    try {
-      const parsed = JSON.parse(jsonStr);
-      if (parsed.trades && Array.isArray(parsed.trades)) {
-        this.trades = parsed.trades;
-        if (parsed.accounts) this.accounts = parsed.accounts;
-        if (parsed.setups) this.setups = parsed.setups;
-        if (parsed.plan) this.plan = parsed.plan;
-        if (parsed.goals) this.goals = parsed.goals;
-        if (parsed.psychLogs) this.psychLogs = parsed.psychLogs;
-        if (parsed.journals) this.journals = parsed.journals;
-        this.persistUserData();
-        this.notify();
-        this.triggerSync();
-        return true;
-      }
-      return false;
-    } catch (e) {
-      console.error('Import failed', e);
-      return false;
-    }
+    return this.importJSONData(jsonStr);
   }
 
   public updateProfile(userName: string, userAvatar: string) {
@@ -654,67 +1086,42 @@ export class LocalRepository {
       userName,
       userAvatar,
     };
-    this.saveToUserStorage();
-    this.notify();
-    this.triggerSync(false);
+    if (!this.metadata.isGuest && userName.trim()) {
+      this.setCachedFirstName(this.extractFirstName(userName, this.metadata.userEmail));
+    }
+    this.persistUserData();
   }
 
-  // Google & Firebase Authentication
+  // Firebase Google Authentication
   public async loginWithGoogle(): Promise<boolean> {
+    this.lastAuthError = null;
     try {
       this.syncState = 'syncing';
       this.notify();
 
-      const { firebaseUser, accessToken } = await authenticateWithGoogle();
-      this.currentUid = firebaseUser.uid;
-
-      // Sync workspace metadata with backend
-      apiClient.registerSession({
-        userId: firebaseUser.uid,
-        email: firebaseUser.email || '',
-      }).catch(console.warn);
-
-      // Load user data cleanly
+      const { firebaseUser } = await authenticateWithGoogle();
       await this.loadUserDataForUser(firebaseUser.uid, firebaseUser);
 
-      // Provision or retrieve Drive & Sheets using stored IDs
-      if (accessToken) {
-        await this.initGoogleBackend(accessToken);
+      if (!this.metadata.isLoggedIn) {
+        return false;
       }
 
-      this.clearReconnectRequired();
       this.syncState = 'synced';
       this.notify();
       return true;
     } catch (err: unknown) {
-      const errorObj = err as { code?: string; message?: string; status?: number };
+      const errorObj = err as { code?: string; message?: string };
       const code = errorObj?.code || '';
-      const msg = String(errorObj?.message || '').toLowerCase();
-
-      const isPopupClosed =
-        code === 'auth/popup-closed-by-user' ||
-        code === 'auth/cancelled-popup-request' ||
-        msg.includes('popup-closed-by-user') ||
-        msg.includes('popup window closed') ||
-        msg.includes('popup was closed') ||
-        msg.includes('closed by user') ||
-        msg.includes('user cancelled') ||
-        msg.includes('popup_closed');
-
-      const isPopupBlocked =
-        code === 'auth/popup-blocked' ||
-        msg.includes('popup-blocked') ||
-        msg.includes('blocked by browser') ||
-        msg.includes('popup was blocked');
-
-      if (isPopupClosed) {
+      this.lastAuthError = {
+        code,
+        message: errorObj?.message || 'Unable to sign in with Google right now.',
+      };
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
         console.info('Sign-in cancelled: Google popup was closed by user.');
-      } else if (isPopupBlocked) {
+      } else if (code === 'auth/popup-blocked') {
         console.warn('Sign-in blocked: Google popup was blocked by browser.');
-      } else if (this.isReconnectError(err)) {
-        this.triggerReconnectRequired(errorObj?.message || 'Google authentication required (HTTP 401/424)', errorObj?.status || 401);
       } else {
-        console.warn('Google Sign In status:', errorObj?.message || err);
+        console.warn('Google Sign-In status:', errorObj?.message || err);
       }
       this.syncState = 'offline';
       this.notify();
@@ -722,542 +1129,286 @@ export class LocalRepository {
     }
   }
 
-  private async initGoogleBackend(token: string): Promise<void> {
-    if (!this.currentUid) return;
-
-    if (this.initGoogleBackendPromise) {
-      return this.initGoogleBackendPromise;
-    }
-
-    this.initGoogleBackendPromise = (async () => {
-      try {
-        // Sync workspace metadata with server for active user
-        apiClient.registerSession({
-          userId: this.currentUid!,
-          email: this.metadata.userEmail,
-          spreadsheetId: this.metadata.spreadsheetId,
-          driveFolderId: this.metadata.driveFolderId,
-        }).catch(console.warn);
-
-        // 1. Initialize Drive workspace via backend (handles folders, duplicate cleanup, and spreadsheet resolution)
-        const wsResult = await apiClient.initWorkspace(this.metadata.spreadsheetId);
-        
-        let folderId = wsResult.workspace?.rootFolderId;
-        let spreadsheetId = wsResult.workspace?.spreadsheetId;
-        let spreadsheetUrl = wsResult.workspace?.spreadsheetUrl;
-        let screenshotsFolderId = wsResult.workspace?.screenshotsFolderId;
-        let backupsFolderId = wsResult.workspace?.backupsFolderId;
-        let exportsFolderId = wsResult.workspace?.exportsFolderId;
-        let reportsFolderId = wsResult.workspace?.reportsFolderId;
-
-        // Fallback to client-side ensureDriveFolders if backend init didn't return IDs
-        if (!folderId || !spreadsheetId) {
-          const driveInfo = await ensureDriveFolders(token, {
-            mainFolderId: this.metadata.driveFolderId,
-            screenshotsFolderId: this.metadata.driveScreenshotsFolderId,
-            backupsFolderId: this.metadata.driveBackupsFolderId,
-            exportsFolderId: this.metadata.driveExportsFolderId,
-            reportsFolderId: this.metadata.driveReportsFolderId,
-          });
-
-          const sheetInfo = await ensureSpreadsheet(
-            token,
-            driveInfo.folderId,
-            this.metadata.spreadsheetId
-          );
-
-          folderId = driveInfo.folderId;
-          screenshotsFolderId = driveInfo.screenshotsFolderId;
-          backupsFolderId = driveInfo.backupsFolderId;
-          exportsFolderId = driveInfo.exportsFolderId;
-          reportsFolderId = driveInfo.reportsFolderId;
-          spreadsheetId = sheetInfo.spreadsheetId;
-          spreadsheetUrl = sheetInfo.spreadsheetUrl;
-        }
-
-        this.metadata.driveFolderId = folderId;
-        this.metadata.driveScreenshotsFolderId = screenshotsFolderId;
-        this.metadata.driveBackupsFolderId = backupsFolderId;
-        this.metadata.driveExportsFolderId = exportsFolderId;
-        this.metadata.driveReportsFolderId = reportsFolderId;
-        this.metadata.spreadsheetId = spreadsheetId;
-        this.metadata.spreadsheetUrl = spreadsheetUrl;
-        this.metadata.lastSyncedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
-        // 2. Hydrate & merge from Google Sheet using backend batch endpoint or client helper if existing spreadsheet had data
-        try {
-          const batchRes = await apiClient.getAllData(spreadsheetId);
-          if (batchRes.success && batchRes.data) {
-            const { changesDetected } = this.mergeBackendEntities(batchRes.data);
-            if (changesDetected) {
-              this.persistUserData();
-              this.notify();
-            }
-          } else if (spreadsheetId) {
-            const sheetData = await loadAllEntitiesFromSheet(token, spreadsheetId);
-            if (sheetData && (sheetData.trades.length > 0 || sheetData.accounts.length > 0 || sheetData.setups.length > 0)) {
-              const { changesDetected } = this.mergeBackendEntities(sheetData);
-              if (changesDetected) {
-                this.persistUserData();
-                this.notify();
-              }
-            }
-          }
-        } catch (e) {
-          console.warn('Hydration from Google Sheets warning:', e);
-        }
-
-        this.saveToUserStorage();
-
-        // 5. Perform full synchronization so all sheets tabs and database files are populated immediately
-        await this.executeFullSync(token, spreadsheetId || '', folderId, backupsFolderId);
-      } catch (err: any) {
-        if (this.isReconnectError(err)) {
-          console.warn('Google access token expired or unauthenticated (HTTP 401/424). Cleared stale token.');
-          setGoogleAccessToken(null);
-          this.triggerReconnectRequired(err?.message || 'Google Drive session expired (HTTP 401/424). Please reconnect.', err?.status || 401);
-        } else {
-          console.error('Error initializing Google backend:', err);
-          this.syncState = 'error';
-          this.notify();
-        }
-      } finally {
-        this.initGoogleBackendPromise = null;
-      }
-    })();
-
-    return this.initGoogleBackendPromise;
-  }
-
-  private async syncScreenshotsToDrive(token: string, screenshotsFolderId: string): Promise<number> {
-    if (!screenshotsFolderId) return 0;
-
-    interface PendingUpload {
-      trade: Trade;
-      ss: { id: string; url?: string; tag?: string; driveFileId?: string; driveUrl?: string };
-    }
-
-    const pendingUploads: PendingUpload[] = [];
-
-    for (let i = 0; i < this.trades.length; i++) {
-      const trade = this.trades[i];
-      if (!trade.screenshots || trade.screenshots.length === 0) continue;
-
-      for (let j = 0; j < trade.screenshots.length; j++) {
-        const ss = trade.screenshots[j];
-        if ((!ss.driveFileId || !ss.driveUrl) && ss.url && ss.url.startsWith('data:')) {
-          pendingUploads.push({ trade, ss });
-        }
-      }
-    }
-
-    if (pendingUploads.length === 0) return 0;
-
-    let uploadedCount = 0;
-    let hasChanges = false;
-
-    // Upload pending screenshots concurrently in parallel
-    await Promise.allSettled(
-      pendingUploads.map(async ({ trade, ss }) => {
-        try {
-          const cleanTag = (ss.tag || 'chart').toLowerCase().replace(/\s+/g, '_');
-          const fileName = `trade_${trade.instrument || 'CHART'}_${trade.id.slice(0, 6)}_${cleanTag}_${Date.now()}.png`;
-          const uploadRes = await uploadScreenshotToDrive(token, screenshotsFolderId, fileName, ss.url!);
-          if (uploadRes && uploadRes.id) {
-            ss.driveFileId = uploadRes.id;
-            ss.driveUrl = uploadRes.webViewLink || `https://drive.google.com/file/d/${uploadRes.id}/view`;
-            uploadedCount++;
-            hasChanges = true;
-          }
-        } catch (uploadErr) {
-          console.warn(`Failed to upload screenshot ${ss.id} to Drive:`, uploadErr);
-        }
-      })
-    );
-
-    if (hasChanges) {
-      this.persistUserData();
-      this.notify();
-    }
-
-    return uploadedCount;
-  }
-
-  private async executeFullSync(token: string, spreadsheetId: string, folderId?: string, backupsFolderId?: string) {
-    this.syncState = 'syncing';
-    this.syncSequenceCount++;
-    this.metadata.syncSequence = this.syncSequenceCount;
-    this.notify();
-
-    try {
-      let targetFolderId = folderId || this.metadata.driveFolderId;
-      let targetScreenshotsFolderId = this.metadata.driveScreenshotsFolderId;
-      let targetBackupsFolderId = backupsFolderId || this.metadata.driveBackupsFolderId;
-      let targetSpreadsheetId = spreadsheetId || this.metadata.spreadsheetId;
-
-      // Only perform folder hierarchy resolution if we don't have targetFolderId
-      if (!targetFolderId) {
-        const driveInfo = await ensureDriveFolders(token, {
-          mainFolderId: targetFolderId,
-          screenshotsFolderId: targetScreenshotsFolderId,
-          backupsFolderId: targetBackupsFolderId,
-        });
-        targetFolderId = driveInfo.folderId;
-        targetScreenshotsFolderId = driveInfo.screenshotsFolderId;
-        targetBackupsFolderId = driveInfo.backupsFolderId;
-
-        this.metadata.driveFolderId = targetFolderId;
-        this.metadata.driveScreenshotsFolderId = targetScreenshotsFolderId;
-        this.metadata.driveBackupsFolderId = targetBackupsFolderId;
-      }
-
-      // 1. Process and permanently remove any pending deleted Google Drive files (in parallel)
-      if (this.pendingDeletedDriveFileIds.length > 0) {
-        const fileIdsToDelete = [...this.pendingDeletedDriveFileIds];
-        await Promise.allSettled(
-          fileIdsToDelete.map(async (fileId) => {
-            try {
-              await deleteDriveFile(token, fileId);
-              this.pendingDeletedDriveFileIds = this.pendingDeletedDriveFileIds.filter((id) => id !== fileId);
-            } catch (delErr) {
-              console.warn(`Pending Drive file deletion warning for ${fileId}:`, delErr);
-            }
-          })
-        );
-      }
-
-      // 2. Upload any new screenshots to Google Drive (in parallel)
-      if (targetScreenshotsFolderId) {
-        await this.syncScreenshotsToDrive(token, targetScreenshotsFolderId);
-      }
-
-      // 3. Sync all structured entities directly to dedicated Google Sheet tabs
-      const syncTasks: Promise<any>[] = [];
-
-      if (targetSpreadsheetId) {
-        syncTasks.push(
-          syncAllEntitiesToSheet(token, targetSpreadsheetId, {
-            trades: this.trades,
-            accounts: this.accounts,
-            setups: this.setups,
-            psychLogs: this.psychLogs,
-            journals: this.journals,
-            goals: this.goals,
-            plan: this.plan,
-          })
-        );
-
-        // Also notify backend reconcile endpoint
-        syncTasks.push(
-          apiClient.reconcileSync({
-            spreadsheetId: targetSpreadsheetId,
-            trades: this.trades,
-            accounts: this.accounts,
-            setups: this.setups,
-            psychLogs: this.psychLogs,
-            journals: this.journals,
-            goals: this.goals,
-            plan: this.plan,
-          }).then((res) => {
-            if (!res.success && (res.message?.includes('401') || res.message?.includes('424') || res.message?.includes('GOOGLE_REAUTHENTICATION_REQUIRED') || res.message?.includes('UNAUTHENTICATED'))) {
-              throw new Error(res.message);
-            }
-          })
-        );
-      }
-
-      await Promise.all(syncTasks);
-
-      this.pendingChanges.clear();
-      this.hasPendingUnsyncedChanges = false;
-      this.clearReconnectRequired();
-      this.syncState = 'synced';
-      this.metadata.lastSyncedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      this.persistUserData();
-      this.notify();
-    } catch (err: any) {
-      if (this.isReconnectError(err)) {
-        console.warn('Google sync failed due to authentication/dependency error (HTTP 401/424):', err);
-        setGoogleAccessToken(null);
-        this.triggerReconnectRequired(err?.message || 'Google Drive & Sheets authentication required (HTTP 401/424).', err?.status || 401);
-      } else {
-        console.warn('Sync failed:', err);
-        this.syncState = 'offline';
-        this.notify();
-      }
-    }
-  }
-
-  /**
-   * Synchronizes only the specific unsynced entries/mutations to Google Sheets and Drive.
-   * Used on user sign out so only modified/added/deleted entries are processed instead of re-syncing the entire database.
-   */
-  private async syncOnlyPendingUnsyncedEntries(token: string, spreadsheetId: string): Promise<void> {
-    if (this.pendingChanges.size === 0 && !this.hasPendingUnsyncedChanges) {
-      return;
-    }
-
-    const pendingList = Array.from(this.pendingChanges.values());
-    const tasks: Promise<any>[] = [];
-
-    // 1. Permanently remove any pending deleted Drive files
-    if (this.pendingDeletedDriveFileIds.length > 0) {
-      const fileIdsToDelete = [...this.pendingDeletedDriveFileIds];
-      tasks.push(
-        Promise.allSettled(
-          fileIdsToDelete.map(async (fileId) => {
-            try {
-              await deleteDriveFile(token, fileId);
-              this.pendingDeletedDriveFileIds = this.pendingDeletedDriveFileIds.filter((id) => id !== fileId);
-            } catch (delErr) {
-              console.warn(`Pending Drive file deletion warning on signout for ${fileId}:`, delErr);
-            }
-          })
-        )
-      );
-    }
-
-    // 2. Sync each specific unsynced entry to Google Sheets via direct single-entry endpoints
-    for (const change of pendingList) {
-      switch (change.entity) {
-        case 'trade':
-          if (change.action === 'create' && change.data) {
-            if (this.metadata.driveScreenshotsFolderId && change.data.screenshots?.length) {
-              const unuploaded = change.data.screenshots.filter((s: any) => s.dataUrl && !s.driveFileId);
-              if (unuploaded.length > 0) {
-                tasks.push(this.syncScreenshotsToDrive(token, this.metadata.driveScreenshotsFolderId));
-              }
-            }
-            tasks.push(apiClient.createTrade(change.data, spreadsheetId));
-          } else if (change.action === 'update' && change.data) {
-            if (this.metadata.driveScreenshotsFolderId && change.data.screenshots?.length) {
-              const unuploaded = change.data.screenshots.filter((s: any) => s.dataUrl && !s.driveFileId);
-              if (unuploaded.length > 0) {
-                tasks.push(this.syncScreenshotsToDrive(token, this.metadata.driveScreenshotsFolderId));
-              }
-            }
-            tasks.push(apiClient.updateTrade(change.data, spreadsheetId));
-          } else if (change.action === 'delete') {
-            tasks.push(apiClient.deleteTrade(change.id, spreadsheetId));
-          }
-          break;
-
-        case 'account':
-          if (change.action === 'create' && change.data) {
-            tasks.push(apiClient.createAccount(change.data, spreadsheetId));
-          } else if (change.action === 'update' && change.data) {
-            tasks.push(apiClient.updateAccount(change.data, spreadsheetId));
-          } else if (change.action === 'delete') {
-            tasks.push(apiClient.deleteAccount(change.id, spreadsheetId));
-          }
-          break;
-
-        case 'setup':
-          if (change.action === 'create' && change.data) {
-            tasks.push(apiClient.createSetup(change.data, spreadsheetId));
-          } else if (change.action === 'update' && change.data) {
-            tasks.push(apiClient.updateSetup(change.data, spreadsheetId));
-          } else if (change.action === 'delete') {
-            tasks.push(apiClient.deleteSetup(change.id, spreadsheetId));
-          }
-          break;
-
-        case 'psychLog':
-          if (change.action === 'create' && change.data) {
-            tasks.push(apiClient.createPsychologyLog(change.data, spreadsheetId));
-          } else if (change.action === 'delete') {
-            tasks.push(apiClient.deletePsychologyLog(change.id, spreadsheetId));
-          }
-          break;
-
-        case 'journal':
-          if (change.action === 'create' && change.data) {
-            tasks.push(apiClient.createJournalEntry(change.data, spreadsheetId));
-          } else if (change.action === 'delete') {
-            tasks.push(apiClient.deleteJournalEntry(change.id, spreadsheetId));
-          }
-          break;
-
-        case 'goal':
-          if (change.action === 'create' && change.data) {
-            tasks.push(apiClient.createGoal(change.data, spreadsheetId));
-          } else if (change.action === 'update' && change.data) {
-            tasks.push(apiClient.updateGoal(change.data, spreadsheetId));
-          } else if (change.action === 'delete') {
-            tasks.push(apiClient.deleteGoal(change.id, spreadsheetId));
-          }
-          break;
-
-        case 'plan':
-          if (change.data) {
-            tasks.push(apiClient.saveTradingPlan(change.data, spreadsheetId));
-          }
-          break;
-      }
-    }
-
-    if (tasks.length > 0) {
-      await Promise.allSettled(tasks);
-    }
-
-    this.pendingChanges.clear();
-    this.hasPendingUnsyncedChanges = false;
-  }
-
-  /**
-   * Enqueues a sync operation into a strict FIFO sequential queue.
-   * Guarantees that every addition, update, or deletion is written in exact chronological order without collisions.
-   */
-  private enqueueSequentialSync(): Promise<void> {
-    this.syncPromiseChain = this.syncPromiseChain
-      .then(async () => {
-        const token = getGoogleAccessToken();
-        if (!token || !this.metadata.isLoggedIn) {
-          return;
-        }
-        await this.executeFullSync(
-          token,
-          this.metadata.spreadsheetId || '',
-          this.metadata.driveFolderId,
-          this.metadata.driveBackupsFolderId
-        );
-      })
-      .catch((err) => {
-        console.warn('Sequential sync queue error:', err);
-      });
-    return this.syncPromiseChain;
-  }
-
-  /**
-   * Signs out the current user safely.
-   * Only performs targeted sync for specific unsynced entries if any exist.
-   * If all data is already synced, bypasses the sync cycle and signs out immediately.
-   */
-  public async logoutGoogle() {
-    // 1. Cancel any active debounce timer
-    if (this.syncDebounceTimer) {
-      clearTimeout(this.syncDebounceTimer);
-      this.syncDebounceTimer = null;
-    }
-
-    // 2. On sign out: sync ONLY the specific unsynced entry/entries (instead of syncing everything)
-    if (this.currentUid && this.metadata.isLoggedIn && (this.hasPendingUnsyncedChanges || this.pendingChanges.size > 0)) {
-      const token = getGoogleAccessToken();
-      const spreadsheetId = this.metadata.spreadsheetId;
-      if (token && spreadsheetId) {
-        try {
-          await this.syncOnlyPendingUnsyncedEntries(token, spreadsheetId);
-        } catch (err) {
-          console.warn('Pre-logout targeted entry sync notice:', err);
-        }
-      }
-    }
-
-    // Reset unsynced changes flag & clear promise chain
-    this.pendingChanges.clear();
-    this.hasPendingUnsyncedChanges = false;
-    this.syncPromiseChain = Promise.resolve();
-
-    // 3. Clear active cached UID and perform Firebase & Google OAuth sign out
-    this.setCachedActiveUid(null);
-    await signOutUser();
-
-    // 4. Clear all in-memory state and session
-    this.clearActiveSessionData();
-  }
-
-  public async restoreFromGoogleDrive(): Promise<boolean> {
-    let token = getGoogleAccessToken();
-    if (!token) {
-      try {
-        token = await requestGoogleAccessToken();
-      } catch {
-        return false;
-      }
-    }
-
-    if (!token || !this.metadata.driveFolderId) return false;
-
+  public async loginWithEmail(email: string, password: string): Promise<boolean> {
+    this.lastAuthError = null;
     try {
       this.syncState = 'syncing';
       this.notify();
 
-      const driveInfo = await ensureDriveFolders(token, { mainFolderId: this.metadata.driveFolderId });
-      
-      // 1. First attempt to restore directly from the Google Sheet (primary source of truth)
-      if (this.metadata.spreadsheetId) {
-        try {
-          const sheetData = await loadAllEntitiesFromSheet(token, this.metadata.spreadsheetId);
-          if (sheetData && (sheetData.trades.length > 0 || sheetData.accounts.length > 0 || sheetData.setups.length > 0)) {
-            this.trades = sheetData.trades;
-            if (sheetData.accounts.length > 0) this.accounts = sheetData.accounts;
-            if (sheetData.setups.length > 0) this.setups = sheetData.setups;
-            if (sheetData.psychLogs.length > 0) this.psychLogs = sheetData.psychLogs;
-            if (sheetData.journals.length > 0) this.journals = sheetData.journals;
-            if (sheetData.goals.length > 0) this.goals = sheetData.goals;
-            if (sheetData.plan) this.plan = sheetData.plan;
-            this.recalculateAccountBalances();
-            this.persistUserData();
-            this.syncState = 'synced';
-            this.metadata.lastSyncedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-            this.notify();
-            return true;
-          }
-        } catch (sheetErr) {
-          console.warn('Restore from Google Sheet attempt failed, trying Drive JSON:', sheetErr);
-        }
+      const { firebaseUser } = await authenticateWithEmailPassword(email, password);
+      await this.loadUserDataForUser(firebaseUser.uid, firebaseUser);
+
+      if (!this.metadata.isLoggedIn) {
+        return false;
       }
 
-      // 2. Fallback to latest timestamped backup JSON in Backups folder
-      const backupStr = await fetchBackupFromDrive(token, driveInfo.backupsFolderId);
-      if (backupStr) {
-        const success = this.importJSONData(backupStr);
-        if (success) {
-          this.syncState = 'synced';
-          this.metadata.lastSyncedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-          this.persistUserData();
-          this.notify();
-          return true;
-        }
-      }
-      this.syncState = 'error';
+      this.syncState = 'synced';
       this.notify();
-      return false;
-    } catch (err: any) {
-      console.error('Failed to restore from Drive:', err);
-      if (this.isReconnectError(err)) {
-        setGoogleAccessToken(null);
-        this.triggerReconnectRequired(err?.message || 'Google Drive session expired during restore (HTTP 401/424).', err?.status || 401);
-      } else {
-        this.syncState = 'error';
-        this.notify();
-      }
+      return true;
+    } catch (err: unknown) {
+      const formatted = formatFirebaseAuthError(err);
+      this.lastAuthError = formatted;
+      this.syncState = 'offline';
+      this.notify();
       return false;
     }
   }
 
-  public triggerSync(immediate = true) {
-    this.hasPendingUnsyncedChanges = true;
-    if (!this.metadata.isLoggedIn) return;
+  public async registerWithEmail(fullName: string, email: string, password: string): Promise<boolean> {
+    this.lastAuthError = null;
+    const trimmedName = fullName.trim();
+    this.pendingRegistrationDisplayName = trimmedName || null;
+    try {
+      this.syncState = 'syncing';
+      this.notify();
 
-    if (this.syncDebounceTimer) {
-      clearTimeout(this.syncDebounceTimer);
-      this.syncDebounceTimer = null;
+      const { firebaseUser, displayName } = await registerWithEmailPassword(trimmedName, email, password);
+      this.pendingRegistrationDisplayName = displayName;
+      this.setCachedFirstName(this.extractFirstName(displayName, firebaseUser.email || email));
+      await this.loadUserDataForUser(firebaseUser.uid, firebaseUser);
+
+      // Ensure displayName is persisted both locally and in Firestore profile
+      if (displayName && this.metadata.userName !== displayName) {
+        this.metadata = { ...this.metadata, userName: displayName };
+        this.saveToLocalOnly();
+        if (isFirebaseConfigured) {
+          saveUserProfileToFirestore(firebaseUser.uid, {
+            email: firebaseUser.email || email.trim(),
+            displayName,
+            photoURL: firebaseUser.photoURL || null,
+          }).catch((e) => console.warn('[Firestore] Profile save deferred:', e));
+        }
+      }
+
+      this.syncState = 'synced';
+      this.notify();
+      return true;
+    } catch (err: unknown) {
+      const formatted = formatFirebaseAuthError(err);
+      this.lastAuthError = formatted;
+      this.syncState = 'offline';
+      this.notify();
+      return false;
+    } finally {
+      this.pendingRegistrationDisplayName = null;
+    }
+  }
+
+  public async sendPasswordReset(email: string): Promise<{ success: boolean; message: string }> {
+    this.lastAuthError = null;
+    try {
+      await requestPasswordReset(email);
+      return {
+        success: true,
+        message: 'Password reset link sent. Check your inbox (and spam folder).',
+      };
+    } catch (err: unknown) {
+      const formatted = formatFirebaseAuthError(err);
+      this.lastAuthError = formatted;
+      return {
+        success: false,
+        message: formatted.message,
+      };
+    }
+  }
+
+  public async logoutGoogle() {
+    if (this.firestoreSyncDebounceTimer) {
+      clearTimeout(this.firestoreSyncDebounceTimer);
+      this.firestoreSyncDebounceTimer = null;
     }
 
-    if (immediate) {
-      this.enqueueSequentialSync();
-    } else {
-      this.syncDebounceTimer = setTimeout(() => {
-        this.enqueueSequentialSync();
-      }, 100);
+    const wasGuest = Boolean(this.metadata.isGuest);
+
+    if (!wasGuest && isFirebaseConfigured && this.currentUid && this.metadata.isLoggedIn && this.hasPendingUnsyncedChanges) {
+      try {
+        const syncedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        this.lastLocalWriteIso = new Date().toISOString();
+        await saveUserWorkspaceToFirestore(this.currentUid, {
+          trades: this.trades,
+          accounts: this.accounts,
+          setups: this.setups,
+          plan: this.plan,
+          goals: this.goals,
+          psychLogs: this.psychLogs,
+          journals: this.journals,
+          metadata: {
+            uid: this.currentUid,
+            userEmail: this.metadata.userEmail || '',
+            userName: this.metadata.userName || 'Trader',
+            userAvatar: this.metadata.userAvatar || '',
+            lastSyncedAt: syncedAt,
+            isLoggedIn: true,
+            isGuest: false,
+            syncEnabled: true,
+            privacyMode: Boolean(this.metadata.privacyMode),
+          },
+        });
+      } catch (err) {
+        console.warn('Pre-logout Firestore flush notice:', err);
+      }
     }
+
+    this.detachWorkspaceListener();
+    this.hasPendingUnsyncedChanges = false;
+    this.setCachedActiveUid(null);
+    this.setCachedFirstName(null);
+
+    if (!wasGuest && isFirebaseConfigured) {
+      try {
+        await signOutUser();
+      } catch (err) {
+        console.warn('Firebase sign-out notice:', err);
+      }
+    }
+
+    this.clearActiveSessionData();
   }
 
   /**
-   * Merges incoming backend entities (from Firestore, Google Sheets, or Drive) with in-memory state.
-   * Performs 2-way resolution so updates from the backend are reflected while preventing local data loss.
+   * Schedules permanent deletion in 7 days, stamps Firestore TTL on root & subcollection docs,
+   * clears all local user storage keys, signs out, and sets the login confirmation banner.
    */
+  public async scheduleAccountDeletion(): Promise<{
+    success: boolean;
+    formattedDate?: string;
+    message?: string;
+  }> {
+    const uid = this.currentUid || auth.currentUser?.uid;
+    if (!uid || this.metadata.isGuest) {
+      return {
+        success: false,
+        message: 'You must be signed in to schedule account deletion.',
+      };
+    }
+
+    if (this.firestoreSyncDebounceTimer) {
+      clearTimeout(this.firestoreSyncDebounceTimer);
+      this.firestoreSyncDebounceTimer = null;
+    }
+    this.detachWorkspaceListener();
+
+    try {
+      let formattedDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toLocaleDateString(
+        'en-US',
+        { month: 'short', day: 'numeric', year: 'numeric' }
+      );
+
+      if (isFirebaseConfigured) {
+        const result = await scheduleUserAccountDeletion(uid);
+        formattedDate = result.formattedDate;
+      }
+
+      const bannerMsg = `Your account is scheduled for permanent deletion on ${formattedDate}. Sign back in within 7 days to cancel and restore your journal.`;
+      this.setLoginStatusBanner({
+        tone: 'warning',
+        message: bannerMsg,
+      });
+
+      this.hasPendingUnsyncedChanges = false;
+      this.clearAllLocalStorageForUser(uid);
+
+      if (isFirebaseConfigured) {
+        try {
+          await signOutUser();
+        } catch (signOutErr) {
+          console.warn('Sign-out after scheduling deletion notice:', signOutErr);
+        }
+      }
+
+      this.clearActiveSessionData();
+      return { success: true, formattedDate, message: bannerMsg };
+    } catch (err: unknown) {
+      const errorObj = err as { message?: string };
+      // Re-attach listener if deletion scheduling failed so the active session stays intact
+      if (isFirebaseConfigured && this.currentUid === uid) {
+        this.attachWorkspaceListener(uid);
+      }
+      return {
+        success: false,
+        message:
+          errorObj?.message ||
+          'Unable to schedule account deletion right now. Please check your connection and try again.',
+      };
+    }
+  }
+
+  public async completePendingPurgeWithGoogleReauth(): Promise<{ success: boolean; error?: string }> {
+    const state = this.accountPurgeState;
+    if (!state) return { success: true };
+
+    this.accountPurgeState = { ...state, status: 'purging', error: null };
+    this.notify();
+
+    try {
+      const reauthedUser = await reauthenticateWithGoogleForDelete();
+      await deleteCurrentFirebaseUser(reauthedUser);
+      await this.finalizeErasedAccountExit(state.uid);
+      return { success: true };
+    } catch (err: unknown) {
+      const formatted = formatFirebaseAuthError(err);
+      this.accountPurgeState = {
+        ...state,
+        status: 'needs_reauth',
+        error: formatted.message,
+      };
+      this.notify();
+      return { success: false, error: formatted.message };
+    }
+  }
+
+  public async completePendingPurgeWithPasswordReauth(
+    password: string
+  ): Promise<{ success: boolean; error?: string }> {
+    const state = this.accountPurgeState;
+    if (!state) return { success: true };
+
+    if (!password) {
+      const msg = 'Please enter your password to confirm permanent erasure.';
+      this.accountPurgeState = { ...state, status: 'needs_reauth', error: msg };
+      this.notify();
+      return { success: false, error: msg };
+    }
+
+    this.accountPurgeState = { ...state, status: 'purging', error: null };
+    this.notify();
+
+    try {
+      const reauthedUser = await reauthenticateWithPasswordForDelete(state.email, password);
+      await deleteCurrentFirebaseUser(reauthedUser);
+      await this.finalizeErasedAccountExit(state.uid);
+      return { success: true };
+    } catch (err: unknown) {
+      const formatted = formatFirebaseAuthError(err);
+      this.accountPurgeState = {
+        ...state,
+        status: 'needs_reauth',
+        error: formatted.message,
+      };
+      this.notify();
+      return { success: false, error: formatted.message };
+    }
+  }
+
+  public async signOutFromPendingPurge(): Promise<void> {
+    const uid = this.accountPurgeState?.uid;
+    if (uid) {
+      this.clearAllLocalStorageForUser(uid);
+    }
+    this.accountPurgeState = null;
+    this.setLoginStatusBanner({
+      tone: 'danger',
+      message:
+        'This account passed its 7-day deletion window and all associated data has been permanently erased.',
+    });
+    try {
+      await signOutUser();
+    } catch {
+      // ignore
+    }
+    this.clearActiveSessionData();
+  }
+
   public mergeBackendEntities(incoming: {
     trades?: Trade[];
     accounts?: Account[];
@@ -1270,13 +1421,11 @@ export class LocalRepository {
     let changesDetected = false;
     let tradeCountMerged = 0;
 
-    // 1. Merge Accounts first so trades have accounts to attach to
     if (incoming.accounts && Array.isArray(incoming.accounts) && incoming.accounts.length > 0) {
       const accountMap = new Map<string, Account>();
       for (const a of this.accounts) {
         if (a && a.id) accountMap.set(a.id, a);
       }
-
       for (const inc of incoming.accounts) {
         if (!inc || !inc.id) continue;
         const existing = accountMap.get(inc.id);
@@ -1284,10 +1433,7 @@ export class LocalRepository {
           accountMap.set(inc.id, inc);
           changesDetected = true;
         } else {
-          accountMap.set(inc.id, {
-            ...inc,
-            active: existing.active || inc.active,
-          });
+          accountMap.set(inc.id, { ...inc, active: existing.active || inc.active });
         }
       }
       this.accounts = Array.from(accountMap.values());
@@ -1295,10 +1441,10 @@ export class LocalRepository {
 
     const defaultAccountId = this.accounts[0]?.id || 'acc_primary';
 
-    // 2. Merge Trades
     if (incoming.trades && Array.isArray(incoming.trades) && incoming.trades.length > 0) {
-      // If we are merging real user trades, remove any legacy sample/demo trades
-      const realExistingTrades = this.trades.filter((t) => !t.id.startsWith('sample_'));
+      const realExistingTrades = this.trades.filter(
+        (t) => !t.id.startsWith('sample_') && !t.id.startsWith('guest_trade_')
+      );
       if (realExistingTrades.length !== this.trades.length) {
         changesDetected = true;
       }
@@ -1317,58 +1463,27 @@ export class LocalRepository {
           accountId: inc.accountId || defaultAccountId,
         };
 
-        // Match by exact ID or by content signature (same date + instrument + direction + entry/pnl)
-        let matchedKey: string | undefined = undefined;
-        if (tradeMap.has(tradeId)) {
-          matchedKey = tradeId;
-        } else {
-          for (const [key, existing] of tradeMap.entries()) {
-            if (
-              existing.date === sanitizedInc.date &&
-              existing.instrument === sanitizedInc.instrument &&
-              existing.direction === sanitizedInc.direction &&
-              (Math.abs(existing.entry - sanitizedInc.entry) < 0.00001 ||
-                Math.abs(existing.netPnL - sanitizedInc.netPnL) < 0.01)
-            ) {
-              matchedKey = key;
-              break;
-            }
-          }
-        }
-
-        if (!matchedKey) {
+        if (!tradeMap.has(tradeId)) {
           tradeMap.set(tradeId, sanitizedInc);
           changesDetected = true;
           tradeCountMerged++;
         } else {
-          const existing = tradeMap.get(matchedKey)!;
+          const existing = tradeMap.get(tradeId)!;
           const screenshots =
             sanitizedInc.screenshots && sanitizedInc.screenshots.length > 0
               ? sanitizedInc.screenshots
               : existing.screenshots;
-
-          tradeMap.set(matchedKey, {
-            ...existing,
-            ...sanitizedInc,
-            id: matchedKey,
-            screenshots,
-          });
-          changesDetected = true;
+          tradeMap.set(tradeId, { ...existing, ...sanitizedInc, id: tradeId, screenshots });
         }
       }
       this.trades = Array.from(tradeMap.values());
     }
 
-    // 3. Merge Setups
     if (incoming.setups && Array.isArray(incoming.setups) && incoming.setups.length > 0) {
       const setupMap = new Map<string, Setup>();
-      for (const s of this.setups) {
-        if (s && s.id) setupMap.set(s.id, s);
-      }
-
+      for (const s of this.setups) if (s && s.id) setupMap.set(s.id, s);
       for (const inc of incoming.setups) {
-        if (!inc || !inc.id) continue;
-        if (!setupMap.has(inc.id)) {
+        if (inc && inc.id && !setupMap.has(inc.id)) {
           setupMap.set(inc.id, inc);
           changesDetected = true;
         }
@@ -1376,16 +1491,11 @@ export class LocalRepository {
       this.setups = Array.from(setupMap.values());
     }
 
-    // 4. Merge Goals
     if (incoming.goals && Array.isArray(incoming.goals) && incoming.goals.length > 0) {
       const goalMap = new Map<string, Goal>();
-      for (const g of this.goals) {
-        if (g && g.id) goalMap.set(g.id, g);
-      }
-
+      for (const g of this.goals) if (g && g.id) goalMap.set(g.id, g);
       for (const inc of incoming.goals) {
-        if (!inc || !inc.id) continue;
-        if (!goalMap.has(inc.id)) {
+        if (inc && inc.id && !goalMap.has(inc.id)) {
           goalMap.set(inc.id, inc);
           changesDetected = true;
         }
@@ -1393,16 +1503,11 @@ export class LocalRepository {
       this.goals = Array.from(goalMap.values());
     }
 
-    // 5. Merge Psychology Logs
     if (incoming.psychLogs && Array.isArray(incoming.psychLogs) && incoming.psychLogs.length > 0) {
       const psychMap = new Map<string, PsychologyLog>();
-      for (const p of this.psychLogs) {
-        if (p && p.id) psychMap.set(p.id, p);
-      }
-
+      for (const p of this.psychLogs) if (p && p.id) psychMap.set(p.id, p);
       for (const inc of incoming.psychLogs) {
-        if (!inc || !inc.id) continue;
-        if (!psychMap.has(inc.id)) {
+        if (inc && inc.id && !psychMap.has(inc.id)) {
           psychMap.set(inc.id, inc);
           changesDetected = true;
         }
@@ -1410,16 +1515,11 @@ export class LocalRepository {
       this.psychLogs = Array.from(psychMap.values());
     }
 
-    // 6. Merge Journals
     if (incoming.journals && Array.isArray(incoming.journals) && incoming.journals.length > 0) {
       const journalMap = new Map<string, JournalEntry>();
-      for (const j of this.journals) {
-        if (j && j.id) journalMap.set(j.id, j);
-      }
-
+      for (const j of this.journals) if (j && j.id) journalMap.set(j.id, j);
       for (const inc of incoming.journals) {
-        if (!inc || !inc.id) continue;
-        if (!journalMap.has(inc.id)) {
+        if (inc && inc.id && !journalMap.has(inc.id)) {
           journalMap.set(inc.id, inc);
           changesDetected = true;
         }
@@ -1427,9 +1527,8 @@ export class LocalRepository {
       this.journals = Array.from(journalMap.values());
     }
 
-    // 7. Merge Plan
-    if (incoming.plan) {
-      if (!this.plan || (incoming.plan.updatedAt && incoming.plan.updatedAt > (this.plan.updatedAt || ''))) {
+    if (incoming.plan && incoming.plan.updatedAt) {
+      if (!this.plan || incoming.plan.updatedAt > (this.plan.updatedAt || '')) {
         this.plan = incoming.plan;
         changesDetected = true;
       }
@@ -1440,439 +1539,140 @@ export class LocalRepository {
   }
 
   public async syncNow(): Promise<{ success: boolean; message: string }> {
-    if (!this.metadata.isLoggedIn) {
+    if (!this.metadata.isLoggedIn || this.metadata.isGuest || !this.currentUid) {
       const loginSuccess = await this.loginWithGoogle();
       if (!loginSuccess) {
         return { success: false, message: 'Please sign in with Google to enable cloud sync.' };
       }
     }
 
+    if (!this.currentUid) {
+      return { success: false, message: 'Not signed in.' };
+    }
+
     this.syncState = 'syncing';
     this.notify();
 
-    let pulledFromSheets = false;
-    let pulledFromDrive = false;
-
     try {
-      // 1. Google OAuth Token for Google Sheets & Drive
-      let token = getGoogleAccessToken();
-      if (!token) {
-        try {
-          token = await requestGoogleAccessToken();
-        } catch (err) {
-          console.warn('Google token acquisition note during manual sync:', err);
-        }
+      const cloudData = await loadUserWorkspaceFromFirestore(this.currentUid);
+      if (cloudData && (cloudData.trades?.length || cloudData.accounts?.length || cloudData.setups?.length)) {
+        this.mergeBackendEntities({
+          trades: cloudData.trades,
+          accounts: cloudData.accounts,
+          setups: cloudData.setups,
+          plan: cloudData.plan,
+          goals: cloudData.goals,
+          psychLogs: cloudData.psychLogs,
+          journals: cloudData.journals,
+        });
       }
 
-      let folderId = this.metadata.driveFolderId;
-      let spreadsheetId = this.metadata.spreadsheetId;
-      let screenshotsFolderId = this.metadata.driveScreenshotsFolderId;
-      let backupsFolderId = this.metadata.driveBackupsFolderId;
+      const syncedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      this.lastLocalWriteIso = new Date().toISOString();
+      await saveUserWorkspaceToFirestore(this.currentUid, {
+        trades: this.trades,
+        accounts: this.accounts,
+        setups: this.setups,
+        plan: this.plan,
+        goals: this.goals,
+        psychLogs: this.psychLogs,
+        journals: this.journals,
+        metadata: {
+          uid: this.currentUid,
+          userEmail: this.metadata.userEmail || '',
+          userName: this.metadata.userName || 'Trader',
+          userAvatar: this.metadata.userAvatar || '',
+          lastSyncedAt: syncedAt,
+          isLoggedIn: true,
+          isGuest: false,
+          syncEnabled: true,
+          privacyMode: Boolean(this.metadata.privacyMode),
+        },
+      });
 
-      if (token) {
-        // Only perform discovery if we are missing driveFolderId or spreadsheetId
-        if (!folderId || !spreadsheetId) {
-          try {
-            const driveInfo = await ensureDriveFolders(token, {
-              mainFolderId: folderId,
-              screenshotsFolderId,
-              backupsFolderId,
-              exportsFolderId: this.metadata.driveExportsFolderId,
-              reportsFolderId: this.metadata.driveReportsFolderId,
-            });
-            const sheetInfo = await ensureSpreadsheet(token, driveInfo.folderId, spreadsheetId);
-
-            folderId = driveInfo.folderId;
-            spreadsheetId = sheetInfo.spreadsheetId;
-            screenshotsFolderId = driveInfo.screenshotsFolderId;
-            backupsFolderId = driveInfo.backupsFolderId;
-
-            this.metadata.driveFolderId = folderId;
-            this.metadata.spreadsheetId = spreadsheetId;
-            this.metadata.spreadsheetUrl = sheetInfo.spreadsheetUrl;
-            this.metadata.driveScreenshotsFolderId = screenshotsFolderId;
-            this.metadata.driveBackupsFolderId = backupsFolderId;
-            this.metadata.driveExportsFolderId = driveInfo.exportsFolderId;
-            this.metadata.driveReportsFolderId = driveInfo.reportsFolderId;
-          } catch (e) {
-            console.warn('Drive & Sheets folder verification warning:', e);
-          }
-        }
-
-        // 2. Pull latest updates from Google Sheets (if modified outside)
-        if (spreadsheetId) {
-          try {
-            const sheetData = await loadAllEntitiesFromSheet(token, spreadsheetId);
-            if (sheetData && (sheetData.trades?.length || sheetData.accounts?.length || sheetData.setups?.length)) {
-              const { changesDetected } = this.mergeBackendEntities(sheetData);
-              if (changesDetected) {
-                this.persistUserData();
-                this.notify();
-              }
-              pulledFromSheets = true;
-            }
-          } catch (sheetErr) {
-            console.warn('Google Sheet backend pull warning during manual sync:', sheetErr);
-          }
-        }
-
-        // 3. Now Push the unified merged dataset to all backend destinations
-        await this.executeFullSync(token, spreadsheetId || '', folderId, backupsFolderId);
-      } else {
-        // If Google token not available, still persist merged state to local storage
-        this.persistUserData();
-        this.syncState = 'synced';
-        this.notify();
-      }
-
-      const sources = [
-        pulledFromSheets && 'Google Sheets',
-        pulledFromDrive && 'Google Drive',
-      ].filter(Boolean);
-
-      const sourcesMsg = sources.length > 0 ? ` (reconciled with ${sources.join(', ')})` : '';
+      this.hasPendingUnsyncedChanges = false;
+      this.metadata.lastSyncedAt = syncedAt;
+      this.saveToLocalOnly();
+      this.syncState = 'synced';
+      this.notify();
 
       return {
         success: true,
-        message: `Successfully synchronized ${this.trades.length} trades with Google Drive & Sheets${sourcesMsg}!`,
+        message: `Successfully synchronized ${this.trades.length} trade${this.trades.length === 1 ? '' : 's'} with Cloud Firestore.`,
       };
     } catch (err: any) {
-      const errMsg = err?.message || String(err);
-      if (this.isReconnectError(err)) {
-        setGoogleAccessToken(null);
-        this.triggerReconnectRequired(errMsg || 'Google session expired (HTTP 401/424). Please reconnect Google Drive & Sheets.', err?.status || 401);
-        return {
-          success: false,
-          message: 'Google Drive authorization expired (HTTP 401/424). Please click Reconnect Google Drive.',
-        };
-      }
-      console.error('Manual sync failed:', err);
+      console.error('Manual cloud sync failed:', err);
       this.syncState = 'error';
       this.notify();
       return {
         success: false,
-        message: err?.message || 'Sync encountered an error. Please try again.',
+        message: err?.message || 'Cloud sync encountered an error. Please try again.',
       };
     }
   }
 
-  /**
-   * Explicitly creates a timestamped JSON backup in the Google Drive "Backups" subfolder.
-   */
-  public async backupToGoogleDrive(): Promise<{ success: boolean; message: string }> {
-    let token = getGoogleAccessToken();
-    if (!token) {
-      try {
-        token = await requestGoogleAccessToken();
-      } catch {
-        this.triggerReconnectRequired('Google authentication required to create backup (HTTP 401)', 401);
-        return { success: false, message: 'Google authentication required.' };
-      }
-    }
-    if (!token || !this.metadata.driveFolderId) {
-      return { success: false, message: 'Google Drive is not connected.' };
-    }
-
-    try {
-      const driveInfo = await ensureDriveFolders(token, {
-        mainFolderId: this.metadata.driveFolderId,
-        backupsFolderId: this.metadata.driveBackupsFolderId,
-      });
-
-      const payload = {
-        version: 1,
-        schema: 'pipvault_drive_db_v1',
-        updatedAt: new Date().toISOString(),
-        userEmail: this.metadata.userEmail,
-        userId: this.currentUid || undefined,
-        trades: this.trades,
-        accounts: this.accounts,
-        setups: this.setups,
-        goals: this.goals,
-        psychLogs: this.psychLogs,
-        journals: this.journals,
-        plan: this.plan,
-        metadata: this.metadata,
-      };
-
-      const fileName = `pipvault_backup_${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
-      const res = await uploadBackupToDrive(token, driveInfo.backupsFolderId, fileName, JSON.stringify(payload, null, 2));
-
-      return {
-        success: true,
-        message: `Backup saved to Google Drive / PipVAULT / Backups (${res.name})`,
-      };
-    } catch (err: any) {
-      if (this.isReconnectError(err)) {
-        setGoogleAccessToken(null);
-        this.triggerReconnectRequired(err?.message || 'Google Drive session expired during backup (HTTP 401/424).', err?.status || 401);
-      }
-      return { success: false, message: err?.message || 'Failed to create backup in Google Drive.' };
-    }
-  }
-
-  /**
-   * Explicitly uploads an export JSON into the Google Drive "Exports" subfolder.
-   */
-  public async exportToGoogleDrive(): Promise<{ success: boolean; message: string }> {
-    let token = getGoogleAccessToken();
-    if (!token) {
-      try {
-        token = await requestGoogleAccessToken();
-      } catch {
-        this.triggerReconnectRequired('Google authentication required to export (HTTP 401)', 401);
-        return { success: false, message: 'Google authentication required.' };
-      }
-    }
-    if (!token || !this.metadata.driveFolderId) {
-      return { success: false, message: 'Google Drive is not connected.' };
-    }
-
-    try {
-      const driveInfo = await ensureDriveFolders(token, {
-        mainFolderId: this.metadata.driveFolderId,
-        exportsFolderId: this.metadata.driveExportsFolderId,
-      });
-
-      const payload = {
-        trades: this.trades,
-        accounts: this.accounts,
-        setups: this.setups,
-        plan: this.plan,
-        goals: this.goals,
-        journals: this.journals,
-        psychLogs: this.psychLogs,
-        metadata: this.metadata,
-        exportedAt: new Date().toISOString(),
-      };
-
-      const fileName = `pipvault_export_${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
-      const res = await uploadExportToDrive(token, driveInfo.exportsFolderId, fileName, JSON.stringify(payload, null, 2));
-
-      return {
-        success: true,
-        message: `Export saved to Google Drive / PipVAULT / Exports (${res.name})`,
-      };
-    } catch (err: any) {
-      if (this.isReconnectError(err)) {
-        setGoogleAccessToken(null);
-        this.triggerReconnectRequired(err?.message || 'Google Drive session expired during export (HTTP 401/424).', err?.status || 401);
-      }
-      return { success: false, message: err?.message || 'Failed to export to Google Drive.' };
-    }
-  }
-
-  // Mutations with automatic multi-tier persistence
+  // Mutations with instant localStorage + debounced Firestore persistence
   public addTrade(trade: Trade) {
-    // If accountId is missing or doesn't match an existing account, bind to active account or first account
     if (!this.accounts.some((a) => a.id === trade.accountId)) {
       const activeAcc = this.getActiveAccount();
-      trade.accountId = activeAcc.id !== 'no_account' ? activeAcc.id : (this.accounts[0]?.id || 'acc_primary');
+      trade.accountId = activeAcc.id !== 'no_account' ? activeAcc.id : this.accounts[0]?.id || 'acc_primary';
     }
     this.trades.unshift(trade);
-    this.recordPendingChange({ id: trade.id, entity: 'trade', action: 'create', data: trade });
     this.recalculateAccountBalances();
     this.persistUserData();
-    this.notify();
-    apiClient.createTrade(trade, this.metadata.spreadsheetId).catch((err) => {
-      console.warn('apiClient.createTrade notice:', err);
-    });
-    this.triggerSync();
   }
 
   public updateTrade(updated: Trade) {
     const index = this.trades.findIndex((t) => t.id === updated.id);
     if (index !== -1) {
-      const existingTrade = this.trades[index];
-
-      // Detect removed screenshots that have Google Drive file IDs and purge them
-      const updatedDriveFileIds = new Set(
-        (updated.screenshots || []).map((s) => s.driveFileId).filter((fid): fid is string => Boolean(fid))
-      );
-      const removedDriveFileIds = (existingTrade.screenshots || [])
-        .map((s) => s.driveFileId)
-        .filter((fid): fid is string => Boolean(fid) && !updatedDriveFileIds.has(fid));
-
-      if (removedDriveFileIds.length > 0) {
-        this.pendingDeletedDriveFileIds.push(...removedDriveFileIds);
-        const token = getGoogleAccessToken();
-        if (token) {
-          removedDriveFileIds.forEach((fileId) => {
-            deleteDriveFile(token, fileId).catch((err) => {
-              console.warn(`Failed to delete removed screenshot ${fileId} from Drive:`, err);
-            });
-          });
-        }
-      }
-
       this.trades[index] = { ...updated, updatedAt: new Date().toISOString() };
-      this.recordPendingChange({ id: updated.id, entity: 'trade', action: 'update', data: this.trades[index] });
       this.recalculateAccountBalances();
       this.persistUserData();
-      this.notify();
-      apiClient.updateTrade(updated, this.metadata.spreadsheetId).catch((err) => {
-        console.warn('apiClient.updateTrade notice:', err);
-      });
-      this.triggerSync();
     }
   }
 
   public deleteTrade(id: string) {
     const index = this.trades.findIndex((t) => t.id === id);
     if (index !== -1) {
-      const deletedTrade = this.trades[index];
-
-      // Collect screenshot file IDs to permanently purge
-      if (deletedTrade.screenshots) {
-        const fileIds = deletedTrade.screenshots
-          .map((s) => s.driveFileId)
-          .filter((fid): fid is string => Boolean(fid));
-        this.pendingDeletedDriveFileIds.push(...fileIds);
-      }
-
       this.trades.splice(index, 1);
-      this.recordPendingChange({ id, entity: 'trade', action: 'delete' });
       this.recalculateAccountBalances();
       this.persistUserData();
-      this.notify();
-      apiClient.deleteTrade(id, this.metadata.spreadsheetId).catch((err) => {
-        console.warn('apiClient.deleteTrade notice:', err);
-      });
-      this.triggerSync();
-
-      // Asynchronously delete any associated screenshots/files from Google Drive
-      const token = getGoogleAccessToken();
-      if (token) {
-        deleteTradeFilesFromDrive(token, deletedTrade, this.metadata.driveScreenshotsFolderId || this.metadata.driveFolderId).catch((err) => {
-          console.warn('Error deleting trade files from Google Drive:', err);
-        });
-      }
     }
   }
 
   public bulkDeleteTrades(ids: string[]) {
     const idSet = new Set(ids);
-    const deletedTrades = this.trades.filter((t) => idSet.has(t.id));
-
-    deletedTrades.forEach((dt) => {
-      if (dt.screenshots) {
-        const fileIds = dt.screenshots
-          .map((s) => s.driveFileId)
-          .filter((fid): fid is string => Boolean(fid));
-        this.pendingDeletedDriveFileIds.push(...fileIds);
-      }
-    });
-
     this.trades = this.trades.filter((t) => !idSet.has(t.id));
-    ids.forEach((id) => this.recordPendingChange({ id, entity: 'trade', action: 'delete' }));
     this.recalculateAccountBalances();
     this.persistUserData();
-    this.notify();
-    apiClient.bulkDeleteTrades(ids, this.metadata.spreadsheetId).catch((err) => {
-      console.warn('apiClient.bulkDeleteTrades notice:', err);
-    });
-    this.triggerSync();
-
-    const token = getGoogleAccessToken();
-    if (token) {
-      deletedTrades.forEach((dt) => {
-        deleteTradeFilesFromDrive(token, dt, this.metadata.driveScreenshotsFolderId || this.metadata.driveFolderId).catch((err) => {
-          console.warn('Error deleting trade files from Google Drive:', err);
-        });
-      });
-    }
   }
 
   public deleteAccount(id: string) {
     const isDeletingActive = this.accounts.find((a) => a.id === id)?.active;
-    
-    // 1. Collect trades to delete and their screenshot files
-    const tradesToDelete = this.trades.filter((t) => t.accountId === id);
-    tradesToDelete.forEach((t) => {
-      if (t.screenshots) {
-        const fileIds = t.screenshots
-          .map((s) => s.driveFileId)
-          .filter((fid): fid is string => Boolean(fid));
-        this.pendingDeletedDriveFileIds.push(...fileIds);
-      }
-    });
-
-    // 2. Remove the account
     this.accounts = this.accounts.filter((a) => a.id !== id);
-    this.recordPendingChange({ id, entity: 'account', action: 'delete' });
-
-    // 3. Cascade delete all trades associated with this account
     this.trades = this.trades.filter((t) => t.accountId !== id);
-    tradesToDelete.forEach((t) => this.recordPendingChange({ id: t.id, entity: 'trade', action: 'delete' }));
-
-    // 4. Cascade delete all psychology logs associated with this account
-    const logsToDelete = this.psychLogs.filter((p) => p.accountId === id);
     this.psychLogs = this.psychLogs.filter((p) => p.accountId !== id);
-    logsToDelete.forEach((p) => this.recordPendingChange({ id: p.id, entity: 'psychLog', action: 'delete' }));
 
-    // 5. If remaining accounts exist and we deleted the active one, activate the first available account
-    if (this.accounts.length > 0 && isDeletingActive) {
-      if (!this.accounts.some((a) => a.active)) {
-        this.accounts[0].active = true;
-      }
+    if (this.accounts.length > 0 && isDeletingActive && !this.accounts.some((a) => a.active)) {
+      this.accounts[0].active = true;
     }
 
-    // 6. Purge any orphan trades and psychology logs that don't belong to any remaining valid account
     const validAccountIds = new Set(this.accounts.map((a) => a.id));
     this.trades = this.trades.filter((t) => t.accountId && validAccountIds.has(t.accountId));
     this.psychLogs = this.psychLogs.filter((p) => !p.accountId || validAccountIds.has(p.accountId));
 
-    // 7. Recalculate account balances
     this.recalculateAccountBalances();
-
-    // 8. Persist changes to local storage & Firestore immediately
     this.persistUserData();
-    this.notify();
-    apiClient.deleteAccount(id, this.metadata.spreadsheetId).catch((err) => {
-      console.warn('apiClient.deleteAccount notice:', err);
-    });
-    this.triggerSync();
-
-    // Asynchronously delete trade files from Google Drive
-    const token = getGoogleAccessToken();
-    if (token) {
-      tradesToDelete.forEach((dt) => {
-        deleteTradeFilesFromDrive(token, dt, this.metadata.driveScreenshotsFolderId || this.metadata.driveFolderId).catch((err) => {
-          console.warn('Error deleting trade files from Google Drive:', err);
-        });
-      });
-    }
   }
 
   public deleteSetup(id: string) {
-    const deletedSetup = this.setups.find((s) => s.id === id);
     this.setups = this.setups.filter((s) => s.id !== id);
-    this.recordPendingChange({ id, entity: 'setup', action: 'delete' });
     this.persistUserData();
-    this.notify();
-    apiClient.deleteSetup(id, this.metadata.spreadsheetId).catch((err) => {
-      console.warn('apiClient.deleteSetup notice:', err);
-    });
-    this.triggerSync();
-
-    // Asynchronously delete any setup files from Google Drive
-    const token = getGoogleAccessToken();
-    if (token && deletedSetup) {
-      deleteSetupFilesFromDrive(token, deletedSetup.id, this.metadata.driveFolderId).catch((err) => {
-        console.warn('Error deleting setup files from Google Drive:', err);
-      });
-    }
   }
 
   public deleteGoal(id: string) {
     this.goals = this.goals.filter((g) => g.id !== id);
-    this.recordPendingChange({ id, entity: 'goal', action: 'delete' });
     this.persistUserData();
-    this.notify();
-    apiClient.deleteGoal(id, this.metadata.spreadsheetId).catch((err) => {
-      console.warn('apiClient.deleteGoal notice:', err);
-    });
-    this.triggerSync();
   }
 
   public setActiveAccount(idOrAccount: string | Account) {
@@ -1883,24 +1683,16 @@ export class LocalRepository {
       active: a.id === targetId,
     }));
     this.persistUserData();
-    this.notify();
-    this.triggerSync();
   }
 
   public addAccount(account: Account) {
-    // Check if updating an existing account by matching ID
     const existingByIdIndex = this.accounts.findIndex((a) => a.id === account.id);
     if (existingByIdIndex !== -1) {
       this.accounts[existingByIdIndex] = {
         ...this.accounts[existingByIdIndex],
         ...account,
       };
-      this.recordPendingChange({ id: account.id, entity: 'account', action: 'update', data: this.accounts[existingByIdIndex] });
-      apiClient.updateAccount(this.accounts[existingByIdIndex], this.metadata.spreadsheetId).catch((err) => {
-        console.warn('apiClient.updateAccount notice:', err);
-      });
     } else {
-      // New account: Ensure it does NOT replace any existing account with the same name
       let uniqueName = account.name.trim();
       const isDuplicateName = this.accounts.some(
         (a) => a.name.trim().toLowerCase() === uniqueName.toLowerCase()
@@ -1918,41 +1710,23 @@ export class LocalRepository {
         account.active = true;
       }
       this.accounts.push(account);
-      this.recordPendingChange({ id: account.id, entity: 'account', action: 'create', data: account });
-      apiClient.createAccount(account, this.metadata.spreadsheetId).catch((err) => {
-        console.warn('apiClient.createAccount notice:', err);
-      });
     }
     this.recalculateAccountBalances();
     this.persistUserData();
-    this.notify();
-    this.triggerSync();
   }
 
   public updateAccount(updated: Account) {
     const index = this.accounts.findIndex((a) => a.id === updated.id);
     if (index !== -1) {
       this.accounts[index] = updated;
-      this.recordPendingChange({ id: updated.id, entity: 'account', action: 'update', data: updated });
       this.recalculateAccountBalances();
       this.persistUserData();
-      this.notify();
-      apiClient.updateAccount(updated, this.metadata.spreadsheetId).catch((err) => {
-        console.warn('apiClient.updateAccount notice:', err);
-      });
-      this.triggerSync();
     }
   }
 
   public addSetup(setup: Setup) {
     this.setups.push(setup);
-    this.recordPendingChange({ id: setup.id, entity: 'setup', action: 'create', data: setup });
     this.persistUserData();
-    this.notify();
-    apiClient.createSetup(setup, this.metadata.spreadsheetId).catch((err) => {
-      console.warn('apiClient.createSetup notice:', err);
-    });
-    this.triggerSync();
   }
 
   public updateSetup(updatedSetup: Setup) {
@@ -1960,9 +1734,7 @@ export class LocalRepository {
     if (index !== -1) {
       const oldName = this.setups[index].name;
       this.setups[index] = updatedSetup;
-      this.recordPendingChange({ id: updatedSetup.id, entity: 'setup', action: 'update', data: updatedSetup });
 
-      // If setup name was changed, keep historical trades & plan in sync
       if (oldName && oldName !== updatedSetup.name) {
         this.trades.forEach((t) => {
           if (t.setup === oldName) {
@@ -1973,104 +1745,45 @@ export class LocalRepository {
           this.plan.allowedSetups = this.plan.allowedSetups.map((s) => (s === oldName ? updatedSetup.name : s));
         }
       }
-
       this.persistUserData();
-      this.notify();
-      apiClient.updateSetup(updatedSetup, this.metadata.spreadsheetId).catch((err) => {
-        console.warn('apiClient.updateSetup notice:', err);
-      });
-      this.triggerSync();
     }
   }
 
   public updateTradingPlan(plan: TradingPlan) {
     this.plan = plan;
-    this.recordPendingChange({ id: 'plan', entity: 'plan', action: 'update', data: plan });
     this.persistUserData();
-    this.notify();
-    apiClient.saveTradingPlan(plan, this.metadata.spreadsheetId).catch((err) => {
-      console.warn('apiClient.saveTradingPlan notice:', err);
-    });
-    this.triggerSync();
   }
 
   public addGoal(goal: Goal) {
     this.goals.push(goal);
-    this.recordPendingChange({ id: goal.id, entity: 'goal', action: 'create', data: goal });
     this.persistUserData();
-    this.notify();
-    apiClient.createGoal(goal, this.metadata.spreadsheetId).catch((err) => {
-      console.warn('apiClient.createGoal notice:', err);
-    });
-    this.triggerSync();
   }
 
   public toggleGoal(id: string) {
-    let updatedGoal: Goal | undefined;
-    this.goals = this.goals.map((g) => {
-      if (g.id === id) {
-        updatedGoal = { ...g, completed: !g.completed };
-        return updatedGoal;
-      }
-      return g;
-    });
-    if (updatedGoal) {
-      this.recordPendingChange({ id, entity: 'goal', action: 'update', data: updatedGoal });
-    }
+    this.goals = this.goals.map((g) => (g.id === id ? { ...g, completed: !g.completed } : g));
     this.persistUserData();
-    this.notify();
-    if (updatedGoal) {
-      apiClient.updateGoal(updatedGoal, this.metadata.spreadsheetId).catch((err) => {
-        console.warn('apiClient.updateGoal notice:', err);
-      });
-    }
-    this.triggerSync();
   }
 
   public addPsychologyLog(log: PsychologyLog) {
     this.psychLogs.unshift(log);
-    this.recordPendingChange({ id: log.id, entity: 'psychLog', action: 'create', data: log });
     this.persistUserData();
-    this.notify();
-    apiClient.createPsychologyLog(log, this.metadata.spreadsheetId).catch((err) => {
-      console.warn('apiClient.createPsychologyLog notice:', err);
-    });
-    this.triggerSync();
   }
 
   public deletePsychologyLog(id: string) {
     this.psychLogs = this.psychLogs.filter((p) => p.id !== id);
-    this.recordPendingChange({ id, entity: 'psychLog', action: 'delete' });
     this.persistUserData();
-    this.notify();
-    apiClient.deletePsychologyLog(id, this.metadata.spreadsheetId).catch((err) => {
-      console.warn('apiClient.deletePsychologyLog notice:', err);
-    });
-    this.triggerSync();
   }
 
   public addJournalEntry(entry: JournalEntry) {
     this.journals.unshift(entry);
-    this.recordPendingChange({ id: entry.id, entity: 'journal', action: 'create', data: entry });
     this.persistUserData();
-    this.notify();
-    apiClient.createJournalEntry(entry, this.metadata.spreadsheetId).catch((err) => {
-      console.warn('apiClient.createJournalEntry notice:', err);
-    });
-    this.triggerSync();
   }
 
   public updateJournalEntry(updated: JournalEntry) {
     const index = this.journals.findIndex((j) => j.id === updated.id);
     if (index !== -1) {
       this.journals[index] = updated;
-      this.recordPendingChange({ id: updated.id, entity: 'journal', action: 'update', data: updated });
       this.persistUserData();
-      this.notify();
-      apiClient.updateJournalEntry(updated, this.metadata.spreadsheetId).catch((err) => {
-        console.warn('apiClient.updateJournalEntry notice:', err);
-      });
-      this.triggerSync();
     } else {
       this.addJournalEntry(updated);
     }
@@ -2078,38 +1791,40 @@ export class LocalRepository {
 
   public deleteJournalEntry(id: string) {
     this.journals = this.journals.filter((j) => j.id !== id);
-    this.recordPendingChange({ id, entity: 'journal', action: 'delete' });
     this.persistUserData();
-    this.notify();
-    apiClient.deleteJournalEntry(id, this.metadata.spreadsheetId).catch((err) => {
-      console.warn('apiClient.deleteJournalEntry notice:', err);
-    });
-    this.triggerSync();
   }
 
   public resetToSampleData() {
-    this.trades = [];
-    this.accounts = sampleAccounts;
-    this.setups = sampleSetups;
-    this.plan = sampleTradingPlan;
-    this.goals = sampleGoals;
-    this.psychLogs = [];
-    this.journals = [];
+    if (this.metadata.isGuest) {
+      const demo = createGuestDemoWorkspace();
+      this.trades = demo.trades;
+      this.accounts = demo.accounts;
+      this.setups = demo.setups;
+      this.plan = demo.plan;
+      this.goals = demo.goals;
+      this.psychLogs = demo.psychLogs;
+      this.journals = demo.journals;
+    } else {
+      this.trades = [];
+      this.accounts = [createDefaultPrimaryAccount()];
+      this.setups = createStarterSetups();
+      this.plan = { ...sampleTradingPlan, updatedAt: new Date().toISOString() };
+      this.goals = [];
+      this.psychLogs = [];
+      this.journals = [];
+    }
     this.recalculateAccountBalances();
-    this.persistUserData();
-    this.notify();
+    this.persistUserData(true);
   }
 
   public clearAllData() {
     this.trades = [];
-    this.accounts = [];
+    this.accounts = [createDefaultPrimaryAccount()];
     this.setups = [];
     this.goals = [];
     this.psychLogs = [];
     this.journals = [];
-    this.persistUserData();
-    this.notify();
-    this.triggerSync();
+    this.persistUserData(true);
   }
 
   public importJSONData(jsonString: string) {
@@ -2123,9 +1838,7 @@ export class LocalRepository {
       if (Array.isArray(parsed.psychLogs)) this.psychLogs = parsed.psychLogs;
       if (Array.isArray(parsed.journals)) this.journals = parsed.journals;
       this.recalculateAccountBalances();
-      this.persistUserData();
-      this.notify();
-      this.triggerSync();
+      this.persistUserData(true);
       return true;
     } catch {
       return false;
@@ -2152,7 +1865,6 @@ export class LocalRepository {
   private recalculateAccountBalances() {
     if (this.accounts.length === 0) return;
 
-    // Deduplicate accounts with identical ID if any
     const uniqueAccounts: Account[] = [];
     const seenIds = new Set<string>();
     for (const acc of this.accounts) {
@@ -2163,7 +1875,6 @@ export class LocalRepository {
     }
     this.accounts = uniqueAccounts;
 
-    // Ensure at least one account is marked active
     if (!this.accounts.some((a) => a.active)) {
       this.accounts[0].active = true;
     }
@@ -2171,12 +1882,15 @@ export class LocalRepository {
     const activeTradeList = this.trades.filter((t) => !t.deleted);
 
     this.accounts = this.accounts.map((acc) => {
-      // Calculate trades belonging to this account, or all trades if only 1 account exists
-      const accTrades = this.accounts.length === 1
-        ? activeTradeList
-        : activeTradeList.filter((t) => t.accountId === acc.id || (!t.accountId && acc.active));
+      const accTrades =
+        this.accounts.length === 1
+          ? activeTradeList
+          : activeTradeList.filter((t) => t.accountId === acc.id || (!t.accountId && acc.active));
 
-      const totalPnL = accTrades.reduce((sum, t) => sum + (typeof t.netPnL === 'number' && !isNaN(t.netPnL) ? t.netPnL : 0), 0);
+      const totalPnL = accTrades.reduce(
+        (sum, t) => sum + (typeof t.netPnL === 'number' && !isNaN(t.netPnL) ? t.netPnL : 0),
+        0
+      );
       const updatedBalance = Number(((acc.initialBalance || 0) + totalPnL).toFixed(2));
 
       return {
@@ -2186,51 +1900,14 @@ export class LocalRepository {
     });
   }
 
-  private updateAccountBalance(accountId: string, pnlChange: number) {
-    this.recalculateAccountBalances();
-  }
-
-  public async uploadScreenshotImage(tradeId: string, base64Url: string, tag: 'Before Entry' | 'Entry' | 'During' | 'Exit'): Promise<string> {
-    let driveFileId: string | undefined = undefined;
-    let driveUrl: string | undefined = undefined;
-
-    // 1. Try backend Drive upload endpoint
-    try {
-      const backendRes = await apiClient.uploadScreenshot(
-        tradeId,
-        base64Url,
-        tag,
-        `trade_${tradeId}_${Date.now()}.png`,
-        this.metadata.spreadsheetId
-      );
-      if (backendRes.success && backendRes.driveFileId) {
-        driveFileId = backendRes.driveFileId;
-        driveUrl = backendRes.driveUrl;
-      }
-    } catch (apiErr) {
-      console.warn('Backend screenshot upload attempt:', apiErr);
-    }
-
-    // 2. Fallback to direct client-side Google Drive upload if needed
-    if (!driveFileId) {
-      const token = getGoogleAccessToken();
-      if (token && this.metadata.driveFolderId) {
-        try {
-          const driveFolders = await ensureDriveFolders(token, { mainFolderId: this.metadata.driveFolderId });
-          const uploadResult = await uploadScreenshotToDrive(token, driveFolders.screenshotsFolderId, `trade_${tradeId}_${Date.now()}.png`, base64Url);
-          driveFileId = uploadResult.id;
-          driveUrl = uploadResult.webViewLink;
-        } catch (err) {
-          console.warn('Screenshot upload to drive failed, keeping local copy', err);
-        }
-      }
-    }
-
+  public async uploadScreenshotImage(
+    tradeId: string,
+    base64Url: string,
+    tag: 'Before Entry' | 'Entry' | 'During' | 'Exit'
+  ): Promise<string> {
     const trade = this.trades.find((t) => t.id === tradeId);
     const screenshotMeta = {
       id: `ss_${Date.now()}`,
-      driveFileId,
-      driveUrl,
       url: base64Url,
       tag,
       createdAt: new Date().toISOString(),

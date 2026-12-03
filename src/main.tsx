@@ -23,7 +23,7 @@ if (typeof window !== 'undefined') {
       msg.includes('popup window closed')
     ) {
       event.preventDefault();
-      console.info('[PipVAULT Lifecycle] Intercepted benign browser/DB transition:', reason?.message || reason);
+      console.info('[PipVault Lifecycle] Intercepted benign browser/DB transition:', reason?.message || reason);
     }
   });
 
@@ -37,7 +37,7 @@ if (typeof window !== 'undefined') {
       msg.includes('the database connection is closing')
     ) {
       event.preventDefault();
-      console.info('[PipVAULT Lifecycle] Intercepted benign IDB error event:', event.message);
+      console.info('[PipVault Lifecycle] Intercepted benign IDB error event:', event.message);
     }
   });
 }

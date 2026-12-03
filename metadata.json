@@ -1,6 +1,6 @@
 {
   "name": "PipVAULT",
-  "description": "PipVAULT — Professional trading journal, mistake analyzer, and AI performance coach with Google Sheets & Drive cloud sync, screenshot annotations, and prop-firm metrics.",
+  "description": "PipVAULT — Professional trading journal, performance analytics, psychology tracker, screenshot annotations, and prop-firm desk with Cloud Firestore sync.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

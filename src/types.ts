@@ -8,9 +8,7 @@ export type SyncStatus = 'synced' | 'pending' | 'syncing' | 'error' | 'offline';
 
 export interface ScreenshotMeta {
   id: string;
-  driveFileId?: string;
-  driveUrl?: string;
-  url: string; // Base64 or Drive URL
+  url: string; // Local Data URL or image URL
   tag: 'Before Entry' | 'Entry' | 'During' | 'Exit';
   caption?: string;
   createdAt?: string;
@@ -149,50 +147,24 @@ export interface Goal {
 }
 
 export interface AppMetadata {
+  uid?: string;
   userEmail?: string;
   userName?: string;
   userAvatar?: string;
-  accessToken?: string;
-  spreadsheetId?: string;
-  spreadsheetUrl?: string;
-  driveFolderId?: string;
-  driveDbFileId?: string;
-  driveDbFileName?: string;
-  driveScreenshotsFolderId?: string;
-  driveBackupsFolderId?: string;
-  driveExportsFolderId?: string;
-  driveReportsFolderId?: string;
-  syncSequence?: number;
   lastSyncedAt?: string;
   isLoggedIn: boolean;
+  isGuest?: boolean;
   syncEnabled: boolean;
   authLoading?: boolean;
-  needsReconnect?: boolean;
-  reconnectReason?: string;
-}
-
-export interface ChatMessage {
-  id: string;
-  role: 'user' | 'assistant';
-  content: string;
-  timestamp: string;
-  selectedTradeId?: string;
-  selectedTradeSummary?: string;
-  groundingChunks?: Array<{ web?: { uri?: string; title?: string } }>;
-  modelUsed?: string;
-  roleUsed?: string;
+  privacyMode?: boolean;
 }
 
 export type ActiveView =
-  | 'landing'
   | 'overview'
-  | 'news'
   | 'trades'
   | 'add-trade'
   | 'analytics'
   | 'calendar'
-  | 'chatbot'
-  | 'psychology'
   | 'mindset-logs'
   | 'setups'
   | 'trading-plan'
@@ -200,42 +172,6 @@ export type ActiveView =
   | 'prop-firm'
   | 'accounts'
   | 'goals'
-  | 'settings'
-  | 'admin';
+  | 'settings';
 
-export type NewsImpact = 'HIGH' | 'MEDIUM' | 'LOW' | 'HOLIDAY';
-
-export interface EconomicEvent {
-  id: string;
-  title: string;
-  currency: string;
-  country: string;
-  flag: string;
-  date: string; // YYYY-MM-DD
-  time: string; // HH:mm or 'All Day'
-  timestamp: number;
-  impact: NewsImpact;
-  forecast?: string;
-  previous?: string;
-  actual?: string;
-  unit?: string;
-  sentiment?: 'better' | 'worse' | 'neutral' | 'pending';
-  category?: 'Employment' | 'Inflation' | 'Central Bank' | 'Growth' | 'Consumer' | 'Bonds' | 'Trade' | 'Energy' | 'Speech';
-  description?: string;
-  affectedInstruments?: string[];
-  volatilityTip?: string;
-}
-
-export interface MarketHeadline {
-  id: string;
-  title: string;
-  source: string;
-  time: string;
-  timestamp: number;
-  impact: NewsImpact;
-  category: string;
-  url?: string;
-  summary: string;
-  relatedCurrencies: string[];
-}
 

@@ -16,6 +16,19 @@ service cloud.firestore {
       return id is string && id.size() > 0 && id.size() <= 128;
     }
 
+    function isAllowedUserSubcollection(subcollection) {
+      return subcollection in [
+        'data',
+        'trades',
+        'accounts',
+        'playbooks',
+        'notes',
+        'mindsetLogs',
+        'goals',
+        'settings'
+      ];
+    }
+
     // Default deny
     match /{document=**} {
       allow read, write: if false;
@@ -28,17 +41,18 @@ service cloud.firestore {
 
     // User profile documents - strictly isolated per Firebase UID
     match /users/{userId} {
-      allow read: if isOwner(userId) && isValidId(userId);
+      allow get: if isOwner(userId) && isValidId(userId);
       allow create: if isOwner(userId) && isValidId(userId);
       allow update: if isOwner(userId) && isValidId(userId);
       allow delete: if isOwner(userId) && isValidId(userId);
 
-      // User data subcollection (journal, trades, accounts, settings, backups)
-      match /data/{docId} {
-        allow read: if isOwner(userId) && isValidId(userId) && isValidId(docId);
-        allow create: if isOwner(userId) && isValidId(userId) && isValidId(docId);
-        allow update: if isOwner(userId) && isValidId(userId) && isValidId(docId);
-        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(docId);
+      // User-isolated subcollections (workspace data, trades, accounts, playbooks, notes, mindsetLogs, goals, settings)
+      match /{subcollection}/{docId} {
+        allow list: if isOwner(userId) && isValidId(userId) && isAllowedUserSubcollection(subcollection);
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(docId) && isAllowedUserSubcollection(subcollection);
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(docId) && isAllowedUserSubcollection(subcollection);
+        allow update: if isOwner(userId) && isValidId(userId) && isValidId(docId) && isAllowedUserSubcollection(subcollection);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(docId) && isAllowedUserSubcollection(subcollection);
       }
     }
   }

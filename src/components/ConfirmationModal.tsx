@@ -1,4 +1,5 @@
 import React, { useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertTriangle, Trash2, Info, X, Loader2 } from 'lucide-react';
 
 export interface ConfirmationModalProps {
@@ -54,7 +55,7 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
     };
   }, [isOpen, handleKeyDown]);
 
-  if (!isOpen) return null;
+  if (!isOpen || typeof document === 'undefined') return null;
 
   // Variant-specific styling and icons
   const variantStyles = {
@@ -84,12 +85,12 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
     },
   }[variant];
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="confirmation-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md animate-fade-in font-sans"
+      className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 glass-overlay animate-fade-in font-sans"
       onClick={isLoading ? undefined : onCancel}
     >
       <div
@@ -98,11 +99,6 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
       >
         {/* Header */}
         <div className="p-4 sm:p-5 border-b border-[rgba(255,255,255,0.08)] flex items-start gap-3.5 bg-[#131315]">
-          <div
-            className={`w-10 h-10 rounded-xl ${variantStyles.iconBg} border ${variantStyles.iconBorder} ${variantStyles.iconColor} flex items-center justify-center flex-shrink-0`}
-          >
-            {icon || variantStyles.defaultIcon}
-          </div>
           <div className="flex-1 min-w-0">
             <h3 id="confirmation-modal-title" className="text-base font-bold text-white leading-snug">
               {title}
@@ -161,6 +157,7 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

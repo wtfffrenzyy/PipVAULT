@@ -66,16 +66,16 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ trades, onSelectTrad
       {/* Calendar Header */}
       <motion.div
         variants={itemVariants}
-        className="flex items-center justify-between glass-card rounded-2xl p-4 sm:p-5 shadow-xl"
+        className="flex items-center justify-between glass-card rounded-2xl p-4 sm:p-5"
       >
         <div className="flex items-center gap-2 sm:gap-3">
           <CalendarIcon className="w-4 h-4 sm:w-5 sm:h-5 text-[#34d399]" />
-          <h2 className="text-base sm:text-xl font-bold text-white tracking-wide">{monthName}</h2>
+          <h2 className="text-base sm:text-xl font-bold text-[#F8FAFC] tracking-wide">{monthName}</h2>
         </div>
 
         <div className="flex items-center gap-3">
           {/* Calendar Status Legend */}
-          <div className="hidden sm:flex items-center gap-3 text-[11px] font-semibold text-[#9ca3af] bg-[#1f1f23]/80 px-3 py-1.5 rounded-xl border border-[rgba(255,255,255,0.08)]">
+          <div className="hidden sm:flex items-center gap-3 text-[11px] font-semibold text-[#8B989E] bg-white/[0.025] px-3 py-1.5 rounded-xl border border-white/[0.05]">
             <span className="flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-[#22c55e] inline-block" /> Win
             </span>
@@ -83,7 +83,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ trades, onSelectTrad
               <span className="w-2 h-2 rounded-full bg-[#ef4444] inline-block" /> Loss
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-[#9ca3af] inline-block" /> BE
+              <span className="w-2 h-2 rounded-full bg-[#8B989E] inline-block" /> BE
             </span>
           </div>
 
@@ -91,7 +91,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ trades, onSelectTrad
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
             onClick={prevMonth}
-            className="p-1.5 sm:p-2 rounded-xl bg-[#1f1f23] border border-[rgba(255,255,255,0.08)] hover:bg-[#26262b] text-[#f5f5f5] cursor-pointer"
+            className="p-1.5 sm:p-2 rounded-xl bg-white/[0.025] border border-white/[0.05] hover:bg-white/[0.05] hover:border-emerald-500/25 text-[#F8FAFC] cursor-pointer transition-colors"
             title="Previous Month"
           >
             <ChevronLeft className="w-4 h-4" />
@@ -100,7 +100,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ trades, onSelectTrad
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
             onClick={nextMonth}
-            className="p-1.5 sm:p-2 rounded-xl bg-[#1f1f23] border border-[rgba(255,255,255,0.08)] hover:bg-[#26262b] text-[#f5f5f5] cursor-pointer"
+            className="p-1.5 sm:p-2 rounded-xl bg-white/[0.025] border border-white/[0.05] hover:bg-white/[0.05] hover:border-emerald-500/25 text-[#F8FAFC] cursor-pointer transition-colors"
             title="Next Month"
           >
             <ChevronRight className="w-4 h-4" />
@@ -119,7 +119,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ trades, onSelectTrad
 
         {daysArray.map((dateStr, index) => {
           if (!dateStr) {
-            return <div key={`empty_${index}`} className="h-20 sm:h-28 rounded-xl sm:rounded-2xl bg-[#131315]/40 border border-[rgba(255,255,255,0.04)]" />;
+            return <div key={`empty_${index}`} className="h-20 sm:h-28 rounded-xl sm:rounded-2xl bg-white/[0.015] border border-white/[0.035]" />;
           }
 
           const dayNum = parseInt(dateStr.split('-')[2], 10);
@@ -130,15 +130,15 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ trades, onSelectTrad
           return (
             <motion.div
               key={dateStr}
-              whileHover={hasTrades ? { scale: 1.03 } : undefined}
-              whileTap={hasTrades ? { scale: 0.97 } : undefined}
+              whileHover={hasTrades ? { scale: 1.02 } : undefined}
+              whileTap={hasTrades ? { scale: 0.98 } : undefined}
               onClick={() => hasTrades && setSelectedDayStr(dateStr)}
-              className={`h-20 sm:h-28 rounded-xl sm:rounded-2xl border p-1.5 sm:p-3 flex flex-col justify-between transition-all select-none overflow-hidden ${
+              className={`h-20 sm:h-28 rounded-xl sm:rounded-2xl border p-1.5 sm:p-3 flex flex-col justify-between transition-colors duration-180 select-none overflow-hidden ${
                 hasTrades
                   ? isWinDay
-                    ? 'bg-[rgba(34,197,94,0.12)] border-[rgba(34,197,94,0.3)] hover:border-[rgba(34,197,94,0.6)] cursor-pointer shadow-lg'
-                    : 'bg-[rgba(239,68,68,0.12)] border-[rgba(239,68,68,0.3)] hover:border-[rgba(239,68,68,0.6)] cursor-pointer shadow-lg'
-                  : 'glass-card border-[rgba(255,255,255,0.06)] text-[#6b7280]'
+                    ? 'bg-[rgba(16,185,129,0.1)] border-[rgba(16,185,129,0.28)] hover:border-[rgba(16,185,129,0.52)] hover:bg-[rgba(16,185,129,0.14)] cursor-pointer'
+                    : 'bg-[rgba(239,68,68,0.1)] border-[rgba(239,68,68,0.28)] hover:border-[rgba(239,68,68,0.52)] hover:bg-[rgba(239,68,68,0.14)] cursor-pointer'
+                  : 'bg-[rgba(12,16,17,0.38)] border-white/[0.055] text-[#8B989E]'
               }`}
             >
               <div className="flex items-center justify-between">
@@ -194,25 +194,26 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ trades, onSelectTrad
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4"
+            className="fixed inset-0 glass-overlay z-50 flex items-center justify-center p-4"
           >
             <motion.div
-              initial={{ scale: 0.95, opacity: 0, y: 16 }}
+              initial={{ scale: 0.97, opacity: 0, y: 8 }}
               animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.95, opacity: 0, y: 16 }}
-              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-              className="w-full max-w-2xl glass-card rounded-2xl shadow-2xl overflow-hidden p-6 space-y-4"
+              exit={{ scale: 0.97, opacity: 0, y: 8 }}
+              transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+              style={{ willChange: 'transform, opacity' }}
+              className="w-full max-w-2xl glass-modal rounded-2xl overflow-hidden p-6 space-y-4"
             >
-              <div className="flex items-center justify-between border-b border-[rgba(255,255,255,0.08)] pb-3">
+              <div className="flex items-center justify-between border-b border-[rgba(255,255,255,0.06)] pb-3">
                 <div>
-                  <h3 className="text-base font-bold text-white">Daily Executions - {selectedDayStr}</h3>
-                  <p className="text-xs text-[#9ca3af]">Click any trade to review execution case study.</p>
+                  <h3 className="text-base font-bold text-[#F8FAFC]">Daily Executions - {selectedDayStr}</h3>
+                  <p className="text-xs text-[#8B989E]">Click any trade to review execution case study.</p>
                 </div>
                 <motion.button
                   whileHover={{ scale: 1.1 }}
                   whileTap={{ scale: 0.9 }}
                   onClick={() => setSelectedDayStr(null)}
-                  className="p-1.5 text-[#9ca3af] hover:text-white rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
+                  className="p-1.5 text-[#8B989E] hover:text-white rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </motion.button>
@@ -228,7 +229,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ trades, onSelectTrad
                       onSelectTrade(t);
                       setSelectedDayStr(null);
                     }}
-                    className="p-3.5 bg-[#1f1f23]/80 hover:bg-white/10 border border-[rgba(255,255,255,0.08)] rounded-xl flex items-center justify-between cursor-pointer transition-colors"
+                    className="p-3.5 bg-white/[0.025] hover:bg-white/[0.05] border border-white/[0.05] hover:border-emerald-500/25 rounded-xl flex items-center justify-between cursor-pointer transition-colors"
                   >
                     <div className="flex items-center gap-3">
                       <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${t.direction === 'BUY' ? 'bg-[rgba(34,197,94,0.1)] text-[#22c55e]' : 'bg-[rgba(239,68,68,0.1)] text-[#ef4444]'}`}>
