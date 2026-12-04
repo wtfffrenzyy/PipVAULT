@@ -29,11 +29,12 @@ import {
 import {
   auth,
   isFirebaseConfigured,
+  isFirestoreOfflineError,
   onAuthStateChanged,
   saveUserProfileToFirestore,
   loadUserProfileFromFirestore,
   saveUserWorkspaceToFirestore,
-  loadUserWorkspaceFromFirestore,
+  loadUserWorkspaceWithStatus,
   subscribeToUserWorkspace,
   scheduleUserAccountDeletion,
   cancelScheduledAccountDeletion,
@@ -283,12 +284,28 @@ export class LocalRepository {
           }
         }
 
+        const wasOffline = this.syncState !== 'synced';
+        if (wasOffline) {
+          this.syncState = 'synced';
+          this.metadata.lastSyncedAt = new Date().toLocaleTimeString([], {
+            hour: '2-digit',
+            minute: '2-digit',
+          });
+        }
+
         if (changesDetected) {
           this.saveToLocalOnly();
+          this.notify();
+        } else if (wasOffline) {
           this.notify();
         }
       },
       (err) => {
+        if (isFirestoreOfflineError(err)) {
+          this.syncState = 'offline';
+          this.notify();
+          return;
+        }
         console.warn('[Firestore] Real-time workspace listener notice:', err);
       }
     );
@@ -338,7 +355,7 @@ export class LocalRepository {
         this.notify();
       } catch (e) {
         console.warn('[Firestore] Background workspace sync deferred:', e);
-        this.syncState = 'error';
+        this.syncState = isFirestoreOfflineError(e) ? 'offline' : 'error';
         this.notify();
       }
     };
@@ -843,6 +860,7 @@ export class LocalRepository {
       this.notify();
 
       // Persist user profile to Firestore at /users/{uid}
+      let cloudHydrationOffline = false;
       if (isFirebaseConfigured) {
         saveUserProfileToFirestore(uid, {
           email,
@@ -852,7 +870,8 @@ export class LocalRepository {
 
         // Hydrate workspace from Cloud Firestore at /users/{uid}/data/workspace
         try {
-          const cloudData = await loadUserWorkspaceFromFirestore(uid);
+          const { data: cloudData, offline } = await loadUserWorkspaceWithStatus(uid);
+          cloudHydrationOffline = offline;
           if (
             cloudData &&
             ((Array.isArray(cloudData.trades) && cloudData.trades.length > 0) ||
@@ -881,6 +900,9 @@ export class LocalRepository {
             }
           }
         } catch (e) {
+          if (isFirestoreOfflineError(e)) {
+            cloudHydrationOffline = true;
+          }
           console.warn('[Firestore] Cloud hydration deferred:', e);
         }
       }
@@ -895,7 +917,11 @@ export class LocalRepository {
       this.recalculateAccountBalances();
       this.saveToLocalOnly();
 
-      if (isFirebaseConfigured && (initializedDefaultAccount || hasLocalWorkspace)) {
+      if (
+        isFirebaseConfigured &&
+        !cloudHydrationOffline &&
+        (initializedDefaultAccount || hasLocalWorkspace)
+      ) {
         this.scheduleFirestoreSync(true);
       }
 
@@ -904,7 +930,7 @@ export class LocalRepository {
       }
 
       this.metadata.lastSyncedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      this.syncState = isFirebaseConfigured ? 'synced' : 'offline';
+      this.syncState = isFirebaseConfigured && !cloudHydrationOffline ? 'synced' : 'offline';
       this.notify();
     } catch (err) {
       console.error('Error loading user data:', err);
@@ -1554,7 +1580,15 @@ export class LocalRepository {
     this.notify();
 
     try {
-      const cloudData = await loadUserWorkspaceFromFirestore(this.currentUid);
+      const { data: cloudData, offline } = await loadUserWorkspaceWithStatus(this.currentUid);
+      if (offline) {
+        this.syncState = 'offline';
+        this.notify();
+        return {
+          success: false,
+          message: 'Currently offline. Your data is safely saved locally and will sync once reconnected.',
+        };
+      }
       if (cloudData && (cloudData.trades?.length || cloudData.accounts?.length || cloudData.setups?.length)) {
         this.mergeBackendEntities({
           trades: cloudData.trades,
@@ -1601,6 +1635,15 @@ export class LocalRepository {
         message: `Successfully synchronized ${this.trades.length} trade${this.trades.length === 1 ? '' : 's'} with Cloud Firestore.`,
       };
     } catch (err: any) {
+      if (isFirestoreOfflineError(err)) {
+        console.warn('[Firestore] Manual cloud sync deferred while offline:', err);
+        this.syncState = 'offline';
+        this.notify();
+        return {
+          success: false,
+          message: 'Currently offline. Your data is safely saved locally and will sync once reconnected.',
+        };
+      }
       console.error('Manual cloud sync failed:', err);
       this.syncState = 'error';
       this.notify();
@@ -1613,11 +1656,18 @@ export class LocalRepository {
 
   // Mutations with instant localStorage + debounced Firestore persistence
   public addTrade(trade: Trade) {
-    if (!this.accounts.some((a) => a.id === trade.accountId)) {
-      const activeAcc = this.getActiveAccount();
-      trade.accountId = activeAcc.id !== 'no_account' ? activeAcc.id : this.accounts[0]?.id || 'acc_primary';
-    }
-    this.trades.unshift(trade);
+    const activeAcc = this.getActiveAccount();
+    const fallbackAccountId =
+      activeAcc.id !== 'no_account' ? activeAcc.id : this.accounts[0]?.id || 'acc_primary';
+    const resolvedAccountId =
+      trade.accountId && this.accounts.some((a) => a.id === trade.accountId)
+        ? trade.accountId
+        : fallbackAccountId;
+    const stampedTrade: Trade = {
+      ...trade,
+      accountId: resolvedAccountId,
+    };
+    this.trades.unshift(stampedTrade);
     this.recalculateAccountBalances();
     this.persistUserData();
   }
@@ -1625,7 +1675,17 @@ export class LocalRepository {
   public updateTrade(updated: Trade) {
     const index = this.trades.findIndex((t) => t.id === updated.id);
     if (index !== -1) {
-      this.trades[index] = { ...updated, updatedAt: new Date().toISOString() };
+      const existing = this.trades[index];
+      const activeAcc = this.getActiveAccount();
+      const preservedAccountId =
+        updated.accountId ||
+        existing.accountId ||
+        (activeAcc.id !== 'no_account' ? activeAcc.id : this.accounts[0]?.id || 'acc_primary');
+      this.trades[index] = {
+        ...updated,
+        accountId: preservedAccountId,
+        updatedAt: new Date().toISOString(),
+      };
       this.recalculateAccountBalances();
       this.persistUserData();
     }
@@ -1880,12 +1940,13 @@ export class LocalRepository {
     }
 
     const activeTradeList = this.trades.filter((t) => !t.deleted);
+    const primaryAccountId = this.accounts[0]?.id;
 
     this.accounts = this.accounts.map((acc) => {
-      const accTrades =
-        this.accounts.length === 1
-          ? activeTradeList
-          : activeTradeList.filter((t) => t.accountId === acc.id || (!t.accountId && acc.active));
+      // Strictly match trades by accountId; legacy untagged trades map ONLY to the primary/first account
+      const accTrades = activeTradeList.filter(
+        (t) => t.accountId === acc.id || (!t.accountId && acc.id === primaryAccountId)
+      );
 
       const totalPnL = accTrades.reduce(
         (sum, t) => sum + (typeof t.netPnL === 'number' && !isNaN(t.netPnL) ? t.netPnL : 0),

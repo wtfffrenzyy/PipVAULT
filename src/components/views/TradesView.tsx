@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Search,
@@ -16,9 +16,11 @@ import {
   X,
   RotateCcw,
   Award,
+  Loader2,
 } from 'lucide-react';
-import { jsPDF } from 'jspdf';
-import { Trade } from '../../types';
+import { Trade, Account } from '../../types';
+import { generatePerformancePdfReport } from '../../utils/pdfReport';
+import { exportTradesToExcel } from '../../utils/excelExport';
 import { ConfirmationModal } from '../ConfirmationModal';
 import { SpotlightCard } from '../SpotlightCard';
 import {
@@ -30,12 +32,15 @@ import {
 
 interface TradesViewProps {
   trades: Trade[];
+  account?: Account | null;
+  traderName?: string;
   onSelectTrade: (trade: Trade) => void;
   onEditTrade?: (trade: Trade) => void;
   onOpenCertificate?: (trade: Trade) => void;
   onNavigateAddTrade: () => void;
   onDeleteTrade: (id: string) => void;
   onBulkDeleteTrades?: (ids: string[]) => void;
+  onNotify?: (message: string, type: 'success' | 'info' | 'error') => void;
 }
 
 interface TradeLogRowProps {
@@ -203,12 +208,15 @@ const TradeLogRow = React.memo<TradeLogRowProps>(
 
 export const TradesView: React.FC<TradesViewProps> = React.memo(({
   trades,
+  account,
+  traderName,
   onSelectTrade,
   onEditTrade,
   onOpenCertificate,
   onNavigateAddTrade,
   onDeleteTrade,
   onBulkDeleteTrades,
+  onNotify,
 }) => {
   const [search, setSearch] = useState('');
   const [assetFilter, setAssetFilter] = useState<string>('ALL');
@@ -220,7 +228,15 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
   const [selectedTradeIds, setSelectedTradeIds] = useState<Set<string>>(new Set());
   const [currentPage, setCurrentPage] = useState(1);
   const [isBulkDeleteModalOpen, setIsBulkDeleteModalOpen] = useState(false);
+  const [isExportingExcel, setIsExportingExcel] = useState(false);
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
   const itemsPerPage = 12;
+
+  // Reset pagination & selections cleanly when switching trading accounts
+  useEffect(() => {
+    setCurrentPage(1);
+    setSelectedTradeIds(new Set());
+  }, [account?.id]);
 
   const { allUniqueTags, tagCounts } = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -301,93 +317,48 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
     });
   }, []);
 
-  const handleExportCSV = () => {
-    const headers = [
-      'UUID',
-      'Date',
-      'Instrument',
-      'AssetClass',
-      'Direction',
-      'Entry',
-      'Exit',
-      'SL',
-      'TP',
-      'LotSize',
-      'RiskAmount',
-      'RMultiple',
-      'NetPnL',
-      'Result',
-      'Setup',
-      'Session',
-      'Tags',
-    ];
-    const rows = filtered.map((t) => [
-      t.id,
-      t.date,
-      t.instrument,
-      t.assetClass,
-      t.direction,
-      t.entry,
-      t.exit,
-      t.sl,
-      t.tp,
-      t.lotSize,
-      t.riskAmount,
-      t.rMultiple,
-      t.netPnL,
-      t.result,
-      t.setup,
-      t.session,
-      (t.tags || []).join(' '),
-    ]);
-
-    const csvContent =
-      'data:text/csv;charset=utf-8,' +
-      [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `pipvault_trades_export_${Date.now()}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+  const handleExportExcel = async () => {
+    if (isExportingExcel) return;
+    setIsExportingExcel(true);
+    try {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      const res = await exportTradesToExcel({
+        trades: filtered,
+        account,
+        traderName,
+        periodLabel: hasActiveFilters ? 'Filtered' : 'ALL',
+      });
+      onNotify?.(
+        `Exported ${res.count} trade${res.count === 1 ? '' : 's'} to ${res.filename}`,
+        'success'
+      );
+    } catch {
+      onNotify?.('Failed to generate Excel workbook. Please try again.', 'error');
+    } finally {
+      setIsExportingExcel(false);
+    }
   };
 
-  const handleExportPDF = () => {
-    const doc = new jsPDF();
-    doc.setFontSize(16);
-    doc.text('PipVault. — Trades Report', 14, 20);
-    doc.setFontSize(10);
-    doc.text(
-      `Generated on ${new Date().toLocaleDateString()} • Total Trades: ${filtered.length}`,
-      14,
-      28
-    );
-
-    let y = 38;
-    doc.setFontSize(9);
-    doc.text(
-      'Date       Instrument   Dir   Setup              Entry      Exit       PnL        Result',
-      14,
-      y
-    );
-    y += 6;
-    doc.line(14, y, 196, y);
-    y += 6;
-
-    filtered.forEach((t) => {
-      if (y > 280) {
-        doc.addPage();
-        y = 20;
-      }
-      const line = `${t.date}  ${t.instrument.padEnd(10)}  ${t.direction.padEnd(4)}  ${t.setup.padEnd(
-        16
-      )}  ${t.entry}  ${t.exit}  $${t.netPnL}  ${t.result}`;
-      doc.text(line, 14, y);
-      y += 6;
-    });
-
-    doc.save(`pipvault_trades_report_${Date.now()}.pdf`);
+  const handleExportPDF = async () => {
+    if (isExportingPdf) return;
+    setIsExportingPdf(true);
+    try {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      const res = generatePerformancePdfReport(
+        filtered,
+        account,
+        traderName || 'PipVault Trader',
+        hasActiveFilters ? 'Filtered' : 'ALL'
+      );
+      onNotify?.(
+        `Exported ${res.count} trade${res.count === 1 ? '' : 's'} to ${res.filename}`,
+        'success'
+      );
+    } catch {
+      onNotify?.('Failed to generate PDF report. Please try again.', 'error');
+    } finally {
+      setIsExportingPdf(false);
+    }
   };
 
   return (
@@ -458,23 +429,33 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
             <motion.button
               type="button"
               whileTap={{ scale: 0.97 }}
-              onClick={handleExportCSV}
-              title="Export filtered trades as CSV"
-              className="h-9 flex items-center gap-1.5 px-3 rounded-xl bg-white/[0.025] hover:bg-white/[0.04] border border-white/[0.05] hover:border-emerald-500/25 text-[#8B989E] hover:text-[#F8FAFC] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+              onClick={handleExportExcel}
+              disabled={isExportingExcel}
+              title="Export filtered trades as styled Excel (.xlsx)"
+              className="h-9 flex items-center gap-1.5 px-3 rounded-xl bg-white/[0.025] hover:bg-white/[0.04] border border-white/[0.05] hover:border-emerald-500/25 text-[#8B989E] hover:text-[#F8FAFC] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap disabled:opacity-55 disabled:cursor-wait"
             >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
-              <span>CSV</span>
+              {isExportingExcel ? (
+                <Loader2 className="w-3.5 h-3.5 text-emerald-400 animate-spin" />
+              ) : (
+                <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
+              )}
+              <span>{isExportingExcel ? 'Exporting...' : 'Excel'}</span>
             </motion.button>
 
             <motion.button
               type="button"
               whileTap={{ scale: 0.97 }}
               onClick={handleExportPDF}
-              title="Export filtered trades as PDF"
-              className="h-9 flex items-center gap-1.5 px-3 rounded-xl bg-white/[0.025] hover:bg-white/[0.04] border border-white/[0.05] hover:border-emerald-500/25 text-[#8B989E] hover:text-[#F8FAFC] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+              disabled={isExportingPdf}
+              title="Export filtered trades as Obsidian PDF report"
+              className="h-9 flex items-center gap-1.5 px-3 rounded-xl bg-white/[0.025] hover:bg-white/[0.04] border border-white/[0.05] hover:border-emerald-500/25 text-[#8B989E] hover:text-[#F8FAFC] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap disabled:opacity-55 disabled:cursor-wait"
             >
-              <FileText className="w-3.5 h-3.5 text-red-400" />
-              <span>PDF</span>
+              {isExportingPdf ? (
+                <Loader2 className="w-3.5 h-3.5 text-emerald-400 animate-spin" />
+              ) : (
+                <FileText className="w-3.5 h-3.5 text-red-400" />
+              )}
+              <span>{isExportingPdf ? 'Exporting...' : 'PDF'}</span>
             </motion.button>
 
             <motion.button

@@ -18,12 +18,14 @@ import {
   Calendar,
   Eye,
   EyeOff,
+  Sparkles,
 } from 'lucide-react';
 import { Trade, Account, PsychologyLog, JournalEntry } from '../../types';
 import {
   calculateMetrics,
   buildEquityCurve,
   calculateTradingDayStreaks,
+  filterTradesForAccount,
 } from '../../utils/calculations';
 import { CountUpText } from '../CountUpText';
 import { AnimatedCounter } from '../AnimatedCounter';
@@ -40,6 +42,7 @@ import {
 interface OverviewViewProps {
   trades: Trade[];
   account: Account;
+  primaryAccountId?: string;
   psychLogs?: PsychologyLog[];
   journals?: JournalEntry[];
   onAddQuickNote?: (entry: JournalEntry) => void;
@@ -53,6 +56,11 @@ interface OverviewViewProps {
   onTogglePrivacyMode?: () => void;
   initialTab?: 'overview' | 'screenshots';
   hideFloatingActions?: boolean;
+  wrappedTrigger?: {
+    label: string;
+    subLabel: string;
+    onOpen: () => void;
+  };
 }
 
 interface CustomTooltipProps {
@@ -494,6 +502,7 @@ const RecentExecutionRow = React.memo<RecentExecutionRowProps>(
 export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
   trades,
   account,
+  primaryAccountId,
   journals = [],
   onAddQuickNote,
   onDeleteQuickNote,
@@ -504,6 +513,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
   onTogglePrivacyMode,
   initialTab = 'overview',
   hideFloatingActions = false,
+  wrappedTrigger,
 }) => {
   const [activeTab, setActiveTab] = useState<'overview' | 'screenshots'>(initialTab);
   const [timeframe, setTimeframe] = useState<'1W' | '1M' | '3M' | '6M' | 'ALL'>('ALL');
@@ -514,10 +524,10 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
     trade: Trade;
   } | null>(null);
 
-  // Filter trades belonging to the active account
+  // Strictly isolate trades to the active account (legacy untagged trades map ONLY to primary account)
   const accountTrades = useMemo(
-    () => trades.filter((t) => !t.deleted && (!t.accountId || t.accountId === account.id)),
-    [trades, account.id]
+    () => filterTradesForAccount(trades, account.id, primaryAccountId ?? account.id),
+    [trades, account.id, primaryAccountId]
   );
 
   // Functional timeframe filter driving the hero chart, growth delta & 6 KPIs
@@ -669,7 +679,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
 
   const isAmbientNegative = todayPnL < 0;
 
-  const recentDisplayTrades = accountTrades.length > 0 ? accountTrades.slice(0, 5) : trades.slice(0, 5);
+  const recentDisplayTrades = accountTrades.slice(0, 5);
   const timeframeLabel = timeframe === 'ALL' ? 'All-Time Growth' : `${timeframe} Period Growth`;
 
   return (
@@ -723,28 +733,47 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
           </button>
         </div>
 
-        {/* Timeframe Segmented Control */}
+        {/* Right Controls: Wrapped Trigger (Days 1-7 Only) + Timeframe Segmented Control */}
         {activeTab === 'overview' && (
-          <div className="inline-flex items-center gap-1 bg-white/[0.03] p-1 rounded-xl border border-white/[0.05] w-full sm:w-auto justify-center relative">
-            {(['1W', '1M', '3M', '6M', 'ALL'] as const).map((tf) => (
-              <button
-                key={tf}
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full sm:w-auto">
+            {wrappedTrigger && (
+              <motion.button
                 type="button"
-                onClick={() => setTimeframe(tf)}
-                className={`relative flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-xs font-mono font-semibold whitespace-nowrap transition-colors cursor-pointer z-10 ${
-                  timeframe === tf ? 'text-[#F8FAFC]' : 'text-[#8B989E] hover:text-[#F8FAFC]'
-                }`}
+                whileTap={{ scale: 0.97 }}
+                onClick={wrappedTrigger.onOpen}
+                className="h-10 px-3.5 rounded-xl bg-emerald-500/[0.09] hover:bg-emerald-500/[0.16] border border-emerald-500/25 hover:border-emerald-400/45 text-[#F8FAFC] transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer backdrop-blur-md"
+                title={`${wrappedTrigger.label} · ${wrappedTrigger.subLabel}`}
               >
-                {timeframe === tf && (
-                  <motion.div
-                    layoutId="overviewTfBg"
-                    className="absolute inset-0 glass-pill-indicator rounded-lg -z-10"
-                    transition={SPRING_SNAPPY}
-                  />
-                )}
-                {tf}
-              </button>
-            ))}
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 pv-wrap-trigger-dot shrink-0" />
+                <Sparkles className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <span className="text-xs font-semibold tracking-tight">{wrappedTrigger.label}</span>
+                <span className="hidden xl:inline text-[11px] font-mono text-emerald-300/75 border-l border-white/10 pl-2">
+                  {wrappedTrigger.subLabel}
+                </span>
+              </motion.button>
+            )}
+
+            <div className="inline-flex items-center gap-1 bg-white/[0.03] p-1 rounded-xl border border-white/[0.05] w-full sm:w-auto justify-center relative">
+              {(['1W', '1M', '3M', '6M', 'ALL'] as const).map((tf) => (
+                <button
+                  key={tf}
+                  type="button"
+                  onClick={() => setTimeframe(tf)}
+                  className={`relative flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-xs font-mono font-semibold whitespace-nowrap transition-colors cursor-pointer z-10 ${
+                    timeframe === tf ? 'text-[#F8FAFC]' : 'text-[#8B989E] hover:text-[#F8FAFC]'
+                  }`}
+                >
+                  {timeframe === tf && (
+                    <motion.div
+                      layoutId="overviewTfBg"
+                      className="absolute inset-0 glass-pill-indicator rounded-lg -z-10"
+                      transition={SPRING_SNAPPY}
+                    />
+                  )}
+                  {tf}
+                </button>
+              ))}
+            </div>
           </div>
         )}
 

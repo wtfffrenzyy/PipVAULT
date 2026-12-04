@@ -1,5 +1,23 @@
 import { Trade, Account } from '../types';
 
+/**
+ * Strictly isolates trades to a single trading account.
+ * Legacy trades created without an `accountId` map ONLY to the user's primary/first account
+ * so secondary accounts (e.g. Funding Pips) never inherit untagged trades.
+ */
+export function filterTradesForAccount(
+  trades: Trade[],
+  activeAccountId: string | undefined,
+  primaryAccountId: string | undefined
+): Trade[] {
+  if (!activeAccountId) return [];
+  return trades.filter((t) => {
+    if (t.deleted) return false;
+    if (t.accountId) return t.accountId === activeAccountId;
+    return Boolean(primaryAccountId && activeAccountId === primaryAccountId);
+  });
+}
+
 export interface PerformanceMetrics {
   totalPnL: number;
   winRate: number; // percentage e.g. 68.4

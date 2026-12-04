@@ -12,6 +12,7 @@ import { QuickLogTradeModal } from './components/QuickLogTradeModal';
 import { EditTradeModal } from './components/EditTradeModal';
 import { TradeCertificateModal } from './components/TradeCertificateModal';
 import { AccountPurgeOverlay } from './components/AccountPurgeOverlay';
+import { PipVaultWrapped } from './components/PipVaultWrapped';
 
 import { OverviewView } from './components/views/OverviewView';
 import { TradesView } from './components/views/TradesView';
@@ -29,7 +30,13 @@ import { SettingsView } from './components/views/SettingsView';
 import { LiquidGlassBackground } from './components/LiquidGlassBackground';
 
 import { repository, AccountPurgeState, LoginStatusBanner } from './services/repository';
-import { exportTradesToCSV } from './utils/csvExport';
+import { exportTradesToExcel } from './utils/excelExport';
+import { filterTradesForAccount } from './utils/calculations';
+import {
+  getWrappedScheduleInfo,
+  getWrappedSeenStorageKey,
+  hasTradesInMonth,
+} from './utils/wrappedStats';
 import { ActiveView, Trade, Account } from './types';
 import { LayoutDashboard, List, Plus, BarChart3, Calendar, CheckCircle2, AlertCircle, RefreshCw, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -65,6 +72,7 @@ export default function App() {
   const [tradePendingDelete, setTradePendingDelete] = useState<Trade | null>(null);
   const [editingTrade, setEditingTrade] = useState<Trade | null>(null);
   const [certificateTrade, setCertificateTrade] = useState<Trade | null>(null);
+  const [isWrappedOpen, setIsWrappedOpen] = useState(false);
   const initialMetadata = repository.getMetadata();
   const initialSessionKey = initialMetadata.isLoggedIn
     ? initialMetadata.isGuest
@@ -93,6 +101,9 @@ export default function App() {
 
   const isMobileSidebarOpenRef = useRef(isMobileSidebarOpen);
   isMobileSidebarOpenRef.current = isMobileSidebarOpen;
+
+  const isWrappedOpenRef = useRef(isWrappedOpen);
+  isWrappedOpenRef.current = isWrappedOpen;
 
   // View navigation handler with browser history support
   const handleNavigateView = useCallback((newView: ActiveView, replace = false) => {
@@ -272,7 +283,8 @@ export default function App() {
         !e.ctrlKey &&
         !e.altKey &&
         e.key.toLowerCase() === 'f' &&
-        !isCommandPaletteOpenRef.current
+        !isCommandPaletteOpenRef.current &&
+        !isWrappedOpenRef.current
       ) {
         const target = e.target as HTMLElement | null;
         const tag = target?.tagName?.toLowerCase();
@@ -389,6 +401,97 @@ export default function App() {
     document.title = 'PipVault. — Precision Trading Journal';
   }, []);
 
+  // PipVault Wrapped: active strictly on days 1–7 of each month targeting the previous completed month
+  const wrappedSchedule = useMemo(() => getWrappedScheduleInfo(), []);
+  const hasPrevMonthTrades = useMemo(
+    () => hasTradesInMonth(trades, wrappedSchedule.prevMonthKey, activeAccount),
+    [trades, wrappedSchedule.prevMonthKey, activeAccount]
+  );
+  const showWrappedFeature = wrappedSchedule.isWrappedWindow && hasPrevMonthTrades;
+
+  const markWrappedSeen = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const uidForKey = metadata.isGuest ? 'guest' : metadata.uid;
+      const seenKey = getWrappedSeenStorageKey(uidForKey, wrappedSchedule.prevMonthKey);
+      localStorage.setItem(seenKey, 'true');
+    } catch {
+      // ignore storage errors
+    }
+  }, [metadata.isGuest, metadata.uid, wrappedSchedule.prevMonthKey]);
+
+  const handleOpenWrapped = useCallback(() => {
+    if (!showWrappedFeature) return;
+    markWrappedSeen();
+    setIsWrappedOpen(true);
+  }, [showWrappedFeature, markWrappedSeen]);
+
+  const handleCloseWrapped = useCallback(() => {
+    markWrappedSeen();
+    setIsWrappedOpen(false);
+  }, [markWrappedSeen]);
+
+  // Close Wrapped if account/date no longer qualifies
+  useEffect(() => {
+    if (!showWrappedFeature && isWrappedOpen) {
+      setIsWrappedOpen(false);
+    }
+  }, [showWrappedFeature, isWrappedOpen]);
+
+  // Once-per-month automatic reveal during days 1–7 after Welcome Screen clears
+  useEffect(() => {
+    if (
+      !metadata.isLoggedIn ||
+      showWelcomeSplash ||
+      isWelcomeHolding ||
+      !showWrappedFeature
+    ) {
+      return;
+    }
+    try {
+      const uidForKey = metadata.isGuest ? 'guest' : metadata.uid;
+      const seenKey = getWrappedSeenStorageKey(uidForKey, wrappedSchedule.prevMonthKey);
+      if (localStorage.getItem(seenKey) !== 'true') {
+        localStorage.setItem(seenKey, 'true');
+        setIsWrappedOpen(true);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [
+    metadata.isLoggedIn,
+    metadata.isGuest,
+    metadata.uid,
+    showWelcomeSplash,
+    isWelcomeHolding,
+    showWrappedFeature,
+    wrappedSchedule.prevMonthKey,
+  ]);
+
+  const wrappedTrigger = useMemo(
+    () =>
+      showWrappedFeature
+        ? {
+            label: `${wrappedSchedule.prevMonthName} Wrapped`,
+            subLabel: wrappedSchedule.availableUntilLabel,
+            onOpen: handleOpenWrapped,
+          }
+        : undefined,
+    [
+      showWrappedFeature,
+      wrappedSchedule.prevMonthName,
+      wrappedSchedule.availableUntilLabel,
+      handleOpenWrapped,
+    ]
+  );
+
+  // Strictly isolate trades to the currently active account (legacy untagged trades map ONLY to primary account)
+  const primaryAccountId = accounts[0]?.id;
+  const activeAccountTrades = useMemo(
+    () => filterTradesForAccount(trades, activeAccount?.id, primaryAccountId),
+    [trades, activeAccount?.id, primaryAccountId]
+  );
+
   // Derive Today's P&L polarity for reactive ambient zenith lighting
   const isTodayPnLNegative = useMemo(() => {
     const now = new Date();
@@ -398,9 +501,7 @@ export default function App() {
       '0'
     )}-${String(now.getDate()).padStart(2, '0')}`;
 
-    const todaySum = trades.reduce((sum, t) => {
-      if (t.deleted) return sum;
-      if (t.accountId && activeAccount?.id && t.accountId !== activeAccount.id) return sum;
+    const todaySum = activeAccountTrades.reduce((sum, t) => {
       if (!t.date) return sum;
       const isToday =
         t.date === todayISO ||
@@ -412,7 +513,7 @@ export default function App() {
     }, 0);
 
     return todaySum < 0;
-  }, [trades, activeAccount?.id]);
+  }, [activeAccountTrades]);
 
   const handleSelectAccount = (idOrAccount: string | Account) => {
     const id = typeof idOrAccount === 'string' ? idOrAccount : idOrAccount.id;
@@ -427,22 +528,35 @@ export default function App() {
   };
 
   const handleSaveTrade = (trade: Trade) => {
-    repository.addTrade(trade);
+    const resolvedAccountId =
+      trade.accountId && accounts.some((a) => a.id === trade.accountId)
+        ? trade.accountId
+        : activeAccount?.id || accounts[0]?.id || 'acc_primary';
+    const stampedTrade: Trade = {
+      ...trade,
+      accountId: resolvedAccountId,
+    };
+    repository.addTrade(stampedTrade);
     setToast({
       type: 'success',
-      message: `Trade for ${trade.instrument} saved successfully!`,
+      message: `Trade for ${stampedTrade.instrument} saved successfully!`,
     });
   };
 
   const handleUpdateTrade = (updatedTrade: Trade) => {
-    repository.updateTrade(updatedTrade);
-    if (selectedTrade?.id === updatedTrade.id) {
-      setSelectedTrade(updatedTrade);
+    const existing = trades.find((t) => t.id === updatedTrade.id);
+    const preservedTrade: Trade = {
+      ...updatedTrade,
+      accountId: updatedTrade.accountId || existing?.accountId || activeAccount?.id || accounts[0]?.id || 'acc_primary',
+    };
+    repository.updateTrade(preservedTrade);
+    if (selectedTrade?.id === preservedTrade.id) {
+      setSelectedTrade(preservedTrade);
     }
     setEditingTrade(null);
     setToast({
       type: 'success',
-      message: `Trade for ${updatedTrade.instrument} updated!`,
+      message: `Trade for ${preservedTrade.instrument} updated!`,
     });
   };
 
@@ -541,6 +655,7 @@ export default function App() {
     setSelectedTrade(null);
     setEditingTrade(null);
     setCertificateTrade(null);
+    setIsWrappedOpen(false);
     setIsQuickLogOpen(false);
     setIsCommandPaletteOpen(false);
     setActiveView('overview');
@@ -582,6 +697,7 @@ export default function App() {
       setSelectedTrade(null);
       setEditingTrade(null);
       setCertificateTrade(null);
+      setIsWrappedOpen(false);
       setIsQuickLogOpen(false);
       setIsCommandPaletteOpen(false);
       setIsAuthModalOpen(false);
@@ -749,8 +865,9 @@ export default function App() {
             >
               {activeView === 'overview' && (
                 <OverviewView
-                  trades={trades}
+                  trades={activeAccountTrades}
                   account={activeAccount}
+                  primaryAccountId={primaryAccountId}
                   psychLogs={psychLogs}
                   journals={journals}
                   isPrivacyMode={isPrivacyMode}
@@ -766,13 +883,16 @@ export default function App() {
                   onSelectTrade={handleSelectTrade}
                   onNavigateAddTrade={() => handleNavigateView('add-trade')}
                   onNavigateTrades={() => handleNavigateView('trades')}
-                  hideFloatingActions={showWelcomeSplash}
+                  hideFloatingActions={showWelcomeSplash || isWrappedOpen}
+                  wrappedTrigger={wrappedTrigger}
                 />
               )}
 
               {activeView === 'trades' && (
                 <TradesView
-                  trades={trades}
+                  trades={activeAccountTrades}
+                  account={activeAccount}
+                  traderName={metadata.userName}
                   onSelectTrade={handleSelectTrade}
                   onEditTrade={(t) => setEditingTrade(t)}
                   onOpenCertificate={(t) => setCertificateTrade(t)}
@@ -785,6 +905,7 @@ export default function App() {
                       message: `Deleted ${ids.length} trades.`,
                     });
                   }}
+                  onNotify={(message, type) => setToast({ type, message })}
                 />
               )}
 
@@ -805,10 +926,13 @@ export default function App() {
 
               {activeView === 'analytics' && (
                 <AnalyticsView
-                  trades={trades}
+                  trades={activeAccountTrades}
+                  allTrades={trades}
                   account={activeAccount}
+                  accounts={accounts}
                   onSelectTrade={handleSelectTrade}
                   traderName={metadata.userName}
+                  wrappedTrigger={wrappedTrigger}
                 />
               )}
 
@@ -884,13 +1008,18 @@ export default function App() {
                 <SettingsView
                   metadata={metadata}
                   trades={trades}
+                  account={activeAccount}
                   onUpdateProfile={(name, avatar) => repository.updateProfile(name, avatar)}
                   onExportData={() => repository.exportData()}
-                  onExportTradesCsv={() => {
-                    const res = exportTradesToCSV(trades);
+                  onExportTradesCsv={async () => {
+                    const res = await exportTradesToExcel({
+                      trades,
+                      account: activeAccount,
+                      traderName: metadata.userName,
+                    });
                     setToast({
                       type: 'success',
-                      message: `Exported ${res.count} trade${res.count === 1 ? '' : 's'} to CSV (${res.filename})`,
+                      message: `Exported ${res.count} trade${res.count === 1 ? '' : 's'} to Excel (${res.filename})`,
                     });
                   }}
                   onImportData={(json) => repository.importData(json)}
@@ -1077,6 +1206,18 @@ export default function App() {
         onClose={() => setCertificateTrade(null)}
         onNotify={(message, type) => setToast({ type, message })}
       />
+
+      {/* PipVault Wrapped Monthly Trading Recap Modal (Days 1–7 Only) */}
+      {showWrappedFeature && (
+        <PipVaultWrapped
+          isOpen={isWrappedOpen}
+          onClose={handleCloseWrapped}
+          trades={trades}
+          account={activeAccount}
+          defaultMonthKey={wrappedSchedule.prevMonthKey}
+          onNotify={(message, type) => setToast({ type, message })}
+        />
+      )}
 
       {/* Confirmation Modal for Trade Deletion */}
       <ConfirmationModal

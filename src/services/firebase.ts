@@ -23,6 +23,9 @@ import {
 } from 'firebase/auth';
 import {
   getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
   collection,
   doc,
   getDoc,
@@ -69,9 +72,35 @@ export const isFirebaseConfigured = Boolean(
 const app = getApps().length > 0 ? getApp() : initializeApp(resolvedFirebaseConfig);
 
 // Initialize Firestore with configured databaseId (CRITICAL)
-export const db: Firestore = resolvedFirebaseConfig.firestoreDatabaseId
-  ? getFirestore(app, resolvedFirebaseConfig.firestoreDatabaseId)
-  : getFirestore(app);
+// Use forced HTTPS long-polling so proxied/iframe networks never fail on WebChannel streams,
+// with IndexedDB persistence and automatic fallback when third-party storage is restricted.
+function initFirestoreInstance(): Firestore {
+  const databaseId = resolvedFirebaseConfig.firestoreDatabaseId || undefined;
+  try {
+    const settings = {
+      experimentalForceLongPolling: true,
+      localCache: persistentLocalCache({
+        tabManager: persistentMultipleTabManager(),
+      }),
+    };
+    return databaseId
+      ? initializeFirestore(app, settings, databaseId)
+      : initializeFirestore(app, settings);
+  } catch {
+    try {
+      const memorySettings = {
+        experimentalForceLongPolling: true,
+      };
+      return databaseId
+        ? initializeFirestore(app, memorySettings, databaseId)
+        : initializeFirestore(app, memorySettings);
+    } catch {
+      return databaseId ? getFirestore(app, databaseId) : getFirestore(app);
+    }
+  }
+}
+
+export const db: Firestore = initFirestoreInstance();
 
 // Initialize Firebase Auth with multiple persistence strategies and browserPopupRedirectResolver
 let authInstance: ReturnType<typeof getAuth>;
@@ -155,9 +184,31 @@ export function handleFirestoreError(error: unknown, operationType: OperationTyp
   throw new Error(JSON.stringify(errInfo));
 }
 
+export function isFirestoreOfflineError(error: unknown): boolean {
+  if (!error) return false;
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code || '').toLowerCase()
+      : '';
+  const message =
+    error instanceof Error
+      ? error.message
+      : typeof error === 'object' && error !== null && 'message' in error
+        ? String((error as { message?: unknown }).message || '')
+        : String(error);
+  return (
+    code === 'unavailable' ||
+    /client is offline|could not reach cloud firestore|backend didn't respond/i.test(message)
+  );
+}
+
 // --- Connection Verification to Firestore ---
 export async function testFirestoreConnection(): Promise<void> {
   if (!isFirebaseConfigured) return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    console.warn('[Firestore] Browser is offline; cloud sync will resume when reconnected.');
+    return;
+  }
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
     console.log(
@@ -165,8 +216,10 @@ export async function testFirestoreConnection(): Promise<void> {
       resolvedFirebaseConfig.firestoreDatabaseId || '(default)'
     );
   } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
+    if (isFirestoreOfflineError(error)) {
+      console.warn(
+        '[Firestore] Cloud Firestore is temporarily unreachable; operating in local-first offline mode until reconnected.'
+      );
     }
   }
 }
@@ -247,6 +300,10 @@ export async function saveUserProfileToFirestore(uid: string, profile: Partial<U
     await setDoc(userRef, payload, { merge: true });
     console.log(`[Firestore] Saved profile for user ${uid}`);
   } catch (error) {
+    if (isFirestoreOfflineError(error)) {
+      console.warn(`[Firestore] Profile save deferred while offline (${path}).`);
+      return;
+    }
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
@@ -264,6 +321,10 @@ export async function loadUserProfileFromFirestore(uid: string): Promise<UserPro
     }
     return null;
   } catch (error) {
+    if (isFirestoreOfflineError(error)) {
+      console.warn(`[Firestore] Profile read skipped while offline (${path}).`);
+      return null;
+    }
     handleFirestoreError(error, OperationType.GET, path);
   }
 }
@@ -307,7 +368,35 @@ export async function saveUserWorkspaceToFirestore(uid: string, workspaceData: P
     await setDoc(workspaceRef, payload, { merge: true });
     console.log(`[Firestore] Successfully saved trading workspace for user ${uid} (${payload.trades.length} trades)`);
   } catch (error) {
+    if (isFirestoreOfflineError(error)) {
+      console.warn(`[Firestore] Workspace write deferred while offline (${path}).`);
+      throw error;
+    }
     handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+/**
+ * Loads user workspace from Firestore along with whether the client was offline.
+ */
+export async function loadUserWorkspaceWithStatus(
+  uid: string
+): Promise<{ data: UserWorkspaceData | null; offline: boolean }> {
+  const path = `users/${uid}/data/workspace`;
+  try {
+    const workspaceRef = doc(db, 'users', uid, 'data', 'workspace');
+    const snap = await getDoc(workspaceRef);
+    if (snap.exists()) {
+      console.log(`[Firestore] Loaded workspace document for user ${uid}`);
+      return { data: snap.data() as UserWorkspaceData, offline: false };
+    }
+    return { data: null, offline: false };
+  } catch (error) {
+    if (isFirestoreOfflineError(error)) {
+      console.warn(`[Firestore] Workspace read skipped while offline (${path}).`);
+      return { data: null, offline: true };
+    }
+    handleFirestoreError(error, OperationType.GET, path);
   }
 }
 
@@ -315,18 +404,8 @@ export async function saveUserWorkspaceToFirestore(uid: string, workspaceData: P
  * Loads user workspace from Firestore at /users/{uid}/data/workspace
  */
 export async function loadUserWorkspaceFromFirestore(uid: string): Promise<UserWorkspaceData | null> {
-  const path = `users/${uid}/data/workspace`;
-  try {
-    const workspaceRef = doc(db, 'users', uid, 'data', 'workspace');
-    const snap = await getDoc(workspaceRef);
-    if (snap.exists()) {
-      console.log(`[Firestore] Loaded workspace document for user ${uid}`);
-      return snap.data() as UserWorkspaceData;
-    }
-    return null;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, path);
-  }
+  const { data } = await loadUserWorkspaceWithStatus(uid);
+  return data;
 }
 
 /**
@@ -349,6 +428,10 @@ export function subscribeToUserWorkspace(
     (error) => {
       if (onError) {
         onError(error);
+      }
+      if (isFirestoreOfflineError(error)) {
+        console.warn(`[Firestore] Workspace listener temporarily offline (${path}).`);
+        return;
       }
       handleFirestoreError(error, OperationType.GET, path);
     }

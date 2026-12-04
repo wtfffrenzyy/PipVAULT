@@ -15,11 +15,12 @@ import {
   Moon,
   Trash2,
   AlertTriangle,
+  Loader2,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { AppMetadata, Trade } from '../../types';
+import { AppMetadata, Trade, Account } from '../../types';
 import { repository } from '../../services/repository';
-import { exportTradesToCSV } from '../../utils/csvExport';
+import { exportTradesToExcel } from '../../utils/excelExport';
 import { SpotlightCard } from '../SpotlightCard';
 import { DeleteAccountModal } from '../DeleteAccountModal';
 import { containerVariants, itemVariants, EASE_OBSIDIAN } from '../../utils/motionVariants';
@@ -27,9 +28,10 @@ import { containerVariants, itemVariants, EASE_OBSIDIAN } from '../../utils/moti
 interface SettingsViewProps {
   metadata: AppMetadata;
   trades?: Trade[];
+  account?: Account | null;
   onUpdateProfile: (userName: string, userAvatar: string) => void;
   onExportData?: () => void;
-  onExportTradesCsv?: () => void;
+  onExportTradesCsv?: () => Promise<void> | void;
   onImportData?: (jsonStr: string) => boolean;
   onResetData?: () => void;
   onTriggerSync?: () => Promise<{ success: boolean; message: string }> | void;
@@ -56,6 +58,7 @@ const PRESET_AVATARS = [
 export const SettingsView: React.FC<SettingsViewProps> = ({
   metadata,
   trades,
+  account,
   onUpdateProfile,
   onExportData,
   onExportTradesCsv,
@@ -84,26 +87,32 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const currentTrades = trades || repository.getTrades();
 
-  const handleExportTradesCsv = () => {
+  const handleExportTradesExcel = async () => {
+    if (isCsvExporting) return;
     setIsCsvExporting(true);
     try {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
       if (onExportTradesCsv) {
-        onExportTradesCsv();
+        await onExportTradesCsv();
       } else {
-        const res = exportTradesToCSV(currentTrades);
+        const res = await exportTradesToExcel({
+          trades: currentTrades,
+          account: account || repository.getActiveAccount(),
+          traderName: metadata.userName || 'PipVault Trader',
+        });
         setSyncFeedback({
           success: true,
-          message: `Exported ${res.count} trade${res.count === 1 ? '' : 's'} to CSV (${res.filename}).`,
+          message: `Exported ${res.count} trade${res.count === 1 ? '' : 's'} to Excel (${res.filename}).`,
         });
       }
     } catch (e: unknown) {
       const err = e as { message?: string };
       setSyncFeedback({
         success: false,
-        message: err?.message || 'Failed to export trades to CSV.',
+        message: err?.message || 'Failed to export trades to Excel.',
       });
     } finally {
-      setTimeout(() => setIsCsvExporting(false), 450);
+      setIsCsvExporting(false);
     }
   };
 
@@ -342,12 +351,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             whileHover={{ scale: 1.01 }}
             whileTap={{ scale: 0.98 }}
             type="button"
-            onClick={handleExportTradesCsv}
+            onClick={handleExportTradesExcel}
             disabled={isCsvExporting}
-            className="py-2.5 px-4 rounded-xl bg-white/[0.025] hover:bg-white/[0.05] border border-white/[0.05] hover:border-emerald-500/25 text-[#F8FAFC] font-semibold text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+            className="py-2.5 px-4 rounded-xl bg-white/[0.025] hover:bg-white/[0.05] border border-white/[0.05] hover:border-emerald-500/25 text-[#F8FAFC] font-semibold text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-55 disabled:cursor-wait"
           >
-            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
-            <span>{isCsvExporting ? 'Exporting...' : `Export CSV (${currentTrades.length})`}</span>
+            {isCsvExporting ? (
+              <Loader2 className="w-3.5 h-3.5 text-emerald-400 animate-spin" />
+            ) : (
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
+            )}
+            <span>{isCsvExporting ? 'Exporting...' : `Export Excel (${currentTrades.length})`}</span>
           </motion.button>
 
           <div className="flex items-center gap-2">

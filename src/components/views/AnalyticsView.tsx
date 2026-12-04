@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
-import { Download, FileText, Calendar, AlertTriangle, TrendingUp } from 'lucide-react';
+import { Download, Loader2, Calendar, AlertTriangle, TrendingUp, Sparkles, Layers } from 'lucide-react';
 import { Trade, Account } from '../../types';
 import {
   calculateMetrics,
@@ -22,9 +22,16 @@ import { CountUpText } from '../CountUpText';
 
 interface AnalyticsViewProps {
   trades: Trade[];
+  allTrades?: Trade[];
   account: Account;
+  accounts?: Account[];
   onSelectTrade: (trade: Trade) => void;
   traderName?: string;
+  wrappedTrigger?: {
+    label: string;
+    subLabel: string;
+    onOpen: () => void;
+  };
 }
 
 type TimeframeOption = '1W' | '1M' | '3M' | '6M' | 'YTD' | 'ALL';
@@ -58,15 +65,66 @@ const formatUsd2 = (v: number) =>
 
 export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   trades,
+  allTrades,
   account,
+  accounts = [],
   traderName = 'Alex Rivers',
+  wrappedTrigger,
 }) => {
+  const [analyticsScope, setAnalyticsScope] = useState<'active' | 'combined'>('active');
   const [subTab, setSubTab] = useState<'Overview' | 'Mistakes' | 'Time'>('Overview');
   const [timeframe, setTimeframe] = useState<TimeframeOption>('1M');
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
 
+  const combinedTrades = useMemo(() => {
+    const source = allTrades ?? trades;
+    const validAccountIds = new Set(accounts.map((a) => a.id));
+    return source
+      .filter(
+        (t) =>
+          !t.deleted &&
+          (!t.accountId || validAccountIds.size === 0 || validAccountIds.has(t.accountId))
+      )
+      .sort((a, b) => {
+        const timeA = new Date(`${a.date || '1970-01-01'}T${a.time || '00:00'}`).getTime();
+        const timeB = new Date(`${b.date || '1970-01-01'}T${b.time || '00:00'}`).getTime();
+        return timeA - timeB;
+      });
+  }, [allTrades, trades, accounts]);
+
+  const totalStartingBalance = useMemo(() => {
+    if (accounts.length === 0) return account.initialBalance || 0;
+    return accounts.reduce(
+      (sum, acc) =>
+        sum +
+        (typeof acc.initialBalance === 'number' && !isNaN(acc.initialBalance)
+          ? acc.initialBalance
+          : 0),
+      0
+    );
+  }, [accounts, account.initialBalance]);
+
+  const scopedTrades = analyticsScope === 'combined' ? combinedTrades : trades;
+  const effectiveStartingBalance =
+    analyticsScope === 'combined' ? totalStartingBalance : account.initialBalance;
+
+  const effectiveAccount = useMemo<Account>(() => {
+    if (analyticsScope !== 'combined') return account;
+    const combinedAllTimePnL = combinedTrades.reduce(
+      (sum, t) => sum + (typeof t.netPnL === 'number' && !isNaN(t.netPnL) ? t.netPnL : 0),
+      0
+    );
+    return {
+      ...account,
+      id: 'combined_all_accounts',
+      name: 'All Accounts',
+      initialBalance: totalStartingBalance,
+      currentBalance: Number((totalStartingBalance + combinedAllTimePnL).toFixed(2)),
+    };
+  }, [analyticsScope, account, combinedTrades, totalStartingBalance]);
+
   const filteredTrades = useMemo(() => {
-    return trades.filter((t) => {
+    return scopedTrades.filter((t) => {
       if (t.deleted) return false;
       if (timeframe === 'ALL') return true;
 
@@ -99,15 +157,15 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
       }
       return true;
     });
-  }, [trades, timeframe]);
+  }, [scopedTrades, timeframe]);
 
   const metrics = useMemo(
-    () => calculateMetrics(filteredTrades, account.initialBalance),
-    [filteredTrades, account.initialBalance]
+    () => calculateMetrics(filteredTrades, effectiveStartingBalance),
+    [filteredTrades, effectiveStartingBalance]
   );
   const equityPoints = useMemo(
-    () => buildEquityCurve(filteredTrades, account.initialBalance),
-    [filteredTrades, account.initialBalance]
+    () => buildEquityCurve(filteredTrades, effectiveStartingBalance),
+    [filteredTrades, effectiveStartingBalance]
   );
   const mistakeStats = useMemo(() => calculateMistakeCost(filteredTrades), [filteredTrades]);
   const maxMistakeCost = useMemo(
@@ -115,16 +173,19 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
     [mistakeStats]
   );
 
-  const countReplayKey = `${subTab}-${account.id}`;
+  const countReplayKey = `${subTab}-${analyticsScope}-${account.id}-${timeframe}`;
+  const accountCount = accounts.length > 0 ? accounts.length : 1;
 
-  const handleDownloadPdf = () => {
+  const handleDownloadPdf = async () => {
+    if (isGeneratingPdf) return;
     setIsGeneratingPdf(true);
     try {
-      generatePerformancePdfReport(filteredTrades, account, traderName, timeframe);
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      generatePerformancePdfReport(filteredTrades, effectiveAccount, traderName, timeframe);
     } catch (err) {
       console.error('Failed to generate PDF report:', err);
     } finally {
-      setTimeout(() => setIsGeneratingPdf(false), 500);
+      setTimeout(() => setIsGeneratingPdf(false), 300);
     }
   };
 
@@ -155,6 +216,66 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
       animate="show"
       className="p-4 sm:p-6 lg:p-7 space-y-5 sm:space-y-6 max-w-7xl mx-auto font-sans text-[#f8fafc]"
     >
+      {/* Account Scope Switcher: Active Account vs Combined */}
+      <motion.div
+        variants={itemVariants}
+        className="flex flex-wrap items-center gap-3"
+      >
+        <div
+          role="group"
+          aria-label="Analytics account scope"
+          className="inline-flex items-center gap-1 p-1 rounded-xl bg-white/[0.03] border border-white/[0.06] backdrop-blur-md relative"
+        >
+          <button
+            type="button"
+            onClick={() => setAnalyticsScope('active')}
+            aria-pressed={analyticsScope === 'active'}
+            className={`relative px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer z-10 max-w-[200px] truncate ${
+              analyticsScope === 'active'
+                ? 'text-[#050807]'
+                : 'text-[#8B989E] hover:text-[#F8FAFC]'
+            }`}
+            title={account.name}
+          >
+            {analyticsScope === 'active' && (
+              <motion.div
+                layoutId="analyticsScopePill"
+                className="absolute inset-0 rounded-lg bg-[#10B981] shadow-[0_0_18px_-4px_rgba(16,185,129,0.55)] -z-10"
+                transition={SPRING_SNAPPY}
+              />
+            )}
+            <span className="truncate">{account.name}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setAnalyticsScope('combined')}
+            aria-pressed={analyticsScope === 'combined'}
+            className={`relative px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer z-10 flex items-center gap-1.5 ${
+              analyticsScope === 'combined'
+                ? 'text-[#050807]'
+                : 'text-[#8B989E] hover:text-[#F8FAFC]'
+            }`}
+          >
+            {analyticsScope === 'combined' && (
+              <motion.div
+                layoutId="analyticsScopePill"
+                className="absolute inset-0 rounded-lg bg-[#10B981] shadow-[0_0_18px_-4px_rgba(16,185,129,0.55)] -z-10"
+                transition={SPRING_SNAPPY}
+              />
+            )}
+            <Layers className="w-3.5 h-3.5 shrink-0" />
+            <span>Combined</span>
+          </button>
+        </div>
+
+        {analyticsScope === 'combined' && (
+          <span className="text-xs font-mono text-[#8B989E] tracking-tight">
+            All {accountCount} {accountCount === 1 ? 'account' : 'accounts'} combined
+          </span>
+        )}
+      </motion.div>
+
       {/* Header Control Bar */}
       <motion.div
         variants={itemVariants}
@@ -210,20 +331,37 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
             ))}
           </div>
 
+          {wrappedTrigger && (
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.97 }}
+              onClick={wrappedTrigger.onOpen}
+              className="h-10 flex items-center justify-center gap-2 px-3.5 rounded-xl bg-emerald-500/[0.09] hover:bg-emerald-500/[0.16] border border-emerald-500/25 hover:border-emerald-400/45 text-[#F8FAFC] font-semibold text-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer backdrop-blur-md"
+              title={`${wrappedTrigger.label} · ${wrappedTrigger.subLabel}`}
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 pv-wrap-trigger-dot shrink-0" />
+              <Sparkles className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <span>{wrappedTrigger.label}</span>
+              <span className="hidden 2xl:inline text-[11px] font-mono text-emerald-300/75 border-l border-white/10 pl-2">
+                {wrappedTrigger.subLabel}
+              </span>
+            </motion.button>
+          )}
+
           <motion.button
             type="button"
             whileTap={{ scale: 0.97 }}
             onClick={handleDownloadPdf}
             disabled={isGeneratingPdf}
-            className="h-10 flex items-center justify-center gap-2 px-4 rounded-xl bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.05] hover:border-emerald-500/25 text-[#F8FAFC] font-semibold text-xs transition-colors disabled:opacity-50 whitespace-nowrap cursor-pointer"
-            title={`Download ${timeframe} PDF Performance Report`}
+            className="h-10 flex items-center justify-center gap-2 px-4 rounded-xl bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.05] hover:border-emerald-500/25 text-[#F8FAFC] font-semibold text-xs transition-colors disabled:opacity-55 disabled:cursor-wait whitespace-nowrap cursor-pointer"
+            title={`Download ${timeframe} Obsidian PDF Performance Report`}
           >
             {isGeneratingPdf ? (
-              <FileText className="w-4 h-4 text-emerald-400" />
+              <Loader2 className="w-4 h-4 text-emerald-400 animate-spin" />
             ) : (
               <Download className="w-4 h-4 text-[#8B989E]" />
             )}
-            <span>{isGeneratingPdf ? 'Generating PDF...' : `PDF Report (${timeframe})`}</span>
+            <span>{isGeneratingPdf ? 'Exporting...' : `PDF Report (${timeframe})`}</span>
           </motion.button>
         </div>
       </motion.div>
