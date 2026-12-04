@@ -10,7 +10,7 @@ import {
   Check,
   X,
 } from 'lucide-react';
-import { WrappedMonthStats } from '../utils/wrappedStats';
+import type { WrappedMonthStats } from './PipVaultWrapped';
 import {
   STORY_WIDTH,
   STORY_HEIGHT,

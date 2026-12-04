@@ -1,9 +1,27 @@
 import { Muxer, ArrayBufferTarget } from 'mp4-muxer';
-import {
-  WrappedMonthStats,
-  formatPlainCurrency,
-  formatSignedCurrency,
-} from './wrappedStats';
+import type { WrappedMonthStats } from '../components/PipVaultWrapped';
+
+function formatSignedCurrency(value: number, showDecimals = false): string {
+  const safe = Number.isFinite(value) ? value : 0;
+  const sign = safe < 0 ? '-' : '+';
+  const abs = Math.abs(safe);
+  const formatted = abs.toLocaleString('en-US', {
+    minimumFractionDigits: showDecimals ? 2 : 0,
+    maximumFractionDigits: showDecimals ? 2 : 0,
+  });
+  return `${sign}$${formatted}`;
+}
+
+function formatPlainCurrency(value: number, showDecimals = false): string {
+  const safe = Number.isFinite(value) ? value : 0;
+  const sign = safe < 0 ? '-' : '';
+  const abs = Math.abs(safe);
+  const formatted = abs.toLocaleString('en-US', {
+    minimumFractionDigits: showDecimals ? 2 : 0,
+    maximumFractionDigits: showDecimals ? 2 : 0,
+  });
+  return `${sign}$${formatted}`;
+}
 
 export const STORY_WIDTH = 1080;
 export const STORY_HEIGHT = 1920;

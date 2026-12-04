@@ -12,7 +12,12 @@ import { QuickLogTradeModal } from './components/QuickLogTradeModal';
 import { EditTradeModal } from './components/EditTradeModal';
 import { TradeCertificateModal } from './components/TradeCertificateModal';
 import { AccountPurgeOverlay } from './components/AccountPurgeOverlay';
-import { PipVaultWrapped } from './components/PipVaultWrapped';
+import {
+  PipVaultWrapped,
+  getWrappedScheduleInfo,
+  getWrappedSeenStorageKey,
+  hasTradesInMonth,
+} from './components/PipVaultWrapped';
 
 import { OverviewView } from './components/views/OverviewView';
 import { TradesView } from './components/views/TradesView';
@@ -32,11 +37,6 @@ import { LiquidGlassBackground } from './components/LiquidGlassBackground';
 import { repository, AccountPurgeState, LoginStatusBanner } from './services/repository';
 import { exportTradesToExcel } from './utils/excelExport';
 import { filterTradesForAccount } from './utils/calculations';
-import {
-  getWrappedScheduleInfo,
-  getWrappedSeenStorageKey,
-  hasTradesInMonth,
-} from './utils/wrappedStats';
 import { ActiveView, Trade, Account } from './types';
 import { LayoutDashboard, List, Plus, BarChart3, Calendar, CheckCircle2, AlertCircle, RefreshCw, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';

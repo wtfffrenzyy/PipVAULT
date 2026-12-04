@@ -2,14 +2,630 @@ import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { Account, Trade } from '../types';
-import {
-  WrappedMonthStats,
-  computeWrappedMonthStats,
-  formatPlainCurrency,
-  formatSignedCurrency,
-  getWrappedScheduleInfo,
-} from '../utils/wrappedStats';
 import { WrappedShareView } from './WrappedShareView';
+
+export const WRAPPED_FULL_MONTHS = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+] as const;
+
+export const WRAPPED_SHORT_MONTHS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+] as const;
+
+export interface WrappedScheduleInfo {
+  isWrappedWindow: boolean;
+  currentDay: number;
+  currentMonthShort: string;
+  availableUntilLabel: string;
+  prevYear: number;
+  prevMonthIndex: number; // 0-based
+  prevMonthKey: string; // YYYY-MM
+  prevMonthName: string; // e.g. "November"
+  prevMonthShort: string; // e.g. "Nov"
+  prevMonthLabel: string; // e.g. "Nov 2026"
+}
+
+export interface WrappedMonthOption {
+  key: string; // YYYY-MM
+  year: number;
+  monthIndex: number;
+  monthName: string;
+  monthShort: string;
+  label: string; // "Nov 2026"
+  tradeCount: number;
+}
+
+export interface WrappedEquityPoint {
+  index: number;
+  label: string;
+  balance: number;
+  pnl: number;
+}
+
+export interface WrappedInstrumentStat {
+  symbol: string;
+  pnl: number;
+  trades: number;
+  wins: number;
+}
+
+export interface WrappedCalendarDay {
+  day: number;
+  dateKey: string;
+  pnl: number;
+  trades: number;
+  intensity: number; // 0..1
+}
+
+export interface WrappedBestTrade {
+  id: string;
+  symbol: string;
+  side: 'Long' | 'Short';
+  dateFormatted: string; // e.g. "Nov 18"
+  pnl: number;
+  rMultiple: number;
+  setup: string;
+  profitSharePct: number;
+}
+
+export type TraderPersonaTitle =
+  | 'The Sniper'
+  | 'The Strategist'
+  | 'The Grinder'
+  | 'The Rebuilder';
+
+export interface WrappedMonthStats {
+  monthKey: string;
+  year: number;
+  monthIndex: number;
+  monthName: string;
+  monthShort: string;
+  monthYearLabel: string; // "November 2026"
+  shortMonthYearLabel: string; // "Nov 2026"
+  accountName: string;
+  startBalance: number;
+  endingBalance: number;
+  peakBalance: number;
+  maxDrawdownDollar: number;
+  maxDrawdownPct: number;
+  totalTrades: number;
+  wins: number;
+  losses: number;
+  breakEvens: number;
+  winRate: number;
+  netPnL: number;
+  returnPct: number;
+  grossProfit: number;
+  grossLoss: number;
+  profitFactorNumeric: number; // finite fallback (e.g. 99 for display logic)
+  profitFactorDisplay: string; // never "Infinity" or "NaN"
+  hasZeroLosses: boolean;
+  avgR: number;
+  greenDays: number;
+  redDays: number;
+  daysTraded: number;
+  bestStreak: number;
+  equityCurve: WrappedEquityPoint[];
+  instruments: WrappedInstrumentStat[];
+  topMarket: WrappedInstrumentStat | null;
+  bestSetup: string;
+  bestSession: string;
+  bestTrade: WrappedBestTrade | null;
+  calendarDays: WrappedCalendarDay[];
+  firstWeekdayOffset: number; // 0 = Sun ... 6 = Sat
+  persona: {
+    title: TraderPersonaTitle;
+    description: string;
+  };
+}
+
+/**
+ * Computes whether today falls inside the monthly 1st–7th Wrapped window
+ * and targets the previous completed calendar month (handling Jan -> Dec rollover).
+ */
+export function getWrappedScheduleInfo(now: Date = new Date()): WrappedScheduleInfo {
+  const currentDay = now.getDate();
+  const isWrappedWindow = currentDay >= 1 && currentDay <= 7;
+  const currentMonthShort = WRAPPED_SHORT_MONTHS[now.getMonth()];
+  const prevDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const prevYear = prevDate.getFullYear();
+  const prevMonthIndex = prevDate.getMonth();
+  const prevMonthKey = `${prevYear}-${String(prevMonthIndex + 1).padStart(2, '0')}`;
+  const prevMonthName = WRAPPED_FULL_MONTHS[prevMonthIndex];
+  const prevMonthShort = WRAPPED_SHORT_MONTHS[prevMonthIndex];
+
+  return {
+    isWrappedWindow,
+    currentDay,
+    currentMonthShort,
+    availableUntilLabel: `Available until ${currentMonthShort} 7`,
+    prevYear,
+    prevMonthIndex,
+    prevMonthKey,
+    prevMonthName,
+    prevMonthShort,
+    prevMonthLabel: `${prevMonthShort} ${prevYear}`,
+  };
+}
+
+export function getWrappedSeenStorageKey(uid: string | undefined, prevMonthKey: string): string {
+  const safeUid = uid && uid.trim().length > 0 ? uid.trim() : 'guest';
+  return `pipvault_${safeUid}_wrapped_seen_${prevMonthKey}`;
+}
+
+export function parseTradeYearMonth(dateStr: string | undefined): {
+  year: number;
+  monthIndex: number;
+  day: number;
+  monthKey: string;
+} | null {
+  if (!dateStr || typeof dateStr !== 'string') return null;
+  const trimmed = dateStr.trim();
+  const isoMatch = trimmed.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (isoMatch) {
+    const year = Number(isoMatch[1]);
+    const monthIndex = Number(isoMatch[2]) - 1;
+    const day = Number(isoMatch[3]);
+    if (
+      Number.isFinite(year) &&
+      monthIndex >= 0 &&
+      monthIndex <= 11 &&
+      day >= 1 &&
+      day <= 31
+    ) {
+      return {
+        year,
+        monthIndex,
+        day,
+        monthKey: `${year}-${String(monthIndex + 1).padStart(2, '0')}`,
+      };
+    }
+  }
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) return null;
+  const year = parsed.getFullYear();
+  const monthIndex = parsed.getMonth();
+  const day = parsed.getDate();
+  return {
+    year,
+    monthIndex,
+    day,
+    monthKey: `${year}-${String(monthIndex + 1).padStart(2, '0')}`,
+  };
+}
+
+export function filterActiveAccountTrades(trades: Trade[], account?: Account | null): Trade[] {
+  return trades.filter((t) => {
+    if (t.deleted) return false;
+    if (account?.id && t.accountId && t.accountId !== account.id) return false;
+    return true;
+  });
+}
+
+export function getAvailableWrappedMonths(
+  trades: Trade[],
+  account?: Account | null
+): WrappedMonthOption[] {
+  const accountTrades = filterActiveAccountTrades(trades, account);
+  const counts = new Map<string, { year: number; monthIndex: number; count: number }>();
+
+  for (const t of accountTrades) {
+    const parsed = parseTradeYearMonth(t.date);
+    if (!parsed) continue;
+    const existing = counts.get(parsed.monthKey);
+    if (existing) {
+      existing.count += 1;
+    } else {
+      counts.set(parsed.monthKey, {
+        year: parsed.year,
+        monthIndex: parsed.monthIndex,
+        count: 1,
+      });
+    }
+  }
+
+  return Array.from(counts.entries())
+    .sort(([a], [b]) => b.localeCompare(a))
+    .map(([key, info]) => ({
+      key,
+      year: info.year,
+      monthIndex: info.monthIndex,
+      monthName: WRAPPED_FULL_MONTHS[info.monthIndex],
+      monthShort: WRAPPED_SHORT_MONTHS[info.monthIndex],
+      label: `${WRAPPED_SHORT_MONTHS[info.monthIndex]} ${info.year}`,
+      tradeCount: info.count,
+    }));
+}
+
+export function hasTradesInMonth(
+  trades: Trade[],
+  monthKey: string,
+  account?: Account | null
+): boolean {
+  const accountTrades = filterActiveAccountTrades(trades, account);
+  return accountTrades.some((t) => parseTradeYearMonth(t.date)?.monthKey === monthKey);
+}
+
+export function formatSignedCurrency(value: number, showDecimals = false): string {
+  const safe = Number.isFinite(value) ? value : 0;
+  const sign = safe < 0 ? '-' : '+';
+  const abs = Math.abs(safe);
+  const formatted = abs.toLocaleString('en-US', {
+    minimumFractionDigits: showDecimals ? 2 : 0,
+    maximumFractionDigits: showDecimals ? 2 : 0,
+  });
+  return `${sign}$${formatted}`;
+}
+
+export function formatPlainCurrency(value: number, showDecimals = false): string {
+  const safe = Number.isFinite(value) ? value : 0;
+  const sign = safe < 0 ? '-' : '';
+  const abs = Math.abs(safe);
+  const formatted = abs.toLocaleString('en-US', {
+    minimumFractionDigits: showDecimals ? 2 : 0,
+    maximumFractionDigits: showDecimals ? 2 : 0,
+  });
+  return `${sign}$${formatted}`;
+}
+
+function resolveTradeOutcome(t: Trade): 'WIN' | 'LOSS' | 'BE' {
+  if (t.result === 'WIN' || t.result === 'LOSS' || t.result === 'BE') {
+    return t.result;
+  }
+  const pnl = Number(t.netPnL) || 0;
+  if (pnl > 0) return 'WIN';
+  if (pnl < 0) return 'LOSS';
+  return 'BE';
+}
+
+function resolvePersona(winRate: number, pf: number): {
+  title: TraderPersonaTitle;
+  description: string;
+} {
+  if (winRate >= 60 && pf >= 2) {
+    return {
+      title: 'The Sniper',
+      description:
+        'Selective, clinical, and patient. You waited for A+ liquidity and pressed your edge with surgical precision.',
+    };
+  }
+  if (pf >= 1.5) {
+    return {
+      title: 'The Strategist',
+      description:
+        'Asymmetric payoff met disciplined risk control. You cut losers cleanly and gave your best ideas room to run.',
+    };
+  }
+  if (pf >= 1) {
+    return {
+      title: 'The Grinder',
+      description:
+        'Composed and relentless through every session. You protected capital and closed the month on the right side of the ledger.',
+    };
+  }
+  return {
+    title: 'The Rebuilder',
+    description:
+      'Every drawdown generates sharper data. You stayed in the journal, owned the lessons, and set up the next run.',
+  };
+}
+
+export function computeWrappedMonthStats(
+  trades: Trade[],
+  account: Account | null | undefined,
+  monthKey: string
+): WrappedMonthStats {
+  const [rawYear, rawMonth] = monthKey.split('-').map(Number);
+  const fallbackNow = new Date();
+  const year = Number.isFinite(rawYear) && rawYear > 1970 ? rawYear : fallbackNow.getFullYear();
+  const monthIndex =
+    Number.isFinite(rawMonth) && rawMonth >= 1 && rawMonth <= 12
+      ? rawMonth - 1
+      : fallbackNow.getMonth();
+
+  const monthName = WRAPPED_FULL_MONTHS[monthIndex];
+  const monthShort = WRAPPED_SHORT_MONTHS[monthIndex];
+  const startBalance =
+    account && Number.isFinite(account.initialBalance) && account.initialBalance > 0
+      ? account.initialBalance
+      : 10000;
+
+  const accountTrades = filterActiveAccountTrades(trades, account);
+  const monthTrades = accountTrades
+    .filter((t) => parseTradeYearMonth(t.date)?.monthKey === monthKey)
+    .sort((a, b) => {
+      const aStamp = `${a.date || ''}T${a.time || '00:00'}`;
+      const bStamp = `${b.date || ''}T${b.time || '00:00'}`;
+      if (aStamp !== bStamp) return aStamp.localeCompare(bStamp);
+      return (a.createdAt || '').localeCompare(b.createdAt || '');
+    });
+
+  let wins = 0;
+  let losses = 0;
+  let breakEvens = 0;
+  let netPnL = 0;
+  let grossProfit = 0;
+  let grossLoss = 0;
+  let rSum = 0;
+  let rCount = 0;
+
+  const instrumentMap = new Map<string, WrappedInstrumentStat>();
+  const setupMap = new Map<string, { pnl: number; count: number }>();
+  const sessionMap = new Map<string, { pnl: number; count: number }>();
+  const dailyMap = new Map<number, { pnl: number; trades: number; dateKey: string }>();
+
+  let runningBalance = startBalance;
+  let peakBalance = startBalance;
+  let maxDrawdownDollar = 0;
+  let maxDrawdownPct = 0;
+
+  const equityCurve: WrappedEquityPoint[] = [
+    { index: 0, label: 'Start', balance: startBalance, pnl: 0 },
+  ];
+
+  let bestRawTrade: Trade | null = null;
+
+  monthTrades.forEach((t, idx) => {
+    const pnl = Number.isFinite(t.netPnL) ? t.netPnL : 0;
+    const outcome = resolveTradeOutcome(t);
+    if (outcome === 'WIN') wins += 1;
+    else if (outcome === 'LOSS') losses += 1;
+    else breakEvens += 1;
+
+    netPnL += pnl;
+    if (pnl > 0) grossProfit += pnl;
+    if (pnl < 0) grossLoss += Math.abs(pnl);
+
+    if (typeof t.rMultiple === 'number' && Number.isFinite(t.rMultiple)) {
+      rSum += t.rMultiple;
+      rCount += 1;
+    }
+
+    runningBalance += pnl;
+    if (runningBalance > peakBalance) {
+      peakBalance = runningBalance;
+    }
+    const dd = Math.max(0, peakBalance - runningBalance);
+    if (dd > maxDrawdownDollar) {
+      maxDrawdownDollar = dd;
+      maxDrawdownPct = peakBalance > 0 ? (dd / peakBalance) * 100 : 0;
+    }
+
+    const parsedDate = parseTradeYearMonth(t.date);
+    const pointLabel = parsedDate ? `${monthShort} ${parsedDate.day}` : `#${idx + 1}`;
+    equityCurve.push({
+      index: idx + 1,
+      label: pointLabel,
+      balance: runningBalance,
+      pnl,
+    });
+
+    // Instrument breakdown
+    const symbol = (t.instrument || 'UNKNOWN').trim().toUpperCase() || 'UNKNOWN';
+    const existingInst = instrumentMap.get(symbol);
+    if (existingInst) {
+      existingInst.pnl += pnl;
+      existingInst.trades += 1;
+      if (outcome === 'WIN') existingInst.wins += 1;
+    } else {
+      instrumentMap.set(symbol, {
+        symbol,
+        pnl,
+        trades: 1,
+        wins: outcome === 'WIN' ? 1 : 0,
+      });
+    }
+
+    // Setup breakdown
+    const setupName = t.setup && t.setup.trim().length > 0 ? t.setup.trim() : 'Discretionary';
+    const existingSetup = setupMap.get(setupName);
+    if (existingSetup) {
+      existingSetup.pnl += pnl;
+      existingSetup.count += 1;
+    } else {
+      setupMap.set(setupName, { pnl, count: 1 });
+    }
+
+    // Session breakdown
+    const sessionName =
+      t.session && String(t.session).trim().length > 0 ? String(t.session).trim() : 'All Sessions';
+    const existingSession = sessionMap.get(sessionName);
+    if (existingSession) {
+      existingSession.pnl += pnl;
+      existingSession.count += 1;
+    } else {
+      sessionMap.set(sessionName, { pnl, count: 1 });
+    }
+
+    // Daily calendar aggregation
+    if (parsedDate) {
+      const existingDay = dailyMap.get(parsedDate.day);
+      if (existingDay) {
+        existingDay.pnl += pnl;
+        existingDay.trades += 1;
+      } else {
+        dailyMap.set(parsedDate.day, {
+          pnl,
+          trades: 1,
+          dateKey: `${year}-${String(monthIndex + 1).padStart(2, '0')}-${String(parsedDate.day).padStart(2, '0')}`,
+        });
+      }
+    }
+
+    if (!bestRawTrade || pnl > (Number(bestRawTrade.netPnL) || 0)) {
+      bestRawTrade = t;
+    }
+  });
+
+  const totalTrades = monthTrades.length;
+  const winRate = totalTrades > 0 ? (wins / totalTrades) * 100 : 0;
+  const returnPct = startBalance > 0 ? (netPnL / startBalance) * 100 : 0;
+  const hasZeroLosses = grossLoss === 0 && grossProfit > 0;
+  const profitFactorNumeric =
+    grossLoss > 0 ? grossProfit / grossLoss : grossProfit > 0 ? 10 : 0;
+  const profitFactorDisplay =
+    grossLoss > 0
+      ? profitFactorNumeric.toFixed(2)
+      : grossProfit > 0
+      ? '∞'
+      : '0.00';
+  const avgR = rCount > 0 ? rSum / rCount : 0;
+
+  // Sort instruments by net P&L descending (if all losses, still order best-to-worst)
+  const instruments = Array.from(instrumentMap.values()).sort((a, b) => {
+    if (b.pnl !== a.pnl) return b.pnl - a.pnl;
+    return b.trades - a.trades;
+  });
+  const topMarket = instruments[0] || null;
+
+  const bestSetup =
+    Array.from(setupMap.entries()).sort((a, b) => {
+      if (b[1].pnl !== a[1].pnl) return b[1].pnl - a[1].pnl;
+      return b[1].count - a[1].count;
+    })[0]?.[0] || 'Discretionary';
+
+  const bestSession =
+    Array.from(sessionMap.entries()).sort((a, b) => {
+      if (b[1].pnl !== a[1].pnl) return b[1].pnl - a[1].pnl;
+      return b[1].count - a[1].count;
+    })[0]?.[0] || 'All Sessions';
+
+  // Calendar grid & streaks
+  const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+  const firstWeekdayOffset = new Date(year, monthIndex, 1).getDay();
+
+  let maxDailyProfit = 0;
+  let maxDailyLoss = 0;
+  let greenDays = 0;
+  let redDays = 0;
+  let daysTraded = 0;
+  let currentStreak = 0;
+  let bestStreak = 0;
+
+  for (let d = 1; d <= daysInMonth; d += 1) {
+    const info = dailyMap.get(d);
+    if (!info) continue;
+    daysTraded += 1;
+    if (info.pnl > 0) {
+      greenDays += 1;
+      currentStreak += 1;
+      if (currentStreak > bestStreak) bestStreak = currentStreak;
+      if (info.pnl > maxDailyProfit) maxDailyProfit = info.pnl;
+    } else if (info.pnl < 0) {
+      redDays += 1;
+      currentStreak = 0;
+      if (Math.abs(info.pnl) > maxDailyLoss) maxDailyLoss = Math.abs(info.pnl);
+    } else {
+      currentStreak = 0;
+    }
+  }
+
+  const calendarDays: WrappedCalendarDay[] = [];
+  for (let d = 1; d <= daysInMonth; d += 1) {
+    const info = dailyMap.get(d);
+    const pnl = info?.pnl || 0;
+    const tradesCount = info?.trades || 0;
+    let intensity = 0;
+    if (pnl > 0 && maxDailyProfit > 0) {
+      intensity = Math.max(0.25, Math.min(1, pnl / maxDailyProfit));
+    } else if (pnl < 0 && maxDailyLoss > 0) {
+      intensity = Math.max(0.28, Math.min(1, Math.abs(pnl) / maxDailyLoss));
+    }
+    calendarDays.push({
+      day: d,
+      dateKey: `${year}-${String(monthIndex + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`,
+      pnl,
+      trades: tradesCount,
+      intensity,
+    });
+  }
+
+  let bestTrade: WrappedBestTrade | null = null;
+  if (bestRawTrade) {
+    const bt: Trade = bestRawTrade;
+    const parsed = parseTradeYearMonth(bt.date);
+    const btPnL = Number.isFinite(bt.netPnL) ? bt.netPnL : 0;
+    const denom = netPnL > 0 ? netPnL : grossProfit > 0 ? grossProfit : 0;
+    const profitSharePct =
+      denom > 0 && btPnL > 0 ? Math.min(100, Math.round((btPnL / denom) * 100)) : 0;
+    bestTrade = {
+      id: bt.id,
+      symbol: (bt.instrument || 'TRADE').trim().toUpperCase(),
+      side: bt.direction === 'SELL' ? 'Short' : 'Long',
+      dateFormatted: parsed ? `${monthShort} ${parsed.day}` : monthShort,
+      pnl: btPnL,
+      rMultiple: typeof bt.rMultiple === 'number' && Number.isFinite(bt.rMultiple) ? bt.rMultiple : 0,
+      setup: bt.setup && bt.setup.trim().length > 0 ? bt.setup.trim() : 'Discretionary',
+      profitSharePct,
+    };
+  }
+
+  const persona = resolvePersona(winRate, profitFactorNumeric);
+
+  return {
+    monthKey,
+    year,
+    monthIndex,
+    monthName,
+    monthShort,
+    monthYearLabel: `${monthName} ${year}`,
+    shortMonthYearLabel: `${monthShort} ${year}`,
+    accountName: account?.name || 'Primary Account',
+    startBalance,
+    endingBalance: runningBalance,
+    peakBalance,
+    maxDrawdownDollar,
+    maxDrawdownPct,
+    totalTrades,
+    wins,
+    losses,
+    breakEvens,
+    winRate,
+    netPnL,
+    returnPct,
+    grossProfit,
+    grossLoss,
+    profitFactorNumeric,
+    profitFactorDisplay,
+    hasZeroLosses,
+    avgR,
+    greenDays,
+    redDays,
+    daysTraded,
+    bestStreak,
+    equityCurve,
+    instruments,
+    topMarket,
+    bestSetup,
+    bestSession,
+    bestTrade,
+    calendarDays,
+    firstWeekdayOffset,
+    persona,
+  };
+}
 
 interface PipVaultWrappedProps {
   isOpen: boolean;
