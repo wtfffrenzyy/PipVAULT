@@ -1027,16 +1027,76 @@ export interface RecordedStoryVideoResult {
   extension: 'mp4' | 'webm';
 }
 
+interface WebCodecsVideoEncoderConfig {
+  codec: string;
+  width: number;
+  height: number;
+  bitrate?: number;
+  framerate?: number;
+}
+
+interface WebCodecsVideoEncoderSupport {
+  supported?: boolean;
+  config?: WebCodecsVideoEncoderConfig;
+}
+
+interface WebCodecsVideoFrameInstance {
+  close(): void;
+}
+
+interface WebCodecsVideoFrameCtor {
+  new (
+    source: CanvasImageSource,
+    init: { timestamp: number; duration?: number }
+  ): WebCodecsVideoFrameInstance;
+}
+
+interface WebCodecsVideoEncoderInstance {
+  readonly encodeQueueSize: number;
+  readonly state: string;
+  configure(config: WebCodecsVideoEncoderConfig): void;
+  encode(frame: WebCodecsVideoFrameInstance, options?: { keyFrame?: boolean }): void;
+  flush(): Promise<void>;
+  close(): void;
+}
+
+interface WebCodecsVideoEncoderCtor {
+  new (init: {
+    output: (chunk: unknown, meta?: unknown) => void;
+    error: (err: unknown) => void;
+  }): WebCodecsVideoEncoderInstance;
+  isConfigSupported?: (
+    config: WebCodecsVideoEncoderConfig
+  ) => Promise<WebCodecsVideoEncoderSupport>;
+}
+
+interface WebCodecsWindow {
+  VideoEncoder?: WebCodecsVideoEncoderCtor;
+  VideoFrame?: WebCodecsVideoFrameCtor;
+}
+
+function getWebCodecsConstructors(): {
+  VideoEncoderCtor?: WebCodecsVideoEncoderCtor;
+  VideoFrameCtor?: WebCodecsVideoFrameCtor;
+} {
+  const scope = (typeof window !== 'undefined' ? window : globalThis) as unknown as WebCodecsWindow;
+  return {
+    VideoEncoderCtor: scope.VideoEncoder,
+    VideoFrameCtor: scope.VideoFrame,
+  };
+}
+
 interface ChosenEncoderConfig {
-  config: VideoEncoderConfig;
+  config: WebCodecsVideoEncoderConfig;
   fps: 60 | 30;
 }
 
 async function resolveBestWebCodecsConfig(): Promise<ChosenEncoderConfig | null> {
+  const { VideoEncoderCtor, VideoFrameCtor } = getWebCodecsConstructors();
   if (
-    typeof VideoEncoder === 'undefined' ||
-    typeof VideoFrame === 'undefined' ||
-    typeof VideoEncoder.isConfigSupported !== 'function'
+    !VideoEncoderCtor ||
+    !VideoFrameCtor ||
+    typeof VideoEncoderCtor.isConfigSupported !== 'function'
   ) {
     return null;
   }
@@ -1049,7 +1109,7 @@ async function resolveBestWebCodecsConfig(): Promise<ChosenEncoderConfig | null>
   ];
 
   for (const c of candidates) {
-    const config: VideoEncoderConfig = {
+    const config: WebCodecsVideoEncoderConfig = {
       codec: c.codec,
       width: STORY_WIDTH,
       height: STORY_HEIGHT,
@@ -1057,8 +1117,8 @@ async function resolveBestWebCodecsConfig(): Promise<ChosenEncoderConfig | null>
       framerate: c.fps,
     };
     try {
-      const support = await VideoEncoder.isConfigSupported(config);
-      if (support.supported) {
+      const support = await VideoEncoderCtor.isConfigSupported(config);
+      if (support?.supported) {
         return { config: support.config || config, fps: c.fps };
       }
     } catch {
@@ -1074,6 +1134,11 @@ async function exportStoryVideoWebCodecs(
   onProgress?: (pct: number) => void,
   signal?: AbortSignal
 ): Promise<RecordedStoryVideoResult> {
+  const { VideoEncoderCtor, VideoFrameCtor } = getWebCodecsConstructors();
+  if (!VideoEncoderCtor || !VideoFrameCtor) {
+    throw new Error('WebCodecs unavailable');
+  }
+
   const { config, fps } = chosen;
   const totalFrames = STORY_VIDEO_DURATION_SEC * fps;
   const frameDurationUs = Math.round(1_000_000 / fps);
@@ -1099,10 +1164,13 @@ async function exportStoryVideoWebCodecs(
     firstTimestampBehavior: 'offset',
   });
 
+  type MuxerChunkArg = Parameters<typeof muxer.addVideoChunk>[0];
+  type MuxerMetaArg = Parameters<typeof muxer.addVideoChunk>[1];
+
   let encoderError: Error | null = null;
-  const encoder = new VideoEncoder({
+  const encoder = new VideoEncoderCtor({
     output: (chunk, meta) => {
-      muxer.addVideoChunk(chunk, meta);
+      muxer.addVideoChunk(chunk as MuxerChunkArg, meta as MuxerMetaArg);
     },
     error: (err) => {
       encoderError = err instanceof Error ? err : new Error(String(err));
@@ -1131,7 +1199,7 @@ async function exportStoryVideoWebCodecs(
       renderStoryVideoFrame(ctx, stats, tSec * 1000);
 
       const timestampUs = Math.round(i * (1_000_000 / fps));
-      const frame = new VideoFrame(exportCanvas, {
+      const frame = new VideoFrameCtor(exportCanvas, {
         timestamp: timestampUs,
         duration: frameDurationUs,
       });
@@ -1159,7 +1227,8 @@ async function exportStoryVideoWebCodecs(
     encoder.close();
     muxer.finalize();
 
-    const blob = new Blob([target.buffer], { type: 'video/mp4' });
+    const mp4Buffer: ArrayBuffer = target.buffer;
+    const blob = new Blob([mp4Buffer], { type: 'video/mp4' });
     const filename = `${getStoryFilenameBase(stats)}.mp4`;
     const file = new File([blob], filename, { type: 'video/mp4' });
     onProgress?.(100);
@@ -1190,7 +1259,9 @@ async function exportStoryVideoMediaRecorderFallback(
     throw new Error('Your browser does not support video recording. Try saving the Story Image instead.');
   }
 
-  const exportCanvas = document.createElement('canvas');
+  const exportCanvas = document.createElement('canvas') as HTMLCanvasElement & {
+    captureStream?: (frameRate?: number) => MediaStream;
+  };
   exportCanvas.width = STORY_WIDTH;
   exportCanvas.height = STORY_HEIGHT;
   const ctx = exportCanvas.getContext('2d', { alpha: false });

@@ -152,12 +152,20 @@ export const WrappedShareView: React.FC<WrappedShareViewProps> = ({
       const filename = `${getStoryFilenameBase(stats)}.png`;
       const file = new File([blob], filename, { type: 'image/png' });
 
+      const nav =
+        typeof navigator !== 'undefined'
+          ? (navigator as Navigator & {
+              canShare?: (data?: { files?: File[]; title?: string; text?: string }) => boolean;
+              share?: (data?: { files?: File[]; title?: string; text?: string }) => Promise<void>;
+            })
+          : undefined;
+
       if (
-        typeof navigator !== 'undefined' &&
-        typeof navigator.share === 'function' &&
-        (!navigator.canShare || navigator.canShare({ files: [file] }))
+        nav &&
+        typeof nav.share === 'function' &&
+        (!nav.canShare || nav.canShare({ files: [file] }))
       ) {
-        await navigator.share({
+        await nav.share({
           title: `PipVault Wrapped · ${stats.monthYearLabel}`,
           text: `My ${stats.monthName} trading recap on PipVault.`,
           files: [file],
@@ -207,12 +215,20 @@ export const WrappedShareView: React.FC<WrappedShareViewProps> = ({
   const handleShareVideo = useCallback(async () => {
     if (!renderedVideo) return;
     try {
+      const nav =
+        typeof navigator !== 'undefined'
+          ? (navigator as Navigator & {
+              canShare?: (data?: { files?: File[]; title?: string; text?: string }) => boolean;
+              share?: (data?: { files?: File[]; title?: string; text?: string }) => Promise<void>;
+            })
+          : undefined;
+
       if (
-        typeof navigator !== 'undefined' &&
-        typeof navigator.share === 'function' &&
-        (!navigator.canShare || navigator.canShare({ files: [renderedVideo.file] }))
+        nav &&
+        typeof nav.share === 'function' &&
+        (!nav.canShare || nav.canShare({ files: [renderedVideo.file] }))
       ) {
-        await navigator.share({
+        await nav.share({
           title: `PipVault Wrapped · ${stats.monthYearLabel}`,
           text: `My ${stats.monthName} trading recap on PipVault.`,
           files: [renderedVideo.file],

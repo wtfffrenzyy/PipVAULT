@@ -815,9 +815,12 @@ export async function exportTradesToExcel({
     tradesWs.getColumn(idx + 1).width = Math.max(ledgerColumns[idx].minWidth, Math.min(56, width));
   });
 
-  // Trigger clean browser download via writeBuffer -> Blob
+  // Trigger clean browser download via writeBuffer -> Uint8Array -> Blob
   const buffer = await workbook.xlsx.writeBuffer();
-  const blob = new Blob([buffer], {
+  const bytes = new Uint8Array(
+    buffer instanceof ArrayBuffer ? buffer : (buffer as ArrayBuffer)
+  );
+  const blob = new Blob([bytes], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   });
   const filename = `PipVault-Journal-${isoDate}.xlsx`;
