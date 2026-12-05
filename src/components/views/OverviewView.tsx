@@ -1,4 +1,5 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
 import { motion, AnimatePresence } from 'motion/react';
 import {
@@ -27,6 +28,7 @@ import {
   calculateTradingDayStreaks,
   filterTradesForAccount,
 } from '../../utils/calculations';
+import { getTradeScreenshots } from '../../utils/screenshots';
 import { CountUpText } from '../CountUpText';
 import { AnimatedCounter } from '../AnimatedCounter';
 import { SpotlightCard } from '../SpotlightCard';
@@ -38,6 +40,25 @@ import {
   SPRING_SNAPPY,
   EASE_OBSIDIAN,
 } from '../../utils/motionVariants';
+
+const overviewTabVariants = {
+  hidden: { opacity: 0, y: 8 },
+  show: {
+    opacity: 1,
+    y: 0,
+    transition: {
+      duration: 0.2,
+      ease: EASE_OBSIDIAN,
+      staggerChildren: 0.02,
+      delayChildren: 0,
+    },
+  },
+  exit: {
+    opacity: 0,
+    y: -6,
+    transition: { duration: 0.14, ease: EASE_OBSIDIAN },
+  },
+};
 
 interface OverviewViewProps {
   trades: Trade[];
@@ -56,6 +77,7 @@ interface OverviewViewProps {
   onTogglePrivacyMode?: () => void;
   initialTab?: 'overview' | 'screenshots';
   hideFloatingActions?: boolean;
+  resetTabSignal?: number;
   wrappedTrigger?: {
     label: string;
     subLabel: string;
@@ -176,12 +198,23 @@ const OverviewEquityChart = React.memo<OverviewEquityChartProps>(
       ),
       [initialBalance, isPrivacyMode]
     );
+    const safePoints = useMemo(() => {
+      if (Array.isArray(equityPoints) && equityPoints.length > 0) {
+        return equityPoints;
+      }
+      const fallback = Number.isFinite(initialBalance) ? initialBalance : 0;
+      return [
+        { date: 'Start', equity: fallback },
+        { date: 'Now', equity: fallback },
+      ];
+    }, [equityPoints, initialBalance]);
+
     const splitPct = `${Math.round(gradientSplit * 100)}%`;
 
     return (
-      <div className="relative z-10 h-60 sm:h-72 mt-6 pt-4 border-t border-[rgba(255,255,255,0.06)]">
-        <ResponsiveContainer width="100%" height="100%">
-          <AreaChart key={chartKey} data={equityPoints} margin={EQUITY_CHART_MARGIN}>
+      <div className="relative z-10 h-60 min-h-[240px] sm:h-72 sm:min-h-[288px] w-full mt-6 pt-4 border-t border-[rgba(255,255,255,0.06)]">
+        <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={220}>
+          <AreaChart key={chartKey} data={safePoints} margin={EQUITY_CHART_MARGIN}>
             <defs>
               <linearGradient id="equityGradient" x1="0" y1="0" x2="0" y2="1">
                 {isAllLoss ? (
@@ -488,7 +521,7 @@ const RecentExecutionRow = React.memo<RecentExecutionRowProps>(
           </span>
         </td>
         <td className="py-2.5 pl-3 pr-5 text-right">
-          {trade.screenshots.length > 0 ? (
+          {getTradeScreenshots(trade).length > 0 ? (
             <ImageIcon className="w-4 h-4 text-[#94a3b8] group-hover:text-white inline-block transition-colors" />
           ) : (
             <span className="text-[#64748b]">—</span>
@@ -513,6 +546,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
   onTogglePrivacyMode,
   initialTab = 'overview',
   hideFloatingActions = false,
+  resetTabSignal = 0,
   wrappedTrigger,
 }) => {
   const [activeTab, setActiveTab] = useState<'overview' | 'screenshots'>(initialTab);
@@ -523,6 +557,43 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
     url: string;
     trade: Trade;
   } | null>(null);
+
+  const handleSwitchTab = useCallback((nextTab: 'overview' | 'screenshots') => {
+    setSelectedImageModal(null);
+    if (typeof document !== 'undefined') {
+      document.body.style.overflow = '';
+    }
+    setActiveTab(nextTab);
+  }, []);
+
+  useEffect(() => {
+    if (resetTabSignal > 0) {
+      handleSwitchTab('overview');
+    }
+  }, [resetTabSignal, handleSwitchTab]);
+
+  // Ensure lightbox Escape key and body overflow are always cleanly restored
+  useEffect(() => {
+    if (!selectedImageModal) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSelectedImageModal(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow || '';
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [selectedImageModal]);
+
+  useEffect(() => {
+    return () => {
+      if (typeof document !== 'undefined') {
+        document.body.style.overflow = '';
+      }
+    };
+  }, []);
 
   // Strictly isolate trades to the active account (legacy untagged trades map ONLY to primary account)
   const accountTrades = useMemo(
@@ -624,17 +695,12 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
   const isAllLoss = maxEquity <= account.initialBalance && (isPeriodInLoss || periodTrades.length > 0);
   const isAllProfit = minEquity >= account.initialBalance && !isPeriodInLoss;
 
-  // Screenshots across active account
+  // Screenshots across active account (null-safe normalization)
   const allScreenshots = useMemo(
     () =>
-      accountTrades
-        .flatMap((t) =>
-          (t.screenshots || []).map((img) => {
-            const url = typeof img === 'string' ? img : img.url || '';
-            return { url, trade: t };
-          })
-        )
-        .filter((s) => Boolean(s.url)),
+      accountTrades.flatMap((t) =>
+        getTradeScreenshots(t).map((url) => ({ url, trade: t }))
+      ),
     [accountTrades]
   );
 
@@ -698,7 +764,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
         <div className="inline-flex items-center gap-1 bg-white/[0.03] p-1 rounded-xl border border-white/[0.05] w-full sm:w-auto relative">
           <button
             type="button"
-            onClick={() => setActiveTab('overview')}
+            onClick={() => handleSwitchTab('overview')}
             className={`relative flex-1 sm:flex-none flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer z-10 ${
               activeTab === 'overview' ? 'text-[#07080a]' : 'text-[#8B989E] hover:text-[#F8FAFC]'
             }`}
@@ -716,7 +782,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
 
           <button
             type="button"
-            onClick={() => setActiveTab('screenshots')}
+            onClick={() => handleSwitchTab('screenshots')}
             className={`relative flex-1 sm:flex-none flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer z-10 ${
               activeTab === 'screenshots' ? 'text-[#07080a]' : 'text-[#8B989E] hover:text-[#F8FAFC]'
             }`}
@@ -812,10 +878,10 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
         {activeTab === 'overview' ? (
           <motion.div
             key="overview-tab"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.2, ease: EASE_OBSIDIAN }}
+            variants={overviewTabVariants}
+            initial="hidden"
+            animate="show"
+            exit="exit"
             className="space-y-5 sm:space-y-6"
           >
             {/* Hero Performance Centerpiece with Dynamic Ambient Glow */}
@@ -1373,10 +1439,10 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
         ) : (
           <motion.div
             key="screenshots-tab"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.2, ease: EASE_OBSIDIAN }}
+            variants={overviewTabVariants}
+            initial="hidden"
+            animate="show"
+            exit="exit"
             className="space-y-5"
           >
             <div className="flex items-center justify-between">
@@ -1474,72 +1540,76 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
         )}
       </AnimatePresence>
 
-      {/* Image Lightbox Modal */}
-      <AnimatePresence>
-        {selectedImageModal && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setSelectedImageModal(null)}
-            className="fixed inset-0 glass-overlay z-50 flex items-center justify-center p-4"
-          >
-            <motion.div
-              initial={{ scale: 0.96, opacity: 0, y: 10 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.96, opacity: 0, y: 8 }}
-              transition={{ duration: 0.2, ease: EASE_OBSIDIAN }}
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-4xl glass-modal rounded-2xl overflow-hidden flex flex-col max-h-[90vh]"
-            >
-              <div className="p-4 border-b border-[rgba(255,255,255,0.08)] flex items-center justify-between gap-4">
-                <div className="min-w-0">
-                  <h3 className="font-display font-semibold text-white text-base truncate">
-                    {selectedImageModal.trade.instrument} · Execution Chart
-                  </h3>
-                  <p className="text-xs text-[#94a3b8] font-mono tabular-nums mt-0.5 truncate">
-                    {selectedImageModal.trade.date} · {selectedImageModal.trade.setup} ·{' '}
-                    {selectedImageModal.trade.result} (
-                    {isPrivacyMode ? '$••••' : `$${selectedImageModal.trade.netPnL.toFixed(2)}`})
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSelectedImageModal(null)}
-                  className="p-1.5 text-[#94a3b8] hover:text-white rounded-lg hover:bg-white/[0.06] transition-colors cursor-pointer"
+      {/* Image Lightbox Modal (Portal) */}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {selectedImageModal && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onClick={() => setSelectedImageModal(null)}
+                className="fixed inset-0 glass-overlay z-[9998] flex items-center justify-center p-4"
+              >
+                <motion.div
+                  initial={{ scale: 0.96, opacity: 0, y: 10 }}
+                  animate={{ scale: 1, opacity: 1, y: 0 }}
+                  exit={{ scale: 0.96, opacity: 0, y: 8 }}
+                  transition={{ duration: 0.2, ease: EASE_OBSIDIAN }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="w-full max-w-4xl glass-modal rounded-2xl overflow-hidden flex flex-col max-h-[90dvh]"
                 >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
+                  <div className="p-4 border-b border-[rgba(255,255,255,0.08)] flex items-center justify-between gap-4 shrink-0">
+                    <div className="min-w-0">
+                      <h3 className="font-display font-semibold text-white text-base truncate">
+                        {selectedImageModal.trade.instrument} · Execution Chart
+                      </h3>
+                      <p className="text-xs text-[#94a3b8] font-mono tabular-nums mt-0.5 truncate">
+                        {selectedImageModal.trade.date} · {selectedImageModal.trade.setup} ·{' '}
+                        {selectedImageModal.trade.result} (
+                        {isPrivacyMode ? '$••••' : `$${selectedImageModal.trade.netPnL.toFixed(2)}`})
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedImageModal(null)}
+                      className="p-1.5 text-[#94a3b8] hover:text-white rounded-lg hover:bg-white/[0.06] transition-colors cursor-pointer"
+                    >
+                      <X className="w-5 h-5" />
+                    </button>
+                  </div>
 
-              <div className="flex-1 bg-[#07080a] overflow-auto p-4 flex items-center justify-center">
-                <img
-                  src={selectedImageModal.url}
-                  alt="Full Chart"
-                  className="max-w-full max-h-[68vh] object-contain rounded-xl shadow-2xl"
-                />
-              </div>
+                  <div className="flex-1 min-h-0 bg-[#07080a] overflow-auto p-4 flex items-center justify-center">
+                    <img
+                      src={selectedImageModal.url}
+                      alt="Full Chart"
+                      className="max-w-full max-h-[65dvh] object-contain rounded-xl shadow-2xl"
+                    />
+                  </div>
 
-              <div className="p-4 border-t border-[rgba(255,255,255,0.08)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <span className="text-xs text-[#94a3b8] truncate">
-                  {selectedImageModal.trade.whyEntered || 'No trade thesis attached to this execution.'}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const t = selectedImageModal.trade;
-                    setSelectedImageModal(null);
-                    onSelectTrade(t);
-                  }}
-                  className="px-4 py-2 rounded-xl btn-primary-obsidian text-xs cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  Open Trade Details
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
+                  <div className="p-4 border-t border-[rgba(255,255,255,0.08)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
+                    <span className="text-xs text-[#94a3b8] truncate">
+                      {selectedImageModal.trade.whyEntered || 'No trade thesis attached to this execution.'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const t = selectedImageModal.trade;
+                        setSelectedImageModal(null);
+                        onSelectTrade(t);
+                      }}
+                      className="px-4 py-2 rounded-xl btn-primary-obsidian text-xs cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      Open Trade Details
+                    </button>
+                  </div>
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
         )}
-      </AnimatePresence>
 
       {/* Floating Quick Note Action (unmounted during Welcome Screen) */}
       {onAddQuickNote && !hideFloatingActions && (

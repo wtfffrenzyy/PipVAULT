@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { X, CheckCircle2, Image as ImageIcon, Wallet, Clock } from 'lucide-react';
 import { Trade, Account } from '../types';
 import { EASE_OBSIDIAN } from '../utils/motionVariants';
+import { getTradeScreenshots } from '../utils/screenshots';
 
 interface ConfirmTradeModalProps {
   isOpen: boolean;
@@ -185,13 +186,13 @@ export const ConfirmTradeModal: React.FC<ConfirmTradeModalProps> = ({
                     ${trade.riskAmount.toFixed(2)}
                   </span>
                 </div>
-                {trade.screenshots && trade.screenshots.length > 0 && (
+                {getTradeScreenshots(trade).length > 0 && (
                   <div className="flex items-center justify-between text-[11px] text-[#94a3b8] pt-1.5 border-t border-white/[0.06]">
                     <span className="flex items-center gap-1.5">
                       <ImageIcon className="w-3.5 h-3.5 text-[#64748b]" /> Attached Screenshots
                     </span>
                     <span className="font-semibold text-white font-mono">
-                      {trade.screenshots.length}
+                      {getTradeScreenshots(trade).length}
                     </span>
                   </div>
                 )}

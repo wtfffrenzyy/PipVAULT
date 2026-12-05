@@ -19,6 +19,7 @@ import {
 import { Trade } from '../types';
 import { TradeScreenshotGallery } from './TradeScreenshotGallery';
 import { modalBackdropVariants, modalPanelVariants } from '../utils/motionVariants';
+import { getTradeScreenshots } from '../utils/screenshots';
 
 interface TradeDetailModalProps {
   trade: Trade;
@@ -437,9 +438,9 @@ export const TradeDetailModal: React.FC<TradeDetailModalProps> = ({
           <div className="space-y-3 pt-5 border-t border-[rgba(255,255,255,0.07)]">
             <div className="text-xs font-semibold text-[#94a3b8] flex items-center gap-1.5">
               <ImageIcon className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Chart Screenshots · {trade.screenshots?.length || 0}</span>
+              <span>Chart Screenshots · {getTradeScreenshots(trade).length}</span>
             </div>
-            <TradeScreenshotGallery screenshots={trade.screenshots} />
+            <TradeScreenshotGallery trade={trade} />
           </div>
         </div>
       </motion.div>

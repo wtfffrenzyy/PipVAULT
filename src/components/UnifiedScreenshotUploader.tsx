@@ -1,0 +1,329 @@
+import React, { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  Upload,
+  Crop,
+  Maximize2,
+  Trash2,
+  X,
+  Loader2,
+  Image as ImageIcon,
+} from 'lucide-react';
+import { compressScreenshot } from '../utils/compressScreenshot';
+import { estimateDataUrlBytes, formatBytesKB } from '../utils/screenshots';
+import { ScreenshotCropperModal } from './ScreenshotCropperModal';
+
+interface UnifiedScreenshotUploaderProps {
+  screenshots: string[];
+  onChange: (nextScreenshots: string[]) => void;
+  compact?: boolean;
+}
+
+export const UnifiedScreenshotUploader: React.FC<UnifiedScreenshotUploaderProps> = ({
+  screenshots,
+  onChange,
+  compact = false,
+}) => {
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const [isCompressing, setIsCompressing] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+
+  // Cropper modal state (either cropping a brand-new single file or re-cropping an existing index)
+  const [cropperImageUrl, setCropperImageUrl] = useState<string | null>(null);
+  const [cropperTargetIndex, setCropperTargetIndex] = useState<number | null>(null);
+
+  // Full preview lightbox state
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+
+  // Clean up preview keyboard & overflow
+  useEffect(() => {
+    if (!previewUrl) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPreviewUrl(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow || '';
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [previewUrl]);
+
+  const readFileAsDataUrl = (file: File): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          resolve(reader.result);
+        } else {
+          reject(new Error('Invalid file data'));
+        }
+      };
+      reader.onerror = () => reject(new Error('Failed to read image file'));
+      reader.readAsDataURL(file);
+    });
+
+  const handleFiles = async (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    const imageFiles = Array.from(fileList).filter((f) =>
+      f.type.startsWith('image/')
+    );
+    if (imageFiles.length === 0) {
+      setUploadError('Please select valid image files (PNG, JPG, WebP).');
+      return;
+    }
+
+    setUploadError(null);
+
+    // Single file -> open the viewport-locked cropper directly (both Crop & Save and Use Full Image compress to <= 60 KB)
+    if (imageFiles.length === 1) {
+      try {
+        const rawUrl = await readFileAsDataUrl(imageFiles[0]);
+        setCropperTargetIndex(null);
+        setCropperImageUrl(rawUrl);
+      } catch {
+        setUploadError('Could not read the selected image.');
+      }
+      return;
+    }
+
+    // Multiple files -> compress all automatically to <= 60 KB WebP in sequence
+    setIsCompressing(true);
+    try {
+      const compressedUrls: string[] = [];
+      for (const file of imageFiles) {
+        const result = await compressScreenshot(file);
+        compressedUrls.push(result.dataUrl);
+      }
+      onChange([...screenshots, ...compressedUrls]);
+    } catch (err) {
+      console.error('Multi-screenshot compression failed:', err);
+      setUploadError('One or more screenshots could not be compressed.');
+    } finally {
+      setIsCompressing(false);
+    }
+  };
+
+  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    void handleFiles(e.target.files);
+    // Reset input value so selecting the same file again still triggers onChange
+    e.target.value = '';
+  };
+
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+    void handleFiles(e.dataTransfer.files);
+  };
+
+  const handleRemove = (index: number) => {
+    onChange(screenshots.filter((_, i) => i !== index));
+  };
+
+  const handleOpenCropExisting = (index: number) => {
+    const url = screenshots[index];
+    if (!url) return;
+    setCropperTargetIndex(index);
+    setCropperImageUrl(url);
+  };
+
+  const handleCropConfirm = (compressed: { dataUrl: string }) => {
+    if (cropperTargetIndex !== null) {
+      onChange(
+        screenshots.map((url, idx) =>
+          idx === cropperTargetIndex ? compressed.dataUrl : url
+        )
+      );
+    } else {
+      onChange([...screenshots, compressed.dataUrl]);
+    }
+    setCropperImageUrl(null);
+    setCropperTargetIndex(null);
+  };
+
+  return (
+    <div className="space-y-3">
+      {/* Hidden Unified File Input */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        multiple
+        onChange={handleInputChange}
+        className="hidden"
+      />
+
+      {/* Single Unified Upload Screenshots Dropzone */}
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={() => !isCompressing && fileInputRef.current?.click()}
+        onKeyDown={(e) => {
+          if ((e.key === 'Enter' || e.key === ' ') && !isCompressing) {
+            e.preventDefault();
+            fileInputRef.current?.click();
+          }
+        }}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setIsDragging(true);
+        }}
+        onDragLeave={() => setIsDragging(false)}
+        onDrop={handleDrop}
+        className={`rounded-2xl border border-dashed transition-colors cursor-pointer flex items-center justify-center text-center ${
+          compact ? 'px-3.5 py-3 gap-2.5' : 'px-5 py-6 flex-col gap-1.5'
+        } ${
+          isDragging
+            ? 'border-emerald-400 bg-emerald-500/10'
+            : 'border-white/[0.12] hover:border-emerald-500/40 bg-white/[0.02] hover:bg-white/[0.04]'
+        }`}
+      >
+        {isCompressing ? (
+          <div className="flex items-center gap-2 text-xs font-semibold text-emerald-400">
+            <Loader2 className="w-4 h-4 animate-spin" />
+            <span>Compressing screenshots…</span>
+          </div>
+        ) : compact ? (
+          <>
+            <Upload className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span className="text-xs font-semibold text-[#F8FAFC]">
+              Upload Screenshots
+            </span>
+            <span className="text-[11px] text-[#8B989E] ml-auto font-mono">
+              {screenshots.length > 0 ? `${screenshots.length} added` : 'Auto ≤ 60 KB'}
+            </span>
+          </>
+        ) : (
+          <>
+            <div className="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-center mb-1">
+              <Upload className="w-4 h-4 text-emerald-400" />
+            </div>
+            <span className="text-xs sm:text-sm font-semibold text-[#F8FAFC]">
+              Upload Screenshots
+            </span>
+            <span className="text-[11px] text-[#8B989E]">
+              Drop or click to attach one or multiple charts · Auto-compressed WebP ≤ 60 KB
+            </span>
+          </>
+        )}
+      </div>
+
+      {uploadError && (
+        <p className="text-[11px] text-red-400 font-medium">{uploadError}</p>
+      )}
+
+      {/* Responsive Thumbnail Grid */}
+      {screenshots.length > 0 && (
+        <div
+          className={`grid gap-3 ${
+            compact
+              ? 'grid-cols-2 sm:grid-cols-3'
+              : 'grid-cols-1 sm:grid-cols-2 md:grid-cols-3'
+          }`}
+        >
+          {screenshots.map((url, idx) => {
+            const bytes = estimateDataUrlBytes(url);
+            const sizeLabel = formatBytesKB(bytes);
+
+            return (
+              <div
+                key={`${idx}_${url.slice(-24)}`}
+                className="group relative rounded-xl bg-[#0a0a0b] border border-white/[0.08] overflow-hidden aspect-[16/10] flex items-center justify-center shadow-sm"
+              >
+                <img
+                  src={url}
+                  alt={`Screenshot ${idx + 1}`}
+                  className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                />
+
+                {/* Subtle Compressed Size Badge */}
+                {sizeLabel && (
+                  <div className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-md bg-black/75 text-white preserve-white font-mono text-[10px] font-semibold backdrop-blur-sm border border-white/10">
+                    {sizeLabel}
+                  </div>
+                )}
+
+                {/* Quick Action Icons (Visible on hover on desktop, always accessible on touch via subtle bottom bar) */}
+                <div className="absolute inset-x-0 bottom-0 p-2 bg-gradient-to-t from-black/85 via-black/55 to-transparent flex items-center justify-end gap-1.5 z-20 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                  <button
+                    type="button"
+                    onClick={() => handleOpenCropExisting(idx)}
+                    className="p-1.5 rounded-lg bg-black/75 hover:bg-emerald-500 text-white preserve-white border border-white/15 transition-colors cursor-pointer"
+                    title="Crop screenshot"
+                    aria-label={`Crop screenshot ${idx + 1}`}
+                  >
+                    <Crop className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewUrl(url)}
+                    className="p-1.5 rounded-lg bg-black/75 hover:bg-white/25 text-white preserve-white border border-white/15 transition-colors cursor-pointer"
+                    title="Full preview"
+                    aria-label={`Preview screenshot ${idx + 1}`}
+                  >
+                    <Maximize2 className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleRemove(idx)}
+                    className="p-1.5 rounded-lg bg-red-500/85 hover:bg-red-500 text-white preserve-white border border-red-400/30 transition-colors cursor-pointer"
+                    title="Remove screenshot"
+                    aria-label={`Remove screenshot ${idx + 1}`}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Viewport-Locked Cropper Modal */}
+      <ScreenshotCropperModal
+        isOpen={Boolean(cropperImageUrl)}
+        imageUrl={cropperImageUrl}
+        onCancel={() => {
+          setCropperImageUrl(null);
+          setCropperTargetIndex(null);
+        }}
+        onConfirm={handleCropConfirm}
+      />
+
+      {/* Full Preview Lightbox */}
+      {previewUrl &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            onClick={() => setPreviewUrl(null)}
+            className="fixed inset-0 z-[9998] bg-black/85 backdrop-blur-sm flex items-center justify-center p-4"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="relative max-w-5xl max-h-[90dvh] flex flex-col items-center"
+            >
+              <button
+                type="button"
+                onClick={() => setPreviewUrl(null)}
+                aria-label="Close preview"
+                className="self-end mb-2 p-2 rounded-xl bg-black/70 hover:bg-red-500 text-white preserve-white border border-white/15 transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+              <img
+                src={previewUrl}
+                alt="Full screenshot preview"
+                className="max-w-full max-h-[82dvh] object-contain rounded-xl border border-white/10 shadow-2xl bg-black"
+              />
+            </div>
+          </div>,
+          document.body
+        )}
+    </div>
+  );
+};

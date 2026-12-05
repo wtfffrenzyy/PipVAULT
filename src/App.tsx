@@ -105,8 +105,18 @@ export default function App() {
   const isWrappedOpenRef = useRef(isWrappedOpen);
   isWrappedOpenRef.current = isWrappedOpen;
 
+  const [overviewResetTick, setOverviewResetTick] = useState(0);
+
   // View navigation handler with browser history support
   const handleNavigateView = useCallback((newView: ActiveView, replace = false) => {
+    if (newView === 'overview' && activeViewRef.current === 'overview') {
+      if (selectedTradeRef.current) setSelectedTrade(null);
+      if (typeof document !== 'undefined') {
+        document.body.style.overflow = '';
+      }
+      setOverviewResetTick((t) => t + 1);
+      return;
+    }
     if (newView === activeViewRef.current) return;
 
     // Close transient modals/drawers when navigating views
@@ -115,6 +125,9 @@ export default function App() {
     if (isAuthModalOpenRef.current) setIsAuthModalOpen(false);
     if (isAboutModalOpenRef.current) setIsAboutModalOpen(false);
     if (isMobileSidebarOpenRef.current) setIsMobileSidebarOpen(false);
+    if (typeof document !== 'undefined') {
+      document.body.style.overflow = '';
+    }
 
     if (replace) {
       window.history.replaceState({ view: newView }, '', `#${newView}`);
@@ -881,6 +894,7 @@ export default function App() {
                   onNavigateTrades={() => handleNavigateView('trades')}
                   hideFloatingActions={showWelcomeSplash || isWrappedOpen}
                   wrappedTrigger={wrappedTrigger}
+                  resetTabSignal={overviewResetTick}
                 />
               )}
 

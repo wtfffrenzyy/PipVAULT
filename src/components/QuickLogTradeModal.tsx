@@ -11,6 +11,7 @@ import {
   getInstrumentOption,
   inferInstrumentAssetClass,
 } from '../utils/instruments';
+import { UnifiedScreenshotUploader } from './UnifiedScreenshotUploader';
 
 interface QuickLogTradeModalProps {
   isOpen: boolean;
@@ -42,6 +43,7 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
   const [setup, setSetup] = useState(setups[0]?.name || 'General Setup');
   const [session, setSession] = useState<SessionName>('New York');
   const [notes, setNotes] = useState('');
+  const [screenshots, setScreenshots] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -153,7 +155,7 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
         focus: 4,
       },
       mistakes: [],
-      screenshots: [],
+      screenshots,
       tags: ['#quick-log'],
       createdAt: now.toISOString(),
       updatedAt: now.toISOString(),
@@ -164,6 +166,7 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
     setEntryInput('');
     setExitInput('');
     setNotes('');
+    setScreenshots([]);
     setError(null);
     onClose();
   };
@@ -403,6 +406,17 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="Clean liquidity sweep on M15, held to TP..."
                   className="w-full rounded-xl bg-white/[0.03] border border-white/[0.08] focus:border-emerald-500/40 px-3 py-2 text-xs text-white placeholder-[#64748b] focus:outline-none resize-none"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-medium text-[#94a3b8] block">
+                  Screenshots <span className="text-[#64748b]">(Optional)</span>
+                </label>
+                <UnifiedScreenshotUploader
+                  screenshots={screenshots}
+                  onChange={setScreenshots}
+                  compact
                 />
               </div>
 

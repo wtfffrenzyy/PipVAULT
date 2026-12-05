@@ -1963,20 +1963,13 @@ export class LocalRepository {
 
   public async uploadScreenshotImage(
     tradeId: string,
-    base64Url: string,
-    tag: 'Before Entry' | 'Entry' | 'During' | 'Exit'
+    base64Url: string
   ): Promise<string> {
     const trade = this.trades.find((t) => t.id === tradeId);
-    const screenshotMeta = {
-      id: `ss_${Date.now()}`,
-      url: base64Url,
-      tag,
-      createdAt: new Date().toISOString(),
-    };
 
     if (trade) {
-      if (!trade.screenshots) trade.screenshots = [];
-      trade.screenshots.push(screenshotMeta);
+      if (!Array.isArray(trade.screenshots)) trade.screenshots = [];
+      trade.screenshots.push(base64Url);
       this.updateTrade(trade);
     }
 

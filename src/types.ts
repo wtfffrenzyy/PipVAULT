@@ -9,12 +9,12 @@ export type SyncStatus = 'synced' | 'pending' | 'syncing' | 'error' | 'offline';
 export interface ScreenshotMeta {
   id: string;
   url: string; // Local Data URL or image URL
-  tag: 'Before Entry' | 'Entry' | 'During' | 'Exit';
+  tag?: 'Before Entry' | 'Entry' | 'During' | 'Exit' | string;
   caption?: string;
   createdAt?: string;
 }
 
-export type TradeScreenshot = ScreenshotMeta;
+export type TradeScreenshot = string | ScreenshotMeta;
 
 export interface TradePsychology {
   confidence: number; // 1-5
@@ -56,7 +56,7 @@ export interface Trade {
   whyEntered?: string;
   whatHappened?: string;
   lessonLearned?: string;
-  screenshots: ScreenshotMeta[];
+  screenshots: TradeScreenshot[];
   psychology: TradePsychology;
   mistakes: string[]; // e.g. ["FOMO", "Oversizing", "Early Exit", "Rule Break"]
   tags?: string[]; // e.g. ["#market-volatile", "#session-london"]

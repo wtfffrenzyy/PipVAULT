@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
-import { Plus, Calculator, Upload, Image as ImageIcon, CheckCircle2, AlertTriangle, ArrowRight, ShieldCheck, Crop, Edit3, Trash2, ShieldAlert, LogIn, Tag, Hash, X } from 'lucide-react';
+import { Plus, Calculator, CheckCircle2, AlertTriangle, ArrowRight, ShieldCheck, ShieldAlert, LogIn, Tag, Hash, X } from 'lucide-react';
 import { Trade, AssetClass, TradeDirection, SessionName, TimeFrame, Account, TradingPlan, Setup } from '../../types';
 import { generateUUID } from '../../utils/uuid';
-import { ScreenshotAnnotator } from '../ScreenshotAnnotator';
+import { UnifiedScreenshotUploader } from '../UnifiedScreenshotUploader';
 import { AccountRequiredModal } from '../AccountRequiredModal';
 import { ConfirmTradeModal } from '../ConfirmTradeModal';
 import { InstrumentSelect } from '../InstrumentSelect';
@@ -127,11 +127,8 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
     }
   }, [setups, setup]);
 
-  // Screenshots state
-  const [screenshots, setScreenshots] = useState<{ id: string; url: string; tag: 'Before Entry' | 'Entry' | 'During' | 'Exit' }[]>([]);
-  const [annotatingImageUrl, setAnnotatingImageUrl] = useState<string | null>(null);
-  const [editingScreenshotId, setEditingScreenshotId] = useState<string | null>(null);
-  const [annotatorInitialMode, setAnnotatorInitialMode] = useState<'draw' | 'crop'>('draw');
+  // Unified Screenshots state (compressed WebP/JPEG data URLs <= 60 KB)
+  const [screenshots, setScreenshots] = useState<string[]>([]);
 
   // Parse Numbers Safely
   const entryNum = typeof entry === 'number' && !isNaN(entry) ? entry : 0;
@@ -169,59 +166,6 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
 
   // Trading Plan Validation
   const isRiskViolation = riskPercent > plan.maxRiskPerTradePercent;
-
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>, mode: 'draw' | 'crop' = 'draw') => {
-    if (e.target.files && e.target.files[0]) {
-      const file = e.target.files[0];
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        if (event.target?.result) {
-          const url = event.target.result as string;
-          setEditingScreenshotId(null);
-          setAnnotatorInitialMode(mode);
-          setAnnotatingImageUrl(url);
-        }
-      };
-      reader.readAsDataURL(file);
-    }
-  };
-
-  const handleStartCrop = (id: string, url: string) => {
-    setEditingScreenshotId(id);
-    setAnnotatorInitialMode('crop');
-    setAnnotatingImageUrl(url);
-  };
-
-  const handleStartAnnotate = (id: string, url: string) => {
-    setEditingScreenshotId(id);
-    setAnnotatorInitialMode('draw');
-    setAnnotatingImageUrl(url);
-  };
-
-  const handleDeleteScreenshot = (id: string) => {
-    setScreenshots((prev) => prev.filter((s) => s.id !== id));
-  };
-
-  const handleSaveAnnotatedImage = (base64: string) => {
-    if (editingScreenshotId) {
-      // Update existing screenshot
-      setScreenshots((prev) =>
-        prev.map((ss) => (ss.id === editingScreenshotId ? { ...ss, url: base64 } : ss))
-      );
-    } else {
-      // Append new screenshot
-      setScreenshots((prev) => [
-        ...prev,
-        {
-          id: `ss_${Date.now()}`,
-          url: base64,
-          tag: prev.length === 0 ? 'Before Entry' : prev.length === 1 ? 'Entry' : 'Exit',
-        },
-      ]);
-    }
-    setAnnotatingImageUrl(null);
-    setEditingScreenshotId(null);
-  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -266,12 +210,7 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
       whyEntered,
       whatHappened,
       lessonLearned,
-      screenshots: screenshots.map((s) => ({
-        id: s.id,
-        url: s.url,
-        tag: s.tag,
-        createdAt: new Date().toISOString(),
-      })),
+      screenshots,
       psychology: {
         confidence,
         fomo: mistakes.includes('FOMO'),
@@ -340,19 +279,6 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
           }
         }}
       />
-
-      {/* Canvas Annotator Overlay */}
-      {annotatingImageUrl && (
-        <ScreenshotAnnotator
-          imageUrl={annotatingImageUrl}
-          initialMode={annotatorInitialMode}
-          onSaveAnnotatedImage={handleSaveAnnotatedImage}
-          onCancel={() => {
-            setAnnotatingImageUrl(null);
-            setEditingScreenshotId(null);
-          }}
-        />
-      )}
 
       {/* Account Notice Banner if not logged in or no accounts */}
       {(!isLoggedIn || accounts.length === 0) && (
@@ -788,136 +714,24 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
               </div>
             </motion.div>
 
-            {/* Form Section 3: Screenshots */}
+            {/* Form Section 3: Unified Screenshots */}
             <motion.div
               variants={itemVariants}
               className="glass-card rounded-2xl p-4 sm:p-6 space-y-4"
             >
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <div className="text-[11px] font-bold text-[#8B989E] uppercase tracking-wider">3. Trade Screenshots & Chart Phasing</div>
-                  <div className="text-[11px] text-[#8B989E] mt-0.5">Attach your Before Entry, Entry, and Exit chart setups</div>
+              <div>
+                <div className="text-[11px] font-bold text-[#8B989E] uppercase tracking-wider">
+                  3. Trade Screenshots
                 </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <label className="cursor-pointer px-3 py-1.5 rounded-xl bg-white/[0.025] hover:bg-white/[0.05] border border-white/[0.05] text-[#F8FAFC] text-xs font-semibold transition-all flex items-center gap-1.5 active:scale-95">
-                    <Upload className="w-3.5 h-3.5 text-[#8B989E]" />
-                    <span>Upload Chart</span>
-                    <input type="file" accept="image/*" onChange={(e) => handleFileUpload(e, 'draw')} className="hidden" />
-                  </label>
+                <div className="text-[11px] text-[#8B989E] mt-0.5">
+                  Upload one or multiple chart screenshots (auto-compressed for crisp, fast storage)
                 </div>
               </div>
 
-              {/* Uploaded Screenshots Grid Matching Layout */}
-              {screenshots.length > 0 ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5">
-                  {screenshots.map((ss) => (
-                    <div
-                      key={ss.id}
-                      className="group relative rounded-2xl sm:rounded-3xl bg-[#0a0a0b] border border-[rgba(255,255,255,0.08)] shadow-lg overflow-hidden aspect-[16/10] sm:aspect-[4/3] flex items-center justify-center transition-all hover:border-[rgba(255,255,255,0.2)]"
-                    >
-                      {/* Image */}
-                      <img src={ss.url} alt={ss.tag} className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105" />
-
-                      {/* Vignette Overlay */}
-                      <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-transparent to-black/70 pointer-events-none" />
-
-                      {/* Pill Badge at Top-Left with Phase Selector */}
-                      <div className="absolute top-3 left-3 z-10">
-                        <select
-                          value={ss.tag}
-                          onChange={(e) => {
-                            const newTag = e.target.value as 'Before Entry' | 'Entry' | 'During' | 'Exit';
-                            setScreenshots((prev) => prev.map((s) => (s.id === ss.id ? { ...s, tag: newTag } : s)));
-                          }}
-                          className="px-2.5 py-1 bg-black/90 text-white font-bold text-xs rounded-xl shadow-lg border border-[rgba(255,255,255,0.15)] backdrop-blur-md focus:outline-none cursor-pointer hover:bg-black transition-colors"
-                        >
-                          <option value="Before Entry">Before Entry</option>
-                          <option value="Entry">Entry</option>
-                          <option value="Exit">Exit</option>
-                          <option value="During">During / Mgmt</option>
-                        </select>
-                      </div>
-
-                      {/* Action Overlays on Hover */}
-                      <div className="absolute inset-0 bg-black/70 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2 p-2 z-20">
-                        <button
-                          type="button"
-                          onClick={() => handleStartCrop(ss.id, ss.url)}
-                          className="px-3 py-1.5 rounded-xl bg-[#1f1f23] hover:bg-[#26262b] text-white text-xs font-semibold flex items-center gap-1 shadow-lg transition-transform hover:scale-105 border border-[rgba(255,255,255,0.1)]"
-                          title="Crop this screenshot"
-                        >
-                          <Crop className="w-3.5 h-3.5" />
-                          <span>Crop</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleStartAnnotate(ss.id, ss.url)}
-                          className="px-3 py-1.5 rounded-xl bg-[#1f1f23] hover:bg-[#26262b] text-white text-xs font-semibold flex items-center gap-1 shadow-lg border border-[rgba(255,255,255,0.1)] transition-transform hover:scale-105"
-                          title="Draw & Annotate"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                          <span>Draw</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteScreenshot(ss.id)}
-                          className="p-2 rounded-xl bg-[#ef4444] hover:bg-red-600 text-white text-xs font-semibold shadow-lg transition-transform hover:scale-105"
-                          title="Delete screenshot"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  {['Before Entry', 'Entry', 'Exit'].map((phaseTag, pIdx) => (
-                    <label
-                      key={phaseTag}
-                      className="group cursor-pointer rounded-2xl sm:rounded-3xl border border-dashed border-white/[0.1] hover:border-emerald-500/30 bg-white/[0.025] p-6 flex flex-col items-center justify-center text-center transition-all hover:bg-white/[0.04] aspect-[16/10] sm:aspect-[4/3] relative"
-                    >
-                      <div className="absolute top-3 left-3">
-                        <span className="px-2.5 py-0.5 rounded-lg bg-black/60 text-[#f5f5f5] text-[11px] font-bold border border-[rgba(255,255,255,0.1)]">
-                          {phaseTag}
-                        </span>
-                      </div>
-                      <span className="text-xs font-bold text-[#f5f5f5]">
-                        Upload {phaseTag}
-                      </span>
-                      <span className="text-[10px] text-[#9ca3af] mt-0.5">Click to browse or drop image</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={(e) => {
-                          if (e.target.files && e.target.files[0]) {
-                            const file = e.target.files[0];
-                            const reader = new FileReader();
-                            reader.onload = (event) => {
-                              if (event.target?.result) {
-                                const url = event.target.result as string;
-                                setScreenshots((prev) => [
-                                  ...prev,
-                                  {
-                                    id: `ss_${Date.now()}_${pIdx}`,
-                                    url,
-                                    tag: phaseTag as 'Before Entry' | 'Entry' | 'During' | 'Exit',
-                                  },
-                                ]);
-                              }
-                            };
-                            reader.readAsDataURL(file);
-                          }
-                        }}
-                        className="hidden"
-                      />
-                    </label>
-                  ))}
-                </div>
-              )}
+              <UnifiedScreenshotUploader
+                screenshots={screenshots}
+                onChange={setScreenshots}
+              />
             </motion.div>
           </div>
 

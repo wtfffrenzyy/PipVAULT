@@ -356,13 +356,29 @@ export async function saveUserWorkspaceToFirestore(uid: string, workspaceData: P
 
     // Stay safely below Firestore's 1 MB document limit if large inline screenshots exist
     if (JSON.stringify(payload).length > 900_000) {
+      // First pass: drop only oversized (> 90 KB) uncompressed legacy inline data URLs
       tradesToPersist = tradesToPersist.map((t: any) => ({
         ...t,
-        screenshots: (t.screenshots || []).filter(
-          (s: any) => typeof s === 'object' && s?.url && !String(s.url).startsWith('data:')
-        ),
+        screenshots: (Array.isArray(t.screenshots) ? t.screenshots : []).filter((s: any) => {
+          const url = typeof s === 'string' ? s : s?.url;
+          if (typeof url !== 'string' || !url) return false;
+          if (!url.startsWith('data:')) return true;
+          return url.length <= 125_000;
+        }),
       }));
       payload = buildPayload(tradesToPersist);
+
+      // Second pass if still > 900 KB: keep remote URLs only so sync never fails
+      if (JSON.stringify(payload).length > 900_000) {
+        tradesToPersist = tradesToPersist.map((t: any) => ({
+          ...t,
+          screenshots: (Array.isArray(t.screenshots) ? t.screenshots : []).filter((s: any) => {
+            const url = typeof s === 'string' ? s : s?.url;
+            return typeof url === 'string' && url && !url.startsWith('data:');
+          }),
+        }));
+        payload = buildPayload(tradesToPersist);
+      }
     }
 
     await setDoc(workspaceRef, payload, { merge: true });
