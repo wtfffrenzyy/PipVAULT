@@ -40,8 +40,13 @@ import {
   cancelScheduledAccountDeletion,
   purgeAllUserFirestoreData,
   extractMillisFromTimestamp,
+  deleteFirebaseStorageUrls,
+  hardDeleteSubcollectionDocs,
+  hardDeleteAccountSubcollectionDocs,
+  UserWorkspaceData,
 } from './firebase';
 import { exportTradesToCSV } from '../utils/csvExport';
+import { getTradeScreenshots } from '../utils/screenshots';
 import type { Unsubscribe } from 'firebase/firestore';
 
 export interface AccountPurgeState {
@@ -98,6 +103,8 @@ export class LocalRepository {
   private firestoreSyncDebounceTimer: ReturnType<typeof setTimeout> | null = null;
   private unsubscribeWorkspaceSnapshot: Unsubscribe | null = null;
   private lastLocalWriteIso = '';
+  private isWorkspaceInitialized = false;
+  private isPersistingHardMutation = false;
   private lastAuthError: { code?: string; message?: string } | null = null;
   private accountPurgeState: AccountPurgeState | null = null;
   private pendingRestoreNotice: string | null = null;
@@ -236,6 +243,98 @@ export class LocalRepository {
     }
   }
 
+  private applyAuthoritativeCloudWorkspace(cloudData: UserWorkspaceData, uid?: string): boolean {
+    const prevSnapshot = JSON.stringify({
+      trades: this.trades,
+      accounts: this.accounts,
+      setups: this.setups,
+      goals: this.goals,
+      psychLogs: this.psychLogs,
+      journals: this.journals,
+      plan: this.plan,
+    });
+
+    const previousActiveId = this.accounts.find((a) => a.active)?.id;
+    const incomingAccounts: Account[] = Array.isArray(cloudData.accounts)
+      ? cloudData.accounts.filter((a): a is Account => Boolean(a && a.id))
+      : [];
+
+    if (incomingAccounts.length > 0) {
+      const hasPrevActive =
+        Boolean(previousActiveId) && incomingAccounts.some((a) => a.id === previousActiveId);
+      const hasIncomingActive = incomingAccounts.some((a) => a.active);
+      this.accounts = incomingAccounts.map((a, idx) => ({
+        ...a,
+        active: hasPrevActive
+          ? a.id === previousActiveId
+          : hasIncomingActive
+          ? Boolean(a.active)
+          : idx === 0,
+      }));
+    } else {
+      this.accounts = [];
+    }
+
+    this.trades = Array.isArray(cloudData.trades)
+      ? cloudData.trades.filter((t): t is Trade => Boolean(t && t.id && !t.deleted))
+      : [];
+    this.setups = Array.isArray(cloudData.setups)
+      ? cloudData.setups.filter((s): s is Setup => Boolean(s && s.id))
+      : [];
+    this.goals = Array.isArray(cloudData.goals)
+      ? cloudData.goals.filter((g): g is Goal => Boolean(g && g.id))
+      : [];
+    this.psychLogs = Array.isArray(cloudData.psychLogs)
+      ? cloudData.psychLogs.filter((p): p is PsychologyLog => Boolean(p && p.id))
+      : [];
+    this.journals = Array.isArray(cloudData.journals)
+      ? cloudData.journals.filter((j): j is JournalEntry => Boolean(j && j.id))
+      : [];
+    if (cloudData.plan && typeof cloudData.plan === 'object') {
+      this.plan = {
+        ...sampleTradingPlan,
+        ...cloudData.plan,
+        riskRules: Array.isArray(cloudData.plan.riskRules) ? cloudData.plan.riskRules : [],
+        allowedSessions: Array.isArray(cloudData.plan.allowedSessions)
+          ? cloudData.plan.allowedSessions
+          : sampleTradingPlan.allowedSessions,
+        allowedSetups: Array.isArray(cloudData.plan.allowedSetups)
+          ? cloudData.plan.allowedSetups
+          : [],
+      };
+    }
+
+    this.isWorkspaceInitialized = true;
+
+    if (typeof cloudData.metadata?.privacyMode === 'boolean') {
+      this.metadata.privacyMode = cloudData.metadata.privacyMode;
+      if (uid) {
+        try {
+          localStorage.setItem(
+            getUserPrivacyKey(uid),
+            cloudData.metadata.privacyMode ? '1' : '0'
+          );
+        } catch {
+          // ignore
+        }
+      }
+    }
+
+    this.recalculateAccountBalances();
+
+    const nextSnapshot = JSON.stringify({
+      trades: this.trades,
+      accounts: this.accounts,
+      setups: this.setups,
+      goals: this.goals,
+      psychLogs: this.psychLogs,
+      journals: this.journals,
+      plan: this.plan,
+    });
+
+    return prevSnapshot !== nextSnapshot;
+  }
+
   private attachWorkspaceListener(uid: string) {
     this.detachWorkspaceListener();
     if (!isFirebaseConfigured) return;
@@ -244,6 +343,8 @@ export class LocalRepository {
       uid,
       (cloudData) => {
         if (!cloudData || this.currentUid !== uid || this.metadata.isGuest) return;
+        // Skip snapshots while an explicit hard-delete / mutation write is actively in flight
+        if (this.isPersistingHardMutation) return;
         // Ignore echo snapshots triggered by our own recent write
         if (
           cloudData.updatedAt &&
@@ -252,37 +353,8 @@ export class LocalRepository {
         ) {
           return;
         }
-        const hasCloudPayload =
-          Boolean(cloudData.trades?.length) ||
-          Boolean(cloudData.accounts?.length) ||
-          Boolean(cloudData.setups?.length) ||
-          Boolean(cloudData.goals?.length) ||
-          Boolean(cloudData.psychLogs?.length) ||
-          Boolean(cloudData.journals?.length);
 
-        if (!hasCloudPayload) return;
-
-        const { changesDetected } = this.mergeBackendEntities({
-          trades: cloudData.trades,
-          accounts: cloudData.accounts,
-          setups: cloudData.setups,
-          plan: cloudData.plan,
-          goals: cloudData.goals,
-          psychLogs: cloudData.psychLogs,
-          journals: cloudData.journals,
-        });
-
-        if (typeof cloudData.metadata?.privacyMode === 'boolean') {
-          this.metadata.privacyMode = cloudData.metadata.privacyMode;
-          try {
-            localStorage.setItem(
-              getUserPrivacyKey(uid),
-              cloudData.metadata.privacyMode ? '1' : '0'
-            );
-          } catch {
-            // ignore
-          }
-        }
+        const changesDetected = this.applyAuthoritativeCloudWorkspace(cloudData, uid);
 
         const wasOffline = this.syncState !== 'synced';
         if (wasOffline) {
@@ -311,6 +383,56 @@ export class LocalRepository {
     );
   }
 
+  private buildCloudMetadataPayload(uid: string, syncedAt: string) {
+    return {
+      uid,
+      userEmail: this.metadata.userEmail || '',
+      userName: this.metadata.userName || 'Trader',
+      userAvatar: this.metadata.userAvatar || '',
+      lastSyncedAt: syncedAt,
+      isLoggedIn: true,
+      isGuest: false,
+      syncEnabled: true,
+      privacyMode: Boolean(this.metadata.privacyMode),
+    };
+  }
+
+  private async flushWorkspaceToFirestoreImmediate(): Promise<void> {
+    if (!isFirebaseConfigured || !this.currentUid || !this.metadata.isLoggedIn || this.metadata.isGuest) {
+      return;
+    }
+
+    if (this.firestoreSyncDebounceTimer) {
+      clearTimeout(this.firestoreSyncDebounceTimer);
+      this.firestoreSyncDebounceTimer = null;
+    }
+
+    const syncedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const writeIso = new Date().toISOString();
+    this.lastLocalWriteIso = writeIso;
+
+    await saveUserWorkspaceToFirestore(
+      this.currentUid,
+      {
+        trades: this.trades,
+        accounts: this.accounts,
+        setups: this.setups,
+        plan: this.plan,
+        goals: this.goals,
+        psychLogs: this.psychLogs,
+        journals: this.journals,
+        initialized: true,
+        metadata: this.buildCloudMetadataPayload(this.currentUid, syncedAt),
+      },
+      { updatedAt: writeIso }
+    );
+
+    this.isWorkspaceInitialized = true;
+    this.hasPendingUnsyncedChanges = false;
+    this.metadata.lastSyncedAt = syncedAt;
+    this.syncState = 'synced';
+  }
+
   private scheduleFirestoreSync(immediate = false) {
     if (!isFirebaseConfigured || !this.currentUid || !this.metadata.isLoggedIn || this.metadata.isGuest) {
       return;
@@ -327,31 +449,8 @@ export class LocalRepository {
       this.syncState = 'syncing';
       this.notify();
       try {
-        const syncedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        this.lastLocalWriteIso = new Date().toISOString();
-        await saveUserWorkspaceToFirestore(this.currentUid, {
-          trades: this.trades,
-          accounts: this.accounts,
-          setups: this.setups,
-          plan: this.plan,
-          goals: this.goals,
-          psychLogs: this.psychLogs,
-          journals: this.journals,
-          metadata: {
-            uid: this.currentUid,
-            userEmail: this.metadata.userEmail || '',
-            userName: this.metadata.userName || 'Trader',
-            userAvatar: this.metadata.userAvatar || '',
-            lastSyncedAt: syncedAt,
-            isLoggedIn: true,
-            isGuest: false,
-            syncEnabled: true,
-            privacyMode: Boolean(this.metadata.privacyMode),
-          },
-        });
-        this.hasPendingUnsyncedChanges = false;
-        this.metadata.lastSyncedAt = syncedAt;
-        this.syncState = 'synced';
+        await this.flushWorkspaceToFirestoreImmediate();
+        this.saveToLocalOnly();
         this.notify();
       } catch (e) {
         console.warn('[Firestore] Background workspace sync deferred:', e);
@@ -466,15 +565,12 @@ export class LocalRepository {
       }
 
       this.currentUid = cachedUid;
-      this.trades = Array.isArray(localUserData?.trades) ? localUserData.trades : [];
-      this.accounts =
-        Array.isArray(localUserData?.accounts) && localUserData.accounts.length > 0
-          ? localUserData.accounts
-          : [createDefaultPrimaryAccount()];
-      this.setups =
-        Array.isArray(localUserData?.setups) && localUserData.setups.length > 0
-          ? localUserData.setups
-          : createStarterSetups();
+      this.isWorkspaceInitialized = Boolean(localUserData?.initialized || localUserData);
+      this.trades = Array.isArray(localUserData?.trades)
+        ? localUserData.trades.filter((t: Trade) => t && !t.deleted)
+        : [];
+      this.accounts = Array.isArray(localUserData?.accounts) ? localUserData.accounts : [];
+      this.setups = Array.isArray(localUserData?.setups) ? localUserData.setups : [];
       this.plan = localUserData?.plan || { ...sampleTradingPlan };
       this.goals = Array.isArray(localUserData?.goals) ? localUserData.goals : [];
       this.psychLogs = Array.isArray(localUserData?.psychLogs) ? localUserData.psychLogs : [];
@@ -827,28 +923,24 @@ export class LocalRepository {
       };
       this.hasHydratedFromAuth = true;
 
-      const hasLocalWorkspace = Boolean(
-        localUserData &&
-          ((Array.isArray(localUserData.trades) && localUserData.trades.length > 0) ||
-            (Array.isArray(localUserData.accounts) && localUserData.accounts.length > 0))
-      );
+      const hasLocalSnapshot = Boolean(localUserData && typeof localUserData === 'object');
 
-      if (hasLocalWorkspace) {
-        this.trades = Array.isArray(localUserData.trades) ? localUserData.trades : [];
+      if (hasLocalSnapshot) {
+        this.isWorkspaceInitialized = Boolean(localUserData.initialized || true);
+        this.trades = Array.isArray(localUserData.trades)
+          ? localUserData.trades.filter((t: Trade) => t && !t.deleted)
+          : [];
         this.accounts = Array.isArray(localUserData.accounts) ? localUserData.accounts : [];
-        this.setups =
-          Array.isArray(localUserData.setups) && localUserData.setups.length > 0
-            ? localUserData.setups
-            : createStarterSetups();
+        this.setups = Array.isArray(localUserData.setups) ? localUserData.setups : [];
         this.plan = localUserData.plan || { ...sampleTradingPlan };
         this.goals = Array.isArray(localUserData.goals) ? localUserData.goals : [];
         this.psychLogs = Array.isArray(localUserData.psychLogs) ? localUserData.psychLogs : [];
         this.journals = Array.isArray(localUserData.journals) ? localUserData.journals : [];
       } else {
-        // Brand-new Google user starts completely clean (0 trades, no guest leakage)
+        this.isWorkspaceInitialized = false;
         this.trades = [];
         this.accounts = [];
-        this.setups = createStarterSetups();
+        this.setups = [];
         this.goals = [];
         this.psychLogs = [];
         this.journals = [];
@@ -861,6 +953,9 @@ export class LocalRepository {
 
       // Persist user profile to Firestore at /users/{uid}
       let cloudHydrationOffline = false;
+      let cloudDocExists = false;
+      let initializedBrandNewUser = false;
+
       if (isFirebaseConfigured) {
         saveUserProfileToFirestore(uid, {
           email,
@@ -868,36 +963,15 @@ export class LocalRepository {
           photoURL: photoURL || null,
         }).catch((e) => console.warn('[Firestore] Profile save deferred:', e));
 
-        // Hydrate workspace from Cloud Firestore at /users/{uid}/data/workspace
+        // Hydrate workspace from Cloud Firestore at /users/{uid}/data/workspace (Single Source of Truth)
         try {
           const { data: cloudData, offline } = await loadUserWorkspaceWithStatus(uid);
           cloudHydrationOffline = offline;
-          if (
-            cloudData &&
-            ((Array.isArray(cloudData.trades) && cloudData.trades.length > 0) ||
-              (Array.isArray(cloudData.accounts) && cloudData.accounts.length > 0) ||
-              (Array.isArray(cloudData.setups) && cloudData.setups.length > 0))
-          ) {
-            this.mergeBackendEntities({
-              trades: cloudData.trades,
-              accounts: cloudData.accounts,
-              setups: cloudData.setups,
-              plan: cloudData.plan,
-              goals: cloudData.goals,
-              psychLogs: cloudData.psychLogs,
-              journals: cloudData.journals,
-            });
-            if (typeof cloudData.metadata?.privacyMode === 'boolean') {
-              this.metadata.privacyMode = cloudData.metadata.privacyMode;
-              try {
-                localStorage.setItem(
-                  getUserPrivacyKey(uid),
-                  cloudData.metadata.privacyMode ? '1' : '0'
-                );
-              } catch {
-                // ignore
-              }
-            }
+          if (cloudData) {
+            cloudDocExists = true;
+            // Authoritatively replace local cache with Firestore data so deleted records never resurrect
+            this.applyAuthoritativeCloudWorkspace(cloudData, uid);
+            this.hasPendingUnsyncedChanges = false;
           }
         } catch (e) {
           if (isFirestoreOfflineError(e)) {
@@ -907,22 +981,32 @@ export class LocalRepository {
         }
       }
 
-      // Initialize new Google users with a clean Primary Account ($10,000, 0 trades)
-      let initializedDefaultAccount = false;
-      if (this.accounts.length === 0) {
+      // Seed starter account + setups ONLY ONCE for a brand-new user with NO Firestore workspace document yet
+      if (!cloudDocExists && !cloudHydrationOffline && !this.isWorkspaceInitialized) {
         this.accounts = [createDefaultPrimaryAccount()];
-        initializedDefaultAccount = true;
+        this.setups = createStarterSetups();
+        this.plan = { ...sampleTradingPlan, updatedAt: new Date().toISOString() };
+        this.isWorkspaceInitialized = true;
+        initializedBrandNewUser = true;
       }
 
       this.recalculateAccountBalances();
       this.saveToLocalOnly();
 
+      // Persist brand-new user's initial workspace ONCE with initialized: true (never re-upload stale localStorage over Firestore)
       if (
         isFirebaseConfigured &&
         !cloudHydrationOffline &&
-        (initializedDefaultAccount || hasLocalWorkspace)
+        !cloudDocExists &&
+        (initializedBrandNewUser || hasLocalSnapshot)
       ) {
-        this.scheduleFirestoreSync(true);
+        try {
+          await this.flushWorkspaceToFirestoreImmediate();
+          this.saveToLocalOnly();
+        } catch (syncErr) {
+          console.warn('[Firestore] Initial workspace persistence deferred:', syncErr);
+          this.hasPendingUnsyncedChanges = true;
+        }
       }
 
       if (isFirebaseConfigured) {
@@ -934,9 +1018,6 @@ export class LocalRepository {
       this.notify();
     } catch (err) {
       console.error('Error loading user data:', err);
-      if (this.accounts.length === 0) {
-        this.accounts = [createDefaultPrimaryAccount()];
-      }
       this.syncState = 'offline';
       this.notify();
     } finally {
@@ -953,6 +1034,8 @@ export class LocalRepository {
     this.currentUid = null;
     this.hasHydratedFromAuth = false;
     this.hasPendingUnsyncedChanges = false;
+    this.isWorkspaceInitialized = false;
+    this.isPersistingHardMutation = false;
     this.lastLocalWriteIso = '';
     this.trades = [];
     this.accounts = [];
@@ -986,6 +1069,7 @@ export class LocalRepository {
       psychLogs: this.psychLogs,
       journals: this.journals,
       metadata: this.metadata,
+      initialized: this.isWorkspaceInitialized || true,
       updatedAt: new Date().toISOString(),
     };
 
@@ -1027,18 +1111,18 @@ export class LocalRepository {
     if (this.accounts.length > 0) return this.accounts[0];
     return {
       id: 'no_account',
-      name: 'Primary Account',
+      name: 'No Account',
       type: 'Personal',
       currency: 'USD',
-      initialBalance: 10000,
-      currentBalance: 10000,
-      profitTarget: 2000,
-      dailyDrawdownLimit: 300,
-      overallDrawdownLimit: 1000,
-      minTradingDays: 5,
+      initialBalance: 0,
+      currentBalance: 0,
+      profitTarget: 0,
+      dailyDrawdownLimit: 0,
+      overallDrawdownLimit: 0,
+      minTradingDays: 0,
       riskLimitPerTradePercent: 1.0,
-      active: true,
-      createdAt: new Date().toISOString(),
+      active: false,
+      createdAt: '',
     };
   }
 
@@ -1245,31 +1329,11 @@ export class LocalRepository {
     }
 
     const wasGuest = Boolean(this.metadata.isGuest);
+    const signingOutUid = this.currentUid;
 
-    if (!wasGuest && isFirebaseConfigured && this.currentUid && this.metadata.isLoggedIn && this.hasPendingUnsyncedChanges) {
+    if (!wasGuest && isFirebaseConfigured && signingOutUid && this.metadata.isLoggedIn && this.hasPendingUnsyncedChanges) {
       try {
-        const syncedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        this.lastLocalWriteIso = new Date().toISOString();
-        await saveUserWorkspaceToFirestore(this.currentUid, {
-          trades: this.trades,
-          accounts: this.accounts,
-          setups: this.setups,
-          plan: this.plan,
-          goals: this.goals,
-          psychLogs: this.psychLogs,
-          journals: this.journals,
-          metadata: {
-            uid: this.currentUid,
-            userEmail: this.metadata.userEmail || '',
-            userName: this.metadata.userName || 'Trader',
-            userAvatar: this.metadata.userAvatar || '',
-            lastSyncedAt: syncedAt,
-            isLoggedIn: true,
-            isGuest: false,
-            syncEnabled: true,
-            privacyMode: Boolean(this.metadata.privacyMode),
-          },
-        });
+        await this.flushWorkspaceToFirestoreImmediate();
       } catch (err) {
         console.warn('Pre-logout Firestore flush notice:', err);
       }
@@ -1279,6 +1343,16 @@ export class LocalRepository {
     this.hasPendingUnsyncedChanges = false;
     this.setCachedActiveUid(null);
     this.setCachedFirstName(null);
+    if (!wasGuest && signingOutUid && typeof window !== 'undefined') {
+      try {
+        localStorage.removeItem(getUserWorkspaceKey(signingOutUid));
+        for (const legacyPrefix of LEGACY_USER_PREFIXES) {
+          localStorage.removeItem(`${legacyPrefix}${signingOutUid}`);
+        }
+      } catch {
+        // ignore storage cleanup errors
+      }
+    }
 
     if (!wasGuest && isFirebaseConfigured) {
       try {
@@ -1589,45 +1663,30 @@ export class LocalRepository {
           message: 'Currently offline. Your data is safely saved locally and will sync once reconnected.',
         };
       }
-      if (cloudData && (cloudData.trades?.length || cloudData.accounts?.length || cloudData.setups?.length)) {
-        this.mergeBackendEntities({
-          trades: cloudData.trades,
-          accounts: cloudData.accounts,
-          setups: cloudData.setups,
-          plan: cloudData.plan,
-          goals: cloudData.goals,
-          psychLogs: cloudData.psychLogs,
-          journals: cloudData.journals,
+
+      // If no pending local mutations and cloud is newer, adopt authoritative cloud snapshot cleanly (never union-merge deleted items back)
+      if (
+        !this.hasPendingUnsyncedChanges &&
+        cloudData &&
+        cloudData.updatedAt &&
+        (!this.lastLocalWriteIso || cloudData.updatedAt > this.lastLocalWriteIso)
+      ) {
+        this.applyAuthoritativeCloudWorkspace(cloudData, this.currentUid);
+        this.saveToLocalOnly();
+        this.metadata.lastSyncedAt = new Date().toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
         });
+        this.syncState = 'synced';
+        this.notify();
+        return {
+          success: true,
+          message: `Synced latest cloud state (${this.accounts.length} account${this.accounts.length === 1 ? '' : 's'}, ${this.trades.length} trade${this.trades.length === 1 ? '' : 's'}).`,
+        };
       }
 
-      const syncedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      this.lastLocalWriteIso = new Date().toISOString();
-      await saveUserWorkspaceToFirestore(this.currentUid, {
-        trades: this.trades,
-        accounts: this.accounts,
-        setups: this.setups,
-        plan: this.plan,
-        goals: this.goals,
-        psychLogs: this.psychLogs,
-        journals: this.journals,
-        metadata: {
-          uid: this.currentUid,
-          userEmail: this.metadata.userEmail || '',
-          userName: this.metadata.userName || 'Trader',
-          userAvatar: this.metadata.userAvatar || '',
-          lastSyncedAt: syncedAt,
-          isLoggedIn: true,
-          isGuest: false,
-          syncEnabled: true,
-          privacyMode: Boolean(this.metadata.privacyMode),
-        },
-      });
-
-      this.hasPendingUnsyncedChanges = false;
-      this.metadata.lastSyncedAt = syncedAt;
+      await this.flushWorkspaceToFirestoreImmediate();
       this.saveToLocalOnly();
-      this.syncState = 'synced';
       this.notify();
 
       return {
@@ -1654,7 +1713,78 @@ export class LocalRepository {
     }
   }
 
-  // Mutations with instant localStorage + debounced Firestore persistence
+  /**
+   * Executes a permanent mutation (delete or removal) by cancelling any pending debounce timer,
+   * syncing local cache immediately, and awaiting the authoritative Firestore `updateDoc` write
+   * (+ optional legacy subcollection & Firebase Storage cleanup). Rolls back and returns an
+   * explicit error if Firestore rejects the write so errors are never silently swallowed.
+   */
+  private async commitHardMutation(
+    applyLocalMutation: () => void,
+    afterCloudWrite?: (uid: string) => Promise<void>
+  ): Promise<{ success: boolean; error?: string }> {
+    const prevTrades = [...this.trades];
+    const prevAccounts = [...this.accounts];
+    const prevSetups = [...this.setups];
+    const prevGoals = [...this.goals];
+    const prevPsychLogs = [...this.psychLogs];
+    const prevJournals = [...this.journals];
+    const prevPlan = { ...this.plan };
+
+    if (this.firestoreSyncDebounceTimer) {
+      clearTimeout(this.firestoreSyncDebounceTimer);
+      this.firestoreSyncDebounceTimer = null;
+    }
+
+    this.isPersistingHardMutation = true;
+    try {
+      applyLocalMutation();
+      this.recalculateAccountBalances();
+      this.saveToLocalOnly();
+      this.notify();
+
+      const uid = this.currentUid;
+      if (isFirebaseConfigured && uid && this.metadata.isLoggedIn && !this.metadata.isGuest) {
+        this.syncState = 'syncing';
+        this.notify();
+
+        await this.flushWorkspaceToFirestoreImmediate();
+        if (afterCloudWrite) {
+          await afterCloudWrite(uid);
+        }
+
+        this.saveToLocalOnly();
+        this.notify();
+      }
+
+      return { success: true };
+    } catch (err: unknown) {
+      const errorObj = err as { message?: string; code?: string };
+      console.error('[Firestore] Permanent delete/update failed:', err);
+
+      // Roll back optimistic state so UI stays truthful with Firestore
+      this.trades = prevTrades;
+      this.accounts = prevAccounts;
+      this.setups = prevSetups;
+      this.goals = prevGoals;
+      this.psychLogs = prevPsychLogs;
+      this.journals = prevJournals;
+      this.plan = prevPlan;
+      this.recalculateAccountBalances();
+      this.saveToLocalOnly();
+      this.syncState = isFirestoreOfflineError(err) ? 'offline' : 'error';
+      this.notify();
+
+      const message = isFirestoreOfflineError(err)
+        ? 'You are currently offline. Could not delete from Firestore — please reconnect and try again.'
+        : errorObj?.message || 'Failed to delete from Cloud Firestore. Please try again.';
+      return { success: false, error: message };
+    } finally {
+      this.isPersistingHardMutation = false;
+    }
+  }
+
+  // Mutations with instant localStorage + Firestore persistence
   public addTrade(trade: Trade) {
     const activeAcc = this.getActiveAccount();
     const fallbackAccountId =
@@ -1669,70 +1799,170 @@ export class LocalRepository {
     };
     this.trades.unshift(stampedTrade);
     this.recalculateAccountBalances();
-    this.persistUserData();
+    this.persistUserData(true);
   }
 
-  public updateTrade(updated: Trade) {
+  public async updateTrade(updated: Trade): Promise<{ success: boolean; error?: string }> {
     const index = this.trades.findIndex((t) => t.id === updated.id);
-    if (index !== -1) {
-      const existing = this.trades[index];
-      const activeAcc = this.getActiveAccount();
-      const preservedAccountId =
-        updated.accountId ||
-        existing.accountId ||
-        (activeAcc.id !== 'no_account' ? activeAcc.id : this.accounts[0]?.id || 'acc_primary');
-      this.trades[index] = {
-        ...updated,
-        accountId: preservedAccountId,
-        updatedAt: new Date().toISOString(),
-      };
-      this.recalculateAccountBalances();
-      this.persistUserData();
-    }
+    if (index === -1) return { success: true };
+
+    const existing = this.trades[index];
+    const oldScreenshots = getTradeScreenshots(existing);
+    const nextScreenshots = Array.isArray(updated.screenshots)
+      ? updated.screenshots.filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+      : getTradeScreenshots(updated);
+    const nextSet = new Set(nextScreenshots);
+    const removedScreenshots = oldScreenshots.filter((url) => !nextSet.has(url));
+
+    const activeAcc = this.getActiveAccount();
+    const preservedAccountId =
+      updated.accountId ||
+      existing.accountId ||
+      (activeAcc.id !== 'no_account' ? activeAcc.id : this.accounts[0]?.id || 'acc_primary');
+
+    const {
+      beforeScreenshot: _b,
+      afterScreenshot: _a,
+      screenshot: _s,
+      ...baseUpdated
+    } = updated as Trade & {
+      beforeScreenshot?: unknown;
+      afterScreenshot?: unknown;
+      screenshot?: unknown;
+    };
+    void _b;
+    void _a;
+    void _s;
+
+    const cleanedTrade: Trade = {
+      ...baseUpdated,
+      accountId: preservedAccountId,
+      screenshots: nextScreenshots,
+      updatedAt: new Date().toISOString(),
+    };
+
+    return this.commitHardMutation(
+      () => {
+        const currentIdx = this.trades.findIndex((t) => t.id === updated.id);
+        if (currentIdx !== -1) {
+          this.trades[currentIdx] = cleanedTrade;
+        }
+      },
+      async () => {
+        if (removedScreenshots.length > 0) {
+          await deleteFirebaseStorageUrls(removedScreenshots);
+        }
+      }
+    );
   }
 
-  public deleteTrade(id: string) {
-    const index = this.trades.findIndex((t) => t.id === id);
-    if (index !== -1) {
-      this.trades.splice(index, 1);
-      this.recalculateAccountBalances();
-      this.persistUserData();
-    }
+  public async deleteTrade(id: string): Promise<{ success: boolean; error?: string }> {
+    const existing = this.trades.find((t) => t.id === id);
+    if (!existing) return { success: true };
+    const screenshotUrls = getTradeScreenshots(existing);
+
+    return this.commitHardMutation(
+      () => {
+        this.trades = this.trades.filter((t) => t.id !== id);
+      },
+      async (uid) => {
+        await Promise.all([
+          hardDeleteSubcollectionDocs(uid, 'trades', [id]),
+          deleteFirebaseStorageUrls(screenshotUrls),
+        ]);
+      }
+    );
   }
 
-  public bulkDeleteTrades(ids: string[]) {
+  public async bulkDeleteTrades(ids: string[]): Promise<{ success: boolean; error?: string }> {
+    if (!Array.isArray(ids) || ids.length === 0) return { success: true };
     const idSet = new Set(ids);
-    this.trades = this.trades.filter((t) => !idSet.has(t.id));
-    this.recalculateAccountBalances();
-    this.persistUserData();
+    const screenshotUrls = this.trades
+      .filter((t) => idSet.has(t.id))
+      .flatMap((t) => getTradeScreenshots(t));
+
+    return this.commitHardMutation(
+      () => {
+        this.trades = this.trades.filter((t) => !idSet.has(t.id));
+      },
+      async (uid) => {
+        await Promise.all([
+          hardDeleteSubcollectionDocs(uid, 'trades', ids),
+          deleteFirebaseStorageUrls(screenshotUrls),
+        ]);
+      }
+    );
   }
 
-  public deleteAccount(id: string) {
-    const isDeletingActive = this.accounts.find((a) => a.id === id)?.active;
-    this.accounts = this.accounts.filter((a) => a.id !== id);
-    this.trades = this.trades.filter((t) => t.accountId !== id);
-    this.psychLogs = this.psychLogs.filter((p) => p.accountId !== id);
+  public async deleteAccount(id: string): Promise<{ success: boolean; error?: string }> {
+    const primaryAccountId = this.accounts[0]?.id;
+    const isDeletingPrimary = primaryAccountId === id;
+    const tradesToDelete = this.trades.filter(
+      (t) => t.accountId === id || (isDeletingPrimary && !t.accountId)
+    );
+    const deletedTradeIds = tradesToDelete.map((t) => t.id);
+    const deletedPsychIds = this.psychLogs.filter((p) => p.accountId === id).map((p) => p.id);
+    const screenshotUrls = tradesToDelete.flatMap((t) => getTradeScreenshots(t));
 
-    if (this.accounts.length > 0 && isDeletingActive && !this.accounts.some((a) => a.active)) {
-      this.accounts[0].active = true;
-    }
+    return this.commitHardMutation(
+      () => {
+        const isDeletingActive = this.accounts.find((a) => a.id === id)?.active;
+        this.accounts = this.accounts.filter((a) => a.id !== id);
+        const validAccountIds = new Set(this.accounts.map((a) => a.id));
 
-    const validAccountIds = new Set(this.accounts.map((a) => a.id));
-    this.trades = this.trades.filter((t) => t.accountId && validAccountIds.has(t.accountId));
-    this.psychLogs = this.psychLogs.filter((p) => !p.accountId || validAccountIds.has(p.accountId));
+        this.trades = this.trades.filter((t) => {
+          if (t.accountId === id) return false;
+          if (isDeletingPrimary && !t.accountId) return false;
+          return Boolean(t.accountId && validAccountIds.has(t.accountId));
+        });
+        this.psychLogs = this.psychLogs.filter(
+          (p) => p.accountId !== id && (!p.accountId || validAccountIds.has(p.accountId))
+        );
 
-    this.recalculateAccountBalances();
-    this.persistUserData();
+        if (this.accounts.length > 0 && isDeletingActive && !this.accounts.some((a) => a.active)) {
+          this.accounts[0] = { ...this.accounts[0], active: true };
+        }
+      },
+      async (uid) => {
+        await Promise.all([
+          hardDeleteAccountSubcollectionDocs(uid, id),
+          hardDeleteSubcollectionDocs(uid, 'trades', deletedTradeIds),
+          hardDeleteSubcollectionDocs(uid, 'mindsetLogs', deletedPsychIds),
+          deleteFirebaseStorageUrls(screenshotUrls),
+        ]);
+      }
+    );
   }
 
-  public deleteSetup(id: string) {
-    this.setups = this.setups.filter((s) => s.id !== id);
-    this.persistUserData();
+  public async deleteSetup(id: string): Promise<{ success: boolean; error?: string }> {
+    const existingSetup = this.setups.find((s) => s.id === id);
+
+    return this.commitHardMutation(
+      () => {
+        this.setups = this.setups.filter((s) => s.id !== id);
+        if (existingSetup?.name && Array.isArray(this.plan?.allowedSetups)) {
+          this.plan = {
+            ...this.plan,
+            allowedSetups: this.plan.allowedSetups.filter((name) => name !== existingSetup.name),
+            updatedAt: new Date().toISOString(),
+          };
+        }
+      },
+      async (uid) => {
+        await hardDeleteSubcollectionDocs(uid, 'playbooks', [id]);
+      }
+    );
   }
 
-  public deleteGoal(id: string) {
-    this.goals = this.goals.filter((g) => g.id !== id);
-    this.persistUserData();
+  public async deleteGoal(id: string): Promise<{ success: boolean; error?: string }> {
+    return this.commitHardMutation(
+      () => {
+        this.goals = this.goals.filter((g) => g.id !== id);
+      },
+      async (uid) => {
+        await hardDeleteSubcollectionDocs(uid, 'goals', [id]);
+      }
+    );
   }
 
   public setActiveAccount(idOrAccount: string | Account) {
@@ -1742,7 +1972,7 @@ export class LocalRepository {
       ...a,
       active: a.id === targetId,
     }));
-    this.persistUserData();
+    this.persistUserData(true);
   }
 
   public addAccount(account: Account) {
@@ -1772,7 +2002,7 @@ export class LocalRepository {
       this.accounts.push(account);
     }
     this.recalculateAccountBalances();
-    this.persistUserData();
+    this.persistUserData(true);
   }
 
   public updateAccount(updated: Account) {
@@ -1780,13 +2010,13 @@ export class LocalRepository {
     if (index !== -1) {
       this.accounts[index] = updated;
       this.recalculateAccountBalances();
-      this.persistUserData();
+      this.persistUserData(true);
     }
   }
 
   public addSetup(setup: Setup) {
     this.setups.push(setup);
-    this.persistUserData();
+    this.persistUserData(true);
   }
 
   public updateSetup(updatedSetup: Setup) {
@@ -1805,53 +2035,69 @@ export class LocalRepository {
           this.plan.allowedSetups = this.plan.allowedSetups.map((s) => (s === oldName ? updatedSetup.name : s));
         }
       }
-      this.persistUserData();
+      this.persistUserData(true);
     }
   }
 
-  public updateTradingPlan(plan: TradingPlan) {
-    this.plan = plan;
-    this.persistUserData();
+  public async updateTradingPlan(plan: TradingPlan): Promise<{ success: boolean; error?: string }> {
+    return this.commitHardMutation(() => {
+      this.plan = {
+        ...plan,
+        updatedAt: plan.updatedAt || new Date().toISOString(),
+      };
+    });
   }
 
   public addGoal(goal: Goal) {
     this.goals.push(goal);
-    this.persistUserData();
+    this.persistUserData(true);
   }
 
   public toggleGoal(id: string) {
     this.goals = this.goals.map((g) => (g.id === id ? { ...g, completed: !g.completed } : g));
-    this.persistUserData();
+    this.persistUserData(true);
   }
 
   public addPsychologyLog(log: PsychologyLog) {
     this.psychLogs.unshift(log);
-    this.persistUserData();
+    this.persistUserData(true);
   }
 
-  public deletePsychologyLog(id: string) {
-    this.psychLogs = this.psychLogs.filter((p) => p.id !== id);
-    this.persistUserData();
+  public async deletePsychologyLog(id: string): Promise<{ success: boolean; error?: string }> {
+    return this.commitHardMutation(
+      () => {
+        this.psychLogs = this.psychLogs.filter((p) => p.id !== id);
+      },
+      async (uid) => {
+        await hardDeleteSubcollectionDocs(uid, 'mindsetLogs', [id]);
+      }
+    );
   }
 
   public addJournalEntry(entry: JournalEntry) {
     this.journals.unshift(entry);
-    this.persistUserData();
+    this.persistUserData(true);
   }
 
   public updateJournalEntry(updated: JournalEntry) {
     const index = this.journals.findIndex((j) => j.id === updated.id);
     if (index !== -1) {
       this.journals[index] = updated;
-      this.persistUserData();
+      this.persistUserData(true);
     } else {
       this.addJournalEntry(updated);
     }
   }
 
-  public deleteJournalEntry(id: string) {
-    this.journals = this.journals.filter((j) => j.id !== id);
-    this.persistUserData();
+  public async deleteJournalEntry(id: string): Promise<{ success: boolean; error?: string }> {
+    return this.commitHardMutation(
+      () => {
+        this.journals = this.journals.filter((j) => j.id !== id);
+      },
+      async (uid) => {
+        await hardDeleteSubcollectionDocs(uid, 'notes', [id]);
+      }
+    );
   }
 
   public resetToSampleData() {
@@ -1873,18 +2119,42 @@ export class LocalRepository {
       this.psychLogs = [];
       this.journals = [];
     }
+    this.isWorkspaceInitialized = true;
     this.recalculateAccountBalances();
     this.persistUserData(true);
   }
 
-  public clearAllData() {
-    this.trades = [];
-    this.accounts = [createDefaultPrimaryAccount()];
-    this.setups = [];
-    this.goals = [];
-    this.psychLogs = [];
-    this.journals = [];
-    this.persistUserData(true);
+  public async clearAllData(): Promise<{ success: boolean; error?: string }> {
+    const allTradeIds = this.trades.map((t) => t.id);
+    const allAccountIds = this.accounts.map((a) => a.id);
+    const allSetupIds = this.setups.map((s) => s.id);
+    const allGoalIds = this.goals.map((g) => g.id);
+    const allPsychIds = this.psychLogs.map((p) => p.id);
+    const allJournalIds = this.journals.map((j) => j.id);
+    const allScreenshots = this.trades.flatMap((t) => getTradeScreenshots(t));
+
+    return this.commitHardMutation(
+      () => {
+        this.trades = [];
+        this.accounts = [];
+        this.setups = [];
+        this.goals = [];
+        this.psychLogs = [];
+        this.journals = [];
+        this.isWorkspaceInitialized = true;
+      },
+      async (uid) => {
+        await Promise.all([
+          hardDeleteSubcollectionDocs(uid, 'trades', allTradeIds),
+          hardDeleteSubcollectionDocs(uid, 'accounts', allAccountIds),
+          hardDeleteSubcollectionDocs(uid, 'playbooks', allSetupIds),
+          hardDeleteSubcollectionDocs(uid, 'goals', allGoalIds),
+          hardDeleteSubcollectionDocs(uid, 'mindsetLogs', allPsychIds),
+          hardDeleteSubcollectionDocs(uid, 'notes', allJournalIds),
+          deleteFirebaseStorageUrls(allScreenshots),
+        ]);
+      }
+    );
   }
 
   public importJSONData(jsonString: string) {

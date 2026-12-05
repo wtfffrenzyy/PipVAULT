@@ -148,8 +148,22 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
     const result: 'WIN' | 'LOSS' | 'BE' =
       effectiveNetPnL > 0 ? 'WIN' : effectiveNetPnL < 0 ? 'LOSS' : 'BE';
 
+    const {
+      beforeScreenshot: _b,
+      afterScreenshot: _a,
+      screenshot: _s,
+      ...baseTrade
+    } = trade as Trade & {
+      beforeScreenshot?: unknown;
+      afterScreenshot?: unknown;
+      screenshot?: unknown;
+    };
+    void _b;
+    void _a;
+    void _s;
+
     const updatedTrade: Trade = {
-      ...trade,
+      ...baseTrade,
       accountId: accountId || trade.accountId,
       instrument: sym,
       assetClass: inferInstrumentAssetClass(sym, trade.assetClass),

@@ -31,9 +31,12 @@ import {
   getDoc,
   getDocs,
   setDoc,
+  updateDoc,
   deleteDoc,
   deleteField,
   writeBatch,
+  query,
+  where,
   serverTimestamp,
   Timestamp,
   getDocFromServer,
@@ -43,6 +46,7 @@ import {
   DocumentReference,
   WriteBatch,
 } from 'firebase/firestore';
+import { getStorage, ref as storageRef, deleteObject } from 'firebase/storage';
 import provisionedFirebaseConfig from '../../firebase-applet-config.json';
 
 const readEnv = (key: string): string | undefined => {
@@ -254,6 +258,7 @@ export interface UserWorkspaceData {
   psychLogs: any[];
   journals: any[];
   metadata?: any;
+  initialized?: boolean;
   updatedAt: string;
 }
 
@@ -330,13 +335,20 @@ export async function loadUserProfileFromFirestore(uid: string): Promise<UserPro
 }
 
 /**
- * Persists the entire user workspace (trades, accounts, setups, plan, etc.) in Firestore at /users/{uid}/data/workspace
+ * Persists the entire user workspace (trades, accounts, setups, plan, etc.) in Firestore at /users/{uid}/data/workspace.
+ * Uses `updateDoc` (falling back to full `setDoc` only when the document does not yet exist) so exact filtered arrays
+ * and maps overwrite previous Firestore state and deleted records can never linger or resurrect.
  */
-export async function saveUserWorkspaceToFirestore(uid: string, workspaceData: Partial<UserWorkspaceData>): Promise<void> {
+export async function saveUserWorkspaceToFirestore(
+  uid: string,
+  workspaceData: Partial<UserWorkspaceData>,
+  options?: { updatedAt?: string }
+): Promise<string> {
   const path = `users/${uid}/data/workspace`;
   try {
     const workspaceRef = doc(db, 'users', uid, 'data', 'workspace');
-    let tradesToPersist = workspaceData.trades || [];
+    let tradesToPersist = (workspaceData.trades || []).filter((t: any) => t && !t.deleted);
+    const writeIso = options?.updatedAt || new Date().toISOString();
 
     const buildPayload = (tradesList: any[]): UserWorkspaceData =>
       sanitizeForFirestore({
@@ -349,7 +361,8 @@ export async function saveUserWorkspaceToFirestore(uid: string, workspaceData: P
         psychLogs: workspaceData.psychLogs || [],
         journals: workspaceData.journals || [],
         metadata: workspaceData.metadata || {},
-        updatedAt: new Date().toISOString(),
+        initialized: workspaceData.initialized ?? true,
+        updatedAt: writeIso,
       });
 
     let payload = buildPayload(tradesToPersist);
@@ -381,14 +394,141 @@ export async function saveUserWorkspaceToFirestore(uid: string, workspaceData: P
       }
     }
 
-    await setDoc(workspaceRef, payload, { merge: true });
-    console.log(`[Firestore] Successfully saved trading workspace for user ${uid} (${payload.trades.length} trades)`);
+    try {
+      await updateDoc(workspaceRef, payload as unknown as Record<string, any>);
+    } catch (updateErr: any) {
+      const code = String(updateErr?.code || '');
+      const msg = String(updateErr?.message || '').toLowerCase();
+      if (code === 'not-found' || msg.includes('no document to update')) {
+        await setDoc(workspaceRef, payload);
+      } else {
+        throw updateErr;
+      }
+    }
+
+    console.log(
+      `[Firestore] Persisted workspace for user ${uid} (${payload.accounts.length} accounts, ${payload.trades.length} trades)`
+    );
+    return writeIso;
   } catch (error) {
     if (isFirestoreOfflineError(error)) {
       console.warn(`[Firestore] Workspace write deferred while offline (${path}).`);
       throw error;
     }
     handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+/**
+ * Deletes any Firebase Storage files referenced by download URLs or gs:// paths.
+ * Silently ignores missing files or unconfigured storage so Firestore deletion is never blocked.
+ */
+export async function deleteFirebaseStorageUrls(urls: string[]): Promise<void> {
+  if (!isFirebaseConfigured || !Array.isArray(urls) || urls.length === 0) return;
+
+  const bucket = resolvedFirebaseConfig.storageBucket;
+  const storageUrls = Array.from(
+    new Set(
+      urls.filter((u): u is string => {
+        if (typeof u !== 'string') return false;
+        const trimmed = u.trim();
+        if (!trimmed || trimmed.startsWith('data:') || trimmed.startsWith('blob:')) return false;
+        return (
+          trimmed.startsWith('gs://') ||
+          trimmed.includes('firebasestorage.googleapis.com') ||
+          (Boolean(bucket) && trimmed.includes(bucket))
+        );
+      })
+    )
+  );
+
+  if (storageUrls.length === 0) return;
+
+  try {
+    const storage = getStorage(app);
+    await Promise.allSettled(
+      storageUrls.map(async (url) => {
+        try {
+          await deleteObject(storageRef(storage, url));
+        } catch (err: any) {
+          const code = String(err?.code || '');
+          if (code !== 'storage/object-not-found') {
+            console.warn('[Storage] Skipping screenshot cleanup for URL:', url, err);
+          }
+        }
+      })
+    );
+  } catch (err) {
+    console.warn('[Storage] Storage instance unavailable for cleanup:', err);
+  }
+}
+
+/**
+ * Hard-deletes legacy subcollection documents by ID in chunked batches of 450.
+ */
+export async function hardDeleteSubcollectionDocs(
+  uid: string,
+  subcollectionName: 'trades' | 'accounts' | 'playbooks' | 'notes' | 'mindsetLogs' | 'goals',
+  docIds: string[]
+): Promise<void> {
+  if (!isFirebaseConfigured || !uid || !Array.isArray(docIds) || docIds.length === 0) return;
+  const uniqueIds = Array.from(new Set(docIds.filter((id) => typeof id === 'string' && id.trim().length > 0)));
+  if (uniqueIds.length === 0) return;
+
+  try {
+    for (let i = 0; i < uniqueIds.length; i += FIRESTORE_BATCH_CHUNK_LIMIT) {
+      const chunk = uniqueIds.slice(i, i + FIRESTORE_BATCH_CHUNK_LIMIT);
+      const batch = writeBatch(db);
+      for (const id of chunk) {
+        batch.delete(doc(db, 'users', uid, subcollectionName, id));
+      }
+      await batch.commit();
+    }
+  } catch (err) {
+    if (!isFirestoreOfflineError(err)) {
+      console.warn(`[Firestore] Legacy subcollection cleanup notice (${subcollectionName}):`, err);
+    }
+  }
+}
+
+/**
+ * Hard-deletes a legacy trading account document under users/{uid}/accounts/{accountId}
+ * and batch-deletes any legacy trade/mindsetLogs subcollection docs matching accountId.
+ */
+export async function hardDeleteAccountSubcollectionDocs(
+  uid: string,
+  accountId: string
+): Promise<void> {
+  if (!isFirebaseConfigured || !uid || !accountId) return;
+
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'accounts', accountId));
+  } catch (err) {
+    if (!isFirestoreOfflineError(err)) {
+      console.warn(`[Firestore] Legacy account doc delete notice (accounts/${accountId}):`, err);
+    }
+  }
+
+  for (const subcol of ['trades', 'mindsetLogs'] as const) {
+    try {
+      const q = query(collection(db, 'users', uid, subcol), where('accountId', '==', accountId));
+      const snap = await getDocs(q);
+      if (snap.empty) continue;
+
+      const refs = snap.docs.map((d) => d.ref);
+      for (let i = 0; i < refs.length; i += FIRESTORE_BATCH_CHUNK_LIMIT) {
+        const chunk = refs.slice(i, i + FIRESTORE_BATCH_CHUNK_LIMIT);
+        const batch = writeBatch(db);
+        for (const ref of chunk) {
+          batch.delete(ref);
+        }
+        await batch.commit();
+      }
+    } catch (err) {
+      if (!isFirestoreOfflineError(err)) {
+        console.warn(`[Firestore] Legacy ${subcol} cascade delete notice for account ${accountId}:`, err);
+      }
+    }
   }
 }
 

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
 import { FileCode, Shield, Check, Save, Trash2 } from 'lucide-react';
 import { TradingPlan, SessionName } from '../../types';
@@ -19,6 +19,14 @@ export const TradingPlanView: React.FC<TradingPlanViewProps> = ({ plan, onSavePl
   const [newRuleText, setNewRuleText] = useState('');
   const [saved, setSaved] = useState(false);
   const [ruleToDelete, setRuleToDelete] = useState<{ index: number; text: string } | null>(null);
+
+  useEffect(() => {
+    setMaxRisk(plan.maxRiskPerTradePercent ?? '');
+    setMaxTrades(plan.maxTradesPerDay ?? '');
+    setMaxLosses(plan.maxLossesPerDay ?? '');
+    setAllowedSessions(Array.isArray(plan.allowedSessions) ? plan.allowedSessions : []);
+    setRules(Array.isArray(plan.riskRules) ? plan.riskRules : []);
+  }, [plan]);
 
   const parseNumericParam = (val: string | number, fallback: number) => {
     if (typeof val === 'number') return isNaN(val) ? fallback : val;

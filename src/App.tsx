@@ -552,13 +552,20 @@ export default function App() {
     });
   };
 
-  const handleUpdateTrade = (updatedTrade: Trade) => {
+  const handleUpdateTrade = async (updatedTrade: Trade) => {
     const existing = trades.find((t) => t.id === updatedTrade.id);
     const preservedTrade: Trade = {
       ...updatedTrade,
       accountId: updatedTrade.accountId || existing?.accountId || activeAccount?.id || accounts[0]?.id || 'acc_primary',
     };
-    repository.updateTrade(preservedTrade);
+    const res = await repository.updateTrade(preservedTrade);
+    if (!res.success) {
+      setToast({
+        type: 'error',
+        message: res.error || 'Failed to save trade changes to Firestore.',
+      });
+      return;
+    }
     if (selectedTrade?.id === preservedTrade.id) {
       setSelectedTrade(preservedTrade);
     }
@@ -597,18 +604,25 @@ export default function App() {
     }
   };
 
-  const handleConfirmDeleteTrade = () => {
+  const handleConfirmDeleteTrade = async () => {
     if (!tradePendingDelete) return;
     const id = tradePendingDelete.id;
     const instrument = tradePendingDelete.instrument;
 
-    repository.deleteTrade(id);
+    setTradePendingDelete(null);
+    const res = await repository.deleteTrade(id);
+    if (!res.success) {
+      setToast({
+        type: 'error',
+        message: res.error || 'Failed to delete trade from Firestore.',
+      });
+      return;
+    }
 
     if (selectedTrade?.id === id) {
       setSelectedTrade(null);
     }
 
-    setTradePendingDelete(null);
     setToast({
       type: 'info',
       message: instrument && instrument !== 'Selected trade' ? `Trade for ${instrument} deleted.` : 'Trade removed from log.',
@@ -888,7 +902,15 @@ export default function App() {
                       message: 'Quick note saved to journal.',
                     });
                   }}
-                  onDeleteQuickNote={(id) => repository.deleteJournalEntry(id)}
+                  onDeleteQuickNote={async (id) => {
+                    const res = await repository.deleteJournalEntry(id);
+                    if (!res.success) {
+                      setToast({
+                        type: 'error',
+                        message: res.error || 'Failed to delete quick note from Firestore.',
+                      });
+                    }
+                  }}
                   onSelectTrade={handleSelectTrade}
                   onNavigateAddTrade={() => handleNavigateView('add-trade')}
                   onNavigateTrades={() => handleNavigateView('trades')}
@@ -908,11 +930,21 @@ export default function App() {
                   onOpenCertificate={(t) => setCertificateTrade(t)}
                   onNavigateAddTrade={() => handleNavigateView('add-trade')}
                   onDeleteTrade={handleDeleteTrade}
-                  onBulkDeleteTrades={(ids) => {
-                    repository.bulkDeleteTrades(ids);
+                  onBulkDeleteTrades={async (ids) => {
+                    const res = await repository.bulkDeleteTrades(ids);
+                    if (!res.success) {
+                      setToast({
+                        type: 'error',
+                        message: res.error || 'Failed to delete selected trades from Firestore.',
+                      });
+                      return;
+                    }
+                    if (selectedTrade && ids.includes(selectedTrade.id)) {
+                      setSelectedTrade(null);
+                    }
                     setToast({
                       type: 'info',
-                      message: `Deleted ${ids.length} trades.`,
+                      message: `Deleted ${ids.length} trade${ids.length === 1 ? '' : 's'}.`,
                     });
                   }}
                   onNotify={(message, type) => setToast({ type, message })}
@@ -958,7 +990,20 @@ export default function App() {
                   logs={psychLogs}
                   activeAccount={activeAccount}
                   onAddLog={(log) => repository.addPsychologyLog(log)}
-                  onDeleteLog={(id) => repository.deletePsychologyLog(id)}
+                  onDeleteLog={async (id) => {
+                    const res = await repository.deletePsychologyLog(id);
+                    if (!res.success) {
+                      setToast({
+                        type: 'error',
+                        message: res.error || 'Failed to delete mindset log from Firestore.',
+                      });
+                    } else {
+                      setToast({
+                        type: 'info',
+                        message: 'Mindset log deleted.',
+                      });
+                    }
+                  }}
                 />
               )}
 
@@ -968,14 +1013,35 @@ export default function App() {
                   trades={trades}
                   onAddSetup={(s) => repository.addSetup(s)}
                   onUpdateSetup={(s) => repository.updateSetup(s)}
-                  onDeleteSetup={(id) => repository.deleteSetup(id)}
+                  onDeleteSetup={async (id) => {
+                    const res = await repository.deleteSetup(id);
+                    if (!res.success) {
+                      setToast({
+                        type: 'error',
+                        message: res.error || 'Failed to delete setup from Firestore.',
+                      });
+                    } else {
+                      setToast({
+                        type: 'info',
+                        message: 'Playbook setup deleted.',
+                      });
+                    }
+                  }}
                 />
               )}
 
               {activeView === 'trading-plan' && (
                 <TradingPlanView
                   plan={plan}
-                  onSavePlan={(p) => repository.updateTradingPlan(p)}
+                  onSavePlan={async (p) => {
+                    const res = await repository.updateTradingPlan(p);
+                    if (!res.success) {
+                      setToast({
+                        type: 'error',
+                        message: res.error || 'Failed to save trading plan changes to Firestore.',
+                      });
+                    }
+                  }}
                 />
               )}
 
@@ -983,7 +1049,20 @@ export default function App() {
                 <JournalView
                   entries={journals}
                   onAddEntry={(j) => repository.addJournalEntry(j)}
-                  onDeleteEntry={(id) => repository.deleteJournalEntry(id)}
+                  onDeleteEntry={async (id) => {
+                    const res = await repository.deleteJournalEntry(id);
+                    if (!res.success) {
+                      setToast({
+                        type: 'error',
+                        message: res.error || 'Failed to delete journal entry from Firestore.',
+                      });
+                    } else {
+                      setToast({
+                        type: 'info',
+                        message: 'Journal entry deleted.',
+                      });
+                    }
+                  }}
                 />
               )}
 
@@ -1001,7 +1080,26 @@ export default function App() {
                   activeAccount={activeAccount}
                   onSelectAccount={handleSelectAccount}
                   onAddAccount={(acc) => repository.addAccount(acc)}
-                  onDeleteAccount={(id) => repository.deleteAccount(id)}
+                  onDeleteAccount={async (id) => {
+                    const deletedAcc = accounts.find((a) => a.id === id);
+                    const res = await repository.deleteAccount(id);
+                    if (!res.success) {
+                      setToast({
+                        type: 'error',
+                        message: res.error || 'Failed to delete trading account from Firestore.',
+                      });
+                      return;
+                    }
+                    if (selectedTrade?.accountId === id) setSelectedTrade(null);
+                    if (editingTrade?.accountId === id) setEditingTrade(null);
+                    if (certificateTrade?.accountId === id) setCertificateTrade(null);
+                    setToast({
+                      type: 'info',
+                      message: deletedAcc
+                        ? `Trading account "${deletedAcc.name}" and its trades permanently deleted.`
+                        : 'Trading account permanently deleted.',
+                    });
+                  }}
                 />
               )}
 
@@ -1010,7 +1108,20 @@ export default function App() {
                   goals={goals}
                   onAddGoal={(g) => repository.addGoal(g)}
                   onToggleGoal={(id) => repository.toggleGoal(id)}
-                  onDeleteGoal={(id) => repository.deleteGoal(id)}
+                  onDeleteGoal={async (id) => {
+                    const res = await repository.deleteGoal(id);
+                    if (!res.success) {
+                      setToast({
+                        type: 'error',
+                        message: res.error || 'Failed to delete goal from Firestore.',
+                      });
+                    } else {
+                      setToast({
+                        type: 'info',
+                        message: 'Goal deleted.',
+                      });
+                    }
+                  }}
                 />
               )}
 
@@ -1188,8 +1299,15 @@ export default function App() {
             onDelete={handleDeleteTrade}
             onOpenEditModal={(t) => setEditingTrade(t)}
             onOpenCertificate={(t) => setCertificateTrade(t)}
-            onEdit={(t) => {
-              repository.updateTrade(t);
+            onEdit={async (t) => {
+              const res = await repository.updateTrade(t);
+              if (!res.success) {
+                setToast({
+                  type: 'error',
+                  message: res.error || 'Failed to update trade in Firestore.',
+                });
+                return;
+              }
               setSelectedTrade(t);
             }}
           />
