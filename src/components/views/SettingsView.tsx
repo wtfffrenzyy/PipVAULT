@@ -495,11 +495,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.05)',
               }
             : {
-                background: 'rgba(255, 255, 255, 0.72)',
-                backdropFilter: 'blur(20px) saturate(130%)',
-                WebkitBackdropFilter: 'blur(20px) saturate(130%)',
-                border: '1px solid rgba(239, 68, 68, 0.30)',
-                boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.65)',
+                background: 'rgba(255, 255, 255, 0.84)',
+                backdropFilter: 'blur(16px) saturate(130%)',
+                WebkitBackdropFilter: 'blur(16px) saturate(130%)',
+                border: '1px solid rgba(220, 38, 38, 0.24)',
+                boxShadow:
+                  'inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 4px 20px rgba(15, 23, 42, 0.04)',
               }
         }
       >
@@ -529,7 +530,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               whileHover={{ scale: 1.015 }}
               whileTap={{ scale: 0.98 }}
               onClick={() => setIsDeleteAccountModalOpen(true)}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap bg-[rgba(239,68,68,0.14)] hover:bg-[rgba(239,68,68,0.24)] border border-[rgba(239,68,68,0.35)] hover:border-[rgba(239,68,68,0.55)] text-[#FCA5A5] hover:text-[#FEE2E2]"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap bg-[#FEF2F2] hover:bg-red-100/80 dark:bg-[rgba(239,68,68,0.14)] dark:hover:bg-[rgba(239,68,68,0.24)] border border-red-500/30 dark:border-[rgba(239,68,68,0.35)] hover:border-red-500/50 dark:hover:border-[rgba(239,68,68,0.55)] text-[#DC2626] hover:text-[#B91C1C] dark:text-[#FCA5A5] dark:hover:text-[#FEE2E2]"
             >
               <Trash2 className="w-3.5 h-3.5 shrink-0" />
               <span>Delete My Account</span>

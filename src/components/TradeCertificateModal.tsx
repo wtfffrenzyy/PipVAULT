@@ -293,7 +293,7 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
           transition={{ duration: 0.18, ease: EASE_OBSIDIAN }}
           onClick={onClose}
           style={{ willChange: 'opacity' }}
-          className="fixed inset-0 z-[130] flex items-center justify-center p-3 sm:p-5 bg-black/65 backdrop-blur-md font-sans overflow-y-auto"
+          className="pv-dark-isolated fixed inset-0 z-[130] flex items-center justify-center p-3 sm:p-5 bg-black/65 backdrop-blur-md font-sans overflow-y-auto"
         >
           <motion.div
             initial={{ opacity: 0, scale: 0.97, y: 10 }}

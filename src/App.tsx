@@ -248,17 +248,13 @@ export default function App() {
   });
 
   useEffect(() => {
+    const isDark = theme === 'dark';
     localStorage.setItem('surgex_theme', theme);
     localStorage.setItem('pipvault_theme', theme);
-    if (theme === 'dark') {
-      document.documentElement.classList.add('dark');
-      document.documentElement.classList.remove('light');
-      document.documentElement.setAttribute('data-theme', 'dark');
-    } else {
-      document.documentElement.classList.add('light');
-      document.documentElement.classList.remove('dark');
-      document.documentElement.setAttribute('data-theme', 'light');
-    }
+    document.documentElement.classList.toggle('dark', isDark);
+    document.documentElement.classList.toggle('light', !isDark);
+    document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
+    document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
   }, [theme]);
 
   const handleTogglePrivacyMode = useCallback(() => {
@@ -737,7 +733,7 @@ export default function App() {
 
   return (
     <div
-      className={`h-screen overflow-hidden flex flex-col relative isolate selection:bg-emerald-500/30 selection:text-white font-sans ${
+      className={`h-screen overflow-hidden flex flex-col relative isolate selection:bg-emerald-500/25 selection:text-slate-900 dark:selection:text-white font-sans ${
         theme === 'dark' ? 'bg-transparent text-[#f5f7fa] dark' : 'bg-transparent text-[#0f172a] light'
       }`}
     >

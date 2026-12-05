@@ -552,8 +552,8 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
       <SpotlightCard variants={itemVariants} spotlight={false} className="rounded-2xl overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[860px] text-left text-xs text-[#8B989E] border-collapse bg-transparent">
-            <thead className="bg-transparent">
-              <tr className="border-b border-[rgba(255,255,255,0.04)] text-[#8B989E] text-[11px] font-medium bg-transparent">
+            <thead className="bg-[#EDF2F0] dark:bg-transparent">
+              <tr className="border-b border-slate-900/[0.08] dark:border-[rgba(255,255,255,0.04)] text-[#475569] dark:text-[#8B989E] text-[11px] font-medium bg-transparent">
                 <th className="py-3 pl-5 pr-2 w-10">
                   <button
                     type="button"

@@ -57,8 +57,8 @@ const ANALYTICS_CHART_MARGIN = { top: 8, right: 8, left: -8, bottom: 0 };
 const ANALYTICS_AXIS_TICK = { fill: '#94a3b8', fontSize: 11, fontFamily: 'JetBrains Mono' };
 const ANALYTICS_TOOLTIP_CURSOR = { stroke: 'rgba(255,255,255,0.16)', strokeDasharray: '4 4' };
 const ANALYTICS_TOOLTIP_ELEMENT = <AnalyticsTooltip />;
-const ANALYTICS_DOT_PROFIT = { r: 5, fill: '#10b981', stroke: '#07080a', strokeWidth: 2 };
-const ANALYTICS_DOT_LOSS = { r: 5, fill: '#ef4444', stroke: '#07080a', strokeWidth: 2 };
+const ANALYTICS_DOT_PROFIT = { r: 5, fill: '#10b981', stroke: 'var(--bg-card-solid)', strokeWidth: 2 };
+const ANALYTICS_DOT_LOSS = { r: 5, fill: '#ef4444', stroke: 'var(--bg-card-solid)', strokeWidth: 2 };
 const formatAnalyticsYAxisTick = (v: number | string) => `$${Number(v).toLocaleString()}`;
 const formatUsd2 = (v: number) =>
   v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -232,15 +232,15 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
             aria-pressed={analyticsScope === 'active'}
             className={`relative px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer z-10 max-w-[200px] truncate ${
               analyticsScope === 'active'
-                ? 'text-[#050807]'
-                : 'text-[#8B989E] hover:text-[#F8FAFC]'
+                ? 'text-white preserve-white dark:text-[#050807]'
+                : 'text-[#475569] dark:text-[#8B989E] hover:text-[#0F172A] dark:hover:text-[#F8FAFC]'
             }`}
             title={account.name}
           >
             {analyticsScope === 'active' && (
               <motion.div
                 layoutId="analyticsScopePill"
-                className="absolute inset-0 rounded-lg bg-[#10B981] shadow-[0_0_18px_-4px_rgba(16,185,129,0.55)] -z-10"
+                className="absolute inset-0 rounded-lg bg-[#059669] dark:bg-[#10B981] shadow-[0_4px_14px_-4px_rgba(5,150,105,0.45)] dark:shadow-[0_0_18px_-4px_rgba(16,185,129,0.55)] -z-10"
                 transition={SPRING_SNAPPY}
               />
             )}
@@ -253,14 +253,14 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
             aria-pressed={analyticsScope === 'combined'}
             className={`relative px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer z-10 flex items-center gap-1.5 ${
               analyticsScope === 'combined'
-                ? 'text-[#050807]'
-                : 'text-[#8B989E] hover:text-[#F8FAFC]'
+                ? 'text-white preserve-white dark:text-[#050807]'
+                : 'text-[#475569] dark:text-[#8B989E] hover:text-[#0F172A] dark:hover:text-[#F8FAFC]'
             }`}
           >
             {analyticsScope === 'combined' && (
               <motion.div
                 layoutId="analyticsScopePill"
-                className="absolute inset-0 rounded-lg bg-[#10B981] shadow-[0_0_18px_-4px_rgba(16,185,129,0.55)] -z-10"
+                className="absolute inset-0 rounded-lg bg-[#059669] dark:bg-[#10B981] shadow-[0_4px_14px_-4px_rgba(5,150,105,0.45)] dark:shadow-[0_0_18px_-4px_rgba(16,185,129,0.55)] -z-10"
                 transition={SPRING_SNAPPY}
               />
             )}

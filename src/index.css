@@ -71,34 +71,34 @@ html:not(.dark),
 [data-theme="light"],
 .light {
   color-scheme: light;
-  --bg-app: #f7f8fa;
-  --bg-sidebar: rgba(255, 255, 255, 0.88);
-  --bg-card: rgba(255, 255, 255, 0.88);
+  --bg-app: #F4F7F6;
+  --bg-sidebar: rgba(255, 255, 255, 0.80);
+  --bg-card: rgba(255, 255, 255, 0.84);
   --bg-card-solid: #ffffff;
-  --bg-input: #f1f5f9;
-  --bg-hover: #e8edf4;
-  --bg-active: #dce3ee;
+  --bg-input: #EDF2F0;
+  --bg-hover: rgba(15, 23, 42, 0.045);
+  --bg-active: rgba(15, 23, 42, 0.08);
 
-  --border-subtle: rgba(15, 23, 42, 0.075);
-  --border-focus: rgba(15, 23, 42, 0.22);
+  --border-subtle: rgba(15, 23, 42, 0.08);
+  --border-focus: rgba(5, 150, 105, 0.45);
   --border-specular: rgba(255, 255, 255, 0.96);
 
-  --text-primary: #0f172a;
-  --text-heading: #070a12;
+  --text-primary: #0F172A;
+  --text-heading: #0F172A;
   --text-secondary: #475569;
-  --text-muted: #64748b;
-  --text-section: #64748b;
+  --text-muted: #64748B;
+  --text-section: #64748B;
 
-  --accent-buy: #16a34a;
+  --accent-buy: #059669;
   --accent-emerald: #059669;
-  --accent-sell: #dc2626;
+  --accent-sell: #DC2626;
   --accent-info: #059669;
 
-  --btn-primary: #0b0f19;
+  --btn-primary: #0F172A;
   --btn-primary-text: #ffffff;
-  --btn-primary-hover: #1e293b;
+  --btn-primary-hover: #1E293B;
 
-  --spotlight-color: rgba(16, 185, 129, 0.07);
+  --spotlight-color: rgba(16, 185, 129, 0.06);
   --spotlight-border: rgba(15, 23, 42, 0.14);
 }
 
@@ -193,18 +193,18 @@ html:not(.dark),
 }
 
 .light .glass-card {
-  background: rgba(255, 255, 255, 0.88);
-  backdrop-filter: blur(18px) saturate(130%);
-  -webkit-backdrop-filter: blur(18px) saturate(130%);
-  border: 1px solid rgba(15, 23, 42, 0.075);
+  background: rgba(255, 255, 255, 0.84);
+  backdrop-filter: blur(16px) saturate(130%);
+  -webkit-backdrop-filter: blur(16px) saturate(130%);
+  border: 1px solid rgba(15, 23, 42, 0.08);
   box-shadow:
-    0 8px 24px -16px rgba(15, 23, 42, 0.07),
-    inset 0 1px 0 rgba(255, 255, 255, 0.98);
+    0 4px 20px rgba(15, 23, 42, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96);
 }
 
 .light .glass-card-interactive:hover {
-  border-color: rgba(16, 185, 129, 0.35);
-  background-color: rgba(255, 255, 255, 0.96);
+  border-color: rgba(5, 150, 105, 0.30);
+  background-color: rgba(255, 255, 255, 0.94);
 }
 
 .glass-nested {
@@ -213,7 +213,7 @@ html:not(.dark),
 }
 
 .light .glass-nested {
-  background: rgba(15, 23, 42, 0.03);
+  background: #EDF2F0;
   border: 1px solid rgba(15, 23, 42, 0.08);
 }
 
@@ -225,10 +225,10 @@ html:not(.dark),
 }
 
 .light .glass-sidebar {
-  background: rgba(255, 255, 255, 0.94);
-  backdrop-filter: blur(18px) saturate(130%);
-  -webkit-backdrop-filter: blur(18px) saturate(130%);
-  border-right: 1px solid rgba(15, 23, 42, 0.075);
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(16px) saturate(130%);
+  -webkit-backdrop-filter: blur(16px) saturate(130%);
+  border-right: 1px solid rgba(15, 23, 42, 0.08);
 }
 
 .glass-pill-indicator {
@@ -240,11 +240,11 @@ html:not(.dark),
 }
 
 .light .glass-pill-indicator {
-  background: linear-gradient(135deg, rgba(15, 23, 42, 0.065) 0%, rgba(15, 23, 42, 0.025) 100%);
-  border: 1px solid rgba(15, 23, 42, 0.085);
+  background: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.08);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.9),
-    0 2px 8px -3px rgba(15, 23, 42, 0.05);
+    0 2px 8px -2px rgba(15, 23, 42, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 1);
 }
 
 /* Single-pass lightweight overlay veil (avoids double backdrop-filter stacking with .glass-modal) */
@@ -254,7 +254,9 @@ html:not(.dark),
 }
 
 .light .glass-overlay {
-  background: rgba(15, 23, 42, 0.34);
+  background: rgba(15, 23, 42, 0.35);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
 
 .glass-modal {
@@ -269,7 +271,7 @@ html:not(.dark),
 }
 
 .light .glass-modal {
-  background: rgba(255, 255, 255, 0.97);
+  background: rgba(255, 255, 255, 0.96);
   backdrop-filter: blur(18px) saturate(135%);
   -webkit-backdrop-filter: blur(18px) saturate(135%);
   border: 1px solid rgba(15, 23, 42, 0.09);
@@ -286,7 +288,7 @@ html:not(.dark),
 }
 
 .welcome-splash-backdrop-light {
-  background: rgba(247, 248, 250, 0.76);
+  background: rgba(244, 247, 246, 0.78);
   backdrop-filter: blur(18px) saturate(130%);
   -webkit-backdrop-filter: blur(18px) saturate(130%);
 }
@@ -331,9 +333,9 @@ html:not(.dark),
 }
 
 .light .obsidian-topbar {
-  background: rgba(255, 255, 255, 0.88);
-  backdrop-filter: blur(18px) saturate(130%);
-  -webkit-backdrop-filter: blur(18px) saturate(130%);
+  background: rgba(255, 255, 255, 0.80);
+  backdrop-filter: blur(16px) saturate(130%);
+  -webkit-backdrop-filter: blur(16px) saturate(130%);
   border-bottom: 1px solid rgba(15, 23, 42, 0.08);
 }
 
@@ -346,9 +348,9 @@ html:not(.dark),
 }
 
 .light .command-dock {
-  background: rgba(15, 23, 42, 0.035);
+  background: #EDF2F0;
   border: 1px solid rgba(15, 23, 42, 0.08);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
 }
 
 .command-rail {
@@ -360,13 +362,13 @@ html:not(.dark),
 }
 
 .light .command-rail {
-  background: rgba(255, 255, 255, 0.9);
-  backdrop-filter: blur(18px) saturate(130%);
-  -webkit-backdrop-filter: blur(18px) saturate(130%);
+  background: rgba(255, 255, 255, 0.80);
+  backdrop-filter: blur(16px) saturate(130%);
+  -webkit-backdrop-filter: blur(16px) saturate(130%);
   border: 1px solid rgba(15, 23, 42, 0.08);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 1),
-    0 16px 36px -16px rgba(15, 23, 42, 0.12);
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    0 10px 30px -12px rgba(15, 23, 42, 0.08);
 }
 
 .frosted-pill {
@@ -376,8 +378,8 @@ html:not(.dark),
 }
 
 .light .frosted-pill {
-  background: rgba(15, 23, 42, 0.03);
-  border: 1px solid rgba(15, 23, 42, 0.075);
+  background: #EDF2F0;
+  border: 1px solid rgba(15, 23, 42, 0.08);
   box-shadow: none;
 }
 
@@ -486,10 +488,12 @@ html:not(.dark),
 }
 
 .light .command-tooltip {
-  background: rgba(15, 23, 42, 0.94);
-  border: 1px solid rgba(15, 23, 42, 0.14);
-  box-shadow: 0 12px 28px -10px rgba(15, 23, 42, 0.35);
-  color: #ffffff;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 12px 28px -8px rgba(15, 23, 42, 0.16);
+  color: #0F172A;
 }
 
 /* Global tabular-numeral discipline & smooth privacy blur */
@@ -665,156 +669,250 @@ html:not(.dark),
 }
 
 /* =========================================================
-   LIGHT MODE HARMONIZATION FOR ALL VIEWS
+   LIGHT MODE HARMONIZATION FOR ALL WORKSPACE VIEWS
+   (Strictly isolated from .pv-wrap and .pv-dark-isolated)
    ========================================================= */
 
+html.light,
 html.light body,
-.light body {
-  background-color: #f7f8fa;
-  color: #0f172a;
+[data-theme="light"] body {
+  background-color: #F4F7F6;
+  color: #0F172A;
 }
 
-.light .bg-\[\#050608\],
-.light .bg-\[\#07080a\],
-.light .bg-\[\#0a0a0b\],
-.light .bg-\[\#000000\],
-.light .bg-\[\#09090b\],
-.light .bg-\[\#0d0d0e\],
-.light .bg-\[\#0c0c0e\],
-.light .bg-\[\#050505\] {
-  background-color: #f7f8fa !important;
+.light :not(.pv-wrap):not(.pv-wrap *):not(.pv-dark-isolated):not(.pv-dark-isolated *) .bg-\[\#070909\],
+.light .bg-\[\#050608\]:not(.pv-wrap):not(.pv-wrap *):not(.pv-dark-isolated):not(.pv-dark-isolated *),
+.light .bg-\[\#07080a\]:not(.pv-wrap):not(.pv-wrap *):not(.pv-dark-isolated):not(.pv-dark-isolated *),
+.light .bg-\[\#0a0a0b\]:not(.pv-wrap):not(.pv-wrap *):not(.pv-dark-isolated):not(.pv-dark-isolated *),
+.light .bg-\[\#000000\]:not(.pv-wrap):not(.pv-wrap *):not(.pv-dark-isolated):not(.pv-dark-isolated *),
+.light .bg-\[\#09090b\]:not(.pv-wrap):not(.pv-wrap *):not(.pv-dark-isolated):not(.pv-dark-isolated *),
+.light .bg-\[\#0d0d0e\]:not(.pv-wrap):not(.pv-wrap *):not(.pv-dark-isolated):not(.pv-dark-isolated *),
+.light .bg-\[\#0c0c0e\]:not(.pv-wrap):not(.pv-wrap *):not(.pv-dark-isolated):not(.pv-dark-isolated *),
+.light .bg-\[\#050505\]:not(.pv-wrap):not(.pv-wrap *):not(.pv-dark-isolated):not(.pv-dark-isolated *) {
+  background-color: #F4F7F6 !important;
 }
 
-.light .bg-\[\#090b10\],
-.light .bg-\[\#0c0e12\],
-.light .bg-\[\#0d1016\],
-.light .bg-\[\#11141a\],
-.light .bg-\[\#131315\],
-.light .bg-\[\#131316\],
-.light .bg-\[\#0f0f11\],
-.light .bg-\[\#111113\],
-.light .bg-\[\#121214\],
-.light .bg-\[\#18181b\],
-.light .bg-\[\#16161a\],
-.light .bg-\[\#1a1a1e\],
-.light .bg-\[\#1c1c20\],
-.light .bg-\[\#141416\] {
+.light .bg-\[\#090b10\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .bg-\[\#0c0e12\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .bg-\[\#0d1016\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .bg-\[\#11141a\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .bg-\[\#131315\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .bg-\[\#131316\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .bg-\[\#0f0f11\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .bg-\[\#111113\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .bg-\[\#121214\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .bg-\[\#18181b\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .bg-\[\#16161a\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .bg-\[\#1a1a1e\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .bg-\[\#1c1c20\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .bg-\[\#141416\]:not(.pv-wrap *):not(.pv-dark-isolated *) {
   background-color: #ffffff !important;
 }
 
-.light .bg-\[\#11151e\],
-.light .bg-\[\#151820\],
-.light .bg-\[\#1f1f23\],
-.light .bg-\[\#232328\],
-.light .bg-\[\#222226\],
-.light .bg-\[\#232326\] {
-  background-color: #f1f5f9 !important;
+.light .bg-\[\#11151e\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .bg-\[\#151820\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .bg-\[\#1f1f23\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .bg-\[\#232328\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .bg-\[\#222226\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .bg-\[\#232326\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .bg-\[\#0a0d13\]\/70:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .bg-\[\#0a0d13\]\/80:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .bg-\[\#0a0d13\]\/90:not(.pv-wrap *):not(.pv-dark-isolated *) {
+  background-color: #EDF2F0 !important;
 }
 
-.light .bg-\[\#171c28\],
-.light .bg-\[\#1d212c\],
-.light .bg-\[\#26262b\],
-.light .bg-\[\#2a2a30\],
-.light .bg-\[\#28282e\],
-.light .bg-\[\#27272a\] {
-  background-color: #e2e8f0 !important;
+.light .bg-\[\#171c28\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .bg-\[\#1d212c\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .bg-\[\#26262b\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .bg-\[\#2a2a30\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .bg-\[\#28282e\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .bg-\[\#27272a\]:not(.pv-wrap *):not(.pv-dark-isolated *) {
+  background-color: #E2EAE7 !important;
 }
 
-.light .bg-\[\#2e2e34\],
-.light .bg-\[\#323238\] {
-  background-color: #cbd5e1 !important;
+.light .bg-\[\#2e2e34\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .bg-\[\#323238\]:not(.pv-wrap *):not(.pv-dark-isolated *) {
+  background-color: #CBD5E1 !important;
 }
 
-.light .hover\:bg-\[\#151820\]:hover,
-.light .hover\:bg-\[\#171c28\]:hover,
-.light .hover\:bg-\[\#1f1f23\]:hover,
-.light .hover\:bg-\[\#26262b\]:hover,
-.light .hover\:bg-\[\#2a2a30\]:hover {
-  background-color: #e2e8f0 !important;
+.light .hover\:bg-\[\#151820\]:hover:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .hover\:bg-\[\#171c28\]:hover:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .hover\:bg-\[\#1f1f23\]:hover:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .hover\:bg-\[\#26262b\]:hover:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .hover\:bg-\[\#2a2a30\]:hover:not(.pv-wrap *):not(.pv-dark-isolated *) {
+  background-color: #E2EAE7 !important;
 }
 
-.light .hover\:bg-\[\#18181b\]:hover,
-.light .hover\:bg-\[\#131315\]:hover {
-  background-color: #f8fafc !important;
+.light .hover\:bg-\[\#18181b\]:hover:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .hover\:bg-\[\#131315\]:hover:not(.pv-wrap *):not(.pv-dark-isolated *) {
+  background-color: #F8FAFC !important;
 }
 
-.light .bg-white\/5,
-.light .bg-white\/10 {
-  background-color: rgba(15, 23, 42, 0.04) !important;
+/* Soft mineral-mist secondary surfaces for translucent white utilities in Light Mode */
+.light .bg-white\/\[0\.015\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .bg-white\/\[0\.02\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .bg-white\/\[0\.025\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .bg-white\/\[0\.03\]:not(.pv-wrap *):not(.pv-dark-isolated *) {
+  background-color: #EDF2F0 !important;
 }
 
-.light .hover\:bg-white\/5:hover,
-.light .hover\:bg-white\/10:hover,
-.light .hover\:bg-white\/20:hover {
-  background-color: rgba(15, 23, 42, 0.06) !important;
+.light .bg-white\/\[0\.035\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .bg-white\/\[0\.04\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .bg-white\/\[0\.05\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .bg-white\/\[0\.06\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .bg-white\/\[0\.08\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .bg-white\/5:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .bg-white\/10:not(.pv-wrap *):not(.pv-dark-isolated *) {
+  background-color: rgba(15, 23, 42, 0.045) !important;
 }
 
-.light .bg-\[\#e5e5e5\],
-.light .bg-\[\#f4f4f5\],
-.light .bg-\[\#f7f8fa\] {
-  background-color: #0b0f19 !important;
+.light .hover\:bg-white\/\[0\.025\]:hover:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .hover\:bg-white\/\[0\.03\]:hover:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .hover\:bg-white\/\[0\.035\]:hover:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .hover\:bg-white\/\[0\.04\]:hover:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .hover\:bg-white\/\[0\.045\]:hover:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .hover\:bg-white\/\[0\.05\]:hover:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .hover\:bg-white\/\[0\.06\]:hover:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .hover\:bg-white\/\[0\.08\]:hover:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .hover\:bg-white\/5:hover:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .hover\:bg-white\/10:hover:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .hover\:bg-white\/20:hover:not(.pv-wrap *):not(.pv-dark-isolated *) {
+  background-color: rgba(15, 23, 42, 0.065) !important;
+}
+
+.light .bg-\[rgba\(255\,255\,255\,0\.08\)\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .bg-\[rgba\(255\,255\,255\,0\.09\)\]:not(.pv-wrap *):not(.pv-dark-isolated *) {
+  background-color: rgba(15, 23, 42, 0.09) !important;
+}
+
+/* Elevated dark obsidian buttons & active segmented pills in Light Mode (never affecting canvas!) */
+.light .bg-\[\#e5e5e5\]:not(.pv-wrap *):not(.pv-dark-isolated *) {
+  background-color: #0F172A !important;
   color: #ffffff !important;
 }
-.light .bg-\[\#e5e5e5\] *,
-.light .bg-\[\#f4f4f5\] * {
+.light .bg-\[\#e5e5e5\]:not(.pv-wrap *):not(.pv-dark-isolated *) * {
   color: #ffffff !important;
 }
 
-.light .text-white:not(.btn-primary-obsidian):not(.preserve-white),
-.light .text-\[\#ffffff\]:not(.preserve-white),
-.light .text-\[\#f8fafc\],
-.light .text-\[\#F8FAFC\],
-.light .text-\[\#f5f7fa\],
-.light .text-\[\#f5f5f5\],
-.light .text-\[\#fafafa\],
-.light .text-\[\#e5e5e5\] {
-  color: #0f172a !important;
+/* Segmented tab active indicator (#f4f4f5 pill in dark -> crisp elevated white pill in light) */
+.light .bg-\[\#f4f4f5\]:not(.pv-wrap *):not(.pv-dark-isolated *) {
+  background-color: #ffffff !important;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08), 0 0 0 1px rgba(15, 23, 42, 0.06) !important;
 }
 
-.light .text-\[\#d4d4d8\],
-.light .text-\[\#e2e8f0\] {
-  color: #1e293b !important;
+/* High-contrast typography in Light Mode */
+.light .preserve-white {
+  color: #ffffff !important;
 }
 
-.light .text-\[\#94a3b8\],
-.light .text-\[\#8b989e\],
-.light .text-\[\#8B989E\],
-.light .text-\[\#9ca3af\],
-.light .text-\[\#a1a1aa\],
-.light .text-\[\#8b8b93\] {
+.light .text-white:not(.btn-primary-obsidian):not(.preserve-white):not([class*="bg-emerald-500"]):not([class*="bg-emerald-600"]):not([class*="bg-red-500"]):not([class*="bg-red-600"]):not([class*="bg-[#ef4444]"]):not([class*="bg-[#059669]"]):not([class*="bg-[#10B981]"]):not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .text-\[\#ffffff\]:not(.preserve-white):not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .text-\[\#f8fafc\]:not(.preserve-white):not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .text-\[\#F8FAFC\]:not(.preserve-white):not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .text-\[\#f5f7fa\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .text-\[\#f5f5f5\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .text-\[\#fafafa\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .text-\[\#e5e5e5\]:not(.pv-wrap *):not(.pv-dark-isolated *) {
+  color: #0F172A !important;
+}
+
+.light .text-\[\#d4d4d8\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .text-\[\#e2e8f0\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .text-\[\#cbd5e1\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .text-\[\#CBD5E1\]:not(.pv-wrap *):not(.pv-dark-isolated *) {
+  color: #334155 !important;
+}
+
+.light .text-\[\#94a3b8\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .text-\[\#94A3B8\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .text-\[\#8b989e\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .text-\[\#8B989E\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .text-\[\#9ca3af\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .text-\[\#a1a1aa\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .text-\[\#8b8b93\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .text-\[\#7c8aa0\]:not(.pv-wrap *):not(.pv-dark-isolated *) {
   color: #475569 !important;
 }
 
-.light .text-\[\#64748b\],
-.light .text-\[\#6b7280\],
-.light .text-\[\#71717a\] {
-  color: #64748b !important;
+.light .text-\[\#64748b\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .text-\[\#64748B\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .text-\[\#6b7280\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .text-\[\#71717a\]:not(.pv-wrap *):not(.pv-dark-isolated *) {
+  color: #64748B !important;
 }
 
-.light .hover\:text-white:hover,
-.light .hover\:text-\[\#F8FAFC\]:hover {
-  color: #0f172a !important;
+.light .hover\:text-white:hover:not(.preserve-white):not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .hover\:text-\[\#F8FAFC\]:hover:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .group:hover .group-hover\:text-white:not(.preserve-white):not(.pv-wrap *):not(.pv-dark-isolated *) {
+  color: #0F172A !important;
 }
 
-.light .border-\[rgba\(255\,255\,255\,0\.04\)\],
-.light .border-\[rgba\(255\,255\,255\,0\.05\)\],
-.light .border-\[rgba\(255\,255\,255\,0\.055\)\],
-.light .border-\[rgba\(255\,255\,255\,0\.06\)\],
-.light .border-\[rgba\(255\,255\,255\,0\.065\)\],
-.light .border-\[rgba\(255\,255\,255\,0\.07\)\],
-.light .border-\[rgba\(255\,255\,255\,0\.08\)\],
-.light .border-\[rgba\(255\,255\,255\,0\.1\)\],
-.light .border-\[rgba\(255\,255\,255\,0\.12\)\],
-.light .border-\[rgba\(255\,255\,255\,0\.15\)\],
-.light .border-\[rgba\(255\,255\,255\,0\.18\)\],
-.light .border-\[rgba\(255\,255\,255\,0\.2\)\],
-.light .border-\[\#27272a\],
-.light .border-\[\#26262b\],
-.light .border-\[\#3f3f46\],
-.light .border-white\/10,
-.light .border-white\/5,
-.light .border-white\/20 {
-  border-color: rgba(15, 23, 42, 0.09) !important;
+/* Crisp accessible Profit (Emerald #059669) & Loss (Crimson #DC2626) accents on light surfaces */
+.light .text-emerald-400:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .text-emerald-300:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .text-\[\#34d399\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .text-\[\#22c55e\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .hover\:text-emerald-400:hover:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .group:hover .group-hover\:text-emerald-400:not(.pv-wrap *):not(.pv-dark-isolated *) {
+  color: #059669 !important;
+}
+
+.light .text-red-400:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .text-red-300:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .text-rose-400:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .text-\[\#ef4444\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .text-\[\#FCA5A5\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .hover\:text-red-400:hover:not(.pv-wrap *):not(.pv-dark-isolated *) {
+  color: #DC2626 !important;
+}
+
+.light .text-sky-400:not(.pv-wrap *):not(.pv-dark-isolated *) {
+  color: #0284C7 !important;
+}
+
+.light .text-amber-400:not(.pv-wrap *):not(.pv-dark-isolated *) {
+  color: #D97706 !important;
+}
+
+/* Hairline light borders */
+.light .border-\[rgba\(255\,255\,255\,0\.04\)\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .border-\[rgba\(255\,255\,255\,0\.05\)\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .border-\[rgba\(255\,255\,255\,0\.055\)\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .border-\[rgba\(255\,255\,255\,0\.06\)\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .border-\[rgba\(255\,255\,255\,0\.065\)\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .border-\[rgba\(255\,255\,255\,0\.07\)\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .border-\[rgba\(255\,255\,255\,0\.08\)\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .border-\[rgba\(255\,255\,255\,0\.1\)\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .border-\[rgba\(255\,255\,255\,0\.12\)\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .border-\[rgba\(255\,255\,255\,0\.14\)\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .border-\[rgba\(255\,255\,255\,0\.15\)\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .border-\[rgba\(255\,255\,255\,0\.16\)\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .border-\[rgba\(255\,255\,255\,0\.18\)\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .border-\[rgba\(255\,255\,255\,0\.2\)\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .border-\[\#27272a\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .border-\[\#26262b\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .border-\[\#3f3f46\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .border-white\/\[0\.035\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .border-white\/\[0\.05\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .border-white\/\[0\.055\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .border-white\/\[0\.06\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .border-white\/\[0\.07\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .border-white\/\[0\.08\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .border-white\/\[0\.09\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .border-white\/\[0\.1\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .border-white\/\[0\.12\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .border-white\/\[0\.14\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .border-white\/\[0\.15\]:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .border-white\/10:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .border-white\/5:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .border-white\/20:not(.pv-wrap *):not(.pv-dark-isolated *) {
+  border-color: rgba(15, 23, 42, 0.085) !important;
+}
+
+.light .hover\:border-white\/\[0\.12\]:hover:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .hover\:border-white\/\[0\.15\]:hover:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .hover\:border-white\/\[0\.26\]:hover:not(.pv-wrap *):not(.pv-dark-isolated *) {
+  border-color: rgba(15, 23, 42, 0.18) !important;
 }
 
 .light .divide-\[rgba\(255\,255\,255\,0\.04\)\] > :not([hidden]) ~ :not([hidden]),
@@ -822,57 +920,81 @@ html.light body,
 .light .divide-white\/10 > :not([hidden]) ~ :not([hidden]),
 .light .divide-\[\#1f1f23\] > :not([hidden]) ~ :not([hidden]),
 .light .divide-\[\#27272a\] > :not([hidden]) ~ :not([hidden]) {
-  border-color: rgba(15, 23, 42, 0.09) !important;
+  border-color: rgba(15, 23, 42, 0.07) !important;
 }
 
-.light input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]),
-.light textarea,
-.light select {
+/* Crisp light inputs, selects & textareas */
+.light input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]):not(.pv-wrap *):not(.pv-dark-isolated *),
+.light textarea:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light select:not(.pv-wrap *):not(.pv-dark-isolated *) {
+  background-color: #EDF2F0 !important;
+  color: #0F172A !important;
+  border-color: rgba(15, 23, 42, 0.11) !important;
+}
+
+.light input:focus:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light textarea:focus:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light select:focus:not(.pv-wrap *):not(.pv-dark-isolated *) {
   background-color: #ffffff !important;
-  color: #0f172a !important;
-  border-color: #cbd5e1 !important;
-}
-
-.light input:focus,
-.light textarea:focus,
-.light select:focus {
-  border-color: #10b981 !important;
-  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.16) !important;
+  border-color: #059669 !important;
+  box-shadow: 0 0 0 2px rgba(5, 150, 105, 0.16) !important;
 }
 
 .light input::placeholder,
 .light textarea::placeholder {
-  color: #94a3b8 !important;
+  color: #64748B !important;
 }
 
-.light .bg-black\/70,
-.light .bg-black\/80,
-.light .bg-black\/60,
-.light .bg-black\/50 {
-  background-color: rgba(15, 23, 42, 0.36) !important;
+.light .bg-black\/70:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .bg-black\/80:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .bg-black\/60:not(.pv-wrap *):not(.pv-dark-isolated *),
+.light .bg-black\/50:not(.pv-wrap *):not(.pv-dark-isolated *) {
+  background-color: rgba(15, 23, 42, 0.35) !important;
 }
 
+/* Recharts dynamic Light Mode gridlines, axes, cursor & tooltips */
 .light .recharts-default-tooltip {
-  background-color: rgba(255, 255, 255, 0.96) !important;
-  border-color: #e2e8f0 !important;
-  color: #0f172a !important;
-  box-shadow: 0 12px 28px -8px rgba(15, 23, 42, 0.12) !important;
+  background-color: #ffffff !important;
+  border-color: rgba(15, 23, 42, 0.09) !important;
+  color: #0F172A !important;
+  box-shadow: 0 12px 28px -8px rgba(15, 23, 42, 0.14) !important;
 }
 
 .light .recharts-tooltip-item {
-  color: #0f172a !important;
+  color: #0F172A !important;
 }
 
 .light .recharts-tooltip-label {
-  color: #64748b !important;
+  color: #64748B !important;
 }
 
 .light .recharts-cartesian-axis-tick text {
-  fill: #64748b !important;
+  fill: #64748B !important;
 }
 
 .light .recharts-cartesian-grid line {
-  stroke: #e2e8f0 !important;
+  stroke: rgba(15, 23, 42, 0.08) !important;
+}
+
+.light .recharts-tooltip-cursor {
+  stroke: rgba(15, 23, 42, 0.18) !important;
+}
+
+/* Semantic badges in Light Mode */
+.light .badge-info-subtle {
+  background-color: rgba(16, 185, 129, 0.12);
+  color: #059669;
+  border-color: rgba(5, 150, 105, 0.24);
+}
+
+.light .badge-buy-subtle {
+  background-color: #ECFDF5;
+  color: #059669;
+}
+
+.light .badge-sell-subtle {
+  background-color: #FEF2F2;
+  color: #DC2626;
 }
 
 /* Common semantic helper classes */

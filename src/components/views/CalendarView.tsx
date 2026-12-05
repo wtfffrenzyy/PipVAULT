@@ -119,7 +119,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ trades, onSelectTrad
 
         {daysArray.map((dateStr, index) => {
           if (!dateStr) {
-            return <div key={`empty_${index}`} className="h-20 sm:h-28 rounded-xl sm:rounded-2xl bg-white/[0.015] border border-white/[0.035]" />;
+            return <div key={`empty_${index}`} className="h-20 sm:h-28 rounded-xl sm:rounded-2xl bg-[#EEF2F0]/60 dark:bg-white/[0.015] border border-slate-900/[0.05] dark:border-white/[0.035]" />;
           }
 
           const dayNum = parseInt(dateStr.split('-')[2], 10);
@@ -136,14 +136,14 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ trades, onSelectTrad
               className={`h-20 sm:h-28 rounded-xl sm:rounded-2xl border p-1.5 sm:p-3 flex flex-col justify-between transition-colors duration-180 select-none overflow-hidden ${
                 hasTrades
                   ? isWinDay
-                    ? 'bg-[rgba(16,185,129,0.1)] border-[rgba(16,185,129,0.28)] hover:border-[rgba(16,185,129,0.52)] hover:bg-[rgba(16,185,129,0.14)] cursor-pointer'
-                    : 'bg-[rgba(239,68,68,0.1)] border-[rgba(239,68,68,0.28)] hover:border-[rgba(239,68,68,0.52)] hover:bg-[rgba(239,68,68,0.14)] cursor-pointer'
-                  : 'bg-[rgba(12,16,17,0.38)] border-white/[0.055] text-[#8B989E]'
+                    ? 'bg-[#ECFDF5] dark:bg-[rgba(16,185,129,0.1)] border-emerald-600/25 dark:border-[rgba(16,185,129,0.28)] hover:border-emerald-600/50 dark:hover:border-[rgba(16,185,129,0.52)] hover:bg-emerald-50 dark:hover:bg-[rgba(16,185,129,0.14)] cursor-pointer'
+                    : 'bg-[#FEF2F2] dark:bg-[rgba(239,68,68,0.1)] border-red-600/25 dark:border-[rgba(239,68,68,0.28)] hover:border-red-600/50 dark:hover:border-[rgba(239,68,68,0.52)] hover:bg-red-50 dark:hover:bg-[rgba(239,68,68,0.14)] cursor-pointer'
+                  : 'bg-[#EEF2F0] dark:bg-[rgba(12,16,17,0.38)] border-slate-900/[0.07] dark:border-white/[0.055] text-[#64748B] dark:text-[#8B989E]'
               }`}
             >
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
-                  <span className={`text-[10px] sm:text-xs font-bold font-mono ${hasTrades ? 'text-white' : 'text-[#6b7280]'}`}>{dayNum}</span>
+                  <span className={`text-[10px] sm:text-xs font-bold font-mono ${hasTrades ? 'text-[#0F172A] dark:text-white' : 'text-[#475569] dark:text-[#6b7280]'}`}>{dayNum}</span>
                   {hasTrades && (
                     <div className="flex items-center gap-0.5">
                       {stat.trades.slice(0, 4).map((t, tIdx) => (

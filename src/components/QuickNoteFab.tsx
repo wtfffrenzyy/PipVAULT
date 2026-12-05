@@ -240,7 +240,7 @@ export const QuickNoteFab: React.FC<QuickNoteFabProps> = ({
         aria-label="Open Quick Note"
         className={`pointer-events-auto h-11 px-4 rounded-2xl flex items-center gap-2 text-xs font-semibold shadow-2xl border transition-colors cursor-pointer ${
           isOpen
-            ? 'bg-[#121722] text-white border-emerald-500/40'
+            ? 'bg-[#EDF2F0] dark:bg-[#121722] text-[#0F172A] dark:text-white border-emerald-600/35 dark:border-emerald-500/40'
             : 'glass-modal text-white border-white/[0.12] hover:border-emerald-500/35'
         }`}
       >

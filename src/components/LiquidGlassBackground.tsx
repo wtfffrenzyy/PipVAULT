@@ -60,7 +60,7 @@ export const LiquidGlassBackground: React.FC<LiquidGlassBackgroundProps> = ({
   return (
     <div
       className={`fixed inset-0 z-0 overflow-hidden pointer-events-none ${
-        isDark ? 'bg-[#070909]' : 'bg-[#f7f8fa]'
+        isDark ? 'bg-[#070909]' : 'bg-[#F4F7F6]'
       } ${className}`}
       aria-hidden="true"
     >
@@ -77,7 +77,7 @@ export const LiquidGlassBackground: React.FC<LiquidGlassBackgroundProps> = ({
           style={{
             background: isDark
               ? 'radial-gradient(circle, rgba(16, 185, 129, 0.22) 0%, rgba(16, 185, 129, 0.08) 52%, transparent 75%)'
-              : 'radial-gradient(circle, rgba(16, 185, 129, 0.14) 0%, transparent 72%)',
+              : 'radial-gradient(circle, rgba(16, 185, 129, 0.10) 0%, rgba(16, 185, 129, 0.04) 52%, transparent 74%)',
           }}
         />
         <div
@@ -87,19 +87,19 @@ export const LiquidGlassBackground: React.FC<LiquidGlassBackgroundProps> = ({
           style={{
             background: isDark
               ? 'radial-gradient(circle, rgba(239, 68, 68, 0.20) 0%, rgba(239, 68, 68, 0.07) 52%, transparent 75%)'
-              : 'radial-gradient(circle, rgba(239, 68, 68, 0.13) 0%, transparent 72%)',
+              : 'radial-gradient(circle, rgba(239, 68, 68, 0.085) 0%, rgba(239, 68, 68, 0.03) 52%, transparent 74%)',
           }}
         />
       </div>
 
-      {/* Orb 2: Bottom-Right Drift (600x600) — Deep Teal-Cyan behind right rail & lower equity area */}
+      {/* Orb 2: Bottom-Right Drift (600x600) — Deep Teal-Cyan in Dark / Soft Glacier Teal-Sky in Light */}
       <div
         className="aurora-orb-2 absolute -bottom-44 -right-24 sm:right-[4%] w-[600px] h-[600px] rounded-full"
         style={{
           filter: 'blur(110px)',
           background: isDark
             ? 'radial-gradient(circle, rgba(13, 148, 136, 0.20) 0%, rgba(13, 148, 136, 0.07) 54%, transparent 76%)'
-            : 'radial-gradient(circle, rgba(13, 148, 136, 0.13) 0%, transparent 72%)',
+            : 'radial-gradient(circle, rgba(14, 165, 233, 0.07) 0%, rgba(13, 148, 136, 0.035) 54%, transparent 74%)',
         }}
       />
 
@@ -110,7 +110,7 @@ export const LiquidGlassBackground: React.FC<LiquidGlassBackgroundProps> = ({
           filter: 'blur(110px)',
           background: isDark
             ? 'radial-gradient(circle, rgba(52, 211, 153, 0.12) 0%, rgba(52, 211, 153, 0.04) 55%, transparent 76%)'
-            : 'radial-gradient(circle, rgba(52, 211, 153, 0.10) 0%, transparent 72%)',
+            : 'radial-gradient(circle, rgba(16, 185, 129, 0.065) 0%, rgba(14, 165, 233, 0.025) 55%, transparent 74%)',
         }}
       />
 
@@ -118,7 +118,7 @@ export const LiquidGlassBackground: React.FC<LiquidGlassBackgroundProps> = ({
       <div
         className="liquidity-wave-drift absolute -inset-x-[12%] top-[10%] bottom-[6%]"
         style={{
-          opacity: isDark ? 0.14 : 0.1,
+          opacity: isDark ? 0.14 : 0.065,
           filter: 'blur(14px)',
         }}
       >
@@ -156,7 +156,7 @@ export const LiquidGlassBackground: React.FC<LiquidGlassBackgroundProps> = ({
         className="absolute inset-0"
         style={{
           backgroundImage: `radial-gradient(circle, ${
-            isDark ? 'rgba(255, 255, 255, 0.045)' : 'rgba(15, 23, 42, 0.06)'
+            isDark ? 'rgba(255, 255, 255, 0.045)' : 'rgba(15, 23, 42, 0.045)'
           } 1px, transparent 1px)`,
           backgroundSize: '28px 28px',
           maskImage: 'radial-gradient(ellipse at center, black 45%, transparent 85%)',

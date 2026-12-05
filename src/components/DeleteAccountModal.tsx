@@ -88,13 +88,8 @@ export const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({
           onClick={() => {
             if (!isSubmitting) onClose();
           }}
-          style={{
-            willChange: 'opacity',
-            backgroundColor: 'rgba(7, 9, 9, 0.72)',
-            backdropFilter: 'blur(16px)',
-            WebkitBackdropFilter: 'blur(16px)',
-          }}
-          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 font-sans"
+          style={{ willChange: 'opacity' }}
+          className="fixed inset-0 z-[9999] glass-overlay flex items-center justify-center p-4 font-sans"
         >
           <motion.div
             initial={{ opacity: 0, scale: 0.96, y: 8 }}
@@ -102,16 +97,8 @@ export const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({
             exit={{ opacity: 0, scale: 0.97, y: 6 }}
             transition={{ duration: 0.18, ease: EASE_OBSIDIAN }}
             onClick={(e) => e.stopPropagation()}
-            style={{
-              willChange: 'transform, opacity',
-              background: 'rgba(12, 16, 17, 0.78)',
-              backdropFilter: 'blur(24px) saturate(130%)',
-              WebkitBackdropFilter: 'blur(24px) saturate(130%)',
-              border: '1px solid rgba(239, 68, 68, 0.24)',
-              boxShadow:
-                'inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 24px 64px rgba(0, 0, 0, 0.55)',
-            }}
-            className="w-full max-w-[480px] rounded-2xl overflow-hidden text-[#F8FAFC]"
+            style={{ willChange: 'transform, opacity' }}
+            className="w-full max-w-[480px] glass-modal !border-red-500/25 rounded-2xl overflow-hidden text-[#F8FAFC]"
           >
             {/* Header */}
             <div className="px-6 pt-6 pb-4 border-b border-white/[0.07] flex items-start justify-between gap-3">
@@ -225,7 +212,7 @@ export const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({
                 <button
                   type="submit"
                   disabled={!isConfirmed || isSubmitting}
-                  className="h-10 px-5 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed bg-red-500/20 hover:bg-red-500/30 border border-red-500/45 text-[#FCA5A5] hover:text-red-100"
+                  className="h-10 px-5 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed bg-red-500/12 dark:bg-red-500/20 hover:bg-red-500/20 dark:hover:bg-red-500/30 border border-red-500/35 dark:border-red-500/45 text-[#DC2626] hover:text-[#B91C1C] dark:text-[#FCA5A5] dark:hover:text-red-100"
                 >
                   {isSubmitting ? (
                     <>

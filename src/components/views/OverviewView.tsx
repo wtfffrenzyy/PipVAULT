@@ -124,7 +124,7 @@ const GlowingCrosshairDot: React.FC<GlowingCrosshairDotProps> = ({ cx, cy, color
     <g>
       <circle cx={cx} cy={cy} r={11} fill={color} fillOpacity={0.18} />
       <circle cx={cx} cy={cy} r={6.5} fill={color} fillOpacity={0.32} />
-      <circle cx={cx} cy={cy} r={4} fill={color} stroke="#050608" strokeWidth={2} />
+      <circle cx={cx} cy={cy} r={4} fill={color} stroke="var(--bg-card-solid)" strokeWidth={2} />
     </g>
   );
 };
@@ -1322,8 +1322,8 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
 
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[720px] text-left text-xs text-[#F8FAFC] border-collapse bg-transparent">
-                  <thead className="bg-transparent">
-                    <tr className="border-b border-[rgba(255,255,255,0.04)] text-[#8B989E] text-[11px] font-medium bg-transparent">
+                  <thead className="bg-[#EDF2F0] dark:bg-transparent">
+                    <tr className="border-b border-slate-900/[0.08] dark:border-[rgba(255,255,255,0.04)] text-[#475569] dark:text-[#8B989E] text-[11px] font-medium bg-transparent">
                       <th className="py-3 pl-5 pr-3">Date</th>
                       <th className="py-3 px-3">Instrument</th>
                       <th className="py-3 px-3">Side</th>
