@@ -192,8 +192,96 @@ export const CommandRails: React.FC<CommandRailsProps> = ({
     onCloseMobileDrawer();
   };
 
+  const tabletRailItems: CommandNavItem[] = [
+    ...PRIMARY_TOP_NAV,
+    ...LEFT_RAIL_ITEMS.slice(0, 2),
+    ...RIGHT_RAIL_ITEMS.filter((item) => item.id === 'accounts' || item.id === 'settings' || item.id === 'about'),
+  ];
+
   return (
     <>
+      {/* Slim Tablet Icon Rail (768px–1023px) with Tooltips */}
+      <motion.aside
+        aria-label="Tablet Navigation Rail"
+        aria-hidden={isZenMode}
+        initial={{ opacity: 0, x: -14 }}
+        animate={isZenMode ? { opacity: 0, x: -80 } : { opacity: 1, x: 0 }}
+        transition={{ duration: 0.2, ease: EASE_OBSIDIAN }}
+        style={{ willChange: 'transform, opacity' }}
+        className={`hidden md:flex lg:hidden fixed left-3 top-[calc(50%+2rem)] -translate-y-1/2 z-30 flex-col items-center ${
+          isZenMode ? 'pointer-events-none' : ''
+        }`}
+      >
+        <div className="command-rail w-[54px] max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-2xl p-1.5 flex flex-col items-center gap-1">
+          {tabletRailItems.map((item, idx) => {
+            const Icon = item.icon;
+            const isActive =
+              item.id === 'about' ? Boolean(isAboutModalOpen) : activeView === item.id;
+            const showDivider = idx === PRIMARY_TOP_NAV.length;
+
+            return (
+              <React.Fragment key={item.id}>
+                {showDivider && (
+                  <div className="w-6 h-px bg-white/[0.08] my-0.5 shrink-0" aria-hidden="true" />
+                )}
+                <div className="relative group flex items-center justify-center">
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.94 }}
+                    onClick={() => handleSelect(item.id)}
+                    aria-label={item.label}
+                    aria-current={isActive ? 'page' : undefined}
+                    tabIndex={isZenMode ? -1 : 0}
+                    className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
+                      isActive
+                        ? 'text-white'
+                        : 'text-[#7c8aa0] hover:text-white hover:bg-white/[0.045]'
+                    }`}
+                  >
+                    {isActive && (
+                      <>
+                        <motion.div
+                          layoutId="tablet-rail-active-pill"
+                          className="absolute inset-0 rounded-xl command-active-pill"
+                          transition={SPRING_SNAPPY}
+                        />
+                        <motion.span
+                          layoutId="tablet-rail-active-bar"
+                          className="absolute left-0 top-2 bottom-2 w-[2.5px] rounded-full bg-emerald-400"
+                          transition={SPRING_SNAPPY}
+                        />
+                      </>
+                    )}
+                    <Icon
+                      className={`w-[17px] h-[17px] relative z-10 transition-colors duration-150 ${
+                        isActive
+                          ? 'text-emerald-400'
+                          : 'text-[#7c8aa0] group-hover:text-white'
+                      }`}
+                    />
+                  </motion.button>
+
+                  <div
+                    role="tooltip"
+                    className="pointer-events-none absolute top-1/2 -translate-y-1/2 left-full ml-3 -translate-x-1.5 group-hover:translate-x-0 group-focus-within:translate-x-0 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-[transform,opacity] duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] z-50"
+                  >
+                    <div className="command-tooltip px-3 py-1.5 rounded-xl whitespace-nowrap">
+                      <span
+                        className={`text-xs font-semibold ${
+                          isActive ? 'text-emerald-400' : 'text-white'
+                        }`}
+                      >
+                        {item.label}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </React.Fragment>
+            );
+          })}
+        </div>
+      </motion.aside>
+
       {/* Left Symmetrical Vertical Rail: Edge & Discipline (3 Items) */}
       <VerticalRail
         side="left"
@@ -240,7 +328,7 @@ export const CommandRails: React.FC<CommandRailsProps> = ({
               exit={{ x: '-100%' }}
               transition={{ duration: 0.2, ease: EASE_OBSIDIAN }}
               style={{ willChange: 'transform' }}
-              className="fixed top-0 bottom-0 left-0 w-[280px] max-w-[85vw] glass-sidebar z-50 lg:hidden flex flex-col shadow-2xl"
+              className="fixed top-0 bottom-0 left-0 w-[280px] max-w-[85vw] glass-sidebar z-50 lg:hidden flex flex-col shadow-2xl pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
             >
               <div className="h-16 px-4 border-b border-white/[0.07] flex items-center justify-between shrink-0">
                 <button
@@ -260,7 +348,7 @@ export const CommandRails: React.FC<CommandRailsProps> = ({
                 </button>
               </div>
 
-              <div className="flex-1 overflow-y-auto p-3 space-y-5">
+              <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-5">
                 {[
                   { title: 'Command Center', items: PRIMARY_TOP_NAV },
                   { title: 'Edge & Discipline', items: LEFT_RAIL_ITEMS },

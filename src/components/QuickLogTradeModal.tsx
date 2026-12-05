@@ -189,24 +189,24 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: 8 }}
             transition={{ duration: 0.2, ease: EASE_OBSIDIAN }}
-            className="w-full max-w-md glass-modal rounded-2xl shadow-2xl overflow-hidden relative flex flex-col max-h-[90vh]"
+            className="w-[calc(100vw-24px)] max-w-md glass-modal rounded-2xl shadow-2xl overflow-hidden relative flex flex-col max-h-[88dvh]"
           >
             <div className="silk-shimmer-line" />
 
             {/* Header */}
-            <div className="px-5 py-4 border-b border-white/[0.07] flex items-center justify-between bg-[#0a0d13]/80">
-              <div>
+            <div className="shrink-0 px-4 sm:px-5 py-3.5 sm:py-4 border-b border-white/[0.07] flex items-center justify-between gap-2 bg-[#0a0d13]/80">
+              <div className="min-w-0">
                 <h3
                   id="quick-log-trade-title"
-                  className="font-display text-base font-bold text-white tracking-tight"
+                  className="font-display text-sm sm:text-base font-bold text-white tracking-tight truncate"
                 >
                   Quick-Log Trade
                 </h3>
-                <p className="text-[11px] text-[#94a3b8] mt-0.5">
+                <p className="text-[11px] text-[#94a3b8] mt-0.5 truncate">
                   Auto-calculates Net P&amp;L from entry, exit, and lot size.
                 </p>
               </div>
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => {
@@ -229,7 +229,8 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
               </div>
             </div>
 
-            <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto text-xs">
+            <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col overflow-hidden text-xs">
+              <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-4">
               {error && (
                 <div className="p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-[11px] font-medium">
                   {error}
@@ -459,8 +460,17 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
                 </div>
               </div>
 
-              {/* Footer */}
-              <div className="pt-2 border-t border-white/[0.07] flex items-center justify-end">
+              </div>
+
+              {/* Locked Footer */}
+              <div className="shrink-0 px-4 sm:px-5 py-3 border-t border-white/[0.07] flex items-center justify-end gap-2 bg-[#0a0d13]/60">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="px-3.5 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-[#cbd5e1] hover:text-white font-semibold text-xs border border-white/[0.08] transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
                 <button
                   type="submit"
                   className="px-4 py-2 rounded-xl btn-primary-obsidian text-xs inline-flex items-center gap-1.5 cursor-pointer"

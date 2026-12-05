@@ -1,20 +1,44 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, ArrowUpRight, ArrowDownRight, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, X } from 'lucide-react';
 import { Trade } from '../../types';
 import { containerVariants, itemVariants } from '../../utils/motionVariants';
 
 interface CalendarViewProps {
   trades: Trade[];
   onSelectTrade: (trade: Trade) => void;
+  resetToTodaySignal?: number;
 }
 
-export const CalendarView: React.FC<CalendarViewProps> = ({ trades, onSelectTrade }) => {
-  const [currentMonthDate, setCurrentMonthDate] = useState(new Date(2026, 7, 1)); // August 2026 default
+const getLiveCurrentMonthStart = (): Date => {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth(), 1);
+};
+
+export const CalendarView: React.FC<CalendarViewProps> = ({
+  trades,
+  onSelectTrade,
+  resetToTodaySignal = 0,
+}) => {
+  const [currentMonthDate, setCurrentMonthDate] = useState<Date>(() => getLiveCurrentMonthStart());
   const [selectedDayStr, setSelectedDayStr] = useState<string | null>(null);
+
+  // Reset to live current month whenever Calendar is opened or re-tapped
+  useEffect(() => {
+    setCurrentMonthDate(getLiveCurrentMonthStart());
+    setSelectedDayStr(null);
+  }, [resetToTodaySignal]);
+
+  const liveNow = new Date();
+  const liveYear = liveNow.getFullYear();
+  const liveMonth = liveNow.getMonth();
+  const todayStr = `${liveYear}-${String(liveMonth + 1).padStart(2, '0')}-${String(
+    liveNow.getDate()
+  ).padStart(2, '0')}`;
 
   const year = currentMonthDate.getFullYear();
   const month = currentMonthDate.getMonth(); // 0-indexed
+  const isViewingCurrentMonth = year === liveYear && month === liveMonth;
 
   const monthName = currentMonthDate.toLocaleString('default', { month: 'long', year: 'numeric' });
 
@@ -42,6 +66,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ trades, onSelectTrad
 
   const nextMonth = () => setCurrentMonthDate(new Date(year, month + 1, 1));
   const prevMonth = () => setCurrentMonthDate(new Date(year, month - 1, 1));
+  const jumpToToday = () => setCurrentMonthDate(getLiveCurrentMonthStart());
 
   // Build 35 or 42 grid cells
   const daysArray = [];
@@ -61,19 +86,19 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ trades, onSelectTrad
       variants={containerVariants}
       initial="hidden"
       animate="show"
-      className="p-3.5 sm:p-6 space-y-4 sm:space-y-6 max-w-7xl mx-auto font-sans text-[#f5f5f5]"
+      className="py-4 sm:py-6 lg:py-7 space-y-4 sm:space-y-6 w-full min-w-0 font-sans text-[#f5f5f5]"
     >
       {/* Calendar Header */}
       <motion.div
         variants={itemVariants}
-        className="flex items-center justify-between glass-card rounded-2xl p-4 sm:p-5"
+        className="flex items-center justify-between glass-card rounded-2xl p-3 sm:p-5 gap-2 min-w-0"
       >
-        <div className="flex items-center gap-2 sm:gap-3">
-          <CalendarIcon className="w-4 h-4 sm:w-5 sm:h-5 text-[#34d399]" />
-          <h2 className="text-base sm:text-xl font-bold text-[#F8FAFC] tracking-wide">{monthName}</h2>
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          <CalendarIcon className="w-4 h-4 sm:w-5 sm:h-5 text-[#34d399] shrink-0" />
+          <h2 className="text-sm sm:text-xl font-bold text-[#F8FAFC] tracking-wide truncate">{monthName}</h2>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
           {/* Calendar Status Legend */}
           <div className="hidden sm:flex items-center gap-3 text-[11px] font-semibold text-[#8B989E] bg-white/[0.025] px-3 py-1.5 rounded-xl border border-white/[0.05]">
             <span className="flex items-center gap-1.5">
@@ -87,21 +112,40 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ trades, onSelectTrad
             </span>
           </div>
 
+          {!isViewingCurrentMonth && (
+            <motion.button
+              type="button"
+              initial={{ opacity: 0, scale: 0.94 }}
+              animate={{ opacity: 1, scale: 1 }}
+              whileHover={{ scale: 1.03 }}
+              whileTap={{ scale: 0.96 }}
+              onClick={jumpToToday}
+              className="px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-semibold bg-emerald-500/12 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-600/25 dark:border-emerald-400/30 transition-colors cursor-pointer whitespace-nowrap"
+              title="Jump back to current month"
+            >
+              Today
+            </motion.button>
+          )}
+
           <motion.button
+            type="button"
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
             onClick={prevMonth}
             className="p-1.5 sm:p-2 rounded-xl bg-white/[0.025] border border-white/[0.05] hover:bg-white/[0.05] hover:border-emerald-500/25 text-[#F8FAFC] cursor-pointer transition-colors"
             title="Previous Month"
+            aria-label="Previous Month"
           >
             <ChevronLeft className="w-4 h-4" />
           </motion.button>
           <motion.button
+            type="button"
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
             onClick={nextMonth}
             className="p-1.5 sm:p-2 rounded-xl bg-white/[0.025] border border-white/[0.05] hover:bg-white/[0.05] hover:border-emerald-500/25 text-[#F8FAFC] cursor-pointer transition-colors"
             title="Next Month"
+            aria-label="Next Month"
           >
             <ChevronRight className="w-4 h-4" />
           </motion.button>
@@ -109,9 +153,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ trades, onSelectTrad
       </motion.div>
 
       {/* Grid Container */}
-      <motion.div variants={itemVariants} className="grid grid-cols-7 gap-1 sm:gap-3">
+      <motion.div variants={itemVariants} className="grid grid-cols-7 gap-1 sm:gap-2.5 lg:gap-3 min-w-0">
         {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => (
-          <div key={day} className="text-center text-[10px] sm:text-xs font-bold text-[#8b8b93] uppercase tracking-wider py-1">
+          <div key={day} className="text-center text-[10px] sm:text-xs font-bold text-[#8b8b93] uppercase tracking-wider py-1 min-w-0">
             <span className="hidden sm:inline">{day}</span>
             <span className="inline sm:hidden">{day[0]}</span>
           </div>
@@ -119,13 +163,14 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ trades, onSelectTrad
 
         {daysArray.map((dateStr, index) => {
           if (!dateStr) {
-            return <div key={`empty_${index}`} className="h-20 sm:h-28 rounded-xl sm:rounded-2xl bg-[#EEF2F0]/60 dark:bg-white/[0.015] border border-slate-900/[0.05] dark:border-white/[0.035]" />;
+            return <div key={`empty_${index}`} className="h-[72px] sm:h-24 lg:h-28 rounded-xl sm:rounded-2xl bg-[#EEF2F0]/60 dark:bg-white/[0.015] border border-slate-900/[0.05] dark:border-white/[0.035] min-w-0" />;
           }
 
           const dayNum = parseInt(dateStr.split('-')[2], 10);
           const stat = dailyStatsMap.get(dateStr);
           const hasTrades = stat && stat.count > 0;
           const isWinDay = hasTrades && stat.pnl >= 0;
+          const isToday = dateStr === todayStr;
 
           return (
             <motion.div
@@ -133,19 +178,29 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ trades, onSelectTrad
               whileHover={hasTrades ? { scale: 1.02 } : undefined}
               whileTap={hasTrades ? { scale: 0.98 } : undefined}
               onClick={() => hasTrades && setSelectedDayStr(dateStr)}
-              className={`h-20 sm:h-28 rounded-xl sm:rounded-2xl border p-1.5 sm:p-3 flex flex-col justify-between transition-colors duration-180 select-none overflow-hidden ${
+              className={`h-[72px] sm:h-24 lg:h-28 min-w-0 rounded-xl sm:rounded-2xl border p-1 sm:p-2.5 flex flex-col justify-between transition-colors duration-180 select-none overflow-hidden ${
                 hasTrades
                   ? isWinDay
                     ? 'bg-[#ECFDF5] dark:bg-[rgba(16,185,129,0.1)] border-emerald-600/25 dark:border-[rgba(16,185,129,0.28)] hover:border-emerald-600/50 dark:hover:border-[rgba(16,185,129,0.52)] hover:bg-emerald-50 dark:hover:bg-[rgba(16,185,129,0.14)] cursor-pointer'
                     : 'bg-[#FEF2F2] dark:bg-[rgba(239,68,68,0.1)] border-red-600/25 dark:border-[rgba(239,68,68,0.28)] hover:border-red-600/50 dark:hover:border-[rgba(239,68,68,0.52)] hover:bg-red-50 dark:hover:bg-[rgba(239,68,68,0.14)] cursor-pointer'
                   : 'bg-[#EEF2F0] dark:bg-[rgba(12,16,17,0.38)] border-slate-900/[0.07] dark:border-white/[0.055] text-[#64748B] dark:text-[#8B989E]'
-              }`}
+              } ${isToday ? 'ring-1 ring-emerald-500/55 dark:ring-emerald-400/50' : ''}`}
             >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5">
-                  <span className={`text-[10px] sm:text-xs font-bold font-mono ${hasTrades ? 'text-[#0F172A] dark:text-white' : 'text-[#475569] dark:text-[#6b7280]'}`}>{dayNum}</span>
+              <div className="flex items-center justify-between gap-0.5 min-w-0">
+                <div className="flex items-center gap-1 min-w-0">
+                  <span
+                    className={`text-[10px] sm:text-xs font-bold font-mono leading-none ${
+                      isToday
+                        ? 'text-emerald-700 dark:text-emerald-400'
+                        : hasTrades
+                        ? 'text-[#0F172A] dark:text-white'
+                        : 'text-[#475569] dark:text-[#6b7280]'
+                    }`}
+                  >
+                    {dayNum}
+                  </span>
                   {hasTrades && (
-                    <div className="flex items-center gap-0.5">
+                    <div className="hidden sm:flex items-center gap-0.5">
                       {stat.trades.slice(0, 4).map((t, tIdx) => (
                         <span
                           key={tIdx}
@@ -166,13 +221,13 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ trades, onSelectTrad
                   )}
                 </div>
                 {hasTrades && (
-                  <span className="text-[9px] sm:text-[10px] font-mono text-[#9ca3af] hidden sm:inline">{stat.count} trade{stat.count > 1 ? 's' : ''}</span>
+                  <span className="text-[9px] sm:text-[10px] font-mono text-[#9ca3af] hidden md:inline shrink-0">{stat.count}t</span>
                 )}
               </div>
 
               {hasTrades ? (
-                <div>
-                  <div className={`text-[11px] sm:text-sm font-black font-mono leading-tight truncate ${isWinDay ? 'text-[#22c55e]' : 'text-[#ef4444]'}`}>
+                <div className="min-w-0">
+                  <div className={`text-[10px] sm:text-xs lg:text-sm font-black font-mono leading-tight truncate ${isWinDay ? 'text-[#22c55e]' : 'text-[#ef4444]'}`}>
                     {isWinDay ? `+$${Math.round(stat.pnl)}` : `-$${Math.abs(Math.round(stat.pnl))}`}
                   </div>
                   <div className="text-[9px] sm:text-[10px] font-mono font-semibold text-[#9ca3af] mt-0.5 truncate">
@@ -180,7 +235,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ trades, onSelectTrad
                   </div>
                 </div>
               ) : (
-                <div className="text-[9px] text-[#6b7280] font-mono hidden sm:block">No trades</div>
+                <div className="text-[9px] text-[#6b7280] font-mono hidden sm:block truncate">No trades</div>
               )}
             </motion.div>
           );
@@ -202,24 +257,24 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ trades, onSelectTrad
               exit={{ scale: 0.97, opacity: 0, y: 8 }}
               transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
               style={{ willChange: 'transform, opacity' }}
-              className="w-full max-w-2xl glass-modal rounded-2xl overflow-hidden p-6 space-y-4"
+              className="w-[calc(100vw-24px)] max-w-2xl max-h-[88dvh] flex flex-col glass-modal rounded-2xl overflow-hidden"
             >
-              <div className="flex items-center justify-between border-b border-[rgba(255,255,255,0.06)] pb-3">
-                <div>
-                  <h3 className="text-base font-bold text-[#F8FAFC]">Daily Executions - {selectedDayStr}</h3>
-                  <p className="text-xs text-[#8B989E]">Click any trade to review execution case study.</p>
+              <div className="shrink-0 flex items-center justify-between border-b border-[rgba(255,255,255,0.06)] px-4 sm:px-6 py-4 gap-3">
+                <div className="min-w-0">
+                  <h3 className="text-sm sm:text-base font-bold text-[#F8FAFC] truncate">Daily Executions - {selectedDayStr}</h3>
+                  <p className="text-xs text-[#8B989E] truncate">Click any trade to review execution case study.</p>
                 </div>
                 <motion.button
                   whileHover={{ scale: 1.1 }}
                   whileTap={{ scale: 0.9 }}
                   onClick={() => setSelectedDayStr(null)}
-                  className="p-1.5 text-[#8B989E] hover:text-white rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
+                  className="p-1.5 text-[#8B989E] hover:text-white rounded-lg hover:bg-white/10 transition-colors cursor-pointer shrink-0"
                 >
                   <X className="w-5 h-5" />
                 </motion.button>
               </div>
 
-              <div className="space-y-2 max-h-[350px] overflow-y-auto">
+              <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-2">
                 {selectedDayTrades.map((t) => (
                   <motion.div
                     key={t.id}

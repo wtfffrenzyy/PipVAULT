@@ -78,15 +78,25 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       } else {
         const lastErr = repository.getLastAuthError();
         if (lastErr?.code === 'auth/popup-blocked') {
-          setErrorMsg('Popup was blocked by your browser. Please allow popups for PipVault and try again.');
+          setErrorMsg('Popup blocked by your browser — try opening PipVault in Chrome/Safari or sign in with email.');
         } else if (lastErr?.code === 'auth/popup-closed-by-user' || lastErr?.code === 'auth/cancelled-popup-request') {
           setErrorMsg('Sign-in popup was closed before completion. Please try again.');
         } else {
           const cleanMsg = (lastErr?.message || '').replace(/oval-meridian-ht8c4\.firebaseapp\.com/gi, 'PipVault');
-          setErrorMsg(
-            cleanMsg ||
-              'Sign-in popup was closed before completion. Please try again.'
-          );
+          const lower = cleanMsg.toLowerCase();
+          if (
+            lower.includes('database is closing') ||
+            lower.includes('closing/hidden') ||
+            lower.includes('idbdatabase') ||
+            lower.includes('invalidstateerror')
+          ) {
+            setErrorMsg('Browser storage was interrupted during sign-in. Try opening PipVault in Chrome/Safari or sign in with email.');
+          } else {
+            setErrorMsg(
+              cleanMsg ||
+                'Sign-in popup was closed before completion. Please try again.'
+            );
+          }
         }
         setLoading(false);
         setStepText(null);
@@ -97,10 +107,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
         setErrorMsg('Sign-in was cancelled or the popup was closed. Click below to try again.');
       } else if (code === 'auth/popup-blocked') {
-        setErrorMsg('Popup was blocked by your browser. Please allow popups for PipVault and try again.');
+        setErrorMsg('Popup blocked by your browser — try opening PipVault in Chrome/Safari or sign in with email.');
       } else {
         const cleanMsg = (errorObj?.message || '').replace(/oval-meridian-ht8c4\.firebaseapp\.com/gi, 'PipVault');
-        setErrorMsg(cleanMsg || 'An error occurred during Google authentication.');
+        const lower = cleanMsg.toLowerCase();
+        if (
+          lower.includes('database is closing') ||
+          lower.includes('closing/hidden') ||
+          lower.includes('idbdatabase') ||
+          lower.includes('invalidstateerror')
+        ) {
+          setErrorMsg('Browser storage was interrupted during sign-in. Try opening PipVault in Chrome/Safari or sign in with email.');
+        } else {
+          setErrorMsg(cleanMsg || 'An error occurred during Google authentication.');
+        }
       }
       setLoading(false);
       setStepText(null);
@@ -126,17 +146,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         exit={{ scale: 0.97, y: 6, opacity: 0 }}
         transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
         style={{ willChange: 'transform, opacity' }}
-        className="w-full max-w-md glass-modal border border-[rgba(255,255,255,0.18)] rounded-3xl shadow-2xl overflow-hidden relative"
+        className="w-[calc(100vw-24px)] max-w-md max-h-[88dvh] flex flex-col glass-modal border border-[rgba(255,255,255,0.18)] rounded-2xl shadow-2xl overflow-hidden relative"
       >
         {/* Close Button */}
         <button
           onClick={onClose}
-          className="absolute top-4 right-4 p-2 text-[#9ca3af] hover:text-white rounded-xl hover:bg-white/10 transition-colors cursor-pointer z-10"
+          className="absolute top-3.5 right-3.5 p-2 text-[#9ca3af] hover:text-white rounded-xl hover:bg-white/10 transition-colors cursor-pointer z-10"
         >
           <X className="w-5 h-5" />
         </button>
 
-        <div className="p-6 sm:p-8 space-y-6 text-center">
+        <div className="flex-1 min-h-0 overflow-y-auto p-5 sm:p-7 space-y-5 text-center">
           {/* Brand Badge */}
           <div className="flex justify-center">
             <PipVaultLogo size="lg" subtitle="CLOUD SYNC & SECURITY" />

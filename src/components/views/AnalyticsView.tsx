@@ -214,23 +214,29 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
       variants={containerVariants}
       initial="hidden"
       animate="show"
-      className="p-4 sm:p-6 lg:p-7 space-y-5 sm:space-y-6 max-w-7xl mx-auto font-sans text-[#f8fafc]"
+      className="py-4 sm:py-6 lg:py-7 space-y-5 sm:space-y-6 w-full min-w-0 font-sans text-[#f8fafc]"
     >
       {/* Account Scope Switcher: Active Account vs Combined */}
       <motion.div
         variants={itemVariants}
-        className="flex flex-wrap items-center gap-3"
+        className="flex flex-col sm:flex-row sm:items-center sm:justify-end gap-2 sm:gap-3 min-w-0"
       >
+        {analyticsScope === 'combined' && (
+          <span className="text-xs font-mono text-[#8B989E] tracking-tight text-center sm:text-left sm:mr-auto">
+            All {accountCount} {accountCount === 1 ? 'account' : 'accounts'} combined
+          </span>
+        )}
+
         <div
           role="group"
           aria-label="Analytics account scope"
-          className="inline-flex items-center gap-1 p-1 rounded-xl bg-white/[0.03] border border-white/[0.06] backdrop-blur-md relative"
+          className="inline-flex w-full sm:w-auto items-center justify-center gap-1 p-1 rounded-xl bg-white/[0.03] border border-white/[0.06] backdrop-blur-md relative"
         >
           <button
             type="button"
             onClick={() => setAnalyticsScope('active')}
             aria-pressed={analyticsScope === 'active'}
-            className={`relative px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer z-10 max-w-[200px] truncate ${
+            className={`relative flex-1 sm:flex-none px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer z-10 max-w-full sm:max-w-[200px] truncate ${
               analyticsScope === 'active'
                 ? 'text-white preserve-white dark:text-[#050807]'
                 : 'text-[#475569] dark:text-[#8B989E] hover:text-[#0F172A] dark:hover:text-[#F8FAFC]'
@@ -251,7 +257,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
             type="button"
             onClick={() => setAnalyticsScope('combined')}
             aria-pressed={analyticsScope === 'combined'}
-            className={`relative px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer z-10 flex items-center gap-1.5 ${
+            className={`relative flex-1 sm:flex-none px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer z-10 flex items-center justify-center gap-1.5 ${
               analyticsScope === 'combined'
                 ? 'text-white preserve-white dark:text-[#050807]'
                 : 'text-[#475569] dark:text-[#8B989E] hover:text-[#0F172A] dark:hover:text-[#F8FAFC]'
@@ -268,12 +274,6 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
             <span>Combined</span>
           </button>
         </div>
-
-        {analyticsScope === 'combined' && (
-          <span className="text-xs font-mono text-[#8B989E] tracking-tight">
-            All {accountCount} {accountCount === 1 ? 'account' : 'accounts'} combined
-          </span>
-        )}
       </motion.div>
 
       {/* Header Control Bar */}
@@ -377,11 +377,11 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
             className="space-y-5"
           >
             {/* 4 Headline KPI Tiles */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
-              <SpotlightCard variants={gridItemVariants} interactive className="p-4 sm:p-5 rounded-2xl">
-                <div className="relative z-10 text-xs text-[#8B989E]">Net P&amp;L · {timeframe}</div>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 min-w-0">
+              <SpotlightCard variants={gridItemVariants} interactive className="p-3.5 sm:p-5 rounded-2xl min-w-0">
+                <div className="relative z-10 text-[11px] sm:text-xs text-[#8B989E] truncate">Net P&amp;L · {timeframe}</div>
                 <div
-                  className={`relative z-10 text-xl sm:text-2xl font-bold font-mono tabular-nums mt-1.5 truncate ${
+                  className={`relative z-10 text-lg sm:text-2xl font-bold font-mono tabular-nums mt-1.5 truncate ${
                     metrics.totalPnL >= 0 ? 'text-emerald-400' : 'text-red-400'
                   }`}
                   title={formatCurrency(metrics.totalPnL, { showSign: true })}
@@ -402,9 +402,9 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                 </div>
               </SpotlightCard>
 
-              <SpotlightCard variants={gridItemVariants} interactive className="p-4 sm:p-5 rounded-2xl">
-                <div className="relative z-10 text-xs text-[#8B989E]">Win Rate</div>
-                <div className="relative z-10 text-xl sm:text-2xl font-bold font-mono tabular-nums text-emerald-400 mt-1.5">
+              <SpotlightCard variants={gridItemVariants} interactive className="p-3.5 sm:p-5 rounded-2xl min-w-0">
+                <div className="relative z-10 text-[11px] sm:text-xs text-[#8B989E] truncate">Win Rate</div>
+                <div className="relative z-10 text-lg sm:text-2xl font-bold font-mono tabular-nums text-emerald-400 mt-1.5 truncate">
                   <CountUpText
                     value={metrics.winRate}
                     duration={1050}
@@ -417,9 +417,9 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                 </div>
               </SpotlightCard>
 
-              <SpotlightCard variants={gridItemVariants} interactive className="p-4 sm:p-5 rounded-2xl">
-                <div className="relative z-10 text-xs text-[#8B989E]">Profit Factor</div>
-                <div className="relative z-10 text-xl sm:text-2xl font-bold font-mono tabular-nums text-[#F8FAFC] mt-1.5">
+              <SpotlightCard variants={gridItemVariants} interactive className="p-3.5 sm:p-5 rounded-2xl min-w-0">
+                <div className="relative z-10 text-[11px] sm:text-xs text-[#8B989E] truncate">Profit Factor</div>
+                <div className="relative z-10 text-lg sm:text-2xl font-bold font-mono tabular-nums text-[#F8FAFC] mt-1.5 truncate">
                   <CountUpText
                     value={metrics.profitFactor}
                     duration={1050}
@@ -431,10 +431,10 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                 </div>
               </SpotlightCard>
 
-              <SpotlightCard variants={gridItemVariants} interactive className="p-4 sm:p-5 rounded-2xl">
-                <div className="relative z-10 text-xs text-[#8B989E]">Average R Multiple</div>
+              <SpotlightCard variants={gridItemVariants} interactive className="p-3.5 sm:p-5 rounded-2xl min-w-0">
+                <div className="relative z-10 text-[11px] sm:text-xs text-[#8B989E] truncate">Average R Multiple</div>
                 <div
-                  className={`relative z-10 text-xl sm:text-2xl font-bold font-mono tabular-nums mt-1.5 ${
+                  className={`relative z-10 text-lg sm:text-2xl font-bold font-mono tabular-nums mt-1.5 truncate ${
                     metrics.avgR >= 0 ? 'text-[#F8FAFC]' : 'text-red-400'
                   }`}
                 >
@@ -452,17 +452,17 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
             </div>
 
             {/* Equity Curve Card */}
-            <SpotlightCard className="rounded-2xl p-5 sm:p-6">
-              <div className="relative z-10 flex items-center justify-between mb-5">
-                <h3 className="font-display text-sm font-semibold text-white">
+            <SpotlightCard className="rounded-2xl p-4 sm:p-6 min-w-0">
+              <div className="relative z-10 flex items-center justify-between gap-2 mb-4 sm:mb-5">
+                <h3 className="font-display text-sm font-semibold text-white truncate">
                   Cumulative Equity Curve
                 </h3>
-                <span className="text-xs text-[#94a3b8] font-mono tabular-nums">
+                <span className="text-xs text-[#94a3b8] font-mono tabular-nums shrink-0">
                   {timeframe} · {filteredTrades.length} trade{filteredTrades.length === 1 ? '' : 's'}
                 </span>
               </div>
-              <div className="relative z-10 h-72 sm:h-80">
-                <ResponsiveContainer width="100%" height="100%">
+              <div className="relative z-10 h-[220px] sm:h-[280px] lg:h-[320px] w-full min-w-0">
+                <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={200}>
                   <AreaChart data={equityPoints} margin={ANALYTICS_CHART_MARGIN}>
                     <defs>
                       <linearGradient id="analyticsGrad" x1="0" y1="0" x2="0" y2="1">

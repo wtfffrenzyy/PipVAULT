@@ -14,8 +14,36 @@ import {
   firebaseSignOut,
   onAuthStateChanged,
   browserPopupRedirectResolver,
+  isAuthStorageOrClosingError,
+  downgradeAuthPersistence,
   User,
 } from './firebase';
+
+const POPUP_BLOCKED_FRIENDLY_MSG =
+  'Popup blocked by your browser — try opening PipVault in Chrome/Safari or sign in with email.';
+
+const STORAGE_CLOSING_FRIENDLY_MSG =
+  'Browser storage was interrupted during sign-in. Try opening PipVault in Chrome/Safari or sign in with email.';
+
+/**
+ * Runs a Firebase Auth operation and, if Safari/WebView/privacy storage throws an
+ * IndexedDB / "Database is closing" / InvalidStateError / storage error, automatically
+ * downgrades persistence (localStorage -> sessionStorage -> inMemory) and retries once.
+ */
+async function withPersistenceFallbackRetry<T>(
+  activeAuth: ReturnType<typeof getFirebaseAuth>,
+  operation: () => Promise<T>
+): Promise<T> {
+  try {
+    return await operation();
+  } catch (err: unknown) {
+    if (!isAuthStorageOrClosingError(err)) {
+      throw err;
+    }
+    await downgradeAuthPersistence(activeAuth);
+    return await operation();
+  }
+}
 
 /**
  * Formats Firebase Auth error codes into clean, human-readable messages.
@@ -46,7 +74,21 @@ export function formatFirebaseAuthError(err: unknown): { code: string; message: 
   ) {
     return {
       code: 'auth/popup-blocked',
-      message: 'Popup was blocked by your browser. Please allow popups for PipVault and try again.',
+      message: POPUP_BLOCKED_FRIENDLY_MSG,
+    };
+  }
+
+  if (code === 'auth/operation-not-supported-in-this-environment') {
+    return {
+      code,
+      message: POPUP_BLOCKED_FRIENDLY_MSG,
+    };
+  }
+
+  if (isAuthStorageOrClosingError(err)) {
+    return {
+      code: code || 'auth/storage-unavailable',
+      message: STORAGE_CLOSING_FRIENDLY_MSG,
     };
   }
 
@@ -137,7 +179,9 @@ export function formatFirebaseAuthError(err: unknown): { code: string; message: 
 export async function authenticateWithGoogle(): Promise<{ firebaseUser: User }> {
   try {
     const activeAuth = auth || getFirebaseAuth();
-    const result = await signInWithPopup(activeAuth, googleProvider, browserPopupRedirectResolver);
+    const result = await withPersistenceFallbackRetry(activeAuth, () =>
+      signInWithPopup(activeAuth, googleProvider, browserPopupRedirectResolver)
+    );
     return { firebaseUser: result.user };
   } catch (err: unknown) {
     const formatted = formatFirebaseAuthError(err);
@@ -156,7 +200,10 @@ export async function authenticateWithEmailPassword(
 ): Promise<{ firebaseUser: User }> {
   try {
     const activeAuth = auth || getFirebaseAuth();
-    const result = await signInWithEmailAndPassword(activeAuth, email.trim(), password);
+    const trimmedEmail = email.trim();
+    const result = await withPersistenceFallbackRetry(activeAuth, () =>
+      signInWithEmailAndPassword(activeAuth, trimmedEmail, password)
+    );
     return { firebaseUser: result.user };
   } catch (err: unknown) {
     const formatted = formatFirebaseAuthError(err);
@@ -177,7 +224,10 @@ export async function registerWithEmailPassword(
   try {
     const activeAuth = auth || getFirebaseAuth();
     const trimmedName = fullName.trim();
-    const result = await createUserWithEmailAndPassword(activeAuth, email.trim(), password);
+    const trimmedEmail = email.trim();
+    const result = await withPersistenceFallbackRetry(activeAuth, () =>
+      createUserWithEmailAndPassword(activeAuth, trimmedEmail, password)
+    );
 
     if (trimmedName) {
       await firebaseUpdateProfile(result.user, { displayName: trimmedName });
@@ -185,7 +235,7 @@ export async function registerWithEmailPassword(
 
     return {
       firebaseUser: result.user,
-      displayName: trimmedName || result.user.displayName || email.trim().split('@')[0] || 'Trader',
+      displayName: trimmedName || result.user.displayName || trimmedEmail.split('@')[0] || 'Trader',
     };
   } catch (err: unknown) {
     const formatted = formatFirebaseAuthError(err);
@@ -246,7 +296,9 @@ export async function reauthenticateWithGoogleForDelete(): Promise<User> {
     throw new Error('No active session found to verify.');
   }
   try {
-    const res = await reauthenticateWithPopup(currentUser, googleProvider, browserPopupRedirectResolver);
+    const res = await withPersistenceFallbackRetry(activeAuth, () =>
+      reauthenticateWithPopup(currentUser, googleProvider, browserPopupRedirectResolver)
+    );
     return res.user;
   } catch (err: unknown) {
     const formatted = formatFirebaseAuthError(err);
@@ -285,7 +337,11 @@ export async function reauthenticateWithPasswordForDelete(
  */
 export async function signOutUser(): Promise<void> {
   if (typeof window !== 'undefined') {
-    localStorage.removeItem('pipvault_google_access_token_v2');
+    try {
+      localStorage.removeItem('pipvault_google_access_token_v2');
+    } catch {
+      // Ignore storage access errors in restricted/private browsers
+    }
   }
   await firebaseSignOut(auth);
 }

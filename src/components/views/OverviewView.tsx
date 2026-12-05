@@ -212,8 +212,8 @@ const OverviewEquityChart = React.memo<OverviewEquityChartProps>(
     const splitPct = `${Math.round(gradientSplit * 100)}%`;
 
     return (
-      <div className="relative z-10 h-60 min-h-[240px] sm:h-72 sm:min-h-[288px] w-full mt-6 pt-4 border-t border-[rgba(255,255,255,0.06)]">
-        <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={220}>
+      <div className="relative z-10 h-[220px] min-h-[220px] sm:h-[280px] sm:min-h-[280px] lg:h-[320px] lg:min-h-[320px] w-full min-w-0 mt-5 sm:mt-6 pt-4 border-t border-[rgba(255,255,255,0.06)]">
+        <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={200}>
           <AreaChart key={chartKey} data={safePoints} margin={EQUITY_CHART_MARGIN}>
             <defs>
               <linearGradient id="equityGradient" x1="0" y1="0" x2="0" y2="1">
@@ -430,20 +430,20 @@ const OverviewKpiGrid = React.memo<OverviewKpiGridProps>(
     return (
       <motion.div
         variants={containerVariants}
-        className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3"
+        className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3 min-w-0"
       >
         {kpiItems.map((kpi) => (
           <SpotlightCard
             key={kpi.label}
             variants={gridItemVariants}
             interactive
-            className="p-4 rounded-2xl flex flex-col justify-between min-w-0 cursor-default"
+            className="p-3.5 sm:p-4 rounded-2xl flex flex-col justify-between min-w-0 cursor-default"
           >
             <div className="relative z-10 text-[11px] font-medium text-[#8B989E] truncate">
               {kpi.label}
             </div>
             <div
-              className={`relative z-10 text-xl font-bold font-mono tabular-nums mt-1.5 truncate ${kpi.tone}`}
+              className={`relative z-10 text-lg sm:text-xl lg:text-2xl font-bold font-mono tabular-nums mt-1.5 truncate ${kpi.tone}`}
             >
               {kpi.value}
             </div>
@@ -753,7 +753,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
       variants={containerVariants}
       initial="hidden"
       animate="show"
-      className="p-4 sm:p-6 lg:p-7 space-y-5 sm:space-y-6 max-w-7xl mx-auto font-sans text-[#f8fafc]"
+      className="py-4 sm:py-6 lg:py-7 space-y-5 sm:space-y-6 w-full min-w-0 font-sans text-[#f8fafc]"
     >
       {/* Top Control Ribbon: View Tabs + Timeframe / Filter */}
       <motion.div
@@ -930,8 +930,8 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                   </div>
 
                   {/* Centered Large Balance + Privacy Eye Toggle */}
-                  <div className="mt-2 flex items-center justify-center gap-3">
-                    <div className="text-3xl sm:text-4xl lg:text-[42px] leading-tight font-bold font-mono tabular-nums text-white tracking-tight">
+                  <div className="mt-2 flex items-center justify-center gap-2.5 sm:gap-3 max-w-full min-w-0">
+                    <div className="text-2xl sm:text-4xl lg:text-[42px] leading-tight font-bold font-mono tabular-nums text-white tracking-tight truncate">
                       {isPrivacyMode ? (
                         '$••••••'
                       ) : (
@@ -1166,26 +1166,26 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
             {/* Secondary Telemetry Row: Today's Session · Streaks */}
             <motion.div
               variants={containerVariants}
-              className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5"
+              className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5 min-w-0"
             >
               {/* Today's Session Card */}
               <SpotlightCard
                 id="overview-today-performance-card"
                 variants={itemVariants}
-                className="rounded-2xl p-5 flex flex-col justify-between min-w-0"
+                className="rounded-2xl p-4 sm:p-5 flex flex-col justify-between min-w-0"
               >
-                <div className="relative z-10">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-[#f8fafc] flex items-center gap-2">
-                      <Activity className="w-4 h-4 text-emerald-400" />
+                <div className="relative z-10 min-w-0">
+                  <div className="flex items-center justify-between text-xs gap-2">
+                    <span className="font-semibold text-[#f8fafc] flex items-center gap-2 truncate">
+                      <Activity className="w-4 h-4 text-emerald-400 shrink-0" />
                       Today&apos;s Session
                     </span>
-                    <span className="font-mono text-[11px] text-[#64748b]">{todayLocal}</span>
+                    <span className="font-mono text-[11px] text-[#64748b] shrink-0">{todayLocal}</span>
                   </div>
 
-                  <div className="mt-4 flex items-baseline gap-2.5">
+                  <div className="mt-4 flex items-baseline gap-2.5 min-w-0">
                     <span
-                      className={`text-3xl font-bold font-mono tabular-nums ${
+                      className={`text-2xl sm:text-3xl font-bold font-mono tabular-nums truncate ${
                         todayPnL >= 0 ? 'text-emerald-400' : 'text-red-400'
                       }`}
                     >
@@ -1368,13 +1368,13 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
             </motion.div>
 
             {/* Recent Trades Table */}
-            <SpotlightCard variants={itemVariants} spotlight={false} className="rounded-2xl overflow-hidden">
-              <div className="px-5 py-4 border-b border-[rgba(255,255,255,0.04)] flex items-center justify-between gap-3">
-                <div>
-                  <h3 className="font-display font-semibold text-[#F8FAFC] text-sm">Recent Executions</h3>
-                  <p className="text-xs text-[#8B989E] mt-0.5">Latest 5 trades logged on this account</p>
+            <SpotlightCard variants={itemVariants} spotlight={false} className="rounded-2xl overflow-hidden min-w-0">
+              <div className="px-4 sm:px-5 py-4 border-b border-[rgba(255,255,255,0.04)] flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <h3 className="font-display font-semibold text-[#F8FAFC] text-sm truncate">Recent Executions</h3>
+                  <p className="text-xs text-[#8B989E] mt-0.5 truncate">Latest 5 trades logged on this account</p>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 shrink-0">
                   <button
                     type="button"
                     onClick={onNavigateTrades}
@@ -1387,7 +1387,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
               </div>
 
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[720px] text-left text-xs text-[#F8FAFC] border-collapse bg-transparent">
+                <table className="w-full min-w-[720px] text-left text-xs text-[#F8FAFC] border-collapse bg-transparent whitespace-nowrap">
                   <thead className="bg-[#EDF2F0] dark:bg-transparent">
                     <tr className="border-b border-slate-900/[0.08] dark:border-[rgba(255,255,255,0.04)] text-[#475569] dark:text-[#8B989E] text-[11px] font-medium bg-transparent">
                       <th className="py-3 pl-5 pr-3">Date</th>
@@ -1460,12 +1460,12 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
             </div>
 
             {filteredScreenshots.length > 0 ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 min-w-0">
                 {filteredScreenshots.map((item, idx) => (
                   <SpotlightCard
                     key={`${item.trade.id}_img_${idx}`}
                     interactive
-                    className="rounded-2xl overflow-hidden flex flex-col justify-between group"
+                    className="rounded-2xl overflow-hidden flex flex-col justify-between group min-w-0"
                   >
                     <div
                       className="relative aspect-video bg-[#07080a] overflow-hidden cursor-pointer"
@@ -1477,13 +1477,13 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                       />
                       <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                        <span className="px-3.5 py-2 rounded-xl glass-modal text-white font-semibold text-xs flex items-center gap-1.5">
-                          <Maximize2 className="w-3.5 h-3.5 text-emerald-400" /> Expand Chart
+                        <span className="px-3 py-1.5 rounded-xl glass-modal text-white font-semibold text-[11px] sm:text-xs flex items-center gap-1.5">
+                          <Maximize2 className="w-3.5 h-3.5 text-emerald-400" /> Expand
                         </span>
                       </div>
-                      <div className="absolute top-2.5 left-2.5">
+                      <div className="absolute top-2 left-2 max-w-[calc(100%-16px)]">
                         <span
-                          className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold preserve-white ${
+                          className={`inline-block max-w-full truncate px-1.5 sm:px-2 py-0.5 rounded-md text-[10px] font-mono font-bold preserve-white ${
                             item.trade.result === 'WIN'
                               ? 'bg-emerald-500 text-white'
                               : 'bg-red-500 text-white'
@@ -1493,23 +1493,23 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                           {isPrivacyMode
                             ? '$••••'
                             : item.trade.netPnL >= 0
-                            ? `+$${item.trade.netPnL.toFixed(2)}`
-                            : `-$${Math.abs(item.trade.netPnL).toFixed(2)}`}
+                            ? `+$${item.trade.netPnL.toFixed(0)}`
+                            : `-$${Math.abs(item.trade.netPnL).toFixed(0)}`}
                         </span>
                       </div>
                     </div>
 
-                    <div className="relative z-10 p-4 space-y-2.5">
-                      <div className="flex items-center justify-between">
-                        <span className="font-semibold text-white text-sm">{item.trade.instrument}</span>
-                        <span className="text-xs font-mono tabular-nums text-[#94a3b8]">
+                    <div className="relative z-10 p-2.5 sm:p-3.5 space-y-2 min-w-0">
+                      <div className="flex items-center justify-between gap-1.5 min-w-0">
+                        <span className="font-semibold text-white text-xs sm:text-sm truncate">{item.trade.instrument}</span>
+                        <span className="text-[10px] sm:text-xs font-mono tabular-nums text-[#94a3b8] shrink-0">
                           {item.trade.date}
                         </span>
                       </div>
 
-                      <div className="flex items-center justify-between text-xs text-[#94a3b8]">
-                        <span className="flex items-center gap-1.5 truncate">
-                          <Tag className="w-3 h-3 shrink-0" /> {item.trade.setup}
+                      <div className="flex items-center justify-between gap-1.5 text-[11px] sm:text-xs text-[#94a3b8] min-w-0">
+                        <span className="flex items-center gap-1 truncate min-w-0">
+                          <Tag className="w-3 h-3 shrink-0" /> <span className="truncate">{item.trade.setup}</span>
                         </span>
                         <span className="font-mono tabular-nums font-semibold text-white shrink-0">
                           {item.trade.rMultiple >= 0 ? `+${item.trade.rMultiple}R` : `${item.trade.rMultiple}R`}
@@ -1519,9 +1519,9 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                       <button
                         type="button"
                         onClick={() => onSelectTrade(item.trade)}
-                        className="w-full mt-1 py-2 rounded-xl bg-white/[0.025] hover:bg-white/[0.05] border border-white/[0.05] hover:border-emerald-500/25 text-[#F8FAFC] text-xs font-semibold transition-colors flex items-center justify-center gap-1 cursor-pointer"
+                        className="w-full mt-1 py-1.5 sm:py-2 rounded-xl bg-white/[0.025] hover:bg-white/[0.05] border border-white/[0.05] hover:border-emerald-500/25 text-[#F8FAFC] text-[11px] sm:text-xs font-semibold transition-colors flex items-center justify-center gap-1 cursor-pointer"
                       >
-                        <span>Inspect Trade</span>
+                        <span>Inspect</span>
                         <ChevronRight className="w-3.5 h-3.5" />
                       </button>
                     </div>
@@ -1558,7 +1558,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                   exit={{ scale: 0.96, opacity: 0, y: 8 }}
                   transition={{ duration: 0.2, ease: EASE_OBSIDIAN }}
                   onClick={(e) => e.stopPropagation()}
-                  className="w-full max-w-4xl glass-modal rounded-2xl overflow-hidden flex flex-col max-h-[90dvh]"
+                  className="w-[calc(100vw-24px)] max-w-4xl glass-modal rounded-2xl overflow-hidden flex flex-col max-h-[88dvh]"
                 >
                   <div className="p-4 border-b border-[rgba(255,255,255,0.08)] flex items-center justify-between gap-4 shrink-0">
                     <div className="min-w-0">

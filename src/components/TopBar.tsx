@@ -143,7 +143,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   return (
     <header
       id="app-topbar-header"
-      className="fixed top-0 inset-x-0 h-16 obsidian-topbar px-3 sm:px-4 lg:px-5 grid grid-cols-[1fr_auto] lg:grid-cols-[1fr_auto_1fr] items-center gap-2.5 sm:gap-3 z-40 font-sans select-none overflow-visible"
+      className="fixed top-0 inset-x-0 h-[calc(4rem+env(safe-area-inset-top))] pt-[env(safe-area-inset-top)] obsidian-topbar px-3 sm:px-4 lg:px-5 grid grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-3 z-40 font-sans select-none overflow-visible"
     >
       {/* ZONE 1 (Top-Left): Mobile Drawer Trigger + PipVault. Brand + Account Selector */}
       <div
@@ -184,7 +184,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         {accounts.length > 0 && onSelectAccount ? (
           <div
             id="topbar-account-dropdown-container"
-            className="relative min-w-0 max-w-[140px] sm:max-w-[200px] xl:max-w-[230px] z-40"
+            className="relative min-w-0 max-w-[132px] sm:max-w-[196px] lg:max-w-[216px] z-40"
             ref={accountMenuRef}
           >
             <motion.button
@@ -196,10 +196,10 @@ export const TopBar: React.FC<TopBarProps> = ({
                 setIsProfileMenuOpen(false);
                 setIsAccountMenuOpen((prev) => !prev);
               }}
-              className="h-9 w-full flex items-center gap-2 px-2.5 sm:px-3 rounded-xl bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.06] hover:border-white/[0.12] text-[#F8FAFC] text-xs font-medium transition-colors min-w-0 cursor-pointer"
+              className="h-9 w-full flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 rounded-xl bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.06] hover:border-white/[0.12] text-[#F8FAFC] text-xs font-medium transition-colors min-w-0 cursor-pointer"
             >
               <Wallet className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" />
-              <span className="truncate flex-1 text-left font-semibold">
+              <span className="truncate max-w-[160px] flex-1 text-left font-semibold">
                 {activeAccount?.name || 'Primary Account'}
               </span>
               <ChevronDown
@@ -322,7 +322,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           id="topbar-search-trigger-btn"
           onClick={onOpenCommandPalette}
           title="Search trades & shortcuts (⌘K)"
-          className="h-9 w-9 xl:w-auto flex items-center justify-center xl:justify-start gap-2 px-0 xl:px-3 rounded-xl bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.06] hover:border-white/[0.12] text-[#8B989E] hover:text-[#F8FAFC] text-xs font-medium transition-colors flex-shrink-0 cursor-pointer whitespace-nowrap"
+          className="hidden sm:flex h-9 w-9 xl:w-auto items-center justify-center xl:justify-start gap-2 px-0 xl:px-3 rounded-xl bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.06] hover:border-white/[0.12] text-[#8B989E] hover:text-[#F8FAFC] text-xs font-medium transition-colors flex-shrink-0 cursor-pointer whitespace-nowrap"
         >
           <Search className="w-3.5 h-3.5 shrink-0" />
           <span className="hidden xl:inline">Search...</span>
@@ -539,7 +539,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           </AnimatePresence>
         </div>
 
-        {/* Quick-Log + Add Trade Trigger */}
+        {/* Quick-Log + Add Trade Trigger (mobile uses bottom dock center + button) */}
         {onOpenQuickLog && (
           <motion.button
             whileHover={{ scale: 1.02 }}
@@ -548,10 +548,10 @@ export const TopBar: React.FC<TopBarProps> = ({
             id="topbar-quick-log-trade-btn"
             onClick={onOpenQuickLog}
             title="Quick-Log Trade Overlay"
-            className="h-9 flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 rounded-xl btn-primary-obsidian text-xs whitespace-nowrap shrink-0 cursor-pointer"
+            className="hidden md:flex h-9 items-center justify-center gap-1.5 px-3 sm:px-3.5 rounded-xl btn-primary-obsidian text-xs whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5 shrink-0" />
-            <span className="hidden sm:inline">Add Trade</span>
+            <span>Add Trade</span>
           </motion.button>
         )}
       </div>

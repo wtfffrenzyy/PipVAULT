@@ -76,7 +76,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
       variants={containerVariants}
       initial="hidden"
       animate="show"
-      className="p-4 sm:p-6 lg:p-7 space-y-5 sm:space-y-6 max-w-7xl mx-auto font-sans text-[#f5f7fa]"
+      className="py-4 sm:py-6 lg:py-7 space-y-5 sm:space-y-6 w-full min-w-0 font-sans text-[#f5f7fa]"
     >
       {/* Header Banner */}
       <SpotlightCard variants={itemVariants} className="rounded-2xl p-5 sm:p-6 flex items-center justify-between">

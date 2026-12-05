@@ -366,10 +366,10 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
       variants={containerVariants}
       initial="hidden"
       animate="show"
-      className="p-4 sm:p-6 lg:p-7 space-y-5 max-w-7xl mx-auto font-sans text-[#f8fafc] relative"
+      className="py-4 sm:py-6 lg:py-7 space-y-4 sm:space-y-5 w-full min-w-0 font-sans text-[#f8fafc] relative"
     >
       {/* Unified Filter & Actions Ribbon */}
-      <SpotlightCard variants={itemVariants} className="rounded-2xl p-4 space-y-3.5">
+      <SpotlightCard variants={itemVariants} className="rounded-2xl p-3.5 sm:p-4 space-y-3.5 min-w-0">
         {/* Top Row: Search + Segmented Result Filter + Primary Actions */}
         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-1 min-w-0">
@@ -548,10 +548,148 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
         </div>
       </SpotlightCard>
 
-      {/* High-Density Trades Table */}
-      <SpotlightCard variants={itemVariants} spotlight={false} className="rounded-2xl overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[860px] text-left text-xs text-[#8B989E] border-collapse bg-transparent">
+      {/* Mobile Stacked Trade Cards (< 768px) + High-Density Trades Table (>= 768px) */}
+      <SpotlightCard variants={itemVariants} spotlight={false} className="rounded-2xl overflow-hidden min-w-0">
+        {/* Mobile Card Stack (< 768px) */}
+        <div className="md:hidden divide-y divide-[rgba(255,255,255,0.06)]">
+          {paginatedTrades.length > 0 ? (
+            paginatedTrades.map((trade) => {
+              const isSelected = selectedTradeIds.has(trade.id);
+              return (
+                <div
+                  key={trade.id}
+                  onClick={() => onSelectTrade(trade)}
+                  className={`p-3.5 space-y-2.5 transition-colors cursor-pointer ${
+                    isSelected ? 'bg-emerald-500/[0.06]' : 'hover:bg-white/[0.02]'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2 min-w-0">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleSelectOne(trade.id);
+                        }}
+                        aria-label={`Select ${trade.instrument}`}
+                        className="p-0.5 shrink-0 cursor-pointer"
+                      >
+                        {isSelected ? (
+                          <CheckSquare className="w-4 h-4 text-emerald-400" />
+                        ) : (
+                          <Square className="w-4 h-4 text-[#64748b]" />
+                        )}
+                      </button>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="font-bold text-sm text-white truncate">
+                            {trade.instrument}
+                          </span>
+                          <span
+                            className={`font-mono text-[10px] font-bold shrink-0 ${
+                              trade.direction === 'BUY' ? 'text-emerald-400' : 'text-red-400'
+                            }`}
+                          >
+                            {trade.direction}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-[#94a3b8] font-mono tabular-nums truncate">
+                          {trade.date} · {trade.setup}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="text-right shrink-0">
+                      <div
+                        className={`text-sm font-bold font-mono tabular-nums ${
+                          trade.netPnL >= 0 ? 'text-emerald-400' : 'text-red-400'
+                        }`}
+                      >
+                        {trade.netPnL >= 0
+                          ? `+$${trade.netPnL.toFixed(2)}`
+                          : `-$${Math.abs(trade.netPnL).toFixed(2)}`}
+                      </div>
+                      <div className="text-[11px] font-mono tabular-nums text-[#94a3b8]">
+                        {trade.rMultiple >= 0 ? `+${trade.rMultiple}R` : `${trade.rMultiple}R`} ·{' '}
+                        <span
+                          className={
+                            trade.result === 'WIN'
+                              ? 'text-emerald-400 font-semibold'
+                              : trade.result === 'LOSS'
+                              ? 'text-red-400 font-semibold'
+                              : 'text-[#94a3b8]'
+                          }
+                        >
+                          {trade.result}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-white/[0.04]">
+                    <div className="text-[11px] font-mono tabular-nums text-[#8B989E] truncate">
+                      {trade.entry} → {trade.exit} · Risk ${trade.riskAmount}
+                    </div>
+                    <div
+                      className="inline-flex items-center gap-1 shrink-0"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {onOpenCertificate && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenCertificate(trade)}
+                          className="p-1.5 text-[#94a3b8] hover:text-emerald-400 rounded-lg cursor-pointer"
+                          aria-label={`Certificate for ${trade.instrument}`}
+                        >
+                          <Award className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      {onEditTrade && (
+                        <button
+                          type="button"
+                          onClick={() => onEditTrade(trade)}
+                          className="p-1.5 text-[#94a3b8] hover:text-emerald-400 rounded-lg cursor-pointer"
+                          aria-label={`Edit ${trade.instrument}`}
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => onDeleteTrade(trade.id)}
+                        className="p-1.5 text-[#94a3b8] hover:text-red-400 rounded-lg cursor-pointer"
+                        aria-label={`Delete ${trade.instrument}`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          ) : (
+            <div className="py-12 px-4 text-center">
+              <p className="text-sm font-semibold text-white">No trades match these filters</p>
+              <p className="text-xs text-[#94a3b8] mt-1">
+                Try broadening your search or clearing active filters.
+              </p>
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="mt-4 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/[0.025] border border-white/[0.05] text-xs font-semibold text-[#F8FAFC] hover:bg-white/[0.04] transition-colors cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Reset all filters</span>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Tablet & Desktop Table (>= 768px) */}
+        <div className="hidden md:block overflow-x-auto">
+          <table className="w-full min-w-[860px] text-left text-xs text-[#8B989E] border-collapse bg-transparent whitespace-nowrap">
             <thead className="bg-[#EDF2F0] dark:bg-transparent">
               <tr className="border-b border-slate-900/[0.08] dark:border-[rgba(255,255,255,0.04)] text-[#475569] dark:text-[#8B989E] text-[11px] font-medium bg-transparent">
                 <th className="py-3 pl-5 pr-2 w-10">

@@ -98,22 +98,22 @@ export const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({
             transition={{ duration: 0.18, ease: EASE_OBSIDIAN }}
             onClick={(e) => e.stopPropagation()}
             style={{ willChange: 'transform, opacity' }}
-            className="w-full max-w-[480px] glass-modal !border-red-500/25 rounded-2xl overflow-hidden text-[#F8FAFC]"
+            className="w-[calc(100vw-24px)] max-w-[480px] max-h-[88dvh] flex flex-col glass-modal !border-red-500/25 rounded-2xl overflow-hidden text-[#F8FAFC]"
           >
             {/* Header */}
-            <div className="px-6 pt-6 pb-4 border-b border-white/[0.07] flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3">
+            <div className="shrink-0 px-4 sm:px-6 pt-5 pb-4 border-b border-white/[0.07] flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
                 <div className="w-10 h-10 rounded-xl bg-red-500/[0.14] border border-red-500/30 flex items-center justify-center shrink-0">
                   <AlertTriangle className="w-5 h-5 text-red-400" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <h2
                     id="delete-account-modal-title"
-                    className="font-display text-base sm:text-lg font-bold text-[#F8FAFC] tracking-tight"
+                    className="font-display text-base sm:text-lg font-bold text-[#F8FAFC] tracking-tight truncate"
                   >
                     Schedule Account Deletion?
                   </h2>
-                  <p className="text-xs text-[#94A3B8] mt-0.5">
+                  <p className="text-xs text-[#94A3B8] mt-0.5 truncate">
                     7-day grace period before permanent database erasure
                   </p>
                 </div>
@@ -124,14 +124,15 @@ export const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({
                 disabled={isSubmitting}
                 onClick={onClose}
                 aria-label="Close deletion modal"
-                className="p-1.5 rounded-xl text-[#8B989E] hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer disabled:opacity-40"
+                className="p-1.5 rounded-xl text-[#8B989E] hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer disabled:opacity-40 shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            {/* Body */}
-            <form onSubmit={handleSubmit} className="p-6 space-y-5">
+            {/* Body + Locked Footer */}
+            <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col overflow-hidden">
+              <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-5">
               {/* Impact Breakdown */}
               <div className="space-y-2.5">
                 <p className="text-xs font-medium text-[#CBD5E1]">
@@ -198,8 +199,10 @@ export const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({
                 </div>
               )}
 
-              {/* Actions */}
-              <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 pt-1">
+              </div>
+
+              {/* Locked Actions Footer */}
+              <div className="shrink-0 px-4 sm:px-6 py-3.5 border-t border-white/[0.07] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5">
                 <button
                   type="button"
                   disabled={isSubmitting}

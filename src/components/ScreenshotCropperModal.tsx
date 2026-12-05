@@ -320,7 +320,7 @@ export const ScreenshotCropperModal: React.FC<ScreenshotCropperModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl max-h-[88dvh] flex flex-col overflow-hidden rounded-2xl glass-modal shadow-2xl"
+        className="w-[calc(100vw-24px)] max-w-2xl max-h-[88dvh] flex flex-col overflow-hidden rounded-2xl glass-modal shadow-2xl"
       >
         {/* Compact Header */}
         <div className="shrink-0 px-4 py-3 border-b border-white/[0.08] flex items-center justify-between gap-3">

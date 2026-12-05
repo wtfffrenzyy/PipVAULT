@@ -94,11 +94,11 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
       onClick={isLoading ? undefined : onCancel}
     >
       <div
-        className="w-full max-w-md bg-[#18181b] border border-[rgba(255,255,255,0.08)] rounded-2xl shadow-2xl overflow-hidden transform transition-all"
+        className="w-[calc(100vw-24px)] max-w-md max-h-[88dvh] flex flex-col bg-[#18181b] border border-[rgba(255,255,255,0.08)] rounded-2xl shadow-2xl overflow-hidden transform transition-all"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="p-4 sm:p-5 border-b border-[rgba(255,255,255,0.08)] flex items-start gap-3.5 bg-[#131315]">
+        <div className="shrink-0 p-4 sm:p-5 border-b border-[rgba(255,255,255,0.08)] flex items-start gap-3.5 bg-[#131315]">
           <div className="flex-1 min-w-0">
             <h3 id="confirmation-modal-title" className="text-base font-bold text-white leading-snug">
               {title}
@@ -116,19 +116,19 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
             onClick={onCancel}
             disabled={isLoading}
             aria-label="Close dialog"
-            className="p-1.5 text-[#9ca3af] hover:text-white rounded-lg hover:bg-[#1f1f23] transition-colors cursor-pointer disabled:opacity-50"
+            className="p-1.5 text-[#9ca3af] hover:text-white rounded-lg hover:bg-[#1f1f23] transition-colors cursor-pointer disabled:opacity-50 shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Content */}
-        <div className="p-4 sm:p-5 text-xs text-[#9ca3af] leading-relaxed">
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 text-xs text-[#9ca3af] leading-relaxed">
           {description}
         </div>
 
         {/* Actions Footer */}
-        <div className="p-3.5 sm:p-4 bg-[#131315] border-t border-[rgba(255,255,255,0.08)] flex items-center justify-end gap-2.5">
+        <div className="shrink-0 p-3.5 sm:p-4 bg-[#131315] border-t border-[rgba(255,255,255,0.08)] flex flex-wrap items-center justify-end gap-2.5">
           <button
             type="button"
             onClick={onCancel}

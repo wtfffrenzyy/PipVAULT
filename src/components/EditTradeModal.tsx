@@ -209,24 +209,24 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
             exit={{ opacity: 0, scale: 0.96, y: 8 }}
             transition={{ duration: 0.2, ease: EASE_OBSIDIAN }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg glass-modal rounded-2xl shadow-2xl overflow-hidden relative flex flex-col max-h-[92vh]"
+            className="w-[calc(100vw-24px)] max-w-lg glass-modal rounded-2xl shadow-2xl overflow-hidden relative flex flex-col max-h-[88dvh]"
           >
             <div className="silk-shimmer-line" />
 
             {/* Header */}
-            <div className="px-5 py-4 border-b border-white/[0.07] flex items-center justify-between bg-[#0a0d13]/80">
-              <div>
+            <div className="shrink-0 px-4 sm:px-5 py-3.5 sm:py-4 border-b border-white/[0.07] flex items-center justify-between gap-2 bg-[#0a0d13]/80">
+              <div className="min-w-0">
                 <h3
                   id="edit-trade-modal-title"
-                  className="font-display text-base font-bold text-white tracking-tight"
+                  className="font-display text-sm sm:text-base font-bold text-white tracking-tight truncate"
                 >
                   Edit Logged Trade
                 </h3>
-                <p className="text-[11px] text-[#94a3b8] mt-0.5">
+                <p className="text-[11px] text-[#94a3b8] mt-0.5 truncate">
                   Updates P&amp;L, account balance, daily guardrail, and equity curve immediately.
                 </p>
               </div>
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1 shrink-0">
                 {onOpenCertificate && trade && (
                   <button
                     type="button"
@@ -249,7 +249,8 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
               </div>
             </div>
 
-            <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto text-xs">
+            <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col overflow-hidden text-xs">
+              <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-4">
               {error && (
                 <div className="p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-[11px] font-medium">
                   {error}
@@ -532,8 +533,10 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
                 </div>
               </div>
 
-              {/* Footer */}
-              <div className="pt-2 border-t border-white/[0.07] flex items-center justify-end gap-2.5">
+              </div>
+
+              {/* Locked Footer */}
+              <div className="shrink-0 px-4 sm:px-5 py-3 border-t border-white/[0.07] flex items-center justify-end gap-2.5 bg-[#0a0d13]/60">
                 <button
                   type="button"
                   onClick={onClose}

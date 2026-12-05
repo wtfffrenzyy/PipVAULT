@@ -1220,18 +1220,15 @@ export class LocalRepository {
       this.notify();
       return true;
     } catch (err: unknown) {
-      const errorObj = err as { code?: string; message?: string };
-      const code = errorObj?.code || '';
-      this.lastAuthError = {
-        code,
-        message: errorObj?.message || 'Unable to sign in with Google right now.',
-      };
+      const formatted = formatFirebaseAuthError(err);
+      const code = formatted.code;
+      this.lastAuthError = formatted;
       if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
         console.info('Sign-in cancelled: Google popup was closed by user.');
       } else if (code === 'auth/popup-blocked') {
         console.warn('Sign-in blocked: Google popup was blocked by browser.');
       } else {
-        console.warn('Google Sign-In status:', errorObj?.message || err);
+        console.warn('Google Sign-In status:', formatted.message);
       }
       this.syncState = 'offline';
       this.notify();

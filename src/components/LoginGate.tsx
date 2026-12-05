@@ -68,8 +68,21 @@ export const LoginGate: React.FC<LoginGateProps> = ({
   const isBusy = loadingProvider !== null;
   const isAccessCodeValid = accessCode.trim().toUpperCase() === REQUIRED_ACCESS_CODE;
 
-  const sanitizeAuthMessage = (raw?: string) =>
-    (raw || '').replace(/oval-meridian-ht8c4\.firebaseapp\.com/gi, 'PipVault');
+  const sanitizeAuthMessage = (raw?: string) => {
+    const cleaned = (raw || '').replace(/oval-meridian-ht8c4\.firebaseapp\.com/gi, 'PipVault');
+    const lower = cleaned.toLowerCase();
+    if (
+      lower.includes('database is closing') ||
+      lower.includes('database is closed') ||
+      lower.includes('closing/hidden') ||
+      lower.includes('idbdatabase') ||
+      lower.includes('invalidstateerror') ||
+      lower.includes('indexeddb')
+    ) {
+      return 'Browser storage was interrupted during sign-in. Try opening PipVault in Chrome/Safari or sign in with email.';
+    }
+    return cleaned;
+  };
 
   const validateAccessCodeGate = (): boolean => {
     if (!isAccessCodeValid) {
@@ -100,7 +113,7 @@ export const LoginGate: React.FC<LoginGateProps> = ({
         const lastErr = repository.getLastAuthError();
         if (lastErr?.code === 'auth/popup-blocked') {
           setErrorMsg(
-            'Popup was blocked by your browser. Please allow popups for PipVault and try again.'
+            'Popup blocked by your browser — try opening PipVault in Chrome/Safari or sign in with email.'
           );
         } else if (
           lastErr?.code === 'auth/popup-closed-by-user' ||

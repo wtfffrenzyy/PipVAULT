@@ -12,6 +12,12 @@ import { QuickLogTradeModal } from './components/QuickLogTradeModal';
 import { EditTradeModal } from './components/EditTradeModal';
 import { TradeCertificateModal } from './components/TradeCertificateModal';
 import { AccountPurgeOverlay } from './components/AccountPurgeOverlay';
+import { CommunityFeedbackModal } from './components/CommunityFeedbackModal';
+import {
+  shouldShowCommunityPrompt,
+  snoozeCommunityPrompt,
+  dismissCommunityPromptPermanently,
+} from './constants/communityLinks';
 import {
   PipVaultWrapped,
   getWrappedScheduleInfo,
@@ -73,6 +79,8 @@ export default function App() {
   const [editingTrade, setEditingTrade] = useState<Trade | null>(null);
   const [certificateTrade, setCertificateTrade] = useState<Trade | null>(null);
   const [isWrappedOpen, setIsWrappedOpen] = useState(false);
+  const [isCommunityModalOpen, setIsCommunityModalOpen] = useState(false);
+  const hasShownCommunityThisSessionRef = useRef(false);
   const initialMetadata = repository.getMetadata();
   const initialSessionKey = initialMetadata.isLoggedIn
     ? initialMetadata.isGuest
@@ -106,6 +114,7 @@ export default function App() {
   isWrappedOpenRef.current = isWrappedOpen;
 
   const [overviewResetTick, setOverviewResetTick] = useState(0);
+  const [calendarResetTick, setCalendarResetTick] = useState(0);
 
   // View navigation handler with browser history support
   const handleNavigateView = useCallback((newView: ActiveView, replace = false) => {
@@ -115,6 +124,11 @@ export default function App() {
         document.body.style.overflow = '';
       }
       setOverviewResetTick((t) => t + 1);
+      return;
+    }
+    if (newView === 'calendar' && activeViewRef.current === 'calendar') {
+      if (selectedTradeRef.current) setSelectedTrade(null);
+      setCalendarResetTick((t) => t + 1);
       return;
     }
     if (newView === activeViewRef.current) return;
@@ -127,6 +141,10 @@ export default function App() {
     if (isMobileSidebarOpenRef.current) setIsMobileSidebarOpen(false);
     if (typeof document !== 'undefined') {
       document.body.style.overflow = '';
+    }
+
+    if (newView === 'calendar') {
+      setCalendarResetTick((t) => t + 1);
     }
 
     if (replace) {
@@ -256,14 +274,25 @@ export default function App() {
   }, []);
 
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
-    const saved = localStorage.getItem('surgex_theme') || localStorage.getItem('frenzy_journal_theme') || localStorage.getItem('pipvault_theme');
-    return (saved as 'dark' | 'light') || 'dark';
+    try {
+      const saved =
+        localStorage.getItem('surgex_theme') ||
+        localStorage.getItem('frenzy_journal_theme') ||
+        localStorage.getItem('pipvault_theme');
+      return saved === 'light' ? 'light' : 'dark';
+    } catch {
+      return 'dark';
+    }
   });
 
   useEffect(() => {
     const isDark = theme === 'dark';
-    localStorage.setItem('surgex_theme', theme);
-    localStorage.setItem('pipvault_theme', theme);
+    try {
+      localStorage.setItem('surgex_theme', theme);
+      localStorage.setItem('pipvault_theme', theme);
+    } catch {
+      // Ignore storage access errors in restricted/private browsers
+    }
     document.documentElement.classList.toggle('dark', isDark);
     document.documentElement.classList.toggle('light', !isDark);
     document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
@@ -477,6 +506,82 @@ export default function App() {
     wrappedSchedule.prevMonthKey,
   ]);
 
+  // Smart non-intrusive Community & Feedback popup (~1.5s after entering authenticated workspace)
+  // Never overlaps with PipVault Wrapped (waits until Wrapped is closed or not auto-opening)
+  useEffect(() => {
+    if (isWrappedOpen && isCommunityModalOpen) {
+      setIsCommunityModalOpen(false);
+      return;
+    }
+    if (
+      !metadata.isLoggedIn ||
+      showWelcomeSplash ||
+      isWelcomeHolding ||
+      accountPurgeState ||
+      isWrappedOpen ||
+      isCommunityModalOpen ||
+      hasShownCommunityThisSessionRef.current ||
+      !shouldShowCommunityPrompt()
+    ) {
+      return;
+    }
+
+    // If Wrapped is scheduled to auto-open on days 1–7 right now, defer until after Wrapped closes
+    if (showWrappedFeature) {
+      try {
+        const uidForKey = metadata.isGuest ? 'guest' : metadata.uid;
+        const seenKey = getWrappedSeenStorageKey(uidForKey, wrappedSchedule.prevMonthKey);
+        if (localStorage.getItem(seenKey) !== 'true') {
+          return;
+        }
+      } catch {
+        // ignore storage errors
+      }
+    }
+
+    // Avoid stacking on top of any other open overlay/modal
+    if (
+      isAboutModalOpen ||
+      isAuthModalOpen ||
+      isCommandPaletteOpen ||
+      isQuickLogOpen ||
+      Boolean(selectedTrade) ||
+      Boolean(editingTrade) ||
+      Boolean(certificateTrade) ||
+      Boolean(tradePendingDelete)
+    ) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      if (isWrappedOpenRef.current || hasShownCommunityThisSessionRef.current) return;
+      if (!shouldShowCommunityPrompt()) return;
+      hasShownCommunityThisSessionRef.current = true;
+      setIsCommunityModalOpen(true);
+    }, 1500);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    metadata.isLoggedIn,
+    metadata.isGuest,
+    metadata.uid,
+    showWelcomeSplash,
+    isWelcomeHolding,
+    accountPurgeState,
+    showWrappedFeature,
+    wrappedSchedule.prevMonthKey,
+    isWrappedOpen,
+    isCommunityModalOpen,
+    isAboutModalOpen,
+    isAuthModalOpen,
+    isCommandPaletteOpen,
+    isQuickLogOpen,
+    selectedTrade,
+    editingTrade,
+    certificateTrade,
+    tradePendingDelete,
+  ]);
+
   const wrappedTrigger = useMemo(
     () =>
       showWrappedFeature
@@ -679,6 +784,8 @@ export default function App() {
     setEditingTrade(null);
     setCertificateTrade(null);
     setIsWrappedOpen(false);
+    setIsCommunityModalOpen(false);
+    hasShownCommunityThisSessionRef.current = false;
     setIsQuickLogOpen(false);
     setIsCommandPaletteOpen(false);
     setActiveView('overview');
@@ -721,6 +828,8 @@ export default function App() {
       setEditingTrade(null);
       setCertificateTrade(null);
       setIsWrappedOpen(false);
+      setIsCommunityModalOpen(false);
+      hasShownCommunityThisSessionRef.current = false;
       setIsQuickLogOpen(false);
       setIsCommandPaletteOpen(false);
       setIsAuthModalOpen(false);
@@ -760,7 +869,7 @@ export default function App() {
 
   return (
     <div
-      className={`h-screen overflow-hidden flex flex-col relative isolate selection:bg-emerald-500/25 selection:text-slate-900 dark:selection:text-white font-sans ${
+      className={`h-[100dvh] min-h-[100dvh] w-full max-w-[100vw] overflow-hidden overflow-x-clip flex flex-col relative isolate selection:bg-emerald-500/25 selection:text-slate-900 dark:selection:text-white font-sans ${
         theme === 'dark' ? 'bg-transparent text-[#f5f7fa] dark' : 'bg-transparent text-[#0f172a] light'
       }`}
     >
@@ -867,14 +976,12 @@ export default function App() {
 
       {/* Independently Scrollable Centered Main Workspace Area */}
       <main
-        className={`flex-1 overflow-y-auto pt-16 pb-24 md:pb-10 relative z-10 ${
-          isZenMode ? 'lg:px-6' : 'lg:px-[88px]'
+        className={`flex-1 min-w-0 overflow-y-auto overflow-x-clip pt-[calc(4rem+env(safe-area-inset-top))] pb-[calc(5.75rem+env(safe-area-inset-bottom))] md:pb-10 relative z-10 ${
+          isZenMode ? 'md:px-4 lg:px-6' : 'md:pl-[74px] lg:pl-[88px] lg:pr-[88px]'
         }`}
       >
         <div
-          className={`w-full mx-auto ${
-            isZenMode ? 'max-w-[1440px]' : 'max-w-[1260px]'
-          }`}
+          className="w-full max-w-[1440px] mx-auto px-3 sm:px-5 lg:px-8 min-w-0"
         >
           <AnimatePresence mode="wait">
             <motion.div
@@ -884,7 +991,7 @@ export default function App() {
               animate="animate"
               exit="exit"
               style={{ willChange: 'transform, opacity' }}
-              className="w-full"
+              className="w-full min-w-0"
             >
               {activeView === 'overview' && (
                 <OverviewView
@@ -982,6 +1089,7 @@ export default function App() {
                 <CalendarView
                   trades={trades}
                   onSelectTrade={handleSelectTrade}
+                  resetToTodaySignal={calendarResetTick}
                 />
               )}
 
@@ -1161,7 +1269,7 @@ export default function App() {
       {!showWelcomeSplash && (
       <nav
         aria-label="Mobile Navigation"
-        className="md:hidden fixed bottom-3 left-3 right-3 h-14 glass-modal rounded-2xl px-2 z-40 flex items-center justify-around"
+        className="md:hidden fixed bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-3 right-3 h-14 glass-modal rounded-2xl px-2 z-40 flex items-center justify-around"
       >
         {(
           [
@@ -1346,6 +1454,20 @@ export default function App() {
           onNotify={(message, type) => setToast({ type, message })}
         />
       )}
+
+      {/* Animated Theme-Aware Community & Feedback Modal */}
+      <CommunityFeedbackModal
+        isOpen={isCommunityModalOpen && !isWrappedOpen}
+        onClose={() => setIsCommunityModalOpen(false)}
+        onRemindLater={() => {
+          snoozeCommunityPrompt(7);
+          setIsCommunityModalOpen(false);
+        }}
+        onDontShowAgain={() => {
+          dismissCommunityPromptPermanently();
+          setIsCommunityModalOpen(false);
+        }}
+      />
 
       {/* Confirmation Modal for Trade Deletion */}
       <ConfirmationModal

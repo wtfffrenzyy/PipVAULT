@@ -2,6 +2,7 @@ import { initializeApp, getApps, getApp } from 'firebase/app';
 import {
   initializeAuth,
   getAuth,
+  setPersistence,
   indexedDBLocalPersistence,
   browserLocalPersistence,
   browserSessionPersistence,
@@ -24,8 +25,7 @@ import {
 import {
   getFirestore,
   initializeFirestore,
-  persistentLocalCache,
-  persistentMultipleTabManager,
+  memoryLocalCache,
   collection,
   doc,
   getDoc,
@@ -76,41 +76,35 @@ export const isFirebaseConfigured = Boolean(
 const app = getApps().length > 0 ? getApp() : initializeApp(resolvedFirebaseConfig);
 
 // Initialize Firestore with configured databaseId (CRITICAL)
-// Use forced HTTPS long-polling so proxied/iframe networks never fail on WebChannel streams,
-// with IndexedDB persistence and automatic fallback when third-party storage is restricted.
+// Use forced HTTPS long-polling and memoryLocalCache() so Safari, privacy browsers,
+// in-app WebViews, and tab-switching during OAuth never hit IndexedDB "Database is closing/hidden" errors.
 function initFirestoreInstance(): Firestore {
   const databaseId = resolvedFirebaseConfig.firestoreDatabaseId || undefined;
   try {
     const settings = {
       experimentalForceLongPolling: true,
-      localCache: persistentLocalCache({
-        tabManager: persistentMultipleTabManager(),
-      }),
+      localCache: memoryLocalCache(),
     };
     return databaseId
       ? initializeFirestore(app, settings, databaseId)
       : initializeFirestore(app, settings);
   } catch {
-    try {
-      const memorySettings = {
-        experimentalForceLongPolling: true,
-      };
-      return databaseId
-        ? initializeFirestore(app, memorySettings, databaseId)
-        : initializeFirestore(app, memorySettings);
-    } catch {
-      return databaseId ? getFirestore(app, databaseId) : getFirestore(app);
-    }
+    return databaseId ? getFirestore(app, databaseId) : getFirestore(app);
   }
 }
 
 export const db: Firestore = initFirestoreInstance();
 
-// Initialize Firebase Auth with multiple persistence strategies and browserPopupRedirectResolver
+// Initialize Firebase Auth with multi-tier persistence fallback and browserPopupRedirectResolver
 let authInstance: ReturnType<typeof getAuth>;
 try {
   authInstance = initializeAuth(app, {
-    persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence, inMemoryPersistence],
+    persistence: [
+      indexedDBLocalPersistence,
+      browserLocalPersistence,
+      browserSessionPersistence,
+      inMemoryPersistence,
+    ],
     popupRedirectResolver: browserPopupRedirectResolver,
   });
 } catch {
@@ -123,12 +117,107 @@ export function getFirebaseAuth(): ReturnType<typeof getAuth> {
       authInstance = getAuth(app);
     } catch {
       authInstance = initializeAuth(app, {
-        persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence, inMemoryPersistence],
+        persistence: [
+          indexedDBLocalPersistence,
+          browserLocalPersistence,
+          browserSessionPersistence,
+          inMemoryPersistence,
+        ],
         popupRedirectResolver: browserPopupRedirectResolver,
       });
     }
   }
   return authInstance;
+}
+
+/**
+ * Detects IndexedDB / browser storage / "Database is closing" errors thrown by Safari,
+ * privacy browsers, or in-app WebViews during authentication.
+ */
+export function isAuthStorageOrClosingError(err: unknown): boolean {
+  if (!err) return false;
+  const errObj = err as { code?: string; name?: string; message?: string };
+  const code = String(errObj.code || '').toLowerCase();
+  const name = String(errObj.name || '').toLowerCase();
+  const msg = String(errObj.message || (typeof err === 'string' ? err : '')).toLowerCase();
+
+  if (
+    code === 'auth/web-storage-unsupported' ||
+    name === 'invalidstateerror' ||
+    name === 'quotaexceedederror' ||
+    name === 'securityerror'
+  ) {
+    return true;
+  }
+
+  return (
+    msg.includes('database is closing') ||
+    msg.includes('database is closed') ||
+    msg.includes('database connection is closing') ||
+    msg.includes('closing/hidden') ||
+    msg.includes('idbdatabase') ||
+    msg.includes('indexeddb') ||
+    msg.includes('firebaselocalstoragedb') ||
+    msg.includes('invalidstateerror') ||
+    msg.includes('backing store') ||
+    msg.includes('missing initial state') ||
+    msg.includes('web storage') ||
+    msg.includes('storage is not available') ||
+    msg.includes('storage unavailable') ||
+    msg.includes('localstorage') ||
+    msg.includes('sessionstorage') ||
+    msg.includes('unable to open database') ||
+    (msg.includes('storage') && (msg.includes('blocked') || msg.includes('denied') || msg.includes('unsupported')))
+  );
+}
+
+function canUseWebStorage(kind: 'localStorage' | 'sessionStorage'): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const store = window[kind];
+    if (!store) return false;
+    const probeKey = '__pipvault_storage_probe__';
+    store.setItem(probeKey, '1');
+    store.removeItem(probeKey);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Downgrades Firebase Auth persistence away from IndexedDB to browserLocalPersistence,
+ * falling back to browserSessionPersistence and finally inMemoryPersistence when browser
+ * storage is restricted or closing.
+ */
+export async function downgradeAuthPersistence(
+  targetAuth?: ReturnType<typeof getAuth>
+): Promise<void> {
+  const activeAuth = targetAuth || authInstance || getFirebaseAuth();
+
+  if (canUseWebStorage('localStorage')) {
+    try {
+      await setPersistence(activeAuth, browserLocalPersistence);
+      return;
+    } catch {
+      // Fall through to session persistence
+    }
+  }
+
+  if (canUseWebStorage('sessionStorage')) {
+    try {
+      await setPersistence(activeAuth, browserSessionPersistence);
+      return;
+    } catch {
+      // Fall through to in-memory persistence
+    }
+  }
+
+  try {
+    await setPersistence(activeAuth, inMemoryPersistence);
+  } catch {
+    // Ignore final fallback failure
+  }
 }
 
 export const auth = authInstance;
@@ -756,6 +845,10 @@ export async function purgeAllUserFirestoreData(uid: string): Promise<void> {
 }
 
 export {
+  setPersistence,
+  browserLocalPersistence,
+  browserSessionPersistence,
+  inMemoryPersistence,
   EmailAuthProvider,
   signInWithPopup,
   signInWithEmailAndPassword,
