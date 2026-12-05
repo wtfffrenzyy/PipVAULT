@@ -42,8 +42,10 @@ export const PIPVAULT_COMMUNITY_LINKS: readonly CommunityLinkItem[] = [
 ] as const;
 
 export const COMMUNITY_PROMPT_STORAGE_KEYS = {
-  dismissed: 'pipvault_community_feedback_dismissed',
-  snoozeUntil: 'pipvault_community_feedback_snooze_until',
+  never: 'pv_community_never',
+  later: 'pv_community_later',
+  legacyDismissed: 'pipvault_community_feedback_dismissed',
+  legacySnoozeUntil: 'pipvault_community_feedback_snooze_until',
 } as const;
 
 export const COMMUNITY_PROMPT_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -51,10 +53,15 @@ export const COMMUNITY_PROMPT_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
 export function shouldShowCommunityPrompt(): boolean {
   if (typeof window === 'undefined') return false;
   try {
-    if (localStorage.getItem(COMMUNITY_PROMPT_STORAGE_KEYS.dismissed) === 'true') {
+    if (
+      localStorage.getItem(COMMUNITY_PROMPT_STORAGE_KEYS.never) === '1' ||
+      localStorage.getItem(COMMUNITY_PROMPT_STORAGE_KEYS.legacyDismissed) === 'true'
+    ) {
       return false;
     }
-    const snoozeRaw = localStorage.getItem(COMMUNITY_PROMPT_STORAGE_KEYS.snoozeUntil);
+    const snoozeRaw =
+      localStorage.getItem(COMMUNITY_PROMPT_STORAGE_KEYS.later) ||
+      localStorage.getItem(COMMUNITY_PROMPT_STORAGE_KEYS.legacySnoozeUntil);
     if (snoozeRaw) {
       const snoozeUntil = Number(snoozeRaw);
       if (Number.isFinite(snoozeUntil) && Date.now() < snoozeUntil) {
@@ -71,7 +78,7 @@ export function snoozeCommunityPrompt(days = 7): void {
   if (typeof window === 'undefined') return;
   try {
     const until = Date.now() + days * 24 * 60 * 60 * 1000;
-    localStorage.setItem(COMMUNITY_PROMPT_STORAGE_KEYS.snoozeUntil, String(until));
+    localStorage.setItem(COMMUNITY_PROMPT_STORAGE_KEYS.later, String(until));
   } catch {
     // ignore storage errors
   }
@@ -80,7 +87,7 @@ export function snoozeCommunityPrompt(days = 7): void {
 export function dismissCommunityPromptPermanently(): void {
   if (typeof window === 'undefined') return;
   try {
-    localStorage.setItem(COMMUNITY_PROMPT_STORAGE_KEYS.dismissed, 'true');
+    localStorage.setItem(COMMUNITY_PROMPT_STORAGE_KEYS.never, '1');
   } catch {
     // ignore storage errors
   }

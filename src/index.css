@@ -1462,7 +1462,952 @@ body.pv-wrap-open .pv-wrap-trigger-dot {
   animation: pvWrapTriggerGlow 2.2s ease-out infinite;
 }
 
+/* =========================================================
+   PIPVAULT COMMUNITY CARD — SCOPED (.pv-comm-*)
+   Exact 1:1 Dark Mode + Adaptive Light Mode + Full Responsive
+   ========================================================= */
+
+.pv-comm-backdrop,
+.pv-comm-card {
+  --pv-bg: #060a08;
+  --pv-panel: #111815;
+  --pv-row-bg: rgba(17, 24, 21, 0.85);
+  --pv-row-hover: rgba(24, 35, 30, 0.94);
+  --pv-row-border-hover: rgba(45, 229, 160, 0.34);
+  --pv-line: rgba(255, 255, 255, 0.08);
+  --pv-mint: #86efac;
+  --pv-neon: #2de5a0;
+  --pv-text: #f4faf6;
+  --pv-muted: #8a9a91;
+  --pv-glow-a: rgba(22, 130, 75, 0.6);
+  --pv-glow-b: rgba(15, 100, 80, 0.5);
+  --pv-grid-dot: rgba(255, 255, 255, 0.08);
+  --pv-bar-track: rgba(255, 255, 255, 0.14);
+  --pv-bar-fill: #2de5a0;
+  --pv-close-bg: rgba(255, 255, 255, 0.06);
+  --pv-close-hover: rgba(255, 255, 255, 0.13);
+  --pv-grab-bg: rgba(255, 255, 255, 0.22);
+  --pv-curve-opacity: 0.24;
+  --pv-overlay: rgba(2, 6, 4, 0.72);
+  --pv-shadow: 0 32px 84px -18px rgba(0, 0, 0, 0.78), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --pv-rip-bg: rgba(45, 229, 160, 0.24);
+  --pv-tg-fg: #5cc8f0;
+  --pv-tg-bg: rgba(92, 200, 240, 0.14);
+  --pv-tg-bd: rgba(92, 200, 240, 0.24);
+  --pv-dc-fg: #8d93ff;
+  --pv-dc-bg: rgba(141, 147, 255, 0.14);
+  --pv-dc-bd: rgba(141, 147, 255, 0.24);
+  --pv-ig-fg: #ff8aa3;
+  --pv-ig-bg: rgba(255, 138, 163, 0.14);
+  --pv-ig-bd: rgba(255, 138, 163, 0.24);
+  font-family: 'Inter', system-ui, sans-serif;
+}
+
+/* Light Mode Override (Strictly scoped to .pv-comm-*; Dark Mode stays 100% untouched) */
+html:not(.dark) .pv-comm-backdrop,
+html:not(.dark) .pv-comm-card,
+[data-theme="light"] .pv-comm-backdrop,
+[data-theme="light"] .pv-comm-card {
+  --pv-bg: #ffffff;
+  --pv-panel: #f8faf9;
+  --pv-row-bg: #f8faf9;
+  --pv-row-hover: #ecfdf5;
+  --pv-row-border-hover: rgba(5, 150, 105, 0.34);
+  --pv-line: rgba(15, 23, 42, 0.09);
+  --pv-mint: #059669;
+  --pv-neon: #10b981;
+  --pv-text: #0f172a;
+  --pv-muted: #475569;
+  --pv-glow-a: rgba(16, 185, 129, 0.16);
+  --pv-glow-b: rgba(14, 165, 233, 0.11);
+  --pv-grid-dot: rgba(15, 23, 42, 0.06);
+  --pv-bar-track: rgba(15, 23, 42, 0.09);
+  --pv-bar-fill: #10b981;
+  --pv-close-bg: rgba(15, 23, 42, 0.05);
+  --pv-close-hover: rgba(15, 23, 42, 0.10);
+  --pv-grab-bg: rgba(15, 23, 42, 0.18);
+  --pv-curve-opacity: 0.28;
+  --pv-overlay: rgba(15, 23, 42, 0.42);
+  --pv-shadow: 0 28px 72px -18px rgba(15, 23, 42, 0.22), 0 0 0 1px rgba(15, 23, 42, 0.06);
+  --pv-rip-bg: rgba(16, 185, 129, 0.20);
+  --pv-tg-fg: #0284c7;
+  --pv-tg-bg: rgba(14, 165, 233, 0.12);
+  --pv-tg-bd: rgba(14, 165, 233, 0.22);
+  --pv-dc-fg: #4f46e5;
+  --pv-dc-bg: rgba(99, 102, 241, 0.12);
+  --pv-dc-bd: rgba(99, 102, 241, 0.22);
+  --pv-ig-fg: #e11d48;
+  --pv-ig-bg: rgba(244, 63, 94, 0.12);
+  --pv-ig-bd: rgba(244, 63, 94, 0.22);
+}
+
+/* Modal Backdrop */
+.pv-comm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9990;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: var(--pv-overlay);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  opacity: 0;
+  transition: opacity 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  overscroll-behavior: contain;
+}
+
+.pv-comm-backdrop.pv-comm-backdrop--open {
+  opacity: 1;
+}
+
+/* Core Card Shell */
+.pv-comm-card {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  box-sizing: border-box;
+  background: var(--pv-bg);
+  color: var(--pv-text);
+  border: 1px solid var(--pv-line);
+  font-family: 'Inter', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.pv-comm-card * {
+  box-sizing: border-box;
+}
+
+/* Modal Card Sizing & Entrance (Default: Tablet 600–849px) */
+.pv-comm-card--modal {
+  display: flex;
+  flex-direction: column;
+  width: min(92vw, 460px);
+  max-height: calc(100dvh - 32px);
+  border-radius: 28px;
+  padding: 20px 24px 0;
+  box-shadow: var(--pv-shadow);
+  opacity: 0;
+  transform: translate3d(0, 22px, 0) scale(0.96);
+  transition:
+    transform 0.44s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
+}
+
+.pv-comm-card--modal.pv-comm-open {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+.pv-comm-card--modal.pv-comm-dragging {
+  transition: none !important;
+}
+
+/* Inline Card Sizing (Inside About Section) */
+.pv-comm-card--inline {
+  width: 100%;
+  border-radius: 24px;
+  padding: 18px 18px 22px;
+  box-shadow: 0 18px 46px -22px rgba(0, 0, 0, 0.45);
+}
+
+html:not(.dark) .pv-comm-card--inline,
+[data-theme="light"] .pv-comm-card--inline {
+  box-shadow: 0 12px 32px -18px rgba(15, 23, 42, 0.14);
+}
+
+/* Ambient Breathing Emerald Glows */
+.pv-comm-glow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+}
+
+.pv-comm-glow::before,
+.pv-comm-glow::after {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(68px);
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.pv-comm-glow::before {
+  top: -110px;
+  left: -90px;
+  width: 320px;
+  height: 320px;
+  background: radial-gradient(circle, var(--pv-glow-a) 0%, transparent 72%);
+  animation: pvCommBreatheA 6s ease-in-out infinite alternate;
+}
+
+.pv-comm-glow::after {
+  bottom: -120px;
+  right: -80px;
+  width: 300px;
+  height: 300px;
+  background: radial-gradient(circle, var(--pv-glow-b) 0%, transparent 72%);
+  animation: pvCommBreatheB 7s ease-in-out -3s infinite alternate;
+}
+
+@keyframes pvCommBreatheA {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.92);
+    opacity: 0.72;
+  }
+  100% {
+    transform: translate3d(24px, 18px, 0) scale(1.14);
+    opacity: 1;
+  }
+}
+
+@keyframes pvCommBreatheB {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.94);
+    opacity: 0.68;
+  }
+  100% {
+    transform: translate3d(-22px, -16px, 0) scale(1.12);
+    opacity: 0.96;
+  }
+}
+
+/* Panning 22x22 Radial Dot Grid */
+.pv-comm-grid {
+  position: absolute;
+  inset: -22px;
+  pointer-events: none;
+  z-index: 0;
+  background-image: radial-gradient(var(--pv-grid-dot) 1px, transparent 1px);
+  background-size: 22px 22px;
+  -webkit-mask-image: radial-gradient(ellipse 92% 85% at 50% 35%, #000 20%, transparent 92%);
+  mask-image: radial-gradient(ellipse 92% 85% at 50% 35%, #000 20%, transparent 92%);
+  animation: pvCommGridPan 14s linear infinite;
+  will-change: transform;
+}
+
+@keyframes pvCommGridPan {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(22px, 22px, 0);
+  }
+}
+
+/* Mobile Grab Handle (hidden >= 600px) */
+.pv-comm-grab-zone {
+  display: none;
+  position: relative;
+  z-index: 3;
+  align-items: center;
+  justify-content: center;
+  margin: -10px -18px 4px;
+  padding: 12px 0 8px;
+  touch-action: none;
+  cursor: grab;
+}
+
+.pv-comm-grab-zone:active {
+  cursor: grabbing;
+}
+
+.pv-comm-grab {
+  display: block;
+  width: 44px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--pv-grab-bg);
+}
+
+/* 4 Top Story Progress Bars */
+.pv-comm-bars {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 16px;
+}
+
+.pv-comm-bar {
+  height: 3px;
+  border-radius: 999px;
+  background: var(--pv-bar-track);
+  overflow: hidden;
+}
+
+.pv-comm-bar > span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--pv-bar-fill);
+  transform-origin: left center;
+  transform: scaleX(0);
+}
+
+.pv-comm-open .pv-comm-bar > span {
+  animation: pvCommBarFill 0.5s cubic-bezier(0.22, 1, 0.36, 1) calc(0.2s + var(--i, 0) * 0.28s) forwards;
+}
+
+@keyframes pvCommBarFill {
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* Header: Brand + Circular Close Button */
+.pv-comm-head {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pv-comm-brand {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--pv-text);
+  line-height: 1;
+  user-select: none;
+}
+
+.pv-comm-dot {
+  color: var(--pv-neon);
+}
+
+.pv-comm-close {
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  border: 1px solid var(--pv-line);
+  background: var(--pv-close-bg);
+  color: var(--pv-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pv-comm-close:hover {
+  background: var(--pv-close-hover);
+  border-color: var(--pv-row-border-hover);
+  transform: rotate(90deg);
+}
+
+.pv-comm-close:active {
+  transform: rotate(90deg) scale(0.94);
+}
+
+/* Scrollable Container */
+.pv-comm-scroll {
+  position: relative;
+  z-index: 2;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+}
+
+.pv-comm-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+/* Main Content Grid */
+.pv-comm-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 20px;
+  margin-top: 18px;
+}
+
+/* Left Column (Headline + Animated Equity Curve) */
+.pv-comm-left {
+  position: relative;
+  min-width: 0;
+}
+
+.pv-comm-curve {
+  position: absolute;
+  top: -8px;
+  right: -10px;
+  width: 72%;
+  max-width: 260px;
+  height: auto;
+  pointer-events: none;
+  opacity: var(--pv-curve-opacity);
+  z-index: 0;
+}
+
+.pv-comm-curve path {
+  stroke: var(--pv-neon);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+
+.pv-comm-open .pv-comm-curve path {
+  animation: pvCommCurveDraw 2s cubic-bezier(0.22, 1, 0.36, 1) 0.5s forwards;
+}
+
+@keyframes pvCommCurveDraw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.pv-comm-kicker {
+  position: relative;
+  z-index: 1;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--pv-mint);
+  margin-bottom: 10px;
+  opacity: 0;
+  transform: translate3d(0, 10px, 0);
+}
+
+.pv-comm-open .pv-comm-kicker {
+  animation: pvCommFadeUp 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.12s forwards;
+}
+
+.pv-comm-title {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  font-family: 'Inter', system-ui, sans-serif !important;
+  font-size: clamp(34px, 8.2vw, 44px);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  line-height: 1.02;
+  color: var(--pv-text);
+  text-wrap: initial !important;
+}
+
+.pv-comm-line {
+  display: block;
+  overflow: hidden;
+  padding-bottom: 0.06em;
+}
+
+.pv-comm-line > span {
+  display: block;
+  transform: translate3d(0, 112%, 0);
+  will-change: transform;
+}
+
+.pv-comm-open .pv-comm-line > span {
+  animation: pvCommLineRise 0.72s cubic-bezier(0.22, 1, 0.36, 1) var(--d, 0.18s) forwards;
+}
+
+@keyframes pvCommLineRise {
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.pv-comm-lead {
+  position: relative;
+  z-index: 1;
+  margin: 12px 0 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--pv-muted);
+  max-width: 44ch;
+  opacity: 0;
+  transform: translate3d(0, 12px, 0);
+}
+
+.pv-comm-lead strong {
+  color: var(--pv-text);
+  font-weight: 600;
+}
+
+.pv-comm-open .pv-comm-lead {
+  animation: pvCommFadeUp 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.38s forwards;
+}
+
+@keyframes pvCommFadeUp {
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* Right Column: 4 Interactive Community Rows */
+.pv-comm-links {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.pv-comm-row {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-height: 62px;
+  padding: 11px 14px;
+  border-radius: 16px;
+  background: var(--pv-row-bg);
+  border: 1px solid var(--pv-line);
+  text-decoration: none;
+  color: var(--pv-text);
+  cursor: pointer;
+  opacity: 0;
+  translate: 0 14px;
+  transition:
+    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.22s ease,
+    border-color 0.22s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pv-comm-open .pv-comm-row {
+  animation: pvCommRowIn 0.56s cubic-bezier(0.22, 1, 0.36, 1) calc(0.42s + var(--i, 0) * 0.08s) forwards;
+}
+
+@keyframes pvCommRowIn {
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+.pv-comm-row:hover {
+  background: var(--pv-row-hover);
+  border-color: var(--pv-row-border-hover);
+  transform: translateX(3px);
+}
+
+.pv-comm-row:active {
+  transform: translateX(2px) scale(0.99);
+}
+
+/* Platform Icon Chip with Pop-In Spring */
+.pv-comm-ico {
+  position: relative;
+  z-index: 1;
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border: 1px solid transparent;
+  scale: 0.6;
+  opacity: 0;
+  transition: transform 0.22s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+.pv-comm-open .pv-comm-ico {
+  animation: pvCommIcoPop 0.52s cubic-bezier(0.3, 1.5, 0.5, 1) calc(0.5s + var(--i, 0) * 0.08s) forwards;
+}
+
+@keyframes pvCommIcoPop {
+  to {
+    scale: 1;
+    opacity: 1;
+  }
+}
+
+.pv-comm-row:hover .pv-comm-ico {
+  transform: scale(1.06);
+}
+
+.pv-comm-ico-svg {
+  width: 19px;
+  height: 19px;
+}
+
+.pv-comm-tg {
+  color: var(--pv-tg-fg);
+  background: var(--pv-tg-bg);
+  border-color: var(--pv-tg-bd);
+}
+
+.pv-comm-dc {
+  color: var(--pv-dc-fg);
+  background: var(--pv-dc-bg);
+  border-color: var(--pv-dc-bd);
+}
+
+.pv-comm-ig {
+  color: var(--pv-ig-fg);
+  background: var(--pv-ig-bg);
+  border-color: var(--pv-ig-bd);
+}
+
+.pv-comm-tgc:hover {
+  border-color: var(--pv-tg-bd);
+}
+
+.pv-comm-dsc:hover {
+  border-color: var(--pv-dc-bd);
+}
+
+.pv-comm-igc:hover {
+  border-color: var(--pv-ig-bd);
+}
+
+.pv-comm-row-text {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+}
+
+.pv-comm-row-title {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--pv-text);
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pv-comm-row-sub {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--pv-muted);
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pv-comm-arrow {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+  color: var(--pv-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    color 0.2s ease;
+}
+
+.pv-comm-row:hover .pv-comm-arrow {
+  color: var(--pv-neon);
+  transform: translateX(4px);
+}
+
+/* Pointer-Down Expanding Ripple */
+.pv-comm-rip {
+  position: absolute;
+  left: var(--x, 50%);
+  top: var(--y, 50%);
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: var(--pv-rip-bg);
+  pointer-events: none;
+  z-index: 0;
+  transform: scale(0);
+  opacity: 0.75;
+  animation: pvCommRipple 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes pvCommRipple {
+  to {
+    transform: scale(40);
+    opacity: 0;
+  }
+}
+
+/* Modal Footer Bar */
+.pv-comm-foot {
+  position: relative;
+  z-index: 2;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 20px -24px 0;
+  padding: 14px 24px 18px;
+  border-top: 1px solid var(--pv-line);
+}
+
+.pv-comm-foot-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 6px 8px;
+  margin: -6px -8px;
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.18s ease, background-color 0.18s ease;
+}
+
+.pv-comm-foot-btn--later {
+  color: var(--pv-muted);
+}
+
+.pv-comm-foot-btn--later:hover {
+  color: var(--pv-text);
+  background: var(--pv-close-bg);
+}
+
+.pv-comm-foot-btn--never {
+  color: var(--pv-muted);
+  opacity: 0.82;
+}
+
+.pv-comm-foot-btn--never:hover {
+  opacity: 1;
+  color: var(--pv-text);
+  background: var(--pv-close-bg);
+}
+
+/* =========================================================
+   RESPONSIVE BREAKPOINTS
+   ========================================================= */
+
+/* 1. Small Screens / Mobile Modal (<= 599px): Bottom Sheet */
+@media (max-width: 599px) {
+  .pv-comm-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .pv-comm-card--modal {
+    width: 100%;
+    max-width: 100%;
+    max-height: 92dvh;
+    border-radius: 30px 30px 0 0;
+    border-bottom: 0;
+    padding: 14px 18px 0;
+    transform: translate3d(0, 100%, 0);
+    opacity: 1;
+  }
+
+  .pv-comm-card--modal.pv-comm-open {
+    transform: translate3d(0, 0, 0);
+  }
+
+  .pv-comm-card--modal .pv-comm-grab-zone {
+    display: flex;
+  }
+
+  .pv-comm-card--modal .pv-comm-bars {
+    margin-bottom: 12px;
+  }
+
+  .pv-comm-card--modal .pv-comm-body {
+    row-gap: 16px;
+    margin-top: 14px;
+  }
+
+  .pv-comm-card--modal .pv-comm-title {
+    font-size: clamp(30px, 9.5vw, 42px);
+  }
+
+  .pv-comm-card--modal .pv-comm-ico {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+  }
+
+  .pv-comm-card--modal .pv-comm-row {
+    min-height: 58px;
+    padding: 10px 12px;
+  }
+
+  .pv-comm-card--modal .pv-comm-foot {
+    margin: 16px -18px 0;
+    padding: 13px 18px calc(15px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* Compact Vertical Scaling for Short Mobile Viewports */
+@media (max-width: 599px) and (max-height: 760px) {
+  .pv-comm-card--modal .pv-comm-bars {
+    margin-bottom: 10px;
+  }
+
+  .pv-comm-card--modal .pv-comm-body {
+    row-gap: 12px;
+    margin-top: 10px;
+  }
+
+  .pv-comm-card--modal .pv-comm-kicker {
+    margin-bottom: 6px;
+    font-size: 12px;
+  }
+
+  .pv-comm-card--modal .pv-comm-lead {
+    margin-top: 8px;
+    font-size: 12.5px;
+    line-height: 1.45;
+  }
+
+  .pv-comm-card--modal .pv-comm-links {
+    gap: 8px;
+  }
+
+  .pv-comm-card--modal .pv-comm-row {
+    min-height: 52px;
+    padding: 8px 12px;
+    border-radius: 14px;
+  }
+
+  .pv-comm-card--modal .pv-comm-foot {
+    margin-top: 12px;
+    padding-top: 11px;
+    padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* 2. Bigger Screens / Laptops & Desktops Modal (>= 850px): 2-Column Widescreen Card */
+@media (min-width: 850px) {
+  .pv-comm-card--modal {
+    width: min(92vw, 800px);
+    max-height: calc(100dvh - 48px);
+    border-radius: 28px;
+    padding: 22px 32px 0;
+  }
+
+  .pv-comm-card--modal .pv-comm-body {
+    grid-template-columns: 0.92fr 1.08fr;
+    column-gap: 36px;
+    row-gap: 0;
+    align-items: center;
+    margin-top: 22px;
+  }
+
+  .pv-comm-card--modal .pv-comm-title {
+    font-size: clamp(40px, 4.2vw, 52px);
+  }
+
+  .pv-comm-card--modal .pv-comm-curve {
+    top: -18px;
+    right: -12px;
+    width: 96%;
+    max-width: 310px;
+  }
+
+  .pv-comm-card--modal .pv-comm-links {
+    gap: 10px;
+  }
+
+  .pv-comm-card--modal .pv-comm-foot {
+    margin: 26px -32px 0;
+    padding: 16px 32px 20px;
+  }
+}
+
+/* 3. Inline About Section Responsive Sizing */
+@media (max-width: 767px) {
+  .pv-comm-card--inline {
+    border-radius: 24px;
+    padding: 18px 18px 22px;
+  }
+
+  .pv-comm-card--inline .pv-comm-row {
+    min-height: 60px;
+  }
+}
+
+@media (min-width: 768px) {
+  .pv-comm-card--inline {
+    width: 100%;
+    border-radius: 28px;
+    padding: 24px 32px 28px;
+  }
+
+  .pv-comm-card--inline .pv-comm-body {
+    grid-template-columns: 0.92fr 1.08fr;
+    column-gap: 36px;
+    row-gap: 0;
+    align-items: center;
+    margin-top: 20px;
+  }
+
+  .pv-comm-card--inline .pv-comm-title {
+    font-size: clamp(36px, 3.8vw, 48px);
+  }
+
+  .pv-comm-card--inline .pv-comm-curve {
+    top: -16px;
+    right: -12px;
+    width: 96%;
+    max-width: 300px;
+  }
+}
+
+/* Reduced Motion: Render Every Element Immediately at Full Opacity with Zero Stuck Transforms */
 @media (prefers-reduced-motion: reduce) {
+  .pv-comm-glow::before,
+  .pv-comm-glow::after,
+  .pv-comm-grid,
+  .pv-comm-bar > span,
+  .pv-comm-line > span,
+  .pv-comm-kicker,
+  .pv-comm-lead,
+  .pv-comm-row,
+  .pv-comm-ico,
+  .pv-comm-curve path,
+  .pv-comm-rip {
+    animation: none !important;
+  }
+
+  .pv-comm-bar > span {
+    transform: scaleX(1) !important;
+  }
+
+  .pv-comm-line > span,
+  .pv-comm-kicker,
+  .pv-comm-lead,
+  .pv-comm-row,
+  .pv-comm-ico {
+    opacity: 1 !important;
+    transform: none !important;
+    translate: none !important;
+    scale: none !important;
+  }
+
+  .pv-comm-curve path {
+    stroke-dashoffset: 0 !important;
+  }
+
   *,
   *::before,
   *::after {
