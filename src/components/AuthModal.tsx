@@ -77,17 +77,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         }, 1000);
       } else {
         const lastErr = repository.getLastAuthError();
-        if (
-          lastErr?.code === 'auth/popup-closed-by-user' ||
-          lastErr?.code === 'auth/cancelled-popup-request'
-        ) {
-          setLoading(false);
-          setStepText(null);
-          return;
-        } else if (lastErr?.code === 'auth/popup-blocked') {
+        if (lastErr?.code === 'auth/popup-blocked') {
           setErrorMsg('Popup blocked by your browser — try opening PipVault in Chrome/Safari or sign in with email.');
-        } else if (lastErr?.message) {
-          const cleanMsg = lastErr.message.replace(/oval-meridian-ht8c4\.firebaseapp\.com/gi, 'PipVault');
+        } else if (lastErr?.code === 'auth/popup-closed-by-user' || lastErr?.code === 'auth/cancelled-popup-request') {
+          setErrorMsg('Sign-in popup was closed before completion. Please try again.');
+        } else {
+          const cleanMsg = (lastErr?.message || '').replace(/oval-meridian-ht8c4\.firebaseapp\.com/gi, 'PipVault');
           const lower = cleanMsg.toLowerCase();
           if (
             lower.includes('database is closing') ||
@@ -97,7 +92,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           ) {
             setErrorMsg('Browser storage was interrupted during sign-in. Try opening PipVault in Chrome/Safari or sign in with email.');
           } else {
-            setErrorMsg(cleanMsg);
+            setErrorMsg(
+              cleanMsg ||
+                'Sign-in popup was closed before completion. Please try again.'
+            );
           }
         }
         setLoading(false);
@@ -107,9 +105,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       const errorObj = err as { code?: string; message?: string };
       const code = errorObj?.code || '';
       if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-        setLoading(false);
-        setStepText(null);
-        return;
+        setErrorMsg('Sign-in was cancelled or the popup was closed. Click below to try again.');
       } else if (code === 'auth/popup-blocked') {
         setErrorMsg('Popup blocked by your browser — try opening PipVault in Chrome/Safari or sign in with email.');
       } else {

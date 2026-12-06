@@ -4,8 +4,6 @@ import {
   googleProvider,
   EmailAuthProvider,
   signInWithPopup,
-  signInWithRedirect,
-  getRedirectResult,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   firebaseUpdateProfile,
@@ -178,89 +176,18 @@ export function formatFirebaseAuthError(err: unknown): { code: string; message: 
  * Authenticates the user with Firebase Google Sign-In (basic identity only;
  * no Google Drive or Google Sheets scopes are requested).
  */
-export async function authenticateWithGoogle(): Promise<{
-  firebaseUser: User | null;
-  redirected?: boolean;
-}> {
-  const activeAuth = auth || getFirebaseAuth();
+export async function authenticateWithGoogle(): Promise<{ firebaseUser: User }> {
   try {
-    const result = await signInWithPopup(activeAuth, googleProvider, browserPopupRedirectResolver);
+    const activeAuth = auth || getFirebaseAuth();
+    const result = await withPersistenceFallbackRetry(activeAuth, () =>
+      signInWithPopup(activeAuth, googleProvider, browserPopupRedirectResolver)
+    );
     return { firebaseUser: result.user };
   } catch (err: unknown) {
-    const code = (err as { code?: string })?.code || '';
-
-    if (
-      code === 'auth/popup-blocked' ||
-      code === 'auth/operation-not-supported-in-this-environment'
-    ) {
-      try {
-        await signInWithRedirect(activeAuth, googleProvider, browserPopupRedirectResolver);
-        return { firebaseUser: null, redirected: true };
-      } catch (redirectErr: unknown) {
-        const formatted = formatFirebaseAuthError(redirectErr);
-        const normalizedErr = new Error(formatted.message);
-        (normalizedErr as { code?: string }).code = formatted.code;
-        throw normalizedErr;
-      }
-    }
-
-    if (isAuthStorageOrClosingError(err)) {
-      try {
-        await downgradeAuthPersistence(activeAuth);
-        const retryResult = await signInWithPopup(
-          activeAuth,
-          googleProvider,
-          browserPopupRedirectResolver
-        );
-        return { firebaseUser: retryResult.user };
-      } catch (retryErr: unknown) {
-        const retryCode = (retryErr as { code?: string })?.code || '';
-        if (
-          retryCode === 'auth/popup-blocked' ||
-          retryCode === 'auth/operation-not-supported-in-this-environment'
-        ) {
-          try {
-            await signInWithRedirect(activeAuth, googleProvider, browserPopupRedirectResolver);
-            return { firebaseUser: null, redirected: true };
-          } catch (redirectErr: unknown) {
-            const formatted = formatFirebaseAuthError(redirectErr);
-            const normalizedErr = new Error(formatted.message);
-            (normalizedErr as { code?: string }).code = formatted.code;
-            throw normalizedErr;
-          }
-        }
-        const formatted = formatFirebaseAuthError(retryErr);
-        const normalizedErr = new Error(formatted.message);
-        (normalizedErr as { code?: string }).code = formatted.code;
-        throw normalizedErr;
-      }
-    }
-
     const formatted = formatFirebaseAuthError(err);
     const normalizedErr = new Error(formatted.message);
     (normalizedErr as { code?: string }).code = formatted.code;
     throw normalizedErr;
-  }
-}
-
-/**
- * Resolves any pending Google OAuth redirect result on startup.
- * Cleanly handles auth/missing-initial-state without causing a redirect loop.
- */
-export async function resolveGoogleRedirectResult(): Promise<{
-  firebaseUser: User | null;
-  missingInitialState?: boolean;
-}> {
-  const activeAuth = auth || getFirebaseAuth();
-  try {
-    const result = await getRedirectResult(activeAuth, browserPopupRedirectResolver);
-    return { firebaseUser: result?.user || null };
-  } catch (err: unknown) {
-    const code = (err as { code?: string })?.code || '';
-    if (code === 'auth/missing-initial-state') {
-      return { firebaseUser: null, missingInitialState: true };
-    }
-    return { firebaseUser: null };
   }
 }
 

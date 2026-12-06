@@ -17,7 +17,6 @@ import {
 } from '../utils/sampleData';
 import {
   authenticateWithGoogle,
-  resolveGoogleRedirectResult,
   authenticateWithEmailPassword,
   registerWithEmailPassword,
   requestPasswordReset,
@@ -715,25 +714,6 @@ export class LocalRepository {
       return;
     }
 
-    resolveGoogleRedirectResult()
-      .then(async ({ firebaseUser, missingInitialState }) => {
-        if (firebaseUser) {
-          if (!this.isInitializingUser && this.currentUid !== firebaseUser.uid) {
-            await this.loadUserDataForUser(firebaseUser.uid, firebaseUser);
-          }
-          return;
-        }
-        if (missingInitialState) {
-          this.metadata.authLoading = false;
-          this.syncState = 'offline';
-          this.notify();
-        }
-      })
-      .catch(() => {
-        this.metadata.authLoading = false;
-        this.notify();
-      });
-
     onAuthStateChanged(auth, async (user) => {
       if (this.accountPurgeState) {
         // An expired-account hard purge / re-auth flow is actively running
@@ -1229,10 +1209,7 @@ export class LocalRepository {
       this.syncState = 'syncing';
       this.notify();
 
-      const { firebaseUser, redirected } = await authenticateWithGoogle();
-      if (redirected || !firebaseUser) {
-        return false;
-      }
+      const { firebaseUser } = await authenticateWithGoogle();
       await this.loadUserDataForUser(firebaseUser.uid, firebaseUser);
 
       if (!this.metadata.isLoggedIn) {

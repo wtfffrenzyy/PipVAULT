@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom';
 import { X, PlusCircle, CheckCircle2 } from 'lucide-react';
 import { Account, AccountType } from '../types';
 import { generateUUID } from '../utils/uuid';
-import { repository } from '../services/repository';
 
 interface AccountRequiredModalProps {
   isOpen: boolean;
@@ -49,24 +48,9 @@ export const AccountRequiredModal: React.FC<AccountRequiredModalProps> = ({
       if (success) {
         onClose();
       } else {
-        const lastErr = repository.getLastAuthError();
-        if (
-          lastErr?.code === 'auth/popup-closed-by-user' ||
-          lastErr?.code === 'auth/cancelled-popup-request'
-        ) {
-          return;
-        }
-        if (lastErr?.message) {
-          setError(lastErr.message);
-        }
+        setError('Sign in was cancelled or encountered an issue. Please try again.');
       }
     } catch (err: any) {
-      if (
-        err?.code === 'auth/popup-closed-by-user' ||
-        err?.code === 'auth/cancelled-popup-request'
-      ) {
-        return;
-      }
       setError(err?.message || 'Authentication failed. Please try again.');
     } finally {
       setLoading(false);
