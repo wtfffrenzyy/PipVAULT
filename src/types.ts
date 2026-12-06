@@ -57,11 +57,13 @@ export interface Trade {
   whatHappened?: string;
   lessonLearned?: string;
   screenshots: TradeScreenshot[];
+  screenshotIds?: string[];
   psychology: TradePsychology;
   mistakes: string[]; // e.g. ["FOMO", "Oversizing", "Early Exit", "Rule Break"]
   tags?: string[]; // e.g. ["#market-volatile", "#session-london"]
   createdAt: string;
   updatedAt: string;
+  updatedAtMs?: number;
   deleted?: boolean;
   syncStatus: SyncStatus;
 }
@@ -80,6 +82,8 @@ export interface Account {
   riskLimitPerTradePercent?: number; // e.g. 1.0%
   active: boolean;
   createdAt: string;
+  updatedAt?: string;
+  updatedAtMs?: number;
 }
 
 export interface Setup {
@@ -91,6 +95,8 @@ export interface Setup {
   avgR?: number;
   totalPnL?: number;
   totalTrades?: number;
+  updatedAt?: string;
+  updatedAtMs?: number;
 }
 
 export interface TradingPlan {
@@ -102,6 +108,7 @@ export interface TradingPlan {
   riskRules: string[];
   notes: string;
   updatedAt: string;
+  updatedAtMs?: number;
 }
 
 export interface PsychologyLog {
@@ -114,6 +121,8 @@ export interface PsychologyLog {
   sleepHours: number;
   notes: string;
   createdAt: string;
+  updatedAt?: string;
+  updatedAtMs?: number;
 }
 
 export interface JournalEntry {
@@ -131,6 +140,8 @@ export interface JournalEntry {
   improvements: string;
   notes?: string;
   createdAt: string;
+  updatedAt?: string;
+  updatedAtMs?: number;
 }
 
 export type GoalCategory = 'PnL' | 'WinRate' | 'Discipline' | 'Account' | 'Risk' | 'Custom';
@@ -144,6 +155,8 @@ export interface Goal {
   category: GoalCategory;
   deadline?: string;
   completed: boolean;
+  updatedAt?: string;
+  updatedAtMs?: number;
 }
 
 export interface AppMetadata {

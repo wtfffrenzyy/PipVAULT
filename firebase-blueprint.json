@@ -51,6 +51,26 @@
         }
       },
       "required": ["uid", "updatedAt"]
+    },
+    "UserScreenshot": {
+      "title": "UserScreenshot",
+      "description": "Lazy-loaded compressed WebP trade chart screenshot stored separately from main workspace reads",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "uid": { "type": "string" },
+        "dataUrl": { "type": "string" },
+        "tradeId": { "type": "string" },
+        "accountId": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "updatedAtMs": { "type": "number" },
+        "permanentDeleteAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional Firestore TTL expiration timestamp stamped during scheduled account deletion"
+        }
+      },
+      "required": ["id", "uid", "dataUrl"]
     }
   },
   "firestore": {
@@ -89,6 +109,10 @@
     "/users/{userId}/settings/{docId}": {
       "schema": "UserJournalData",
       "description": "User-isolated settings subcollection"
+    },
+    "/users/{userId}/screenshots/{docId}": {
+      "schema": "UserScreenshot",
+      "description": "User-isolated lazy trade screenshots subcollection fetched only on user tap"
     }
   }
 }

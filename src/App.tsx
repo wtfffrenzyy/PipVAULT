@@ -1021,7 +1021,7 @@ export default function App() {
                   onSelectTrade={handleSelectTrade}
                   onNavigateAddTrade={() => handleNavigateView('add-trade')}
                   onNavigateTrades={() => handleNavigateView('trades')}
-                  hideFloatingActions={showWelcomeSplash || isWrappedOpen}
+                  hideFloatingActions={showWelcomeSplash || isWrappedOpen || isAboutModalOpen}
                   wrappedTrigger={wrappedTrigger}
                   resetTabSignal={overviewResetTick}
                 />

@@ -1,290 +1,371 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'motion/react';
 import {
-  ZoomIn,
-  Download,
   X,
   ChevronLeft,
   ChevronRight,
-  Maximize2,
+  ZoomIn,
+  ZoomOut,
+  RotateCcw,
+  Image as ImageIcon,
+  Loader2,
+  AlertCircle,
 } from 'lucide-react';
-import { Trade, TradeScreenshot } from '../types';
+import { Trade } from '../types';
+import { getTradeScreenshots } from '../utils/screenshots';
 import {
-  getTradeScreenshots,
-  normalizeScreenshotList,
-} from '../utils/screenshots';
+  evictMediaFromCache,
+  getMemoryCachedUrlSync,
+  loadMediaOnDemand,
+} from '../utils/mediaCache';
+import { repository } from '../services/repository';
+import { OnDemandScreenshot } from './OnDemandScreenshot';
 
 interface TradeScreenshotGalleryProps {
-  trade?: Trade;
-  screenshots?: TradeScreenshot[];
-  title?: string;
-  className?: string;
+  trade: Trade | null | undefined;
 }
 
 export const TradeScreenshotGallery: React.FC<TradeScreenshotGalleryProps> = ({
   trade,
-  screenshots = [],
-  className = '',
 }) => {
-  const [activeLightboxIndex, setActiveLightboxIndex] = useState<number | null>(
-    null
+  const screenshots = getTradeScreenshots(trade);
+  const uid = repository.getMetadata().uid;
+
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
+  const [lightboxLoading, setLightboxLoading] = useState(false);
+  const [lightboxError, setLightboxError] = useState<string | null>(null);
+  const [zoom, setZoom] = useState<number>(1);
+
+  const total = screenshots.length;
+
+  const openLightbox = useCallback(
+    (idx: number, preResolvedUrl?: string) => {
+      if (idx < 0 || idx >= total) return;
+      const rawSrc = screenshots[idx];
+      const instantUrl =
+        preResolvedUrl || (rawSrc ? getMemoryCachedUrlSync(rawSrc, uid) : null);
+      setLightboxIndex(idx);
+      setLightboxUrl(instantUrl);
+      setLightboxLoading(!instantUrl);
+      setLightboxError(null);
+      setZoom(1);
+    },
+    [screenshots, total, uid]
   );
 
-  const normalizedUrls = useMemo(() => {
-    if (trade) return getTradeScreenshots(trade);
-    return normalizeScreenshotList(screenshots);
-  }, [trade, screenshots]);
+  const closeLightbox = useCallback(() => {
+    setLightboxIndex(null);
+    setLightboxUrl(null);
+    setLightboxError(null);
+    setLightboxLoading(false);
+    setZoom(1);
+  }, []);
 
-  // Reset lightbox index if array shrinks
+  const goPrev = useCallback(() => {
+    setLightboxIndex((curr) => {
+      if (curr === null || total === 0) return null;
+      return (curr - 1 + total) % total;
+    });
+    setZoom(1);
+  }, [total]);
+
+  const goNext = useCallback(() => {
+    setLightboxIndex((curr) => {
+      if (curr === null || total === 0) return null;
+      return (curr + 1) % total;
+    });
+    setZoom(1);
+  }, [total]);
+
+  // Resolve active lightbox screenshot from shared memory cache immediately, or fetch on-demand when navigating
   useEffect(() => {
-    if (
-      activeLightboxIndex !== null &&
-      activeLightboxIndex >= normalizedUrls.length
-    ) {
-      setActiveLightboxIndex(null);
+    if (lightboxIndex === null) return;
+    const rawSrc = screenshots[lightboxIndex];
+    if (!rawSrc) return;
+
+    const syncHit = getMemoryCachedUrlSync(rawSrc, uid);
+    if (syncHit) {
+      setLightboxUrl(syncHit);
+      setLightboxLoading(false);
+      setLightboxError(null);
+      return;
     }
-  }, [activeLightboxIndex, normalizedUrls.length]);
 
-  // Keyboard navigation + Escape close + guaranteed body overflow cleanup
+    let cancelled = false;
+    setLightboxLoading(true);
+    setLightboxError(null);
+    setLightboxUrl(null);
+
+    loadMediaOnDemand(rawSrc, uid)
+      .then((url) => {
+        if (cancelled) return;
+        setLightboxUrl(url);
+        setLightboxLoading(false);
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setLightboxUrl(null);
+        setLightboxError(
+          err instanceof Error ? err.message : 'Unable to load chart screenshot.'
+        );
+        setLightboxLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [lightboxIndex, screenshots, uid]);
+
+  // Reset lightbox cleanly if trade changes or screenshots shrink
   useEffect(() => {
-    if (activeLightboxIndex === null) return;
+    closeLightbox();
+  }, [trade?.id, total, closeLightbox]);
+
+  // Keyboard navigation & scroll lock when lightbox is open
+  useEffect(() => {
+    if (lightboxIndex === null) return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setActiveLightboxIndex(null);
-      } else if (e.key === 'ArrowLeft' && normalizedUrls.length > 1) {
-        setActiveLightboxIndex((prev) =>
-          prev === null
-            ? null
-            : (prev - 1 + normalizedUrls.length) % normalizedUrls.length
-        );
-      } else if (e.key === 'ArrowRight' && normalizedUrls.length > 1) {
-        setActiveLightboxIndex((prev) =>
-          prev === null ? null : (prev + 1) % normalizedUrls.length
-        );
+        e.stopPropagation();
+        closeLightbox();
+      } else if (e.key === 'ArrowLeft' && total > 1) {
+        e.preventDefault();
+        goPrev();
+      } else if (e.key === 'ArrowRight' && total > 1) {
+        e.preventDefault();
+        goNext();
+      } else if (e.key === '+' || e.key === '=') {
+        setZoom((z) => Math.min(3, Number((z + 0.25).toFixed(2))));
+      } else if (e.key === '-') {
+        setZoom((z) => Math.max(1, Number((z - 0.25).toFixed(2))));
+      } else if (e.key === '0') {
+        setZoom(1);
       }
     };
 
-    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown, true);
     return () => {
       document.body.style.overflow = prevOverflow || '';
-      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keydown', onKeyDown, true);
     };
-  }, [activeLightboxIndex, normalizedUrls.length]);
+  }, [lightboxIndex, total, closeLightbox, goPrev, goNext]);
 
-  if (normalizedUrls.length === 0) {
+  const handleLightboxImageError = useCallback(() => {
+    if (lightboxIndex === null) return;
+    const rawSrc = screenshots[lightboxIndex];
+    if (rawSrc) {
+      void evictMediaFromCache([rawSrc], uid);
+    }
+    setLightboxUrl(null);
+    setLightboxError('Screenshot cache expired. Tap the chart tile to reload.');
+  }, [lightboxIndex, screenshots, uid]);
+
+  if (total === 0) {
     return (
-      <div
-        className={`p-6 sm:p-8 border border-dashed border-[rgba(255,255,255,0.08)] rounded-2xl sm:rounded-3xl text-center glass-card ${className}`}
-      >
-        <p className="text-xs font-semibold text-white">
-          No Chart Screenshots Attached
-        </p>
-        <p className="text-[11px] text-[#9ca3af] mt-0.5">
-          Upload chart screenshots when logging or editing trades to review setups here.
-        </p>
+      <div className="p-4 rounded-xl bg-white/[0.02] border border-dashed border-white/[0.08] text-center text-xs text-[#64748b] flex items-center justify-center gap-2">
+        <ImageIcon className="w-4 h-4 opacity-70" />
+        <span>No chart screenshots attached to this execution.</span>
       </div>
     );
   }
 
-  const currentUrl =
-    activeLightboxIndex !== null
-      ? normalizedUrls[activeLightboxIndex] ?? null
-      : null;
-
-  const handlePrev = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (activeLightboxIndex !== null) {
-      setActiveLightboxIndex(
-        (activeLightboxIndex - 1 + normalizedUrls.length) %
-          normalizedUrls.length
-      );
-    }
-  };
-
-  const handleNext = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (activeLightboxIndex !== null) {
-      setActiveLightboxIndex((activeLightboxIndex + 1) % normalizedUrls.length);
-    }
-  };
-
-  const handleDownloadImage = (url: string, filename = 'chart-screenshot.webp') => {
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-  };
-
   return (
     <>
-      <div className={`space-y-3 ${className}`}>
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5 sm:gap-4">
-          {normalizedUrls.map((url, idx) => (
-            <motion.div
-              key={`${idx}_${url.slice(-24)}`}
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.98 }}
-              onClick={() => setActiveLightboxIndex(idx)}
-              className="group relative rounded-2xl bg-[#0a0a0b] border border-[rgba(255,255,255,0.08)] shadow-lg overflow-hidden cursor-pointer aspect-[16/10] sm:aspect-[4/3] flex items-center justify-center transition-all duration-200 hover:border-emerald-500/35"
-            >
-              <img
-                src={url}
-                alt={`Chart screenshot ${idx + 1}`}
-                className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-                loading="lazy"
-              />
-
-              <div className="absolute inset-0 bg-gradient-to-b from-black/25 via-transparent to-black/65 pointer-events-none" />
-
-              {/* Quick Zoom Badge */}
-              <div className="absolute top-2.5 right-2.5 z-10 opacity-0 group-hover:opacity-100 transition-opacity">
-                <span className="p-1.5 rounded-xl bg-black/75 text-white preserve-white border border-white/15 flex items-center gap-1 text-[10px]">
-                  <ZoomIn className="w-3.5 h-3.5" />
-                </span>
-              </div>
-
-              {/* Bottom Bar on Hover */}
-              <div className="absolute bottom-0 inset-x-0 p-2.5 bg-gradient-to-t from-black/90 via-black/60 to-transparent flex items-center justify-between opacity-0 group-hover:opacity-100 transition-opacity text-white preserve-white text-[11px]">
-                <span className="font-medium flex items-center gap-1">
-                  <Maximize2 className="w-3 h-3 text-emerald-400" /> Click to enlarge
-                </span>
-                <span className="font-mono text-[10px] text-white/75">
+      {/* Responsive Screenshot Grid (Auto-shows cached images; Tap-to-load for uncached remote images) */}
+      <div
+        className={`grid gap-3 ${
+          total === 1
+            ? 'grid-cols-1 max-w-md'
+            : total === 2
+            ? 'grid-cols-1 sm:grid-cols-2'
+            : 'grid-cols-1 sm:grid-cols-2 md:grid-cols-3'
+        }`}
+      >
+        {screenshots.map((url, idx) => (
+          <div
+            key={`${trade?.id || 'trade'}_shot_${idx}`}
+            className="rounded-xl bg-[#0a0a0b] border border-white/[0.08] hover:border-emerald-500/45 overflow-hidden aspect-[16/10] shadow-sm transition-colors"
+          >
+            <OnDemandScreenshot
+              src={url}
+              uid={uid}
+              alt={`${trade?.instrument || 'Trade'} chart screenshot ${idx + 1}`}
+              symbol={trade?.instrument}
+              date={trade?.date}
+              label={`Chart ${idx + 1}`}
+              className="w-full h-full"
+              openLightboxOnLoad
+              onOpenLightbox={(resolvedUrl) => openLightbox(idx, resolvedUrl)}
+              badge={
+                <span className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-md bg-black/75 text-white preserve-white font-mono text-[10px] font-semibold border border-white/10 backdrop-blur-sm pointer-events-none">
                   #{idx + 1}
                 </span>
-              </div>
-            </motion.div>
-          ))}
-        </div>
+              }
+            />
+          </div>
+        ))}
       </div>
 
-      {/* Portal Full-Screen Lightbox */}
-      {typeof document !== 'undefined' &&
+      {/* Fullscreen Zoomable Lightbox Portal */}
+      {lightboxIndex !== null &&
+        typeof document !== 'undefined' &&
         createPortal(
-          <AnimatePresence>
-            {currentUrl && (
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                className="fixed inset-0 z-[9998] bg-black/92 backdrop-blur-md flex flex-col justify-between p-3 sm:p-6"
-                onClick={() => setActiveLightboxIndex(null)}
-              >
-                {/* Top Bar Controls */}
-                <div
-                  className="flex items-center justify-between gap-3 text-white preserve-white max-w-7xl mx-auto w-full"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <span className="text-xs font-mono text-white/80">
-                    Screenshot {(activeLightboxIndex ?? 0) + 1} of {normalizedUrls.length}
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Chart screenshot viewer"
+            onClick={closeLightbox}
+            className="fixed inset-0 z-[9998] bg-black/90 backdrop-blur-md flex flex-col justify-between p-3 sm:p-5 select-none"
+          >
+            {/* Top Toolbar */}
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="flex items-center justify-between gap-2 max-w-6xl w-full mx-auto"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="px-2.5 py-1 rounded-lg bg-white/10 text-white preserve-white font-mono text-xs font-semibold border border-white/15 shrink-0">
+                  {lightboxIndex + 1} / {total}
+                </span>
+                {trade?.instrument && (
+                  <span className="text-xs sm:text-sm font-semibold text-white preserve-white truncate">
+                    {trade.instrument} · {trade.date}
                   </span>
-
-                  <div className="flex items-center gap-2">
-                    <motion.button
-                      whileHover={{ scale: 1.05 }}
-                      whileTap={{ scale: 0.95 }}
-                      type="button"
-                      onClick={() =>
-                        handleDownloadImage(
-                          currentUrl,
-                          `trade-screenshot-${(activeLightboxIndex ?? 0) + 1}.webp`
-                        )
-                      }
-                      className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white preserve-white border border-white/15 transition-colors cursor-pointer"
-                      title="Download Screenshot"
-                    >
-                      <Download className="w-4 h-4" />
-                    </motion.button>
-
-                    <motion.button
-                      whileHover={{ scale: 1.05 }}
-                      whileTap={{ scale: 0.95 }}
-                      type="button"
-                      onClick={() => setActiveLightboxIndex(null)}
-                      className="p-2 rounded-xl bg-white/10 hover:bg-[#ef4444] text-white preserve-white border border-white/15 transition-colors cursor-pointer"
-                      title="Close"
-                    >
-                      <X className="w-5 h-5" />
-                    </motion.button>
-                  </div>
-                </div>
-
-                {/* Main Image Display */}
-                <motion.div
-                  initial={{ scale: 0.95, opacity: 0 }}
-                  animate={{ scale: 1, opacity: 1 }}
-                  exit={{ scale: 0.95, opacity: 0 }}
-                  transition={{ duration: 0.2 }}
-                  className="flex-1 flex items-center justify-center p-2 relative max-w-7xl mx-auto w-full my-auto overflow-hidden min-h-0"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <img
-                    src={currentUrl}
-                    alt={`Chart screenshot ${(activeLightboxIndex ?? 0) + 1}`}
-                    className="max-h-[78dvh] max-w-full object-contain rounded-2xl border border-white/10 shadow-2xl bg-[#0a0a0b]"
-                  />
-
-                  {normalizedUrls.length > 1 && (
-                    <>
-                      <motion.button
-                        whileHover={{ scale: 1.08 }}
-                        whileTap={{ scale: 0.92 }}
-                        type="button"
-                        onClick={handlePrev}
-                        className="absolute left-2 sm:left-4 p-3 rounded-2xl bg-black/75 hover:bg-black text-white preserve-white border border-white/15 transition-all shadow-xl cursor-pointer"
-                        title="Previous image"
-                      >
-                        <ChevronLeft className="w-6 h-6" />
-                      </motion.button>
-                      <motion.button
-                        whileHover={{ scale: 1.08 }}
-                        whileTap={{ scale: 0.92 }}
-                        type="button"
-                        onClick={handleNext}
-                        className="absolute right-2 sm:right-4 p-3 rounded-2xl bg-black/75 hover:bg-black text-white preserve-white border border-white/15 transition-all shadow-xl cursor-pointer"
-                        title="Next image"
-                      >
-                        <ChevronRight className="w-6 h-6" />
-                      </motion.button>
-                    </>
-                  )}
-                </motion.div>
-
-                {/* Bottom Thumbnails Strip */}
-                {normalizedUrls.length > 1 && (
-                  <div
-                    className="flex items-center justify-center gap-2 max-w-md mx-auto w-full overflow-x-auto py-1 shrink-0"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    {normalizedUrls.map((itemUrl, i) => (
-                      <motion.button
-                        key={`${i}_${itemUrl.slice(-16)}`}
-                        whileHover={{ scale: 1.05 }}
-                        whileTap={{ scale: 0.95 }}
-                        onClick={() => setActiveLightboxIndex(i)}
-                        className={`w-16 h-12 rounded-xl overflow-hidden border-2 transition-all relative shrink-0 cursor-pointer ${
-                          i === activeLightboxIndex
-                            ? 'border-emerald-400 scale-105 shadow-lg'
-                            : 'border-white/15 opacity-60 hover:opacity-100'
-                        }`}
-                      >
-                        <img
-                          src={itemUrl}
-                          alt={`Thumbnail ${i + 1}`}
-                          className="w-full h-full object-cover"
-                        />
-                      </motion.button>
-                    ))}
-                  </div>
                 )}
-              </motion.div>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setZoom((z) => Math.max(1, Number((z - 0.25).toFixed(2))))
+                  }
+                  disabled={zoom <= 1}
+                  title="Zoom out (-)"
+                  aria-label="Zoom out"
+                  className="p-2 rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-40 text-white preserve-white border border-white/15 transition-colors cursor-pointer"
+                >
+                  <ZoomOut className="w-4 h-4" />
+                </button>
+                <span className="text-xs font-mono text-white preserve-white min-w-[44px] text-center">
+                  {Math.round(zoom * 100)}%
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setZoom((z) => Math.min(3, Number((z + 0.25).toFixed(2))))
+                  }
+                  disabled={zoom >= 3}
+                  title="Zoom in (+)"
+                  aria-label="Zoom in"
+                  className="p-2 rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-40 text-white preserve-white border border-white/15 transition-colors cursor-pointer"
+                >
+                  <ZoomIn className="w-4 h-4" />
+                </button>
+                {zoom !== 1 && (
+                  <button
+                    type="button"
+                    onClick={() => setZoom(1)}
+                    title="Reset zoom (0)"
+                    aria-label="Reset zoom"
+                    className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white preserve-white border border-white/15 transition-colors cursor-pointer"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={closeLightbox}
+                  title="Close (Esc)"
+                  aria-label="Close screenshot viewer"
+                  className="p-2 rounded-xl bg-white/10 hover:bg-red-500 text-white preserve-white border border-white/15 transition-colors cursor-pointer ml-1"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Center Image Stage */}
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="relative flex-1 min-h-0 flex items-center justify-center my-3 overflow-auto"
+            >
+              {total > 1 && (
+                <button
+                  type="button"
+                  onClick={goPrev}
+                  aria-label="Previous screenshot"
+                  className="fixed left-3 sm:left-6 top-1/2 -translate-y-1/2 z-20 p-2.5 rounded-full bg-black/70 hover:bg-emerald-500 text-white preserve-white border border-white/20 shadow-xl transition-colors cursor-pointer"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+              )}
+
+              {lightboxLoading ? (
+                <div className="flex flex-col items-center gap-2.5 text-white preserve-white">
+                  <Loader2 className="w-7 h-7 text-emerald-400 animate-spin" />
+                  <span className="text-xs font-medium text-[#cbd5e1]">Loading chart…</span>
+                </div>
+              ) : lightboxError ? (
+                <div className="flex flex-col items-center gap-2 text-center px-4">
+                  <AlertCircle className="w-7 h-7 text-red-400" />
+                  <span className="text-xs font-medium text-red-300">{lightboxError}</span>
+                </div>
+              ) : lightboxUrl ? (
+                <img
+                  src={lightboxUrl}
+                  alt={`${trade?.instrument || 'Trade'} chart screenshot ${lightboxIndex + 1}`}
+                  onError={handleLightboxImageError}
+                  onClick={() => setZoom((z) => (z === 1 ? 1.75 : 1))}
+                  style={{
+                    transform: `scale(${zoom})`,
+                    transformOrigin: 'center center',
+                  }}
+                  className="max-w-full max-h-[76dvh] object-contain rounded-xl border border-white/10 shadow-2xl bg-black transition-transform duration-200 cursor-zoom-in"
+                />
+              ) : null}
+
+              {total > 1 && (
+                <button
+                  type="button"
+                  onClick={goNext}
+                  aria-label="Next screenshot"
+                  className="fixed right-3 sm:right-6 top-1/2 -translate-y-1/2 z-20 p-2.5 rounded-full bg-black/70 hover:bg-emerald-500 text-white preserve-white border border-white/20 shadow-xl transition-colors cursor-pointer"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+              )}
+            </div>
+
+            {/* Bottom Indexed Switcher (Zero Auto-Downloads of Unopened Screenshots) */}
+            {total > 1 && (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="flex items-center justify-center gap-2 overflow-x-auto pb-1 max-w-4xl mx-auto w-full"
+              >
+                {screenshots.map((_, idx) => (
+                  <button
+                    key={`lightbox_tab_${idx}`}
+                    type="button"
+                    onClick={() => {
+                      setLightboxIndex(idx);
+                      setZoom(1);
+                    }}
+                    className={`px-3 py-1.5 rounded-lg font-mono text-xs font-semibold shrink-0 border transition-all cursor-pointer ${
+                      idx === lightboxIndex
+                        ? 'border-emerald-400 bg-emerald-500/20 text-white preserve-white ring-1 ring-emerald-400/40'
+                        : 'border-white/15 bg-white/[0.06] text-[#cbd5e1] hover:text-white hover:border-white/30'
+                    }`}
+                  >
+                    Chart #{idx + 1}
+                  </button>
+                ))}
+              </div>
             )}
-          </AnimatePresence>,
+          </div>,
           document.body
         )}
     </>

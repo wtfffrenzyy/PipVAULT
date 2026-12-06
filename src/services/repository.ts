@@ -35,7 +35,8 @@ import {
   loadUserProfileFromFirestore,
   saveUserWorkspaceToFirestore,
   loadUserWorkspaceWithStatus,
-  subscribeToUserWorkspace,
+  saveScreenshotsBatchToFirestore,
+  deleteScreenshotsBatchFromFirestore,
   scheduleUserAccountDeletion,
   cancelScheduledAccountDeletion,
   purgeAllUserFirestoreData,
@@ -47,7 +48,24 @@ import {
 } from './firebase';
 import { exportTradesToCSV } from '../utils/csvExport';
 import { getTradeScreenshots } from '../utils/screenshots';
-import type { Unsubscribe } from 'firebase/firestore';
+import {
+  AUTOSAVE_DEBOUNCE_MS,
+  FIREBASE_CACHE_TTL_MS,
+  clearUserCache,
+  computeWorkspacePayloadHash,
+  isUserCacheFresh,
+  readUserCache,
+  writeUserCache,
+} from '../utils/firebaseCache';
+import {
+  clearMediaCacheOnSignOut,
+  evictMediaFromCache,
+  extractLazyScreenshotIds,
+  generateScreenshotId,
+  makeScreenshotRef,
+  parseScreenshotIdFromRef,
+  primeMediaCache,
+} from '../utils/mediaCache';
 
 export interface AccountPurgeState {
   status: 'purging' | 'needs_reauth';
@@ -101,8 +119,8 @@ export class LocalRepository {
   private pendingRegistrationDisplayName: string | null = null;
   private hasPendingUnsyncedChanges = false;
   private firestoreSyncDebounceTimer: ReturnType<typeof setTimeout> | null = null;
-  private unsubscribeWorkspaceSnapshot: Unsubscribe | null = null;
   private lastLocalWriteIso = '';
+  private lastPersistedCloudHash: string | null = null;
   private isWorkspaceInitialized = false;
   private isPersistingHardMutation = false;
   private lastAuthError: { code?: string; message?: string } | null = null;
@@ -166,6 +184,8 @@ export class LocalRepository {
   }
 
   private clearAllLocalStorageForUser(uid: string) {
+    clearUserCache(uid);
+    void clearMediaCacheOnSignOut(true);
     if (typeof window === 'undefined') return;
     try {
       const prefix = `pipvault_${uid}_`;
@@ -232,15 +252,9 @@ export class LocalRepository {
     this.persistUserData();
   }
 
+  // Real-time onSnapshot listeners are intentionally disabled to minimize Firestore read costs.
   private detachWorkspaceListener() {
-    if (this.unsubscribeWorkspaceSnapshot) {
-      try {
-        this.unsubscribeWorkspaceSnapshot();
-      } catch {
-        // ignore listener cleanup errors
-      }
-      this.unsubscribeWorkspaceSnapshot = null;
-    }
+    // No-op retained for lifecycle call-site clarity.
   }
 
   private applyAuthoritativeCloudWorkspace(cloudData: UserWorkspaceData, uid?: string): boolean {
@@ -335,52 +349,116 @@ export class LocalRepository {
     return prevSnapshot !== nextSnapshot;
   }
 
-  private attachWorkspaceListener(uid: string) {
-    this.detachWorkspaceListener();
-    if (!isFirebaseConfigured) return;
+  private computeCurrentWorkspaceSyncHash(): string {
+    // Exclude transient `active` flag on accounts so switching accounts never triggers a Firestore write
+    const accountsCanonical = this.accounts.map(({ active: _active, ...rest }) => {
+      void _active;
+      return rest;
+    });
+    return computeWorkspacePayloadHash({
+      trades: this.trades,
+      accounts: accountsCanonical,
+      setups: this.setups,
+      plan: this.plan,
+      goals: this.goals,
+      psychLogs: this.psychLogs,
+      journals: this.journals,
+      privacyMode: Boolean(this.metadata.privacyMode),
+      userName: this.metadata.userName || '',
+      userAvatar: this.metadata.userAvatar || '',
+    });
+  }
 
-    this.unsubscribeWorkspaceSnapshot = subscribeToUserWorkspace(
-      uid,
-      (cloudData) => {
-        if (!cloudData || this.currentUid !== uid || this.metadata.isGuest) return;
-        // Skip snapshots while an explicit hard-delete / mutation write is actively in flight
-        if (this.isPersistingHardMutation) return;
-        // Ignore echo snapshots triggered by our own recent write
-        if (
-          cloudData.updatedAt &&
-          this.lastLocalWriteIso &&
-          cloudData.updatedAt <= this.lastLocalWriteIso
-        ) {
-          return;
-        }
+  /**
+   * Moves any inline base64 `data:image/...` screenshots on a trade into lazy Firestore documents
+   * (`users/{uid}/screenshots/{screenshotId}`) and primes `pipvault-media-v1` immediately so the
+   * main workspace document only stores lightweight `pv-shot://{id}` refs + `screenshotIds`.
+   */
+  private extractLazyScreenshotOffloadForTrade(trade: Trade, uid: string): {
+    normalizedTrade: Trade;
+    docsToWrite: Array<{
+      id: string;
+      dataUrl: string;
+      tradeId: string;
+      accountId: string;
+      createdAt: string;
+    }>;
+  } {
+    const rawScreenshots = getTradeScreenshots(trade);
+    const docsToWrite: Array<{
+      id: string;
+      dataUrl: string;
+      tradeId: string;
+      accountId: string;
+      createdAt: string;
+    }> = [];
+    const normalizedRefs: string[] = [];
+    const screenshotIds: string[] = [];
 
-        const changesDetected = this.applyAuthoritativeCloudWorkspace(cloudData, uid);
-
-        const wasOffline = this.syncState !== 'synced';
-        if (wasOffline) {
-          this.syncState = 'synced';
-          this.metadata.lastSyncedAt = new Date().toLocaleTimeString([], {
-            hour: '2-digit',
-            minute: '2-digit',
-          });
+    for (const src of rawScreenshots) {
+      if (src.startsWith('data:image/')) {
+        const shotId = generateScreenshotId();
+        const lazyRef = makeScreenshotRef(shotId);
+        // Prime local browser Cache API + memory Map immediately (0 reads when user taps it)
+        void primeMediaCache(lazyRef, src, uid);
+        docsToWrite.push({
+          id: shotId,
+          dataUrl: src,
+          tradeId: trade.id,
+          accountId: trade.accountId || '',
+          createdAt: trade.createdAt || new Date().toISOString(),
+        });
+        normalizedRefs.push(lazyRef);
+        screenshotIds.push(shotId);
+      } else {
+        normalizedRefs.push(src);
+        const existingId = parseScreenshotIdFromRef(src);
+        if (existingId) {
+          screenshotIds.push(existingId);
         }
-
-        if (changesDetected) {
-          this.saveToLocalOnly();
-          this.notify();
-        } else if (wasOffline) {
-          this.notify();
-        }
-      },
-      (err) => {
-        if (isFirestoreOfflineError(err)) {
-          this.syncState = 'offline';
-          this.notify();
-          return;
-        }
-        console.warn('[Firestore] Real-time workspace listener notice:', err);
       }
-    );
+    }
+
+    const normalizedTrade: Trade = {
+      ...trade,
+      screenshots: normalizedRefs,
+      ...(screenshotIds.length > 0 ? { screenshotIds } : { screenshotIds: [] }),
+    };
+
+    return { normalizedTrade, docsToWrite };
+  }
+
+  /**
+   * Offloads any remaining inline base64 screenshots across all trades before a cloud workspace write
+   * so inline image bytes are never repeatedly transmitted in `/users/{uid}/data/workspace`.
+   */
+  private async offloadAllInlineScreenshotsToLazyDocs(uid: string): Promise<void> {
+    if (!isFirebaseConfigured || !uid || this.metadata.isGuest) return;
+    const allDocsToWrite: Array<{
+      id: string;
+      dataUrl: string;
+      tradeId: string;
+      accountId: string;
+      createdAt: string;
+    }> = [];
+
+    let changed = false;
+    const nextTrades = this.trades.map((trade) => {
+      const existingList = getTradeScreenshots(trade);
+      const hasInline = existingList.some((src) => src.startsWith('data:image/'));
+      if (!hasInline) return trade;
+      changed = true;
+      const { normalizedTrade, docsToWrite } = this.extractLazyScreenshotOffloadForTrade(trade, uid);
+      allDocsToWrite.push(...docsToWrite);
+      return normalizedTrade;
+    });
+
+    if (allDocsToWrite.length > 0) {
+      await saveScreenshotsBatchToFirestore(uid, allDocsToWrite);
+    }
+    if (changed) {
+      this.trades = nextTrades;
+    }
   }
 
   private buildCloudMetadataPayload(uid: string, syncedAt: string) {
@@ -397,9 +475,9 @@ export class LocalRepository {
     };
   }
 
-  private async flushWorkspaceToFirestoreImmediate(): Promise<void> {
+  private async flushWorkspaceToFirestoreImmediate(options?: { force?: boolean }): Promise<boolean> {
     if (!isFirebaseConfigured || !this.currentUid || !this.metadata.isLoggedIn || this.metadata.isGuest) {
-      return;
+      return false;
     }
 
     if (this.firestoreSyncDebounceTimer) {
@@ -407,8 +485,20 @@ export class LocalRepository {
       this.firestoreSyncDebounceTimer = null;
     }
 
+    // Offload any inline base64 screenshots to dedicated lazy docs before hashing & writing
+    await this.offloadAllInlineScreenshotsToLazyDocs(this.currentUid);
+
+    const nextHash = this.computeCurrentWorkspaceSyncHash();
+    if (!options?.force && this.lastPersistedCloudHash && nextHash === this.lastPersistedCloudHash) {
+      // Exact payload already persisted in Firestore — skip redundant write completely (0 writes)
+      this.hasPendingUnsyncedChanges = false;
+      this.syncState = 'synced';
+      return false;
+    }
+
     const syncedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     const writeIso = new Date().toISOString();
+    const writeMs = Date.now();
     this.lastLocalWriteIso = writeIso;
 
     await saveUserWorkspaceToFirestore(
@@ -422,21 +512,33 @@ export class LocalRepository {
         psychLogs: this.psychLogs,
         journals: this.journals,
         initialized: true,
+        updatedAtMs: writeMs,
         metadata: this.buildCloudMetadataPayload(this.currentUid, syncedAt),
       },
       { updatedAt: writeIso }
     );
 
+    this.lastPersistedCloudHash = nextHash;
     this.isWorkspaceInitialized = true;
     this.hasPendingUnsyncedChanges = false;
     this.metadata.lastSyncedAt = syncedAt;
     this.syncState = 'synced';
+    return true;
   }
 
   private scheduleFirestoreSync(immediate = false) {
     if (!isFirebaseConfigured || !this.currentUid || !this.metadata.isLoggedIn || this.metadata.isGuest) {
       return;
     }
+
+    // Skip scheduling a write if payload has not changed since last cloud sync
+    const nextHash = this.computeCurrentWorkspaceSyncHash();
+    if (this.lastPersistedCloudHash && nextHash === this.lastPersistedCloudHash) {
+      this.hasPendingUnsyncedChanges = false;
+      this.syncState = 'synced';
+      return;
+    }
+
     this.hasPendingUnsyncedChanges = true;
 
     if (this.firestoreSyncDebounceTimer) {
@@ -449,8 +551,8 @@ export class LocalRepository {
       this.syncState = 'syncing';
       this.notify();
       try {
-        await this.flushWorkspaceToFirestoreImmediate();
-        this.saveToLocalOnly();
+        const wrote = await this.flushWorkspaceToFirestoreImmediate();
+        this.saveToLocalOnly({ markSyncedNow: wrote });
         this.notify();
       } catch (e) {
         console.warn('[Firestore] Background workspace sync deferred:', e);
@@ -465,7 +567,7 @@ export class LocalRepository {
       this.firestoreSyncDebounceTimer = setTimeout(() => {
         this.firestoreSyncDebounceTimer = null;
         void runSync();
-      }, 900);
+      }, AUTOSAVE_DEBOUNCE_MS);
     }
   }
 
@@ -598,6 +700,19 @@ export class LocalRepository {
   private readLocalUserWorkspace(uid: string): any | null {
     if (typeof window === 'undefined') return null;
     try {
+      // 1. Primary versioned cache (`pv_cache_v1_${uid}`)
+      const v1Record = readUserCache<any>(uid);
+      if (v1Record?.workspace) {
+        if (v1Record.lastLocalWriteIso) {
+          this.lastLocalWriteIso = v1Record.lastLocalWriteIso;
+        }
+        if (v1Record.payloadHash) {
+          this.lastPersistedCloudHash = v1Record.payloadHash;
+        }
+        return v1Record.workspace;
+      }
+
+      // 2. Fallback to legacy workspace key and seamlessly migrate into `pv_cache_v1_${uid}`
       const primaryKey = getUserWorkspaceKey(uid);
       let raw = localStorage.getItem(primaryKey);
       if (!raw) {
@@ -605,12 +720,14 @@ export class LocalRepository {
           const legacyData = localStorage.getItem(`${legacyPrefix}${uid}`);
           if (legacyData) {
             raw = legacyData;
-            localStorage.setItem(primaryKey, legacyData);
             break;
           }
         }
       }
-      return raw ? JSON.parse(raw) : null;
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      writeUserCache(uid, parsed, { lastSyncedAt: 0 });
+      return parsed;
     } catch (e) {
       console.warn('Error reading cached user data:', e);
       return null;
@@ -843,7 +960,11 @@ export class LocalRepository {
     this.clearActiveSessionData();
   }
 
-  public async loadUserDataForUser(uid: string, userObj?: import('firebase/auth').User | null): Promise<void> {
+  public async loadUserDataForUser(
+    uid: string,
+    userObj?: import('firebase/auth').User | null,
+    options?: { forceRemote?: boolean }
+  ): Promise<void> {
     this.isInitializingUser = true;
     this.detachWorkspaceListener();
     if (this.firestoreSyncDebounceTimer) {
@@ -853,15 +974,85 @@ export class LocalRepository {
 
     this.currentUid = uid;
     this.hasPendingUnsyncedChanges = false;
-    this.syncState = 'syncing';
 
     try {
-      // Check account deletion lifecycle BEFORE loading the workspace
+      // 1. Hydrate immediately from versioned localStorage cache (`pv_cache_v1_${uid}`) — 0ms, 0 Firestore reads
+      const localUserData = this.readLocalUserWorkspace(uid);
+      const hasLocalSnapshot = Boolean(localUserData && typeof localUserData === 'object');
+      const cacheIsFresh =
+        !options?.forceRemote &&
+        hasLocalSnapshot &&
+        isUserCacheFresh(uid, FIREBASE_CACHE_TTL_MS);
+
+      const email = userObj?.email || localUserData?.metadata?.userEmail || '';
+      const displayName =
+        this.pendingRegistrationDisplayName ||
+        userObj?.displayName ||
+        localUserData?.metadata?.userName ||
+        (email ? email.split('@')[0] : 'Trader');
+      this.setCachedFirstName(this.extractFirstName(displayName, email));
+
+      const storedAvatar =
+        typeof localUserData?.metadata?.userAvatar === 'string' &&
+        !localUserData.metadata.userAvatar.includes('>PV</text>')
+          ? localUserData.metadata.userAvatar
+          : '';
+      const photoURL = userObj?.photoURL || storedAvatar || '';
+
+      let userPrivacy = false;
+      try {
+        const storedPrivacy = localStorage.getItem(getUserPrivacyKey(uid));
+        userPrivacy =
+          storedPrivacy !== null
+            ? storedPrivacy === '1'
+            : Boolean(localUserData?.metadata?.privacyMode);
+      } catch {
+        userPrivacy = Boolean(localUserData?.metadata?.privacyMode);
+      }
+
+      // Fast path: cache is fresh (< 10 min) on normal page reload -> 0 Firestore reads & 0 Firestore writes!
+      if (cacheIsFresh) {
+        this.setLoginStatusBanner(null);
+        this.setCachedActiveUid(uid);
+        this.isWorkspaceInitialized = Boolean(localUserData.initialized || true);
+        this.trades = Array.isArray(localUserData.trades)
+          ? localUserData.trades.filter((t: Trade) => t && !t.deleted)
+          : [];
+        this.accounts = Array.isArray(localUserData.accounts) ? localUserData.accounts : [];
+        this.setups = Array.isArray(localUserData.setups) ? localUserData.setups : [];
+        this.plan = localUserData.plan || { ...sampleTradingPlan };
+        this.goals = Array.isArray(localUserData.goals) ? localUserData.goals : [];
+        this.psychLogs = Array.isArray(localUserData.psychLogs) ? localUserData.psychLogs : [];
+        this.journals = Array.isArray(localUserData.journals) ? localUserData.journals : [];
+        this.metadata = {
+          uid,
+          isLoggedIn: true,
+          isGuest: false,
+          syncEnabled: isFirebaseConfigured,
+          authLoading: false,
+          userEmail: email,
+          userName: displayName,
+          userAvatar: photoURL,
+          lastSyncedAt: localUserData?.metadata?.lastSyncedAt,
+          privacyMode: userPrivacy,
+        };
+        this.recalculateAccountBalances();
+        this.lastPersistedCloudHash = this.computeCurrentWorkspaceSyncHash();
+        this.hasHydratedFromAuth = true;
+        this.syncState = isFirebaseConfigured ? 'synced' : 'offline';
+        this.notify();
+        return;
+      }
+
+      this.syncState = 'syncing';
+
+      // 2. Cache missing, older than 10 min, or explicit login -> Check account deletion lifecycle ONCE
+      let existingCloudProfile: Awaited<ReturnType<typeof loadUserProfileFromFirestore>> = null;
       if (isFirebaseConfigured) {
         try {
-          const cloudProfile = await loadUserProfileFromFirestore(uid);
-          if (cloudProfile?.accountStatus === 'pending_deletion') {
-            const deleteAtMs = extractMillisFromTimestamp(cloudProfile.permanentDeleteAt);
+          existingCloudProfile = await loadUserProfileFromFirestore(uid);
+          if (existingCloudProfile?.accountStatus === 'pending_deletion') {
+            const deleteAtMs = extractMillisFromTimestamp(existingCloudProfile.permanentDeleteAt);
             if (deleteAtMs !== null && Date.now() >= deleteAtMs) {
               // Grace period expired -> Hard Purge & Auth Wipe
               await this.executeExpiredAccountHardPurge(uid, userObj);
@@ -881,34 +1072,6 @@ export class LocalRepository {
       this.setLoginStatusBanner(null);
       this.setCachedActiveUid(uid);
 
-      const localUserData = this.readLocalUserWorkspace(uid);
-
-      const email = userObj?.email || localUserData?.metadata?.userEmail || '';
-      const displayName =
-        this.pendingRegistrationDisplayName ||
-        userObj?.displayName ||
-        localUserData?.metadata?.userName ||
-        (email ? email.split('@')[0] : 'Trader');
-      this.setCachedFirstName(this.extractFirstName(displayName, email));
-      // Always prefer real Google photoURL when available; keep custom avatar if saved; else '' for initials fallback
-      const storedAvatar =
-        typeof localUserData?.metadata?.userAvatar === 'string' &&
-        !localUserData.metadata.userAvatar.includes('>PV</text>')
-          ? localUserData.metadata.userAvatar
-          : '';
-      const photoURL = userObj?.photoURL || storedAvatar || '';
-
-      let userPrivacy = false;
-      try {
-        const storedPrivacy = localStorage.getItem(getUserPrivacyKey(uid));
-        userPrivacy =
-          storedPrivacy !== null
-            ? storedPrivacy === '1'
-            : Boolean(localUserData?.metadata?.privacyMode);
-      } catch {
-        userPrivacy = Boolean(localUserData?.metadata?.privacyMode);
-      }
-
       this.metadata = {
         uid,
         isLoggedIn: true,
@@ -922,8 +1085,6 @@ export class LocalRepository {
         privacyMode: userPrivacy,
       };
       this.hasHydratedFromAuth = true;
-
-      const hasLocalSnapshot = Boolean(localUserData && typeof localUserData === 'object');
 
       if (hasLocalSnapshot) {
         this.isWorkspaceInitialized = Boolean(localUserData.initialized || true);
@@ -951,19 +1112,28 @@ export class LocalRepository {
       this.recalculateAccountBalances();
       this.notify();
 
-      // Persist user profile to Firestore at /users/{uid}
+      // 3. One-time workspace fetch from Cloud Firestore (NO onSnapshot listener)
       let cloudHydrationOffline = false;
       let cloudDocExists = false;
       let initializedBrandNewUser = false;
 
       if (isFirebaseConfigured) {
-        saveUserProfileToFirestore(uid, {
-          email,
-          displayName,
-          photoURL: photoURL || null,
-        }).catch((e) => console.warn('[Firestore] Profile save deferred:', e));
+        // Only write profile doc on explicit sign-in or when profile fields actually changed/missing
+        const profileChanged =
+          !existingCloudProfile ||
+          Boolean(options?.forceRemote) ||
+          (existingCloudProfile.email || '') !== email ||
+          (existingCloudProfile.displayName || '') !== displayName ||
+          (existingCloudProfile.photoURL || '') !== (photoURL || '');
 
-        // Hydrate workspace from Cloud Firestore at /users/{uid}/data/workspace (Single Source of Truth)
+        if (profileChanged) {
+          saveUserProfileToFirestore(uid, {
+            email,
+            displayName,
+            photoURL: photoURL || null,
+          }).catch((e) => console.warn('[Firestore] Profile save deferred:', e));
+        }
+
         try {
           const { data: cloudData, offline } = await loadUserWorkspaceWithStatus(uid);
           cloudHydrationOffline = offline;
@@ -972,6 +1142,7 @@ export class LocalRepository {
             // Authoritatively replace local cache with Firestore data so deleted records never resurrect
             this.applyAuthoritativeCloudWorkspace(cloudData, uid);
             this.hasPendingUnsyncedChanges = false;
+            this.lastPersistedCloudHash = this.computeCurrentWorkspaceSyncHash();
           }
         } catch (e) {
           if (isFirestoreOfflineError(e)) {
@@ -991,9 +1162,8 @@ export class LocalRepository {
       }
 
       this.recalculateAccountBalances();
-      this.saveToLocalOnly();
 
-      // Persist brand-new user's initial workspace ONCE with initialized: true (never re-upload stale localStorage over Firestore)
+      // Persist brand-new user's initial workspace ONCE with initialized: true
       if (
         isFirebaseConfigured &&
         !cloudHydrationOffline &&
@@ -1001,20 +1171,16 @@ export class LocalRepository {
         (initializedBrandNewUser || hasLocalSnapshot)
       ) {
         try {
-          await this.flushWorkspaceToFirestoreImmediate();
-          this.saveToLocalOnly();
+          await this.flushWorkspaceToFirestoreImmediate({ force: true });
         } catch (syncErr) {
           console.warn('[Firestore] Initial workspace persistence deferred:', syncErr);
           this.hasPendingUnsyncedChanges = true;
         }
       }
 
-      if (isFirebaseConfigured) {
-        this.attachWorkspaceListener(uid);
-      }
-
       this.metadata.lastSyncedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       this.syncState = isFirebaseConfigured && !cloudHydrationOffline ? 'synced' : 'offline';
+      this.saveToLocalOnly({ markSyncedNow: !cloudHydrationOffline });
       this.notify();
     } catch (err) {
       console.error('Error loading user data:', err);
@@ -1037,6 +1203,7 @@ export class LocalRepository {
     this.isWorkspaceInitialized = false;
     this.isPersistingHardMutation = false;
     this.lastLocalWriteIso = '';
+    this.lastPersistedCloudHash = null;
     this.trades = [];
     this.accounts = [];
     this.setups = [];
@@ -1059,7 +1226,7 @@ export class LocalRepository {
     this.notify();
   }
 
-  private saveToLocalOnly() {
+  private saveToLocalOnly(options?: { markSyncedNow?: boolean }) {
     const payload = {
       trades: this.trades,
       accounts: this.accounts,
@@ -1075,7 +1242,12 @@ export class LocalRepository {
 
     try {
       if (this.currentUid && !this.metadata.isGuest) {
-        localStorage.setItem(getUserWorkspaceKey(this.currentUid), JSON.stringify(payload));
+        writeUserCache(this.currentUid, payload, {
+          lastSyncedAt: options?.markSyncedNow ? Date.now() : undefined,
+          preserveLastSyncedAt: !options?.markSyncedNow,
+          lastLocalWriteIso: this.lastLocalWriteIso || undefined,
+          payloadHash: this.lastPersistedCloudHash || undefined,
+        });
       } else if (this.metadata.isGuest) {
         localStorage.setItem(GUEST_STORAGE_KEY, JSON.stringify(payload));
       }
@@ -1210,7 +1382,7 @@ export class LocalRepository {
       this.notify();
 
       const { firebaseUser } = await authenticateWithGoogle();
-      await this.loadUserDataForUser(firebaseUser.uid, firebaseUser);
+      await this.loadUserDataForUser(firebaseUser.uid, firebaseUser, { forceRemote: true });
 
       if (!this.metadata.isLoggedIn) {
         return false;
@@ -1243,7 +1415,7 @@ export class LocalRepository {
       this.notify();
 
       const { firebaseUser } = await authenticateWithEmailPassword(email, password);
-      await this.loadUserDataForUser(firebaseUser.uid, firebaseUser);
+      await this.loadUserDataForUser(firebaseUser.uid, firebaseUser, { forceRemote: true });
 
       if (!this.metadata.isLoggedIn) {
         return false;
@@ -1272,7 +1444,7 @@ export class LocalRepository {
       const { firebaseUser, displayName } = await registerWithEmailPassword(trimmedName, email, password);
       this.pendingRegistrationDisplayName = displayName;
       this.setCachedFirstName(this.extractFirstName(displayName, firebaseUser.email || email));
-      await this.loadUserDataForUser(firebaseUser.uid, firebaseUser);
+      await this.loadUserDataForUser(firebaseUser.uid, firebaseUser, { forceRemote: true });
 
       // Ensure displayName is persisted both locally and in Firestore profile
       if (displayName && this.metadata.userName !== displayName) {
@@ -1340,14 +1512,18 @@ export class LocalRepository {
     this.hasPendingUnsyncedChanges = false;
     this.setCachedActiveUid(null);
     this.setCachedFirstName(null);
-    if (!wasGuest && signingOutUid && typeof window !== 'undefined') {
-      try {
-        localStorage.removeItem(getUserWorkspaceKey(signingOutUid));
-        for (const legacyPrefix of LEGACY_USER_PREFIXES) {
-          localStorage.removeItem(`${legacyPrefix}${signingOutUid}`);
+    if (!wasGuest && signingOutUid) {
+      clearUserCache(signingOutUid);
+      void clearMediaCacheOnSignOut(false);
+      if (typeof window !== 'undefined') {
+        try {
+          localStorage.removeItem(getUserWorkspaceKey(signingOutUid));
+          for (const legacyPrefix of LEGACY_USER_PREFIXES) {
+            localStorage.removeItem(`${legacyPrefix}${signingOutUid}`);
+          }
+        } catch {
+          // ignore storage cleanup errors
         }
-      } catch {
-        // ignore storage cleanup errors
       }
     }
 
@@ -1417,10 +1593,6 @@ export class LocalRepository {
       return { success: true, formattedDate, message: bannerMsg };
     } catch (err: unknown) {
       const errorObj = err as { message?: string };
-      // Re-attach listener if deletion scheduling failed so the active session stays intact
-      if (isFirebaseConfigured && this.currentUid === uid) {
-        this.attachWorkspaceListener(uid);
-      }
       return {
         success: false,
         message:
@@ -1669,12 +1841,13 @@ export class LocalRepository {
         (!this.lastLocalWriteIso || cloudData.updatedAt > this.lastLocalWriteIso)
       ) {
         this.applyAuthoritativeCloudWorkspace(cloudData, this.currentUid);
-        this.saveToLocalOnly();
+        this.lastPersistedCloudHash = this.computeCurrentWorkspaceSyncHash();
         this.metadata.lastSyncedAt = new Date().toLocaleTimeString([], {
           hour: '2-digit',
           minute: '2-digit',
         });
         this.syncState = 'synced';
+        this.saveToLocalOnly({ markSyncedNow: true });
         this.notify();
         return {
           success: true,
@@ -1682,8 +1855,24 @@ export class LocalRepository {
         };
       }
 
+      // If no local changes exist and cloud already matches local state, avoid an unnecessary write!
+      if (!this.hasPendingUnsyncedChanges && cloudData) {
+        this.lastPersistedCloudHash = this.computeCurrentWorkspaceSyncHash();
+        this.metadata.lastSyncedAt = new Date().toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+        });
+        this.syncState = 'synced';
+        this.saveToLocalOnly({ markSyncedNow: true });
+        this.notify();
+        return {
+          success: true,
+          message: `Up to date with Cloud Firestore (${this.accounts.length} account${this.accounts.length === 1 ? '' : 's'}, ${this.trades.length} trade${this.trades.length === 1 ? '' : 's'}).`,
+        };
+      }
+
       await this.flushWorkspaceToFirestoreImmediate();
-      this.saveToLocalOnly();
+      this.saveToLocalOnly({ markSyncedNow: true });
       this.notify();
 
       return {
@@ -1713,7 +1902,7 @@ export class LocalRepository {
   /**
    * Executes a permanent mutation (delete or removal) by cancelling any pending debounce timer,
    * syncing local cache immediately, and awaiting the authoritative Firestore `updateDoc` write
-   * (+ optional legacy subcollection & Firebase Storage cleanup). Rolls back and returns an
+   * (+ optional subcollection, lazy screenshot & Firebase Storage cleanup). Rolls back and returns an
    * explicit error if Firestore rejects the write so errors are never silently swallowed.
    */
   private async commitHardMutation(
@@ -1750,7 +1939,7 @@ export class LocalRepository {
           await afterCloudWrite(uid);
         }
 
-        this.saveToLocalOnly();
+        this.saveToLocalOnly({ markSyncedNow: true });
         this.notify();
       }
 
@@ -1781,7 +1970,7 @@ export class LocalRepository {
     }
   }
 
-  // Mutations with instant localStorage + Firestore persistence
+  // Mutations with instant localStorage + optimized Firestore persistence
   public addTrade(trade: Trade) {
     const activeAcc = this.getActiveAccount();
     const fallbackAccountId =
@@ -1790,10 +1979,29 @@ export class LocalRepository {
       trade.accountId && this.accounts.some((a) => a.id === trade.accountId)
         ? trade.accountId
         : fallbackAccountId;
-    const stampedTrade: Trade = {
+    const nowIso = new Date().toISOString();
+    const nowMs = Date.now();
+    let stampedTrade: Trade = {
       ...trade,
       accountId: resolvedAccountId,
+      updatedAt: nowIso,
+      updatedAtMs: nowMs,
     };
+
+    const uid = this.currentUid;
+    if (isFirebaseConfigured && uid && this.metadata.isLoggedIn && !this.metadata.isGuest) {
+      const { normalizedTrade, docsToWrite } = this.extractLazyScreenshotOffloadForTrade(
+        stampedTrade,
+        uid
+      );
+      stampedTrade = normalizedTrade;
+      if (docsToWrite.length > 0) {
+        saveScreenshotsBatchToFirestore(uid, docsToWrite).catch((err) => {
+          console.warn('[Firestore] Lazy screenshot batch upload notice:', err);
+        });
+      }
+    }
+
     this.trades.unshift(stampedTrade);
     this.recalculateAccountBalances();
     this.persistUserData(true);
@@ -1806,10 +2014,11 @@ export class LocalRepository {
     const existing = this.trades[index];
     const oldScreenshots = getTradeScreenshots(existing);
     const nextScreenshots = Array.isArray(updated.screenshots)
-      ? updated.screenshots.filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+      ? getTradeScreenshots(updated)
       : getTradeScreenshots(updated);
     const nextSet = new Set(nextScreenshots);
     const removedScreenshots = oldScreenshots.filter((url) => !nextSet.has(url));
+    const removedShotIds = extractLazyScreenshotIds(removedScreenshots);
 
     const activeAcc = this.getActiveAccount();
     const preservedAccountId =
@@ -1831,12 +2040,33 @@ export class LocalRepository {
     void _a;
     void _s;
 
-    const cleanedTrade: Trade = {
+    let cleanedTrade: Trade = {
       ...baseUpdated,
       accountId: preservedAccountId,
       screenshots: nextScreenshots,
       updatedAt: new Date().toISOString(),
+      updatedAtMs: Date.now(),
     };
+
+    let newScreenshotDocs: Array<{
+      id: string;
+      dataUrl: string;
+      tradeId: string;
+      accountId: string;
+      createdAt: string;
+    }> = [];
+
+    const uidForOffload = this.currentUid;
+    if (
+      isFirebaseConfigured &&
+      uidForOffload &&
+      this.metadata.isLoggedIn &&
+      !this.metadata.isGuest
+    ) {
+      const offloaded = this.extractLazyScreenshotOffloadForTrade(cleanedTrade, uidForOffload);
+      cleanedTrade = offloaded.normalizedTrade;
+      newScreenshotDocs = offloaded.docsToWrite;
+    }
 
     return this.commitHardMutation(
       () => {
@@ -1845,10 +2075,21 @@ export class LocalRepository {
           this.trades[currentIdx] = cleanedTrade;
         }
       },
-      async () => {
-        if (removedScreenshots.length > 0) {
-          await deleteFirebaseStorageUrls(removedScreenshots);
-        }
+      async (uid) => {
+        await Promise.all([
+          newScreenshotDocs.length > 0
+            ? saveScreenshotsBatchToFirestore(uid, newScreenshotDocs)
+            : Promise.resolve(),
+          removedShotIds.length > 0
+            ? deleteScreenshotsBatchFromFirestore(uid, removedShotIds)
+            : Promise.resolve(),
+          removedScreenshots.length > 0
+            ? deleteFirebaseStorageUrls(removedScreenshots)
+            : Promise.resolve(),
+          removedScreenshots.length > 0
+            ? evictMediaFromCache(removedScreenshots, uid)
+            : Promise.resolve(),
+        ]);
       }
     );
   }
@@ -1857,6 +2098,7 @@ export class LocalRepository {
     const existing = this.trades.find((t) => t.id === id);
     if (!existing) return { success: true };
     const screenshotUrls = getTradeScreenshots(existing);
+    const screenshotIds = extractLazyScreenshotIds(screenshotUrls);
 
     return this.commitHardMutation(
       () => {
@@ -1865,7 +2107,9 @@ export class LocalRepository {
       async (uid) => {
         await Promise.all([
           hardDeleteSubcollectionDocs(uid, 'trades', [id]),
+          deleteScreenshotsBatchFromFirestore(uid, screenshotIds),
           deleteFirebaseStorageUrls(screenshotUrls),
+          evictMediaFromCache(screenshotUrls, uid),
         ]);
       }
     );
@@ -1877,6 +2121,7 @@ export class LocalRepository {
     const screenshotUrls = this.trades
       .filter((t) => idSet.has(t.id))
       .flatMap((t) => getTradeScreenshots(t));
+    const screenshotIds = extractLazyScreenshotIds(screenshotUrls);
 
     return this.commitHardMutation(
       () => {
@@ -1885,7 +2130,9 @@ export class LocalRepository {
       async (uid) => {
         await Promise.all([
           hardDeleteSubcollectionDocs(uid, 'trades', ids),
+          deleteScreenshotsBatchFromFirestore(uid, screenshotIds),
           deleteFirebaseStorageUrls(screenshotUrls),
+          evictMediaFromCache(screenshotUrls, uid),
         ]);
       }
     );
@@ -1900,6 +2147,7 @@ export class LocalRepository {
     const deletedTradeIds = tradesToDelete.map((t) => t.id);
     const deletedPsychIds = this.psychLogs.filter((p) => p.accountId === id).map((p) => p.id);
     const screenshotUrls = tradesToDelete.flatMap((t) => getTradeScreenshots(t));
+    const screenshotIds = extractLazyScreenshotIds(screenshotUrls);
 
     return this.commitHardMutation(
       () => {
@@ -1925,7 +2173,9 @@ export class LocalRepository {
           hardDeleteAccountSubcollectionDocs(uid, id),
           hardDeleteSubcollectionDocs(uid, 'trades', deletedTradeIds),
           hardDeleteSubcollectionDocs(uid, 'mindsetLogs', deletedPsychIds),
+          deleteScreenshotsBatchFromFirestore(uid, screenshotIds),
           deleteFirebaseStorageUrls(screenshotUrls),
+          evictMediaFromCache(screenshotUrls, uid),
         ]);
       }
     );
@@ -1942,6 +2192,7 @@ export class LocalRepository {
             ...this.plan,
             allowedSetups: this.plan.allowedSetups.filter((name) => name !== existingSetup.name),
             updatedAt: new Date().toISOString(),
+            updatedAtMs: Date.now(),
           };
         }
       },
@@ -1962,25 +2213,38 @@ export class LocalRepository {
     );
   }
 
+  /**
+   * Switches active trading account strictly in-memory + local cache with ZERO Firestore reads or writes.
+   */
   public setActiveAccount(idOrAccount: string | Account) {
     const targetId = typeof idOrAccount === 'string' ? idOrAccount : idOrAccount?.id;
     if (!targetId) return;
+    const currentActiveId = this.accounts.find((a) => a.active)?.id;
+    if (currentActiveId === targetId) return;
     this.accounts = this.accounts.map((a) => ({
       ...a,
       active: a.id === targetId,
     }));
-    this.persistUserData(true);
+    this.saveToLocalOnly();
+    this.notify();
   }
 
   public addAccount(account: Account) {
-    const existingByIdIndex = this.accounts.findIndex((a) => a.id === account.id);
+    const nowIso = new Date().toISOString();
+    const nowMs = Date.now();
+    const stampedAccount: Account = {
+      ...account,
+      updatedAt: nowIso,
+      updatedAtMs: nowMs,
+    };
+    const existingByIdIndex = this.accounts.findIndex((a) => a.id === stampedAccount.id);
     if (existingByIdIndex !== -1) {
       this.accounts[existingByIdIndex] = {
         ...this.accounts[existingByIdIndex],
-        ...account,
+        ...stampedAccount,
       };
     } else {
-      let uniqueName = account.name.trim();
+      let uniqueName = stampedAccount.name.trim();
       const isDuplicateName = this.accounts.some(
         (a) => a.name.trim().toLowerCase() === uniqueName.toLowerCase()
       );
@@ -1990,13 +2254,13 @@ export class LocalRepository {
           counter++;
         }
         uniqueName = `${uniqueName} (${counter})`;
-        account.name = uniqueName;
+        stampedAccount.name = uniqueName;
       }
 
       if (this.accounts.length === 0 || !this.accounts.some((a) => a.active)) {
-        account.active = true;
+        stampedAccount.active = true;
       }
-      this.accounts.push(account);
+      this.accounts.push(stampedAccount);
     }
     this.recalculateAccountBalances();
     this.persistUserData(true);
@@ -2005,22 +2269,34 @@ export class LocalRepository {
   public updateAccount(updated: Account) {
     const index = this.accounts.findIndex((a) => a.id === updated.id);
     if (index !== -1) {
-      this.accounts[index] = updated;
+      this.accounts[index] = {
+        ...updated,
+        updatedAt: new Date().toISOString(),
+        updatedAtMs: Date.now(),
+      };
       this.recalculateAccountBalances();
-      this.persistUserData(true);
+      this.persistUserData(false);
     }
   }
 
   public addSetup(setup: Setup) {
-    this.setups.push(setup);
-    this.persistUserData(true);
+    this.setups.push({
+      ...setup,
+      updatedAt: new Date().toISOString(),
+      updatedAtMs: Date.now(),
+    });
+    this.persistUserData(false);
   }
 
   public updateSetup(updatedSetup: Setup) {
     const index = this.setups.findIndex((s) => s.id === updatedSetup.id);
     if (index !== -1) {
       const oldName = this.setups[index].name;
-      this.setups[index] = updatedSetup;
+      this.setups[index] = {
+        ...updatedSetup,
+        updatedAt: new Date().toISOString(),
+        updatedAtMs: Date.now(),
+      };
 
       if (oldName && oldName !== updatedSetup.name) {
         this.trades.forEach((t) => {
@@ -2032,7 +2308,7 @@ export class LocalRepository {
           this.plan.allowedSetups = this.plan.allowedSetups.map((s) => (s === oldName ? updatedSetup.name : s));
         }
       }
-      this.persistUserData(true);
+      this.persistUserData(false);
     }
   }
 
@@ -2041,23 +2317,36 @@ export class LocalRepository {
       this.plan = {
         ...plan,
         updatedAt: plan.updatedAt || new Date().toISOString(),
+        updatedAtMs: Date.now(),
       };
     });
   }
 
   public addGoal(goal: Goal) {
-    this.goals.push(goal);
-    this.persistUserData(true);
+    this.goals.push({
+      ...goal,
+      updatedAt: new Date().toISOString(),
+      updatedAtMs: Date.now(),
+    });
+    this.persistUserData(false);
   }
 
   public toggleGoal(id: string) {
-    this.goals = this.goals.map((g) => (g.id === id ? { ...g, completed: !g.completed } : g));
-    this.persistUserData(true);
+    this.goals = this.goals.map((g) =>
+      g.id === id
+        ? { ...g, completed: !g.completed, updatedAt: new Date().toISOString(), updatedAtMs: Date.now() }
+        : g
+    );
+    this.persistUserData(false);
   }
 
   public addPsychologyLog(log: PsychologyLog) {
-    this.psychLogs.unshift(log);
-    this.persistUserData(true);
+    this.psychLogs.unshift({
+      ...log,
+      updatedAt: new Date().toISOString(),
+      updatedAtMs: Date.now(),
+    });
+    this.persistUserData(false);
   }
 
   public async deletePsychologyLog(id: string): Promise<{ success: boolean; error?: string }> {
@@ -2072,15 +2361,23 @@ export class LocalRepository {
   }
 
   public addJournalEntry(entry: JournalEntry) {
-    this.journals.unshift(entry);
-    this.persistUserData(true);
+    this.journals.unshift({
+      ...entry,
+      updatedAt: new Date().toISOString(),
+      updatedAtMs: Date.now(),
+    });
+    this.persistUserData(false);
   }
 
   public updateJournalEntry(updated: JournalEntry) {
     const index = this.journals.findIndex((j) => j.id === updated.id);
     if (index !== -1) {
-      this.journals[index] = updated;
-      this.persistUserData(true);
+      this.journals[index] = {
+        ...updated,
+        updatedAt: new Date().toISOString(),
+        updatedAtMs: Date.now(),
+      };
+      this.persistUserData(false);
     } else {
       this.addJournalEntry(updated);
     }
@@ -2111,7 +2408,7 @@ export class LocalRepository {
       this.trades = [];
       this.accounts = [createDefaultPrimaryAccount()];
       this.setups = createStarterSetups();
-      this.plan = { ...sampleTradingPlan, updatedAt: new Date().toISOString() };
+      this.plan = { ...sampleTradingPlan, updatedAt: new Date().toISOString(), updatedAtMs: Date.now() };
       this.goals = [];
       this.psychLogs = [];
       this.journals = [];
@@ -2129,6 +2426,7 @@ export class LocalRepository {
     const allPsychIds = this.psychLogs.map((p) => p.id);
     const allJournalIds = this.journals.map((j) => j.id);
     const allScreenshots = this.trades.flatMap((t) => getTradeScreenshots(t));
+    const allScreenshotIds = extractLazyScreenshotIds(allScreenshots);
 
     return this.commitHardMutation(
       () => {
@@ -2148,7 +2446,9 @@ export class LocalRepository {
           hardDeleteSubcollectionDocs(uid, 'goals', allGoalIds),
           hardDeleteSubcollectionDocs(uid, 'mindsetLogs', allPsychIds),
           hardDeleteSubcollectionDocs(uid, 'notes', allJournalIds),
+          deleteScreenshotsBatchFromFirestore(uid, allScreenshotIds),
           deleteFirebaseStorageUrls(allScreenshots),
+          evictMediaFromCache(allScreenshots, uid),
         ]);
       }
     );

@@ -111,24 +111,34 @@ export const LoginGate: React.FC<LoginGateProps> = ({
           return;
         }
         const lastErr = repository.getLastAuthError();
-        if (lastErr?.code === 'auth/popup-blocked') {
-          setErrorMsg(
-            'Popup blocked by your browser — try opening PipVault in Chrome/Safari or sign in with email.'
-          );
-        } else if (
+        if (
           lastErr?.code === 'auth/popup-closed-by-user' ||
           lastErr?.code === 'auth/cancelled-popup-request'
         ) {
-          setErrorMsg('Sign-in popup was closed before completion. Please try again.');
+          setLoadingProvider(null);
+          return;
+        } else if (lastErr?.code === 'auth/popup-blocked') {
+          setErrorMsg(
+            'Popup blocked by your browser — try opening PipVault in Chrome/Safari or sign in with email.'
+          );
         } else if (lastErr?.message) {
           setErrorMsg(sanitizeAuthMessage(lastErr.message));
         } else {
-          setErrorMsg('Sign-in was not completed. Please try again.');
+          // Redirect fallback in progress or no error reported
+          setLoadingProvider(null);
+          return;
         }
         setLoadingProvider(null);
       }
     } catch (err: unknown) {
       const errorObj = err as { code?: string; message?: string };
+      if (
+        errorObj?.code === 'auth/popup-closed-by-user' ||
+        errorObj?.code === 'auth/cancelled-popup-request'
+      ) {
+        setLoadingProvider(null);
+        return;
+      }
       setErrorMsg(
         sanitizeAuthMessage(errorObj?.message) || 'Unable to sign in with Google right now.'
       );

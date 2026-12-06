@@ -11,7 +11,10 @@ import {
 } from 'lucide-react';
 import { compressScreenshot } from '../utils/compressScreenshot';
 import { estimateDataUrlBytes, formatBytesKB } from '../utils/screenshots';
+import { isLazyScreenshotRef, loadMediaOnDemand } from '../utils/mediaCache';
+import { repository } from '../services/repository';
 import { ScreenshotCropperModal } from './ScreenshotCropperModal';
+import { OnDemandScreenshot } from './OnDemandScreenshot';
 
 interface UnifiedScreenshotUploaderProps {
   screenshots: string[];
@@ -123,11 +126,35 @@ export const UnifiedScreenshotUploader: React.FC<UnifiedScreenshotUploaderProps>
     onChange(screenshots.filter((_, i) => i !== index));
   };
 
-  const handleOpenCropExisting = (index: number) => {
+  const resolvedUid = repository.getMetadata().uid;
+
+  const resolveScreenshotForModal = async (url: string): Promise<string | null> => {
+    if (!url) return null;
+    if (url.startsWith('data:image/') || url.startsWith('blob:')) return url;
+    try {
+      setUploadError(null);
+      return await loadMediaOnDemand(url, resolvedUid);
+    } catch (err: unknown) {
+      setUploadError(
+        err instanceof Error ? err.message : 'Unable to load chart screenshot.'
+      );
+      return null;
+    }
+  };
+
+  const handleOpenCropExisting = async (index: number) => {
     const url = screenshots[index];
     if (!url) return;
+    const resolved = await resolveScreenshotForModal(url);
+    if (!resolved) return;
     setCropperTargetIndex(index);
-    setCropperImageUrl(url);
+    setCropperImageUrl(resolved);
+  };
+
+  const handleOpenPreview = async (url: string) => {
+    const resolved = await resolveScreenshotForModal(url);
+    if (!resolved) return;
+    setPreviewUrl(resolved);
   };
 
   const handleCropConfirm = (compressed: { dataUrl: string }) => {
@@ -227,30 +254,54 @@ export const UnifiedScreenshotUploader: React.FC<UnifiedScreenshotUploaderProps>
           {screenshots.map((url, idx) => {
             const bytes = estimateDataUrlBytes(url);
             const sizeLabel = formatBytesKB(bytes);
+            const isLocalUnsavedImage =
+              url.startsWith('data:image/') || url.startsWith('blob:');
+            const isRemoteOrLazy =
+              isLazyScreenshotRef(url) ||
+              url.startsWith('https://') ||
+              url.startsWith('http://');
 
             return (
               <div
                 key={`${idx}_${url.slice(-24)}`}
                 className="group relative rounded-xl bg-[#0a0a0b] border border-white/[0.08] overflow-hidden aspect-[16/10] flex items-center justify-center shadow-sm"
               >
-                <img
-                  src={url}
-                  alt={`Screenshot ${idx + 1}`}
-                  className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-                />
+                {isLocalUnsavedImage || !isRemoteOrLazy ? (
+                  <img
+                    src={url}
+                    alt={`Screenshot ${idx + 1}`}
+                    className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                  />
+                ) : (
+                  <OnDemandScreenshot
+                    src={url}
+                    uid={resolvedUid}
+                    alt={`Screenshot ${idx + 1}`}
+                    label={`Chart ${idx + 1}`}
+                    compact
+                    className="w-full h-full"
+                    onOpenLightbox={(resolved) => setPreviewUrl(resolved)}
+                  />
+                )}
 
                 {/* Subtle Compressed Size Badge */}
                 {sizeLabel && (
-                  <div className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-md bg-black/75 text-white preserve-white font-mono text-[10px] font-semibold backdrop-blur-sm border border-white/10">
+                  <div className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-md bg-black/75 text-white preserve-white font-mono text-[10px] font-semibold backdrop-blur-sm border border-white/10 pointer-events-none">
                     {sizeLabel}
                   </div>
                 )}
 
                 {/* Quick Action Icons (Visible on hover on desktop, always accessible on touch via subtle bottom bar) */}
-                <div className="absolute inset-x-0 bottom-0 p-2 bg-gradient-to-t from-black/85 via-black/55 to-transparent flex items-center justify-end gap-1.5 z-20 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="absolute inset-x-0 bottom-0 p-2 bg-gradient-to-t from-black/85 via-black/55 to-transparent flex items-center justify-end gap-1.5 z-20 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity"
+                >
                   <button
                     type="button"
-                    onClick={() => handleOpenCropExisting(idx)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void handleOpenCropExisting(idx);
+                    }}
                     className="p-1.5 rounded-lg bg-black/75 hover:bg-emerald-500 text-white preserve-white border border-white/15 transition-colors cursor-pointer"
                     title="Crop screenshot"
                     aria-label={`Crop screenshot ${idx + 1}`}
@@ -259,7 +310,10 @@ export const UnifiedScreenshotUploader: React.FC<UnifiedScreenshotUploaderProps>
                   </button>
                   <button
                     type="button"
-                    onClick={() => setPreviewUrl(url)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void handleOpenPreview(url);
+                    }}
                     className="p-1.5 rounded-lg bg-black/75 hover:bg-white/25 text-white preserve-white border border-white/15 transition-colors cursor-pointer"
                     title="Full preview"
                     aria-label={`Preview screenshot ${idx + 1}`}
@@ -268,7 +322,10 @@ export const UnifiedScreenshotUploader: React.FC<UnifiedScreenshotUploaderProps>
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleRemove(idx)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleRemove(idx);
+                    }}
                     className="p-1.5 rounded-lg bg-red-500/85 hover:bg-red-500 text-white preserve-white border border-red-400/30 transition-colors cursor-pointer"
                     title="Remove screenshot"
                     aria-label={`Remove screenshot ${idx + 1}`}

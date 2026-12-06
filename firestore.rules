@@ -25,7 +25,8 @@ service cloud.firestore {
         'notes',
         'mindsetLogs',
         'goals',
-        'settings'
+        'settings',
+        'screenshots'
       ];
     }
 

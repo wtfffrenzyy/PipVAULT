@@ -29,10 +29,13 @@ import {
   filterTradesForAccount,
 } from '../../utils/calculations';
 import { getTradeScreenshots } from '../../utils/screenshots';
+import { evictMediaFromCache } from '../../utils/mediaCache';
+import { repository } from '../../services/repository';
 import { CountUpText } from '../CountUpText';
 import { AnimatedCounter } from '../AnimatedCounter';
 import { SpotlightCard } from '../SpotlightCard';
 import { QuickNoteFab } from '../QuickNoteFab';
+import { OnDemandScreenshot } from '../OnDemandScreenshot';
 import {
   containerVariants,
   itemVariants,
@@ -555,6 +558,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
   const [screenshotFilter, setScreenshotFilter] = useState<'ALL' | 'WIN' | 'LOSS'>('ALL');
   const [selectedImageModal, setSelectedImageModal] = useState<{
     url: string;
+    rawSrc: string;
     trade: Trade;
   } | null>(null);
 
@@ -1467,36 +1471,40 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                     interactive
                     className="rounded-2xl overflow-hidden flex flex-col justify-between group min-w-0"
                   >
-                    <div
-                      className="relative aspect-video bg-[#07080a] overflow-hidden cursor-pointer"
-                      onClick={() => setSelectedImageModal(item)}
-                    >
-                      <img
+                    <div className="relative aspect-video bg-[#07080a] overflow-hidden">
+                      <OnDemandScreenshot
                         src={item.url}
                         alt={item.trade.instrument}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        symbol={item.trade.instrument}
+                        date={item.trade.date}
+                        className="w-full h-full"
+                        openLightboxOnLoad
+                        onOpenLightbox={(resolvedUrl) =>
+                          setSelectedImageModal({
+                            url: resolvedUrl,
+                            rawSrc: item.url,
+                            trade: item.trade,
+                          })
+                        }
+                        badge={
+                          <div className="absolute top-2 left-2 z-10 max-w-[calc(100%-16px)] pointer-events-none">
+                            <span
+                              className={`inline-block max-w-full truncate px-1.5 sm:px-2 py-0.5 rounded-md text-[10px] font-mono font-bold preserve-white ${
+                                item.trade.result === 'WIN'
+                                  ? 'bg-emerald-500 text-white'
+                                  : 'bg-red-500 text-white'
+                              }`}
+                            >
+                              {item.trade.result} ·{' '}
+                              {isPrivacyMode
+                                ? '$••••'
+                                : item.trade.netPnL >= 0
+                                ? `+$${item.trade.netPnL.toFixed(0)}`
+                                : `-$${Math.abs(item.trade.netPnL).toFixed(0)}`}
+                            </span>
+                          </div>
+                        }
                       />
-                      <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                        <span className="px-3 py-1.5 rounded-xl glass-modal text-white font-semibold text-[11px] sm:text-xs flex items-center gap-1.5">
-                          <Maximize2 className="w-3.5 h-3.5 text-emerald-400" /> Expand
-                        </span>
-                      </div>
-                      <div className="absolute top-2 left-2 max-w-[calc(100%-16px)]">
-                        <span
-                          className={`inline-block max-w-full truncate px-1.5 sm:px-2 py-0.5 rounded-md text-[10px] font-mono font-bold preserve-white ${
-                            item.trade.result === 'WIN'
-                              ? 'bg-emerald-500 text-white'
-                              : 'bg-red-500 text-white'
-                          }`}
-                        >
-                          {item.trade.result} ·{' '}
-                          {isPrivacyMode
-                            ? '$••••'
-                            : item.trade.netPnL >= 0
-                            ? `+$${item.trade.netPnL.toFixed(0)}`
-                            : `-$${Math.abs(item.trade.netPnL).toFixed(0)}`}
-                        </span>
-                      </div>
                     </div>
 
                     <div className="relative z-10 p-2.5 sm:p-3.5 space-y-2 min-w-0">
@@ -1584,6 +1592,13 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                     <img
                       src={selectedImageModal.url}
                       alt="Full Chart"
+                      onError={() => {
+                        void evictMediaFromCache(
+                          [selectedImageModal.rawSrc],
+                          repository.getMetadata().uid
+                        );
+                        setSelectedImageModal(null);
+                      }}
                       className="max-w-full max-h-[65dvh] object-contain rounded-xl shadow-2xl"
                     />
                   </div>
@@ -1611,8 +1626,8 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
           document.body
         )}
 
-      {/* Floating Quick Note Action (unmounted during Welcome Screen) */}
-      {onAddQuickNote && !hideFloatingActions && (
+      {/* Floating Quick Note Action — strictly visible ONLY on Overview tab */}
+      {onAddQuickNote && activeTab === 'overview' && !hideFloatingActions && (
         <QuickNoteFab
           journals={journals}
           onSaveNote={onAddQuickNote}

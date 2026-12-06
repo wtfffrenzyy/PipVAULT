@@ -368,6 +368,30 @@ export const TopBar: React.FC<TopBarProps> = ({
           </motion.button>
         )}
 
+        {/* Subtle Manual Cloud Sync Refresh Button */}
+        {onTriggerSync && metadata.isLoggedIn && !metadata.isGuest && (
+          <motion.button
+            whileTap={{ scale: 0.92 }}
+            type="button"
+            id="topbar-sync-refresh-btn"
+            onClick={onTriggerSync}
+            disabled={syncStatus === 'syncing'}
+            className="h-9 w-9 flex items-center justify-center rounded-xl bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.06] hover:border-white/[0.12] text-[#8B989E] hover:text-emerald-400 transition-colors shrink-0 cursor-pointer disabled:opacity-60"
+            title={
+              metadata.lastSyncedAt
+                ? `Sync with Cloud (last synced ${metadata.lastSyncedAt})`
+                : 'Sync with Cloud'
+            }
+            aria-label="Sync with Cloud"
+          >
+            <RefreshCw
+              className={`w-3.5 h-3.5 ${
+                syncStatus === 'syncing' ? 'animate-spin text-emerald-400' : ''
+              }`}
+            />
+          </motion.button>
+        )}
+
         {/* Zen / Focus Mode Toggle (F) */}
         {onToggleZenMode && (
           <motion.button

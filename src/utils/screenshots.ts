@@ -1,134 +1,96 @@
 import { Trade } from '../types';
+import { LAZY_SCREENSHOT_REF_PREFIX, makeScreenshotRef } from './mediaCache';
+
+type TradeLikeWithLegacyScreenshots = Partial<Trade> & {
+  beforeScreenshot?: unknown;
+  afterScreenshot?: unknown;
+  screenshot?: unknown;
+  screenshotIds?: unknown;
+};
 
 /**
- * Checks whether a value looks like a valid image URL or data URL.
- * Guards against non-image primitives (like numeric `trade.entry` prices).
+ * Validates that a candidate string looks like a renderable or lazy-loadable image source
+ * (lazy `pv-shot://` ref, data URL, blob URL, http(s) URL, or root-relative path).
  */
 export function isValidImageSource(value: unknown): value is string {
   if (typeof value !== 'string') return false;
   const trimmed = value.trim();
   if (!trimmed) return false;
   return (
+    trimmed.startsWith(LAZY_SCREENSHOT_REF_PREFIX) ||
     trimmed.startsWith('data:image/') ||
+    trimmed.startsWith('blob:') ||
     trimmed.startsWith('https://') ||
     trimmed.startsWith('http://') ||
-    trimmed.startsWith('blob:') ||
     trimmed.startsWith('/')
   );
 }
 
-function extractUrlFromEntry(item: unknown): string | null {
-  if (isValidImageSource(item)) return item.trim();
-  if (item && typeof item === 'object') {
-    const candidate =
-      (item as Record<string, unknown>).url ??
-      (item as Record<string, unknown>).src ??
-      (item as Record<string, unknown>).dataUrl ??
-      (item as Record<string, unknown>).imageUrl;
-    if (isValidImageSource(candidate)) {
-      return candidate.trim();
-    }
-  }
-  return null;
-}
-
 /**
- * Null-safe screenshot normalizer shared across Overview, Trades, Trade Details,
- * Edit/Add Trade, and Screenshots views.
- *
- * Extracts an array of valid image URLs/data URLs from `trade.screenshots`
- * (supporting both `string[]` and legacy `ScreenshotMeta[]`) and gracefully
- * merges any legacy `beforeEntry`, `entry` (string/object only, never price numbers),
- * `afterEntry`, `entryScreenshot`, or `screenshot` fields from older Firestore trades.
+ * Safely extracts and deduplicates all valid screenshot URLs / lazy refs from a Trade object,
+ * handling null/undefined trades, legacy `beforeScreenshot` / `afterScreenshot` / `screenshot` fields,
+ * and lightweight `screenshotIds` metadata without ever throwing.
  */
-export function getTradeScreenshots(
-  trade: Partial<Trade> | Record<string, unknown> | null | undefined
-): string[] {
+export function getTradeScreenshots(trade: TradeLikeWithLegacyScreenshots | null | undefined): string[] {
   if (!trade || typeof trade !== 'object') return [];
 
-  const record = trade as Record<string, unknown>;
-  const results: string[] = [];
+  const result: string[] = [];
   const seen = new Set<string>();
 
-  const pushIfValid = (val: unknown) => {
-    if (Array.isArray(val)) {
-      for (const item of val) {
-        const url = extractUrlFromEntry(item);
-        if (url && !seen.has(url)) {
-          seen.add(url);
-          results.push(url);
+  const pushIfValid = (candidate: unknown) => {
+    if (typeof candidate === 'object' && candidate !== null && 'url' in candidate) {
+      const objUrl = (candidate as { url?: unknown }).url;
+      if (isValidImageSource(objUrl)) {
+        const normalized = objUrl.trim();
+        if (!seen.has(normalized)) {
+          seen.add(normalized);
+          result.push(normalized);
         }
       }
       return;
     }
-    const url = extractUrlFromEntry(val);
-    if (url && !seen.has(url)) {
-      seen.add(url);
-      results.push(url);
+    if (!isValidImageSource(candidate)) return;
+    const normalized = candidate.trim();
+    if (!seen.has(normalized)) {
+      seen.add(normalized);
+      result.push(normalized);
     }
   };
 
-  // Primary unified screenshots array (string[] or legacy ScreenshotMeta[])
-  pushIfValid(record.screenshots);
-
-  // Gracefully merge any legacy single/phased screenshot fields
-  pushIfValid(record.beforeEntry);
-  pushIfValid(record.beforeEntryScreenshot);
-  // Only accept `entry` if it is a valid image URL string/object (never numeric price)
-  if (typeof record.entry !== 'number') {
-    pushIfValid(record.entry);
-  }
-  pushIfValid(record.entryScreenshot);
-  pushIfValid(record.afterEntry);
-  pushIfValid(record.afterEntryScreenshot);
-  pushIfValid(record.exitScreenshot);
-  pushIfValid(record.screenshot);
-  pushIfValid(record.screenshotUrl);
-  pushIfValid(record.chartUrl);
-
-  return results;
-}
-
-/**
- * Normalizes a raw screenshots array (string[] or legacy ScreenshotMeta[]) directly.
- */
-export function normalizeScreenshotList(
-  list: ReadonlyArray<unknown> | null | undefined
-): string[] {
-  if (!Array.isArray(list)) return [];
-  const results: string[] = [];
-  const seen = new Set<string>();
-  for (const item of list) {
-    const url = extractUrlFromEntry(item);
-    if (url && !seen.has(url)) {
-      seen.add(url);
-      results.push(url);
+  if (Array.isArray(trade.screenshots)) {
+    for (const item of trade.screenshots) {
+      pushIfValid(item);
     }
   }
-  return results;
-}
 
-/**
- * Estimates exact byte length of a base64 data URL (returns 0 for remote URLs).
- */
-export function estimateDataUrlBytes(dataUrl: string): number {
-  if (!dataUrl || typeof dataUrl !== 'string') return 0;
-  const commaIdx = dataUrl.indexOf(',');
-  if (commaIdx === -1 || !dataUrl.slice(0, commaIdx).includes(';base64')) {
-    return 0;
+  if (Array.isArray(trade.screenshotIds)) {
+    for (const id of trade.screenshotIds) {
+      if (typeof id === 'string' && id.trim().length > 0) {
+        pushIfValid(makeScreenshotRef(id.trim()));
+      }
+    }
   }
-  const base64 = dataUrl.slice(commaIdx + 1).replace(/\s+/g, '');
-  if (!base64) return 0;
-  const padding = base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0;
-  return Math.max(0, Math.ceil((base64.length * 3) / 4) - padding);
+
+  pushIfValid(trade.beforeScreenshot);
+  pushIfValid(trade.afterScreenshot);
+  pushIfValid(trade.screenshot);
+
+  return result;
 }
 
 /**
- * Formats byte count into a concise badge string (e.g. "52 KB").
+ * Estimates byte size of a base64 data URL (returns null for remote URLs or lazy refs).
  */
-export function formatBytesKB(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return '';
-  if (bytes < 1024) return '< 1 KB';
-  const kb = Math.round(bytes / 1024);
-  return `${kb} KB`;
+export function estimateDataUrlBytes(url: string): number | null {
+  if (typeof url !== 'string' || !url.startsWith('data:image/')) return null;
+  const commaIdx = url.indexOf(',');
+  if (commaIdx === -1) return null;
+  const base64 = url.slice(commaIdx + 1);
+  const padding = base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0;
+  return Math.max(0, Math.floor((base64.length * 3) / 4) - padding);
+}
+
+export function formatBytesKB(bytes: number | null): string | null {
+  if (bytes === null || !Number.isFinite(bytes) || bytes <= 0) return null;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }

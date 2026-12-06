@@ -11,6 +11,8 @@ import {
   GoogleAuthProvider,
   EmailAuthProvider,
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   updateProfile as firebaseUpdateProfile,
@@ -40,13 +42,17 @@ import {
   serverTimestamp,
   Timestamp,
   getDocFromServer,
-  onSnapshot,
   Firestore,
-  Unsubscribe,
   DocumentReference,
   WriteBatch,
 } from 'firebase/firestore';
-import { getStorage, ref as storageRef, deleteObject } from 'firebase/storage';
+import {
+  getStorage,
+  ref as storageRef,
+  deleteObject,
+  uploadBytes,
+  getDownloadURL,
+} from 'firebase/storage';
 import provisionedFirebaseConfig from '../../firebase-applet-config.json';
 
 const readEnv = (key: string): string | undefined => {
@@ -317,10 +323,7 @@ export async function testFirestoreConnection(): Promise<void> {
   }
 }
 
-// Automatically verify connection on boot
-if (typeof window !== 'undefined') {
-  testFirestoreConnection();
-}
+// Note: Do NOT auto-run testFirestoreConnection() on boot — avoids a wasted server read on every page load.
 
 // --- Data Interfaces & Models ---
 export type AccountLifecycleStatus = 'active' | 'pending_deletion';
@@ -349,6 +352,17 @@ export interface UserWorkspaceData {
   metadata?: any;
   initialized?: boolean;
   updatedAt: string;
+  updatedAtMs?: number;
+}
+
+export interface LazyScreenshotDoc {
+  id: string;
+  uid: string;
+  dataUrl: string;
+  tradeId: string;
+  accountId: string;
+  createdAt: string;
+  updatedAtMs: number;
 }
 
 // --- Firestore Payload Sanitizer ---
@@ -553,11 +567,142 @@ export async function deleteFirebaseStorageUrls(urls: string[]): Promise<void> {
 }
 
 /**
- * Hard-deletes legacy subcollection documents by ID in chunked batches of 450.
+ * Uploads a compressed WebP Blob to Firebase Storage with immutable 1-year cache headers
+ * so CDN and browser caches never re-download the asset.
+ */
+export async function uploadScreenshotToFirebaseStorage(
+  uid: string,
+  screenshotId: string,
+  blob: Blob
+): Promise<string | null> {
+  if (!isFirebaseConfigured || !uid || !screenshotId || !resolvedFirebaseConfig.storageBucket) {
+    return null;
+  }
+  try {
+    const storage = getStorage(app);
+    const fileRef = storageRef(storage, `users/${uid}/screenshots/${screenshotId}.webp`);
+    await uploadBytes(fileRef, blob, {
+      contentType: blob.type || 'image/webp',
+      cacheControl: 'public, max-age=31536000, immutable',
+    });
+    return await getDownloadURL(fileRef);
+  } catch (err) {
+    console.warn('[Storage] Direct screenshot upload unavailable, using lazy Firestore doc:', err);
+    return null;
+  }
+}
+
+/**
+ * Batch-writes compressed screenshot payloads into dedicated lazy documents at
+ * `users/{uid}/screenshots/{screenshotId}` (450 ops/batch) so the main workspace/trade
+ * documents stay ultra-lightweight and never download image payloads automatically.
+ */
+export async function saveScreenshotsBatchToFirestore(
+  uid: string,
+  items: Array<{
+    id: string;
+    dataUrl: string;
+    tradeId: string;
+    accountId: string;
+    createdAt?: string;
+  }>
+): Promise<void> {
+  if (!isFirebaseConfigured || !uid || !Array.isArray(items) || items.length === 0) return;
+  const nowIso = new Date().toISOString();
+  const nowMs = Date.now();
+  const ops = items
+    .filter((item) => item && item.id && item.dataUrl)
+    .map((item) => (batch: WriteBatch) => {
+      const ref = doc(db, 'users', uid, 'screenshots', item.id);
+      const docPayload: LazyScreenshotDoc = sanitizeForFirestore({
+        id: item.id,
+        uid,
+        dataUrl: item.dataUrl,
+        tradeId: item.tradeId || '',
+        accountId: item.accountId || '',
+        createdAt: item.createdAt || nowIso,
+        updatedAtMs: nowMs,
+      });
+      batch.set(ref, docPayload);
+    });
+  await commitChunkedBatchOps(ops);
+}
+
+/**
+ * Fetches a single lazy screenshot document from `users/{uid}/screenshots/{screenshotId}`.
+ * Invoked ONLY when the user explicitly taps a screenshot tile (and cached in `pipvault-media-v1`).
+ */
+export async function loadScreenshotDocFromFirestore(
+  uid: string,
+  screenshotId: string
+): Promise<LazyScreenshotDoc | null> {
+  if (!isFirebaseConfigured || !uid || !screenshotId) return null;
+  const path = `users/${uid}/screenshots/${screenshotId}`;
+  try {
+    const snap = await getDoc(doc(db, 'users', uid, 'screenshots', screenshotId));
+    if (snap.exists()) {
+      return snap.data() as LazyScreenshotDoc;
+    }
+    return null;
+  } catch (error) {
+    if (isFirestoreOfflineError(error)) {
+      console.warn(`[Firestore] Lazy screenshot read unavailable while offline (${path}).`);
+      return null;
+    }
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+/**
+ * Batch hard-deletes lazy screenshot documents at `users/{uid}/screenshots/{screenshotId}`
+ * in chunks of 450 operations.
+ */
+export async function deleteScreenshotsBatchFromFirestore(
+  uid: string,
+  screenshotIds: string[]
+): Promise<void> {
+  await hardDeleteSubcollectionDocs(uid, 'screenshots', screenshotIds);
+}
+
+/**
+ * Incremental delta query helper for subcollection documents modified since `lastSyncedAtMs`.
+ */
+export async function fetchSubcollectionDeltaSince<T = Record<string, unknown>>(
+  uid: string,
+  subcollectionName: 'trades' | 'accounts' | 'playbooks' | 'notes' | 'mindsetLogs' | 'goals',
+  lastSyncedAtMs: number
+): Promise<T[]> {
+  if (!isFirebaseConfigured || !uid || !Number.isFinite(lastSyncedAtMs) || lastSyncedAtMs <= 0) {
+    return [];
+  }
+  try {
+    const q = query(
+      collection(db, 'users', uid, subcollectionName),
+      where('updatedAtMs', '>', lastSyncedAtMs)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Record<string, unknown>) }) as T);
+  } catch (err) {
+    if (!isFirestoreOfflineError(err)) {
+      console.warn(`[Firestore] Incremental delta query skipped (${subcollectionName}):`, err);
+    }
+    return [];
+  }
+}
+
+/**
+ * Hard-deletes subcollection documents by ID in chunked batches of 450.
  */
 export async function hardDeleteSubcollectionDocs(
   uid: string,
-  subcollectionName: 'trades' | 'accounts' | 'playbooks' | 'notes' | 'mindsetLogs' | 'goals',
+  subcollectionName:
+    | 'trades'
+    | 'accounts'
+    | 'playbooks'
+    | 'notes'
+    | 'mindsetLogs'
+    | 'goals'
+    | 'screenshots',
   docIds: string[]
 ): Promise<void> {
   if (!isFirebaseConfigured || !uid || !Array.isArray(docIds) || docIds.length === 0) return;
@@ -575,14 +720,14 @@ export async function hardDeleteSubcollectionDocs(
     }
   } catch (err) {
     if (!isFirestoreOfflineError(err)) {
-      console.warn(`[Firestore] Legacy subcollection cleanup notice (${subcollectionName}):`, err);
+      console.warn(`[Firestore] Subcollection cleanup notice (${subcollectionName}):`, err);
     }
   }
 }
 
 /**
- * Hard-deletes a legacy trading account document under users/{uid}/accounts/{accountId}
- * and batch-deletes any legacy trade/mindsetLogs subcollection docs matching accountId.
+ * Hard-deletes a trading account document under users/{uid}/accounts/{accountId}
+ * and batch-deletes any trade/mindsetLogs/screenshots subcollection docs matching accountId.
  */
 export async function hardDeleteAccountSubcollectionDocs(
   uid: string,
@@ -598,7 +743,7 @@ export async function hardDeleteAccountSubcollectionDocs(
     }
   }
 
-  for (const subcol of ['trades', 'mindsetLogs'] as const) {
+  for (const subcol of ['trades', 'mindsetLogs', 'screenshots'] as const) {
     try {
       const q = query(collection(db, 'users', uid, subcol), where('accountId', '==', accountId));
       const snap = await getDocs(q);
@@ -615,7 +760,7 @@ export async function hardDeleteAccountSubcollectionDocs(
       }
     } catch (err) {
       if (!isFirestoreOfflineError(err)) {
-        console.warn(`[Firestore] Legacy ${subcol} cascade delete notice for account ${accountId}:`, err);
+        console.warn(`[Firestore] Cascade delete notice (${subcol}) for account ${accountId}:`, err);
       }
     }
   }
@@ -653,35 +798,8 @@ export async function loadUserWorkspaceFromFirestore(uid: string): Promise<UserW
   return data;
 }
 
-/**
- * Listens for real-time Firestore updates on the user's workspace
- */
-export function subscribeToUserWorkspace(
-  uid: string,
-  onData: (data: UserWorkspaceData) => void,
-  onError?: (err: any) => void
-): Unsubscribe {
-  const path = `users/${uid}/data/workspace`;
-  const workspaceRef = doc(db, 'users', uid, 'data', 'workspace');
-  return onSnapshot(
-    workspaceRef,
-    (snap) => {
-      if (snap.exists()) {
-        onData(snap.data() as UserWorkspaceData);
-      }
-    },
-    (error) => {
-      if (onError) {
-        onError(error);
-      }
-      if (isFirestoreOfflineError(error)) {
-        console.warn(`[Firestore] Workspace listener temporarily offline (${path}).`);
-        return;
-      }
-      handleFirestoreError(error, OperationType.GET, path);
-    }
-  );
-}
+// Note: Persistent real-time onSnapshot listeners have been removed to eliminate continuous
+// read billing. PipVault uses cached one-time getDoc reads + 10-minute TTL + manual Sync.
 
 // --- 7-Day Grace Period Account Deletion & Native Firestore TTL ---
 export const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
@@ -695,6 +813,7 @@ const USER_SUBCOLLECTIONS = [
   'mindsetLogs',
   'goals',
   'settings',
+  'screenshots',
 ] as const;
 
 export function extractMillisFromTimestamp(value: unknown): number | null {
@@ -851,6 +970,8 @@ export {
   inMemoryPersistence,
   EmailAuthProvider,
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   firebaseUpdateProfile,
