@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion } from 'motion/react';
-import { Plus, Calculator, CheckCircle2, AlertTriangle, ArrowRight, ShieldCheck, ShieldAlert, LogIn, Tag, Hash, X } from 'lucide-react';
+import { Plus, Calculator, CheckCircle2, AlertTriangle, ArrowRight, ShieldCheck, ShieldAlert, LogIn, Tag, Hash, X, RotateCcw } from 'lucide-react';
 import { Trade, AssetClass, TradeDirection, SessionName, TimeFrame, Account, TradingPlan, Setup } from '../../types';
 import { generateUUID } from '../../utils/uuid';
 import { UnifiedScreenshotUploader } from '../UnifiedScreenshotUploader';
@@ -13,6 +13,14 @@ import {
   getInstrumentOption,
 } from '../../utils/instruments';
 import { containerVariants, itemVariants } from '../../utils/motionVariants';
+import { repository } from '../../services/repository';
+import {
+  AddTradeDraft,
+  TRADE_DRAFT_DEBOUNCE_MS,
+  readAddTradeDraft,
+  writeAddTradeDraft,
+  clearAddTradeDraft,
+} from '../../utils/firebaseCache';
 
 interface AddTradeViewProps {
   account: Account;
@@ -39,32 +47,64 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
   onCreateTradingAccount,
   onSelectAccount,
 }) => {
-  const [instrument, setInstrument] = useState('XAUUSD');
-  const [assetClass, setAssetClass] = useState<AssetClass>('XAUUSD');
-  const [direction, setDirection] = useState<TradeDirection>('BUY');
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
-  const [time, setTime] = useState(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }));
+  const getCurrentDateStr = () => new Date().toISOString().split('T')[0];
+  const getCurrentTimeStr = () =>
+    new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
 
-  const [selectedAccountId, setSelectedAccountId] = useState<string>(account?.id || (accounts[0]?.id ?? ''));
+  const meta = repository.getMetadata();
+  const draftUid = meta.isGuest ? 'guest' : meta.uid || 'guest';
+  const draftUidRef = useRef(draftUid);
+  draftUidRef.current = draftUid;
 
-  const [entry, setEntry] = useState<number | ''>('');
-  const [exit, setExit] = useState<number | ''>('');
-  const [sl, setSl] = useState<number | ''>('');
-  const [tp, setTp] = useState<number | ''>('');
-  const [lotSize, setLotSize] = useState<number | ''>('');
+  const mountDefaultDateRef = useRef<string>(getCurrentDateStr());
+  const mountDefaultTimeRef = useRef<string>(getCurrentTimeStr());
 
-  const [setup, setSetup] = useState<string>(() => setups[0]?.name || 'General Setup');
-  const [session, setSession] = useState<SessionName>('New York');
-  const [timeframe, setTimeframe] = useState<TimeFrame>('5M');
-  const [marketBias, setMarketBias] = useState<'Bullish' | 'Bearish' | 'Neutral'>('Bullish');
-  const [confidence, setConfidence] = useState<number>(5);
+  const initialDraftRef = useRef<AddTradeDraft | null | undefined>(undefined);
+  if (initialDraftRef.current === undefined) {
+    initialDraftRef.current = readAddTradeDraft(draftUid);
+  }
+  const initialDraft = initialDraftRef.current;
 
-  const [whyEntered, setWhyEntered] = useState('');
-  const [whatHappened, setWhatHappened] = useState('');
-  const [lessonLearned, setLessonLearned] = useState('');
-  const [mistakes, setMistakes] = useState<string[]>([]);
-  const [tags, setTags] = useState<string[]>([]);
-  const [tagInput, setTagInput] = useState('');
+  const [instrument, setInstrument] = useState(initialDraft?.instrument || 'XAUUSD');
+  const [assetClass, setAssetClass] = useState<AssetClass>(initialDraft?.assetClass || 'XAUUSD');
+  const [direction, setDirection] = useState<TradeDirection>(initialDraft?.direction || 'BUY');
+  const [date, setDate] = useState(initialDraft?.date || mountDefaultDateRef.current);
+  const [time, setTime] = useState(initialDraft?.time || mountDefaultTimeRef.current);
+
+  const [selectedAccountId, setSelectedAccountId] = useState<string>(() => {
+    const draftAccId = initialDraft?.selectedAccountId;
+    if (draftAccId && (accounts.length === 0 || accounts.some((a) => a.id === draftAccId))) {
+      return draftAccId;
+    }
+    return account?.id || (accounts[0]?.id ?? '');
+  });
+
+  const [entry, setEntry] = useState<number | ''>(initialDraft ? initialDraft.entry : '');
+  const [exit, setExit] = useState<number | ''>(initialDraft ? initialDraft.exit : '');
+  const [sl, setSl] = useState<number | ''>(initialDraft ? initialDraft.sl : '');
+  const [tp, setTp] = useState<number | ''>(initialDraft ? initialDraft.tp : '');
+  const [lotSize, setLotSize] = useState<number | ''>(initialDraft ? initialDraft.lotSize : '');
+
+  const [setup, setSetup] = useState<string>(() => {
+    if (initialDraft?.setup) return initialDraft.setup;
+    return setups[0]?.name || 'General Setup';
+  });
+  const [session, setSession] = useState<SessionName>(initialDraft?.session || 'New York');
+  const [timeframe, setTimeframe] = useState<TimeFrame>(initialDraft?.timeframe || '5M');
+  const [marketBias, setMarketBias] = useState<'Bullish' | 'Bearish' | 'Neutral'>(
+    initialDraft?.marketBias || 'Bullish'
+  );
+  const [confidence, setConfidence] = useState<number>(initialDraft?.confidence ?? 5);
+
+  const [whyEntered, setWhyEntered] = useState(initialDraft?.whyEntered || '');
+  const [whatHappened, setWhatHappened] = useState(initialDraft?.whatHappened || '');
+  const [lessonLearned, setLessonLearned] = useState(initialDraft?.lessonLearned || '');
+  const [mistakes, setMistakes] = useState<string[]>(initialDraft?.mistakes || []);
+  const [tags, setTags] = useState<string[]>(initialDraft?.tags || []);
+  const [tagInput, setTagInput] = useState(initialDraft?.tagInput || '');
+
+  // Unified Screenshots state (compressed WebP/JPEG data URLs <= 60 KB)
+  const [screenshots, setScreenshots] = useState<string[]>(initialDraft?.screenshots || []);
 
   const normalizeTag = (raw: string) => {
     let clean = raw.trim().replace(/^#+/, '').trim();
@@ -107,28 +147,207 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
   const [pendingTrade, setPendingTrade] = useState<Trade | null>(null);
   const [isConfirmModalOpen, setIsConfirmModalOpen] = useState(false);
 
-  // Keep selectedAccountId synced
+  // Keep selectedAccountId synced without overwriting a valid restored draft account
+  const prevPropAccountIdRef = useRef<string | undefined>(account?.id);
   useEffect(() => {
-    if (account?.id) {
-      setSelectedAccountId(account.id);
-    } else if (accounts.length > 0) {
-      setSelectedAccountId(accounts[0].id);
-    }
-  }, [account, accounts]);
+    const propAccountChanged =
+      Boolean(account?.id) && account.id !== prevPropAccountIdRef.current;
+    prevPropAccountIdRef.current = account?.id;
 
-  // Keep setup dropdown synced if setups list updates or initial item deleted
+    if (propAccountChanged && account?.id) {
+      setSelectedAccountId(account.id);
+      return;
+    }
+
+    const currentStillValid =
+      Boolean(selectedAccountId) &&
+      (accounts.length === 0 || accounts.some((a) => a.id === selectedAccountId));
+
+    if (!currentStillValid) {
+      if (account?.id && (accounts.length === 0 || accounts.some((a) => a.id === account.id))) {
+        setSelectedAccountId(account.id);
+      } else if (accounts.length > 0) {
+        setSelectedAccountId(accounts[0].id);
+      }
+    }
+  }, [account, accounts, selectedAccountId]);
+
+  // Keep setup dropdown synced if setups list updates or referenced setup was deleted
   useEffect(() => {
     if (setups.length > 0) {
       if (!setups.some((s) => s.name === setup)) {
         setSetup(setups[0].name);
       }
-    } else {
+    } else if (!setup) {
       setSetup('General Setup');
     }
   }, [setups, setup]);
 
-  // Unified Screenshots state (compressed WebP/JPEG data URLs <= 60 KB)
-  const [screenshots, setScreenshots] = useState<string[]>([]);
+  // Draft persistence refs & dirty detection
+  const defaultSetupName = setups[0]?.name || 'General Setup';
+  const hasDraftContent =
+    entry !== '' ||
+    exit !== '' ||
+    sl !== '' ||
+    tp !== '' ||
+    lotSize !== '' ||
+    whyEntered.trim() !== '' ||
+    whatHappened.trim() !== '' ||
+    lessonLearned.trim() !== '' ||
+    mistakes.length > 0 ||
+    tags.length > 0 ||
+    tagInput.trim() !== '' ||
+    screenshots.length > 0 ||
+    instrument !== 'XAUUSD' ||
+    assetClass !== 'XAUUSD' ||
+    direction !== 'BUY' ||
+    session !== 'New York' ||
+    timeframe !== '5M' ||
+    marketBias !== 'Bullish' ||
+    confidence !== 5 ||
+    (setup !== '' && setup !== defaultSetupName) ||
+    (Boolean(account?.id) && Boolean(selectedAccountId) && selectedAccountId !== account.id) ||
+    date !== mountDefaultDateRef.current ||
+    time !== mountDefaultTimeRef.current;
+
+  const draftDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const skipPersistRef = useRef(false);
+  const hadDraftRef = useRef(Boolean(initialDraft));
+  const hasPendingWriteRef = useRef(false);
+  const latestDraftRef = useRef<Omit<AddTradeDraft, 'version' | 'updatedAt'> | null>(null);
+
+  useEffect(() => {
+    if (skipPersistRef.current) return;
+
+    const currentPayload: Omit<AddTradeDraft, 'version' | 'updatedAt'> = {
+      instrument,
+      assetClass,
+      direction,
+      date,
+      time,
+      selectedAccountId,
+      entry,
+      exit,
+      sl,
+      tp,
+      lotSize,
+      setup,
+      session,
+      timeframe,
+      marketBias,
+      confidence,
+      whyEntered,
+      whatHappened,
+      lessonLearned,
+      mistakes,
+      tags,
+      tagInput,
+      screenshots,
+    };
+    latestDraftRef.current = currentPayload;
+
+    if (draftDebounceRef.current) {
+      clearTimeout(draftDebounceRef.current);
+      draftDebounceRef.current = null;
+    }
+
+    if (!hasDraftContent) {
+      hasPendingWriteRef.current = false;
+      if (hadDraftRef.current) {
+        hadDraftRef.current = false;
+        clearAddTradeDraft(draftUidRef.current);
+      }
+      return;
+    }
+
+    hadDraftRef.current = true;
+    hasPendingWriteRef.current = true;
+    draftDebounceRef.current = setTimeout(() => {
+      draftDebounceRef.current = null;
+      hasPendingWriteRef.current = false;
+      if (!skipPersistRef.current && latestDraftRef.current) {
+        writeAddTradeDraft(draftUidRef.current, latestDraftRef.current);
+      }
+    }, TRADE_DRAFT_DEBOUNCE_MS);
+  }, [
+    instrument,
+    assetClass,
+    direction,
+    date,
+    time,
+    selectedAccountId,
+    entry,
+    exit,
+    sl,
+    tp,
+    lotSize,
+    setup,
+    session,
+    timeframe,
+    marketBias,
+    confidence,
+    whyEntered,
+    whatHappened,
+    lessonLearned,
+    mistakes,
+    tags,
+    tagInput,
+    screenshots,
+    hasDraftContent,
+  ]);
+
+  // Flush any pending debounced draft write immediately on tab switch / unmount
+  useEffect(() => {
+    return () => {
+      if (draftDebounceRef.current) {
+        clearTimeout(draftDebounceRef.current);
+        draftDebounceRef.current = null;
+      }
+      if (!skipPersistRef.current && hasPendingWriteRef.current && latestDraftRef.current) {
+        writeAddTradeDraft(draftUidRef.current, latestDraftRef.current);
+        hasPendingWriteRef.current = false;
+      }
+    };
+  }, []);
+
+  const handleClearDraft = () => {
+    if (draftDebounceRef.current) {
+      clearTimeout(draftDebounceRef.current);
+      draftDebounceRef.current = null;
+    }
+    hasPendingWriteRef.current = false;
+    hadDraftRef.current = false;
+    clearAddTradeDraft(draftUidRef.current);
+
+    const freshDate = getCurrentDateStr();
+    const freshTime = getCurrentTimeStr();
+    mountDefaultDateRef.current = freshDate;
+    mountDefaultTimeRef.current = freshTime;
+
+    setInstrument('XAUUSD');
+    setAssetClass('XAUUSD');
+    setDirection('BUY');
+    setDate(freshDate);
+    setTime(freshTime);
+    setSelectedAccountId(account?.id || (accounts[0]?.id ?? ''));
+    setEntry('');
+    setExit('');
+    setSl('');
+    setTp('');
+    setLotSize('');
+    setSetup(setups[0]?.name || 'General Setup');
+    setSession('New York');
+    setTimeframe('5M');
+    setMarketBias('Bullish');
+    setConfidence(5);
+    setWhyEntered('');
+    setWhatHappened('');
+    setLessonLearned('');
+    setMistakes([]);
+    setTags([]);
+    setTagInput('');
+    setScreenshots([]);
+  };
 
   // Parse Numbers Safely
   const entryNum = typeof entry === 'number' && !isNaN(entry) ? entry : 0;
@@ -234,6 +453,15 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
 
   const handleConfirmSaveTrade = () => {
     if (pendingTrade) {
+      skipPersistRef.current = true;
+      if (draftDebounceRef.current) {
+        clearTimeout(draftDebounceRef.current);
+        draftDebounceRef.current = null;
+      }
+      hasPendingWriteRef.current = false;
+      hadDraftRef.current = false;
+      clearAddTradeDraft(draftUidRef.current);
+
       onSaveTrade(pendingTrade);
       setIsConfirmModalOpen(false);
       onNavigateOverview();
@@ -321,7 +549,20 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
             <h2 className="text-lg sm:text-xl font-bold text-[#F8FAFC]">Add New Trade Execution</h2>
             <p className="text-xs text-[#8B989E] mt-1">Record trade parameters while details are fresh.</p>
           </div>
-          <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
+          <div className="flex items-center gap-2 sm:gap-3 w-full sm:w-auto justify-end flex-wrap">
+            {hasDraftContent && (
+              <motion.button
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.97 }}
+                type="button"
+                onClick={handleClearDraft}
+                className="px-3 py-2 rounded-xl bg-transparent hover:bg-white/[0.04] border border-transparent hover:border-white/[0.06] text-[#8B989E] hover:text-[#F8FAFC] text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                title="Clear unsaved draft"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Clear Draft</span>
+              </motion.button>
+            )}
             <motion.button
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.97 }}

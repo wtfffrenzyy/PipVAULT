@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, ArrowUpRight, CheckCircle2, TrendingUp, TrendingDown } from 'lucide-react';
+import { X, ArrowUpRight, CheckCircle2, TrendingUp, TrendingDown, RotateCcw } from 'lucide-react';
 import { Account, Setup, Trade, SessionName, TradeDirection } from '../types';
 import { generateUUID } from '../utils/uuid';
 import { EASE_OBSIDIAN } from '../utils/motionVariants';
@@ -12,6 +12,14 @@ import {
   inferInstrumentAssetClass,
 } from '../utils/instruments';
 import { UnifiedScreenshotUploader } from './UnifiedScreenshotUploader';
+import { repository } from '../services/repository';
+import {
+  QuickLogTradeDraft,
+  TRADE_DRAFT_DEBOUNCE_MS,
+  readQuickLogDraft,
+  writeQuickLogDraft,
+  clearQuickLogDraft,
+} from '../utils/firebaseCache';
 
 interface QuickLogTradeModalProps {
   isOpen: boolean;
@@ -34,27 +42,218 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
   onSaveTrade,
   onOpenFullForm,
 }) => {
-  const [accountId, setAccountId] = useState(account?.id || accounts[0]?.id || '');
-  const [instrument, setInstrument] = useState('XAUUSD');
-  const [direction, setDirection] = useState<TradeDirection>('BUY');
-  const [lotSizeInput, setLotSizeInput] = useState('1.00');
-  const [entryInput, setEntryInput] = useState('');
-  const [exitInput, setExitInput] = useState('');
-  const [setup, setSetup] = useState(setups[0]?.name || 'General Setup');
-  const [session, setSession] = useState<SessionName>('New York');
-  const [notes, setNotes] = useState('');
-  const [screenshots, setScreenshots] = useState<string[]>([]);
+  const meta = repository.getMetadata();
+  const draftUid = meta.isGuest ? 'guest' : meta.uid || 'guest';
+  const draftUidRef = useRef(draftUid);
+  draftUidRef.current = draftUid;
+
+  const initialDraftRef = useRef<QuickLogTradeDraft | null | undefined>(undefined);
+  if (initialDraftRef.current === undefined) {
+    initialDraftRef.current = readQuickLogDraft(draftUid);
+  }
+  const initialDraft = initialDraftRef.current;
+
+  const [accountId, setAccountId] = useState(() => {
+    const draftAccId = initialDraft?.accountId;
+    if (draftAccId && (accounts.length === 0 || accounts.some((a) => a.id === draftAccId))) {
+      return draftAccId;
+    }
+    return account?.id || accounts[0]?.id || '';
+  });
+  const [instrument, setInstrument] = useState(initialDraft?.instrument || 'XAUUSD');
+  const [direction, setDirection] = useState<TradeDirection>(initialDraft?.direction || 'BUY');
+  const [lotSizeInput, setLotSizeInput] = useState(initialDraft?.lotSizeInput ?? '1.00');
+  const [entryInput, setEntryInput] = useState(initialDraft?.entryInput || '');
+  const [exitInput, setExitInput] = useState(initialDraft?.exitInput || '');
+  const [setup, setSetup] = useState(initialDraft?.setup || setups[0]?.name || 'General Setup');
+  const [session, setSession] = useState<SessionName>(initialDraft?.session || 'New York');
+  const [notes, setNotes] = useState(initialDraft?.notes || '');
+  const [screenshots, setScreenshots] = useState<string[]>(initialDraft?.screenshots || []);
   const [error, setError] = useState<string | null>(null);
 
+  const prevPropAccountIdRef = useRef<string | undefined>(account?.id);
   useEffect(() => {
-    if (account?.id) setAccountId(account.id);
-  }, [account?.id]);
+    const propAccountChanged =
+      Boolean(account?.id) && account.id !== prevPropAccountIdRef.current;
+    prevPropAccountIdRef.current = account?.id;
+
+    if (propAccountChanged && account?.id) {
+      setAccountId(account.id);
+      return;
+    }
+
+    const currentStillValid =
+      Boolean(accountId) &&
+      (accounts.length === 0 || accounts.some((a) => a.id === accountId));
+
+    if (!currentStillValid) {
+      if (account?.id && (accounts.length === 0 || accounts.some((a) => a.id === account.id))) {
+        setAccountId(account.id);
+      } else if (accounts.length > 0) {
+        setAccountId(accounts[0].id);
+      }
+    }
+  }, [account?.id, accounts, accountId]);
 
   useEffect(() => {
-    if (setups.length > 0 && !setups.some((s) => s.name === setup)) {
-      setSetup(setups[0].name);
+    if (setups.length > 0) {
+      if (!setups.some((s) => s.name === setup)) {
+        setSetup(setups[0].name);
+      }
+    } else if (!setup) {
+      setSetup('General Setup');
     }
   }, [setups, setup]);
+
+  const defaultSetupName = setups[0]?.name || 'General Setup';
+  const hasDraftContent =
+    entryInput.trim() !== '' ||
+    exitInput.trim() !== '' ||
+    notes.trim() !== '' ||
+    screenshots.length > 0 ||
+    instrument !== 'XAUUSD' ||
+    direction !== 'BUY' ||
+    lotSizeInput !== '1.00' ||
+    session !== 'New York' ||
+    (setup !== '' && setup !== defaultSetupName) ||
+    (Boolean(account?.id) && Boolean(accountId) && accountId !== account.id);
+
+  const draftDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const skipPersistRef = useRef(false);
+  const hadDraftRef = useRef(Boolean(initialDraft));
+  const hasPendingWriteRef = useRef(false);
+  const latestDraftRef = useRef<Omit<QuickLogTradeDraft, 'version' | 'updatedAt'> | null>(null);
+
+  // Sync draft state if signed-in user scope changes while modal remains mounted
+  const prevDraftUidRef = useRef(draftUid);
+  useEffect(() => {
+    if (prevDraftUidRef.current === draftUid) return;
+    prevDraftUidRef.current = draftUid;
+    if (draftDebounceRef.current) {
+      clearTimeout(draftDebounceRef.current);
+      draftDebounceRef.current = null;
+    }
+    hasPendingWriteRef.current = false;
+    skipPersistRef.current = false;
+    const nextDraft = readQuickLogDraft(draftUid);
+    hadDraftRef.current = Boolean(nextDraft);
+    setAccountId(
+      nextDraft?.accountId && (accounts.length === 0 || accounts.some((a) => a.id === nextDraft.accountId))
+        ? nextDraft.accountId
+        : account?.id || accounts[0]?.id || ''
+    );
+    setInstrument(nextDraft?.instrument || 'XAUUSD');
+    setDirection(nextDraft?.direction || 'BUY');
+    setLotSizeInput(nextDraft?.lotSizeInput ?? '1.00');
+    setEntryInput(nextDraft?.entryInput || '');
+    setExitInput(nextDraft?.exitInput || '');
+    setSetup(nextDraft?.setup || setups[0]?.name || 'General Setup');
+    setSession(nextDraft?.session || 'New York');
+    setNotes(nextDraft?.notes || '');
+    setScreenshots(nextDraft?.screenshots || []);
+    setError(null);
+  }, [draftUid, account?.id, accounts, setups]);
+
+  useEffect(() => {
+    if (isOpen) {
+      skipPersistRef.current = false;
+    } else if (!skipPersistRef.current && hasPendingWriteRef.current && latestDraftRef.current) {
+      if (draftDebounceRef.current) {
+        clearTimeout(draftDebounceRef.current);
+        draftDebounceRef.current = null;
+      }
+      writeQuickLogDraft(draftUidRef.current, latestDraftRef.current);
+      hasPendingWriteRef.current = false;
+    }
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (skipPersistRef.current) return;
+
+    const currentPayload: Omit<QuickLogTradeDraft, 'version' | 'updatedAt'> = {
+      accountId,
+      instrument,
+      direction,
+      lotSizeInput,
+      entryInput,
+      exitInput,
+      setup,
+      session,
+      notes,
+      screenshots,
+    };
+    latestDraftRef.current = currentPayload;
+
+    if (draftDebounceRef.current) {
+      clearTimeout(draftDebounceRef.current);
+      draftDebounceRef.current = null;
+    }
+
+    if (!hasDraftContent) {
+      hasPendingWriteRef.current = false;
+      if (hadDraftRef.current) {
+        hadDraftRef.current = false;
+        clearQuickLogDraft(draftUidRef.current);
+      }
+      return;
+    }
+
+    hadDraftRef.current = true;
+    hasPendingWriteRef.current = true;
+    draftDebounceRef.current = setTimeout(() => {
+      draftDebounceRef.current = null;
+      hasPendingWriteRef.current = false;
+      if (!skipPersistRef.current && latestDraftRef.current) {
+        writeQuickLogDraft(draftUidRef.current, latestDraftRef.current);
+      }
+    }, TRADE_DRAFT_DEBOUNCE_MS);
+  }, [
+    accountId,
+    instrument,
+    direction,
+    lotSizeInput,
+    entryInput,
+    exitInput,
+    setup,
+    session,
+    notes,
+    screenshots,
+    hasDraftContent,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      if (draftDebounceRef.current) {
+        clearTimeout(draftDebounceRef.current);
+        draftDebounceRef.current = null;
+      }
+      if (!skipPersistRef.current && hasPendingWriteRef.current && latestDraftRef.current) {
+        writeQuickLogDraft(draftUidRef.current, latestDraftRef.current);
+        hasPendingWriteRef.current = false;
+      }
+    };
+  }, []);
+
+  const resetQuickLogForm = () => {
+    if (draftDebounceRef.current) {
+      clearTimeout(draftDebounceRef.current);
+      draftDebounceRef.current = null;
+    }
+    hasPendingWriteRef.current = false;
+    hadDraftRef.current = false;
+    clearQuickLogDraft(draftUidRef.current);
+    setAccountId(account?.id || accounts[0]?.id || '');
+    setInstrument('XAUUSD');
+    setDirection('BUY');
+    setLotSizeInput('1.00');
+    setEntryInput('');
+    setExitInput('');
+    setSetup(setups[0]?.name || 'General Setup');
+    setSession('New York');
+    setNotes('');
+    setScreenshots([]);
+    setError(null);
+  };
 
   useEffect(() => {
     if (!isOpen) return;
@@ -162,12 +361,9 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
       syncStatus: 'pending',
     };
 
+    skipPersistRef.current = true;
     onSaveTrade(newTrade);
-    setEntryInput('');
-    setExitInput('');
-    setNotes('');
-    setScreenshots([]);
-    setError(null);
+    resetQuickLogForm();
     onClose();
   };
 
@@ -464,6 +660,17 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
 
               {/* Locked Footer */}
               <div className="shrink-0 px-4 sm:px-5 py-3 border-t border-white/[0.07] flex items-center justify-end gap-2 bg-[#0a0d13]/60">
+                {hasDraftContent && (
+                  <button
+                    type="button"
+                    onClick={resetQuickLogForm}
+                    className="mr-auto px-2.5 py-2 rounded-xl bg-transparent hover:bg-white/[0.05] text-[#94a3b8] hover:text-white font-medium text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                    title="Clear unsaved draft"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Clear Draft</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={onClose}

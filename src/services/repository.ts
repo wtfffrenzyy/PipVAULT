@@ -51,6 +51,7 @@ import { getTradeScreenshots } from '../utils/screenshots';
 import {
   AUTOSAVE_DEBOUNCE_MS,
   FIREBASE_CACHE_TTL_MS,
+  clearAllTradeDraftsForUser,
   clearUserCache,
   computeWorkspacePayloadHash,
   isUserCacheFresh,
@@ -185,6 +186,7 @@ export class LocalRepository {
 
   private clearAllLocalStorageForUser(uid: string) {
     clearUserCache(uid);
+    clearAllTradeDraftsForUser(uid);
     void clearMediaCacheOnSignOut(true);
     if (typeof window === 'undefined') return;
     try {
@@ -1512,6 +1514,7 @@ export class LocalRepository {
     this.hasPendingUnsyncedChanges = false;
     this.setCachedActiveUid(null);
     this.setCachedFirstName(null);
+    clearAllTradeDraftsForUser(wasGuest ? 'guest' : signingOutUid || 'guest');
     if (!wasGuest && signingOutUid) {
       clearUserCache(signingOutUid);
       void clearMediaCacheOnSignOut(false);
