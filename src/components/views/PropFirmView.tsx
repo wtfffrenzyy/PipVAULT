@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { CheckCircle2, Edit3, X } from 'lucide-react';
 import { Account, Trade } from '../../types';
@@ -37,7 +37,31 @@ const calcAmountFromPct = (pct: number, base: number): number => {
 };
 
 export const PropFirmView: React.FC<PropFirmViewProps> = ({ account, trades, onUpdateAccount }) => {
-  const metrics = calculateMetrics(trades, account.initialBalance);
+  const accountTrades = useMemo(
+    () => trades.filter((t) => !t.deleted && (!t.accountId || t.accountId === account.id)),
+    [trades, account.id]
+  );
+
+  const accountTradesPnL = useMemo(
+    () =>
+      accountTrades.reduce(
+        (sum, t) => sum + (typeof t.netPnL === 'number' && Number.isFinite(t.netPnL) ? t.netPnL : 0),
+        0
+      ),
+    [accountTrades]
+  );
+
+  const baseBalanceAdjustment =
+    typeof account.balanceAdjustment === 'number' && Number.isFinite(account.balanceAdjustment)
+      ? account.balanceAdjustment
+      : 0;
+
+  const liveCurrentBalance = useMemo(
+    () => roundToTwo((account.initialBalance || 0) + baseBalanceAdjustment + accountTradesPnL),
+    [account.initialBalance, baseBalanceAdjustment, accountTradesPnL]
+  );
+
+  const metrics = calculateMetrics(accountTrades, account.initialBalance);
 
   const initialProfitTarget = account.profitTarget || 10000;
   const initialDailyLimit = account.dailyDrawdownLimit || 5000;
@@ -47,7 +71,8 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({ account, trades, onU
   const [name, setName] = useState(account.name);
   const [type, setType] = useState(account.type);
   const [initialBalance, setInitialBalance] = useState(formatInputNum(account.initialBalance));
-  const [currentBalance, setCurrentBalance] = useState(formatInputNum(account.currentBalance));
+  const [currentBalance, setCurrentBalance] = useState(formatInputNum(liveCurrentBalance));
+  const [hasManuallyEditedCurrentBalance, setHasManuallyEditedCurrentBalance] = useState(false);
 
   const [profitTargetPct, setProfitTargetPct] = useState(
     formatInputNum(calcPctFromAmount(initialProfitTarget, account.initialBalance))
@@ -62,7 +87,38 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({ account, trades, onU
     formatInputNum(account.riskLimitPerTradePercent || 1.0)
   );
 
-  const currentProfit = account.currentBalance - account.initialBalance;
+  // Sync modal form inputs cleanly whenever the modal opens or activeAccount / trades update
+  useEffect(() => {
+    if (!isEditModalOpen) return;
+    const base = account.initialBalance || 0;
+    const pTarget = account.profitTarget || 10000;
+    const dLimit = account.dailyDrawdownLimit || 5000;
+    const oLimit = account.overallDrawdownLimit || 10000;
+
+    setName(account.name);
+    setType(account.type);
+    setInitialBalance(formatInputNum(base));
+    setCurrentBalance(formatInputNum(liveCurrentBalance));
+    setHasManuallyEditedCurrentBalance(false);
+    setProfitTargetPct(formatInputNum(calcPctFromAmount(pTarget, base)));
+    setDailyDrawdownPct(formatInputNum(calcPctFromAmount(dLimit, base)));
+    setOverallDrawdownPct(formatInputNum(calcPctFromAmount(oLimit, base)));
+    setRiskLimitPerTradePercent(formatInputNum(account.riskLimitPerTradePercent || 1.0));
+  }, [
+    isEditModalOpen,
+    account.id,
+    account.name,
+    account.type,
+    account.initialBalance,
+    account.balanceAdjustment,
+    account.profitTarget,
+    account.dailyDrawdownLimit,
+    account.overallDrawdownLimit,
+    account.riskLimitPerTradePercent,
+    liveCurrentBalance,
+  ]);
+
+  const currentProfit = roundToTwo(liveCurrentBalance - account.initialBalance);
   const targetAmount = account.profitTarget || 10000;
   const targetPercent = Math.min(100, Math.max(0, (currentProfit / targetAmount) * 100));
 
@@ -76,7 +132,7 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({ account, trades, onU
   const configuredOverallLimitPct = calcPctFromAmount(maxDDLimit, account.initialBalance);
 
   const handleOpenEdit = () => {
-    const base = account.initialBalance;
+    const base = account.initialBalance || 0;
     const pTarget = account.profitTarget || 10000;
     const dLimit = account.dailyDrawdownLimit || 5000;
     const oLimit = account.overallDrawdownLimit || 10000;
@@ -84,7 +140,8 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({ account, trades, onU
     setName(account.name);
     setType(account.type);
     setInitialBalance(formatInputNum(base));
-    setCurrentBalance(formatInputNum(account.currentBalance));
+    setCurrentBalance(formatInputNum(liveCurrentBalance));
+    setHasManuallyEditedCurrentBalance(false);
     setProfitTargetPct(formatInputNum(calcPctFromAmount(pTarget, base)));
     setDailyDrawdownPct(formatInputNum(calcPctFromAmount(dLimit, base)));
     setOverallDrawdownPct(formatInputNum(calcPctFromAmount(oLimit, base)));
@@ -92,24 +149,42 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({ account, trades, onU
     setIsEditModalOpen(true);
   };
 
-  const parsedInitial = Math.max(0, parseFloat(initialBalance) || 0);
-  const calculatedProfitTarget = calcAmountFromPct(Math.max(0, parseFloat(profitTargetPct) || 0), parsedInitial);
-  const calculatedDailyLimit = calcAmountFromPct(Math.max(0, parseFloat(dailyDrawdownPct) || 0), parsedInitial);
-  const calculatedOverallLimit = calcAmountFromPct(Math.max(0, parseFloat(overallDrawdownPct) || 0), parsedInitial);
-  const calculatedRiskPerTrade = calcAmountFromPct(Math.max(0, parseFloat(riskLimitPerTradePercent) || 0), parsedInitial);
+  const parsedInitialRaw = Number(initialBalance);
+  const parsedInitial = Math.max(0, Number.isFinite(parsedInitialRaw) ? parsedInitialRaw : account.initialBalance || 0);
+  const calculatedProfitTarget = calcAmountFromPct(Math.max(0, Number(profitTargetPct) || 0), parsedInitial);
+  const calculatedDailyLimit = calcAmountFromPct(Math.max(0, Number(dailyDrawdownPct) || 0), parsedInitial);
+  const calculatedOverallLimit = calcAmountFromPct(Math.max(0, Number(overallDrawdownPct) || 0), parsedInitial);
+  const calculatedRiskPerTrade = calcAmountFromPct(Math.max(0, Number(riskLimitPerTradePercent) || 0), parsedInitial);
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
+    const enteredCurrentRaw = Number(currentBalance);
+    const enteredCurrent = Number.isFinite(enteredCurrentRaw) ? enteredCurrentRaw : liveCurrentBalance;
+
+    let nextBalanceAdjustment: number;
+    let nextCurrentBalance: number;
+
+    if (hasManuallyEditedCurrentBalance) {
+      nextCurrentBalance = roundToTwo(enteredCurrent);
+      nextBalanceAdjustment = roundToTwo(nextCurrentBalance - (parsedInitial + accountTradesPnL));
+    } else {
+      nextBalanceAdjustment = roundToTwo(baseBalanceAdjustment);
+      nextCurrentBalance = roundToTwo(parsedInitial + nextBalanceAdjustment + accountTradesPnL);
+    }
+
     const updated: Account = {
       ...account,
-      name,
+      name: name.trim() || account.name,
       type,
-      initialBalance: parsedInitial,
-      currentBalance: parseFloat(currentBalance) || 0,
+      initialBalance: roundToTwo(parsedInitial),
+      currentBalance: nextCurrentBalance,
+      balanceAdjustment: nextBalanceAdjustment,
       profitTarget: calculatedProfitTarget,
       dailyDrawdownLimit: calculatedDailyLimit,
       overallDrawdownLimit: calculatedOverallLimit,
-      riskLimitPerTradePercent: Math.max(0, parseFloat(riskLimitPerTradePercent) || 0),
+      riskLimitPerTradePercent: Math.max(0, Number(riskLimitPerTradePercent) || 0),
+      updatedAt: new Date().toISOString(),
+      updatedAtMs: Date.now(),
     };
 
     if (onUpdateAccount) {
@@ -144,11 +219,11 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({ account, trades, onU
             <div className="text-xs font-sans text-[#94a3b8] truncate">Current Balance</div>
             <div
               className="text-xl sm:text-2xl font-bold text-white mt-0.5 truncate"
-              title={formatCurrency(account.currentBalance)}
+              title={formatCurrency(liveCurrentBalance)}
             >
               $
               <CountUpText
-                value={account.currentBalance}
+                value={liveCurrentBalance}
                 duration={900}
                 decimals={2}
                 replayKey={account.id}
@@ -385,7 +460,17 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({ account, trades, onU
                       min="0"
                       required
                       value={initialBalance}
-                      onChange={(e) => setInitialBalance(e.target.value)}
+                      onChange={(e) => {
+                        const nextVal = e.target.value;
+                        setInitialBalance(nextVal);
+                        if (!hasManuallyEditedCurrentBalance) {
+                          const nextNum = Number(nextVal);
+                          const safeNextInitial = Number.isFinite(nextNum) ? Math.max(0, nextNum) : 0;
+                          setCurrentBalance(
+                            formatInputNum(safeNextInitial + baseBalanceAdjustment + accountTradesPnL)
+                          );
+                        }
+                      }}
                       className="w-full bg-white/[0.025] border border-white/[0.05] rounded-xl p-2.5 text-[#F8FAFC] focus:outline-none focus:border-emerald-400/50 font-mono tabular-nums transition-colors"
                     />
                   </div>
@@ -396,7 +481,10 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({ account, trades, onU
                       step="any"
                       required
                       value={currentBalance}
-                      onChange={(e) => setCurrentBalance(e.target.value)}
+                      onChange={(e) => {
+                        setHasManuallyEditedCurrentBalance(true);
+                        setCurrentBalance(e.target.value);
+                      }}
                       className="w-full bg-white/[0.025] border border-white/[0.05] rounded-xl p-2.5 text-[#F8FAFC] focus:outline-none focus:border-emerald-400/50 font-mono tabular-nums transition-colors"
                     />
                   </div>

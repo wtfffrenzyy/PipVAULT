@@ -8,6 +8,7 @@ import { EASE_OBSIDIAN } from '../utils/motionVariants';
 import { InstrumentSelect } from './InstrumentSelect';
 import {
   calculateTradeAutoMetrics,
+  computeTradeRiskAndR,
   getInstrumentOption,
   inferInstrumentAssetClass,
 } from '../utils/instruments';
@@ -322,6 +323,22 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
     const result: 'WIN' | 'LOSS' | 'BE' =
       netPnL > 0 ? 'WIN' : netPnL < 0 ? 'LOSS' : 'BE';
 
+    const computedRiskAndR = computeTradeRiskAndR(
+      {
+        instrument: sym,
+        assetClass: inferInstrumentAssetClass(sym),
+        direction,
+        entry: parsedEntry,
+        exit: parsedExit,
+        sl: 0,
+        lotSize: parsedLot,
+        riskAmount: 0,
+        netPnL,
+        rMultiple: 0,
+      },
+      targetAcc
+    );
+
     const newTrade: Trade = {
       id: generateUUID(),
       accountId: targetAcc?.id || accountId,
@@ -336,9 +353,9 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
       sl: 0,
       tp: 0,
       lotSize: parsedLot,
-      riskAmount: 0,
+      riskAmount: computedRiskAndR.riskAmount,
       netPnL,
-      rMultiple: 0,
+      rMultiple: computedRiskAndR.rMultiple,
       result,
       setup: setup || 'General Setup',
       timeframe: '15M',
@@ -358,6 +375,7 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
       tags: ['#quick-log'],
       createdAt: now.toISOString(),
       updatedAt: now.toISOString(),
+      updatedAtMs: Date.now(),
       syncStatus: 'pending',
     };
 

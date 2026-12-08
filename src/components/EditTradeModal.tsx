@@ -7,6 +7,8 @@ import { EASE_OBSIDIAN } from '../utils/motionVariants';
 import { InstrumentSelect } from './InstrumentSelect';
 import {
   calculateTradeAutoMetrics,
+  computeTradeRiskAndR,
+  formatRMultiple,
   getInstrumentOption,
   inferInstrumentAssetClass,
 } from '../utils/instruments';
@@ -97,19 +99,62 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
     [instrument, direction, parsedEntry, parsedExit, parsedSL, parsedLot]
   );
 
+  const targetAccount = useMemo(
+    () => accounts.find((a) => a.id === (accountId || trade?.accountId)) || accounts[0],
+    [accounts, accountId, trade?.accountId]
+  );
+
   // If editing a legacy trade that had no entry/exit recorded and user leaves both blank, preserve original P&L
   const effectiveNetPnL = calc.hasExitData ? calc.netPnL : trade?.netPnL ?? 0;
-  const effectiveRMultiple =
-    calc.rMultiple !== null
-      ? calc.rMultiple
-      : calc.hasExitData
+
+  // Recalculate Risk & R via single source of truth without wiping preserved risk/R when SL is optional
+  const computedRiskAndR = useMemo(() => {
+    const hadPreviousSL = Boolean(trade && typeof trade.sl === 'number' && trade.sl > 0);
+    const hasSLInput = parsedSL !== null && !isNaN(parsedSL) && parsedSL > 0;
+    const candidateRisk = calc.hasRiskData
+      ? calc.dollarRisk
+      : hasSLInput
       ? 0
-      : trade?.rMultiple ?? null;
-  const effectiveRiskAmount = calc.hasRiskData
-    ? calc.dollarRisk
-    : calc.hasExitData
-    ? 0
-    : trade?.riskAmount ?? 0;
+      : hadPreviousSL
+      ? 0
+      : trade?.riskAmount ?? 0;
+
+    const shouldRecomputeRFromInputs =
+      calc.rMultiple !== null || candidateRisk > 0 || (hasSLInput && parsedEntry !== null && parsedEntry !== parsedSL);
+
+    return computeTradeRiskAndR(
+      {
+        ...(trade || {}),
+        instrument,
+        assetClass: inferInstrumentAssetClass(instrument, trade?.assetClass),
+        direction,
+        entry: parsedEntry && !isNaN(parsedEntry) && parsedEntry > 0 ? parsedEntry : 0,
+        exit: parsedExit && !isNaN(parsedExit) && parsedExit > 0 ? parsedExit : 0,
+        sl: hasSLInput ? parsedSL : 0,
+        lotSize: parsedLot && !isNaN(parsedLot) && parsedLot > 0 ? parsedLot : trade?.lotSize ?? 0,
+        netPnL: Number(effectiveNetPnL.toFixed(2)),
+        riskAmount: candidateRisk,
+        rMultiple: shouldRecomputeRFromInputs ? 0 : trade?.rMultiple ?? 0,
+      },
+      targetAccount
+    );
+  }, [
+    trade,
+    instrument,
+    direction,
+    parsedEntry,
+    parsedExit,
+    parsedSL,
+    parsedLot,
+    calc.hasRiskData,
+    calc.dollarRisk,
+    calc.rMultiple,
+    effectiveNetPnL,
+    targetAccount,
+  ]);
+
+  const effectiveRiskAmount = computedRiskAndR.riskAmount;
+  const effectiveRMultiple = computedRiskAndR.rMultiple;
 
   const instMeta = getInstrumentOption(instrument);
   const placeholderPrice = instMeta?.placeholderPrice || '2650.00';
@@ -180,9 +225,10 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
       screenshots,
       riskAmount: effectiveRiskAmount,
       netPnL: Number(effectiveNetPnL.toFixed(2)),
-      rMultiple: effectiveRMultiple !== null ? Number(effectiveRMultiple.toFixed(2)) : 0,
+      rMultiple: effectiveRMultiple,
       result,
       updatedAt: new Date().toISOString(),
+      updatedAtMs: Date.now(),
     };
 
     onSave(updatedTrade);
@@ -518,16 +564,14 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
                     <div className="text-[10px] font-medium text-[#94a3b8]">R-Multiple</div>
                     <div
                       className={`text-sm font-bold font-mono tabular-nums mt-0.5 ${
-                        effectiveRMultiple === null
-                          ? 'text-[#64748b]'
-                          : effectiveRMultiple >= 0
+                        effectiveRMultiple > 0
                           ? 'text-emerald-400'
-                          : 'text-red-400'
+                          : effectiveRMultiple < 0
+                          ? 'text-red-400'
+                          : 'text-[#64748b]'
                       }`}
                     >
-                      {effectiveRMultiple === null
-                        ? '—'
-                        : `${effectiveRMultiple >= 0 ? '+' : ''}${effectiveRMultiple.toFixed(2)}R`}
+                      {formatRMultiple(effectiveRMultiple)}
                     </div>
                   </div>
                 </div>

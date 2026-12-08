@@ -44,10 +44,12 @@ import {
   deleteFirebaseStorageUrls,
   hardDeleteSubcollectionDocs,
   hardDeleteAccountSubcollectionDocs,
+  persistReconciledTradesBatchToFirestore,
   UserWorkspaceData,
 } from './firebase';
 import { exportTradesToCSV } from '../utils/csvExport';
 import { getTradeScreenshots } from '../utils/screenshots';
+import { computeTradeRiskAndR } from '../utils/instruments';
 import {
   AUTOSAVE_DEBOUNCE_MS,
   FIREBASE_CACHE_TTL_MS,
@@ -679,6 +681,7 @@ export class LocalRepository {
       this.goals = Array.isArray(localUserData?.goals) ? localUserData.goals : [];
       this.psychLogs = Array.isArray(localUserData?.psychLogs) ? localUserData.psychLogs : [];
       this.journals = Array.isArray(localUserData?.journals) ? localUserData.journals : [];
+      this.reconcileAllTradesRiskAndR({ persistToFirestore: false });
       this.recalculateAccountBalances();
 
       this.metadata = {
@@ -788,6 +791,7 @@ export class LocalRepository {
       guestPrivacy = false;
     }
 
+    this.reconcileAllTradesRiskAndR({ persistToFirestore: false });
     this.recalculateAccountBalances();
     this.metadata = {
       uid: undefined,
@@ -1038,6 +1042,7 @@ export class LocalRepository {
           lastSyncedAt: localUserData?.metadata?.lastSyncedAt,
           privacyMode: userPrivacy,
         };
+        this.reconcileAllTradesRiskAndR({ persistToFirestore: true });
         this.recalculateAccountBalances();
         this.lastPersistedCloudHash = this.computeCurrentWorkspaceSyncHash();
         this.hasHydratedFromAuth = true;
@@ -1143,6 +1148,7 @@ export class LocalRepository {
             cloudDocExists = true;
             // Authoritatively replace local cache with Firestore data so deleted records never resurrect
             this.applyAuthoritativeCloudWorkspace(cloudData, uid);
+            this.reconcileAllTradesRiskAndR({ persistToFirestore: !cloudHydrationOffline });
             this.hasPendingUnsyncedChanges = false;
             this.lastPersistedCloudHash = this.computeCurrentWorkspaceSyncHash();
           }
@@ -1984,12 +1990,12 @@ export class LocalRepository {
         : fallbackAccountId;
     const nowIso = new Date().toISOString();
     const nowMs = Date.now();
-    let stampedTrade: Trade = {
+    let stampedTrade: Trade = this.normalizeTradeRiskAndR({
       ...trade,
       accountId: resolvedAccountId,
       updatedAt: nowIso,
       updatedAtMs: nowMs,
-    };
+    });
 
     const uid = this.currentUid;
     if (isFirebaseConfigured && uid && this.metadata.isLoggedIn && !this.metadata.isGuest) {
@@ -2043,13 +2049,13 @@ export class LocalRepository {
     void _a;
     void _s;
 
-    let cleanedTrade: Trade = {
+    let cleanedTrade: Trade = this.normalizeTradeRiskAndR({
       ...baseUpdated,
       accountId: preservedAccountId,
       screenshots: nextScreenshots,
       updatedAt: new Date().toISOString(),
       updatedAtMs: Date.now(),
-    };
+    });
 
     let newScreenshotDocs: Array<{
       id: string;
@@ -2271,15 +2277,50 @@ export class LocalRepository {
 
   public updateAccount(updated: Account) {
     const index = this.accounts.findIndex((a) => a.id === updated.id);
-    if (index !== -1) {
-      this.accounts[index] = {
-        ...updated,
-        updatedAt: new Date().toISOString(),
-        updatedAtMs: Date.now(),
-      };
-      this.recalculateAccountBalances();
-      this.persistUserData(false);
+    if (index === -1) return;
+
+    const existing = this.accounts[index];
+    const parsedInitial = Number.isFinite(Number(updated.initialBalance))
+      ? Number(updated.initialBalance)
+      : existing.initialBalance || 0;
+    const parsedCurrent = Number.isFinite(Number(updated.currentBalance))
+      ? Number(updated.currentBalance)
+      : existing.currentBalance || 0;
+
+    const primaryAccountId = this.accounts[0]?.id;
+    const accTradesPnL = this.trades
+      .filter((t) => !t.deleted && (t.accountId === updated.id || (!t.accountId && updated.id === primaryAccountId)))
+      .reduce((sum, t) => sum + (typeof t.netPnL === 'number' && !isNaN(t.netPnL) ? t.netPnL : 0), 0);
+
+    const existingAdjustment =
+      typeof existing.balanceAdjustment === 'number' && Number.isFinite(existing.balanceAdjustment)
+        ? existing.balanceAdjustment
+        : 0;
+
+    let resolvedAdjustment = existingAdjustment;
+    if (typeof updated.balanceAdjustment === 'number' && Number.isFinite(updated.balanceAdjustment)) {
+      resolvedAdjustment = Number(updated.balanceAdjustment.toFixed(2));
+    } else {
+      const expectedWithoutNewAdjustment = Number(
+        (parsedInitial + existingAdjustment + accTradesPnL).toFixed(2)
+      );
+      if (Math.abs(parsedCurrent - expectedWithoutNewAdjustment) > 0.005) {
+        resolvedAdjustment = Number((parsedCurrent - (parsedInitial + accTradesPnL)).toFixed(2));
+      }
     }
+
+    const resolvedCurrent = Number((parsedInitial + resolvedAdjustment + accTradesPnL).toFixed(2));
+
+    this.accounts[index] = {
+      ...updated,
+      initialBalance: Number(parsedInitial.toFixed(2)),
+      currentBalance: resolvedCurrent,
+      balanceAdjustment: resolvedAdjustment,
+      updatedAt: new Date().toISOString(),
+      updatedAtMs: Date.now(),
+    };
+    this.recalculateAccountBalances();
+    this.persistUserData(true);
   }
 
   public addSetup(setup: Setup) {
@@ -2467,6 +2508,7 @@ export class LocalRepository {
       if (Array.isArray(parsed.goals)) this.goals = parsed.goals;
       if (Array.isArray(parsed.psychLogs)) this.psychLogs = parsed.psychLogs;
       if (Array.isArray(parsed.journals)) this.journals = parsed.journals;
+      this.reconcileAllTradesRiskAndR({ persistToFirestore: false });
       this.recalculateAccountBalances();
       this.persistUserData(true);
       return true;
@@ -2490,6 +2532,96 @@ export class LocalRepository {
       null,
       2
     );
+  }
+
+  private normalizeTradeRiskAndR(trade: Trade): Trade {
+    const primaryAccountId = this.accounts[0]?.id;
+    const matchedAccount =
+      this.accounts.find(
+        (a) => a.id === trade.accountId || (!trade.accountId && a.id === primaryAccountId)
+      ) || this.accounts[0];
+    const { riskAmount, rMultiple } = computeTradeRiskAndR(trade, matchedAccount);
+    return {
+      ...trade,
+      riskAmount,
+      rMultiple,
+    };
+  }
+
+  /**
+   * One-time reconciliation across existing logged trades on load:
+   * recalculates any missing/0/out-of-sync Risk and R, updates local cache immediately,
+   * and persists repaired trades back to Firestore in a single lightweight writeBatch
+   * ONLY if at least one trade actually changed.
+   */
+  private reconcileAllTradesRiskAndR(options?: { persistToFirestore?: boolean }): boolean {
+    if (!Array.isArray(this.trades) || this.trades.length === 0) return false;
+
+    const primaryAccountId = this.accounts[0]?.id;
+    const nowIso = new Date().toISOString();
+    const nowMs = Date.now();
+    let changedCount = 0;
+
+    const nextTrades = this.trades.map((trade) => {
+      if (!trade || trade.deleted) return trade;
+      const matchedAccount =
+        this.accounts.find(
+          (a) => a.id === trade.accountId || (!trade.accountId && a.id === primaryAccountId)
+        ) || this.accounts[0];
+
+      const { riskAmount, rMultiple } = computeTradeRiskAndR(trade, matchedAccount);
+      const prevRisk =
+        typeof trade.riskAmount === 'number' && Number.isFinite(trade.riskAmount)
+          ? trade.riskAmount
+          : NaN;
+      const prevR =
+        typeof trade.rMultiple === 'number' && Number.isFinite(trade.rMultiple)
+          ? trade.rMultiple
+          : NaN;
+
+      const riskChanged = Number.isNaN(prevRisk) || Math.abs(prevRisk - riskAmount) > 0.005;
+      const rChanged =
+        Number.isNaN(prevR) ||
+        Math.abs(prevR - rMultiple) > 0.005 ||
+        Object.is(prevR, -0);
+
+      if (!riskChanged && !rChanged) {
+        return trade;
+      }
+
+      changedCount += 1;
+      return {
+        ...trade,
+        riskAmount,
+        rMultiple,
+        updatedAt: nowIso,
+        updatedAtMs: nowMs,
+      };
+    });
+
+    if (changedCount === 0) return false;
+
+    this.trades = nextTrades;
+    this.saveToLocalOnly();
+
+    const uid = this.currentUid;
+    if (
+      options?.persistToFirestore &&
+      isFirebaseConfigured &&
+      uid &&
+      this.metadata.isLoggedIn &&
+      !this.metadata.isGuest
+    ) {
+      const snapshotTrades = [...this.trades];
+      void persistReconciledTradesBatchToFirestore(uid, snapshotTrades, nowIso).then((ok) => {
+        if (ok && this.currentUid === uid && !this.metadata.isGuest) {
+          this.lastPersistedCloudHash = this.computeCurrentWorkspaceSyncHash();
+          this.saveToLocalOnly({ markSyncedNow: true });
+        }
+      });
+    }
+
+    return true;
   }
 
   private recalculateAccountBalances() {
@@ -2522,7 +2654,11 @@ export class LocalRepository {
         (sum, t) => sum + (typeof t.netPnL === 'number' && !isNaN(t.netPnL) ? t.netPnL : 0),
         0
       );
-      const updatedBalance = Number(((acc.initialBalance || 0) + totalPnL).toFixed(2));
+      const adjustment =
+        typeof acc.balanceAdjustment === 'number' && Number.isFinite(acc.balanceAdjustment)
+          ? acc.balanceAdjustment
+          : 0;
+      const updatedBalance = Number(((acc.initialBalance || 0) + adjustment + totalPnL).toFixed(2));
 
       return {
         ...acc,

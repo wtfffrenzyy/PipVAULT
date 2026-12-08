@@ -1,4 +1,4 @@
-import { AssetClass, TradeDirection } from '../types';
+import { Account, AssetClass, Trade, TradeDirection } from '../types';
 
 export type InstrumentCategory =
   | 'Metals'
@@ -264,4 +264,152 @@ export function calculateTradeAutoMetrics({
     rrRatio: Number(rrRatio.toFixed(2)),
     rMultiple,
   };
+}
+
+export interface TradeRiskAndRResult {
+  riskAmount: number;
+  rMultiple: number;
+}
+
+const roundTwoClean = (val: number): number => {
+  if (!Number.isFinite(val)) return 0;
+  const rounded = Math.round((val + Number.EPSILON) * 100) / 100;
+  return Object.is(rounded, -0) || rounded === 0 ? 0 : rounded;
+};
+
+const readNumericAlias = (
+  record: Record<string, unknown>,
+  keys: string[]
+): number | null => {
+  for (const key of keys) {
+    const raw = record[key];
+    if (raw === undefined || raw === null || raw === '') continue;
+    const num = typeof raw === 'number' ? raw : Number(raw);
+    if (Number.isFinite(num)) return num;
+  }
+  return null;
+};
+
+/**
+ * Single source of truth for computing Risk ($) and R-Multiple across new, edited,
+ * existing, and legacy trades. Supports all Trade model field aliases cleanly.
+ */
+export function computeTradeRiskAndR(
+  trade: Partial<Trade> | Record<string, unknown>,
+  account?: Partial<Account> | null
+): TradeRiskAndRResult {
+  const rec = (trade || {}) as Record<string, unknown>;
+
+  const rawSide = String(rec.direction ?? rec.side ?? 'BUY').trim().toUpperCase();
+  const isBuy = rawSide !== 'SELL' && rawSide !== 'SHORT';
+
+  const entryVal = readNumericAlias(rec, ['entry', 'entryPrice']);
+  const exitVal = readNumericAlias(rec, ['exit', 'exitPrice']);
+  const slVal = readNumericAlias(rec, ['sl', 'stopLoss']);
+  const lotVal = readNumericAlias(rec, ['lotSize', 'quantity']);
+  const netPnLVal = readNumericAlias(rec, ['netPnL', 'netPnl', 'pnl']) ?? 0;
+  const explicitRiskVal = readNumericAlias(rec, ['riskAmount', 'risk', 'riskDollar']);
+  const riskPercentVal = readNumericAlias(rec, ['riskPercent']);
+  const explicitRVal = readNumericAlias(rec, ['rMultiple', 'r', 'rr']);
+
+  const validEntry = entryVal !== null && entryVal > 0;
+  const validExit = exitVal !== null && exitVal > 0;
+  const validSL = slVal !== null && slVal > 0;
+  const validLot = lotVal !== null && lotVal > 0;
+  const hasValidSLDistance = validEntry && validSL && slVal !== entryVal;
+
+  const instrument = typeof rec.instrument === 'string' ? rec.instrument : '';
+  const assetClass = rec.assetClass as AssetClass | undefined;
+
+  // 1. Determine riskAmount ($) using exact priority chain
+  let riskAmount = 0;
+
+  if (explicitRiskVal !== null && explicitRiskVal > 0) {
+    riskAmount = explicitRiskVal;
+  } else if (riskPercentVal !== null && riskPercentVal > 0) {
+    const baseBalance =
+      typeof account?.initialBalance === 'number' &&
+      Number.isFinite(account.initialBalance) &&
+      account.initialBalance > 0
+        ? account.initialBalance
+        : typeof account?.currentBalance === 'number' &&
+          Number.isFinite(account.currentBalance) &&
+          account.currentBalance > 0
+        ? account.currentBalance
+        : 0;
+    if (baseBalance > 0) {
+      riskAmount = (baseBalance * riskPercentVal) / 100;
+    }
+  } else if (hasValidSLDistance && entryVal !== null && slVal !== null) {
+    const slDistance = Math.abs(entryVal - slVal);
+    const priceMove =
+      validExit && exitVal !== null ? (isBuy ? exitVal - entryVal : entryVal - exitVal) : 0;
+
+    if (validExit && priceMove !== 0 && netPnLVal !== 0) {
+      riskAmount = Math.abs(netPnLVal) * (slDistance / Math.abs(priceMove));
+    } else if (validLot && lotVal !== null && instrument) {
+      riskAmount = Math.abs(
+        computeDollarPnLFromPriceDiff(
+          instrument,
+          slDistance,
+          lotVal,
+          validExit && exitVal !== null ? exitVal : entryVal,
+          assetClass
+        )
+      );
+    }
+  } else if (explicitRVal !== null && explicitRVal !== 0 && netPnLVal !== 0) {
+    riskAmount = Math.abs(netPnLVal / explicitRVal);
+  }
+
+  // 2. Determine R (rMultiple)
+  let rMultiple = 0;
+
+  if (riskAmount > 0) {
+    if (
+      netPnLVal !== 0 ||
+      !hasValidSLDistance ||
+      !validExit ||
+      exitVal === null ||
+      entryVal === null ||
+      exitVal === entryVal
+    ) {
+      rMultiple = netPnLVal / riskAmount;
+    } else if (slVal !== null) {
+      const priceMove = isBuy ? exitVal - entryVal : entryVal - exitVal;
+      rMultiple = priceMove / Math.abs(entryVal - slVal);
+    }
+  } else if (hasValidSLDistance && validExit && entryVal !== null && exitVal !== null && slVal !== null) {
+    const priceMove = isBuy ? exitVal - entryVal : entryVal - exitVal;
+    rMultiple = priceMove / Math.abs(entryVal - slVal);
+  } else if (explicitRVal !== null) {
+    rMultiple = explicitRVal;
+  }
+
+  return {
+    riskAmount: roundTwoClean(Math.max(0, riskAmount)),
+    rMultiple: roundTwoClean(rMultiple),
+  };
+}
+
+/**
+ * Formats R-Multiple cleanly (+2.45R, -1R, 0R — never +0R).
+ */
+export function formatRMultiple(r: number): string {
+  const clean = roundTwoClean(r);
+  if (clean === 0) return '0R';
+  const formatted = Number(clean.toFixed(2)).toString();
+  return clean > 0 ? `+${formatted}R` : `${formatted}R`;
+}
+
+/**
+ * Formats Risk ($) cleanly ($500, $125.50, $0).
+ */
+export function formatRiskDollar(risk: number): string {
+  const clean = roundTwoClean(Math.max(0, risk));
+  const hasCents = Math.abs(clean % 1) > 0.001;
+  return `$${clean.toLocaleString('en-US', {
+    minimumFractionDigits: hasCents ? 2 : 0,
+    maximumFractionDigits: 2,
+  })}`;
 }

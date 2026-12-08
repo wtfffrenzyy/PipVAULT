@@ -45,6 +45,7 @@ export interface Trade {
   positionSize?: number;
   leverage?: number;
   riskAmount: number; // Dollar risk
+  riskPercent?: number; // Optional risk percentage of account balance
   rMultiple: number; // e.g., +2.5R or -1R
   netPnL: number; // Dollar PnL
   result: TradeResult;
@@ -75,6 +76,7 @@ export interface Account {
   currency: string;
   initialBalance: number;
   currentBalance: number;
+  balanceAdjustment?: number; // Manual current-balance adjustment persisted across trades & refreshes
   profitTarget?: number; // e.g. 10000
   dailyDrawdownLimit?: number; // Dollar amount or %
   overallDrawdownLimit?: number; // Dollar amount or %

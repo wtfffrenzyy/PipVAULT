@@ -9,6 +9,7 @@ import { ConfirmTradeModal } from '../ConfirmTradeModal';
 import { InstrumentSelect } from '../InstrumentSelect';
 import {
   calculateTradeAutoMetrics,
+  computeTradeRiskAndR,
   inferInstrumentAssetClass,
   getInstrumentOption,
 } from '../../utils/instruments';
@@ -376,7 +377,6 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
   const netPnL = autoCalc.netPnL;
   const rrRatio = autoCalc.rrRatio;
   const rMultipleNullable = autoCalc.rMultiple;
-  const rMultiple = rMultipleNullable ?? 0;
   const activeBalance = (currentActiveAccount?.currentBalance ?? 0) > 0 ? currentActiveAccount.currentBalance : 10000;
   const riskPercent = activeBalance > 0 ? (dollarRisk / activeBalance) * 100 : 0;
 
@@ -403,6 +403,21 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
     }
 
     const tradeResult = netPnL > 1 ? 'WIN' : netPnL < -1 ? 'LOSS' : 'BE';
+    const computedRiskAndR = computeTradeRiskAndR(
+      {
+        instrument,
+        assetClass,
+        direction,
+        entry: Number(entryNum),
+        exit: Number(exitNum),
+        sl: Number(slNum),
+        lotSize: Number(lotSizeNum),
+        netPnL: Number(netPnL.toFixed(2)),
+        riskAmount: Number(dollarRisk.toFixed(2)),
+        rMultiple: rMultipleNullable ?? 0,
+      },
+      currentActiveAccount
+    );
 
     const newTrade: Trade = {
       id: generateUUID(),
@@ -417,8 +432,8 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
       sl: Number(slNum),
       tp: Number(tpNum),
       lotSize: Number(lotSizeNum),
-      riskAmount: Number(dollarRisk.toFixed(2)),
-      rMultiple: Number(rMultiple.toFixed(2)),
+      riskAmount: computedRiskAndR.riskAmount,
+      rMultiple: computedRiskAndR.rMultiple,
       netPnL: Number(netPnL.toFixed(2)),
       result: tradeResult,
       setup,
@@ -443,6 +458,7 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
       tags,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
+      updatedAtMs: Date.now(),
       syncStatus: 'synced',
     };
 

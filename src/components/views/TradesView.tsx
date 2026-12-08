@@ -19,6 +19,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { Trade, Account } from '../../types';
+import { computeTradeRiskAndR, formatRMultiple, formatRiskDollar } from '../../utils/instruments';
 import { generatePerformancePdfReport } from '../../utils/pdfReport';
 import { exportTradesToExcel } from '../../utils/excelExport';
 import { ConfirmationModal } from '../ConfirmationModal';
@@ -45,6 +46,7 @@ interface TradesViewProps {
 
 interface TradeLogRowProps {
   trade: Trade;
+  account?: Account | null;
   isSelected: boolean;
   sessionFilter: string;
   tagFilter: string;
@@ -58,6 +60,7 @@ interface TradeLogRowProps {
 const TradeLogRow = React.memo<TradeLogRowProps>(
   ({
     trade,
+    account,
     isSelected,
     sessionFilter,
     tagFilter,
@@ -67,6 +70,7 @@ const TradeLogRow = React.memo<TradeLogRowProps>(
     onOpenCertificate,
     onDeleteTrade,
   }) => {
+    const { riskAmount: displayRisk, rMultiple: displayR } = computeTradeRiskAndR(trade, account);
     return (
       <tr
         onClick={() => onSelectTrade(trade)}
@@ -127,7 +131,7 @@ const TradeLogRow = React.memo<TradeLogRowProps>(
           {trade.exit}
         </td>
         <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#94a3b8]">
-          ${trade.riskAmount}
+          {formatRiskDollar(displayRisk)}
         </td>
         <td
           className={`py-2.5 px-3 text-right font-mono tabular-nums font-semibold ${
@@ -139,7 +143,7 @@ const TradeLogRow = React.memo<TradeLogRowProps>(
             : `-$${Math.abs(trade.netPnL).toFixed(2)}`}
         </td>
         <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#f8fafc]">
-          {trade.rMultiple >= 0 ? `+${trade.rMultiple}R` : `${trade.rMultiple}R`}
+          {formatRMultiple(displayR)}
         </td>
         <td className="py-2.5 px-3">
           <span
@@ -555,6 +559,7 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
           {paginatedTrades.length > 0 ? (
             paginatedTrades.map((trade) => {
               const isSelected = selectedTradeIds.has(trade.id);
+              const { riskAmount: displayRisk, rMultiple: displayR } = computeTradeRiskAndR(trade, account);
               return (
                 <div
                   key={trade.id}
@@ -610,7 +615,7 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
                           : `-$${Math.abs(trade.netPnL).toFixed(2)}`}
                       </div>
                       <div className="text-[11px] font-mono tabular-nums text-[#94a3b8]">
-                        {trade.rMultiple >= 0 ? `+${trade.rMultiple}R` : `${trade.rMultiple}R`} ·{' '}
+                        {formatRMultiple(displayR)} ·{' '}
                         <span
                           className={
                             trade.result === 'WIN'
@@ -628,7 +633,7 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
 
                   <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-white/[0.04]">
                     <div className="text-[11px] font-mono tabular-nums text-[#8B989E] truncate">
-                      {trade.entry} → {trade.exit} · Risk ${trade.riskAmount}
+                      {trade.entry} → {trade.exit} · Risk {formatRiskDollar(displayRisk)}
                     </div>
                     <div
                       className="inline-flex items-center gap-1 shrink-0"
@@ -725,6 +730,7 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
                   <TradeLogRow
                     key={trade.id}
                     trade={trade}
+                    account={account}
                     isSelected={selectedTradeIds.has(trade.id)}
                     sessionFilter={sessionFilter}
                     tagFilter={tagFilter}

@@ -672,7 +672,8 @@ export default function App() {
       return;
     }
     if (selectedTrade?.id === preservedTrade.id) {
-      setSelectedTrade(preservedTrade);
+      const normalized = repository.getTrades().find((t) => t.id === preservedTrade.id) || preservedTrade;
+      setSelectedTrade(normalized);
     }
     setEditingTrade(null);
     setToast({
@@ -1177,7 +1178,7 @@ export default function App() {
               {activeView === 'prop-firm' && (
                 <PropFirmView
                   account={activeAccount}
-                  trades={trades}
+                  trades={activeAccountTrades}
                   onUpdateAccount={(acc) => repository.updateAccount(acc)}
                 />
               )}

@@ -466,6 +466,7 @@ export async function saveUserWorkspaceToFirestore(
         metadata: workspaceData.metadata || {},
         initialized: workspaceData.initialized ?? true,
         updatedAt: writeIso,
+        updatedAtMs: workspaceData.updatedAtMs ?? Date.now(),
       });
 
     let payload = buildPayload(tradesToPersist);
@@ -519,6 +520,44 @@ export async function saveUserWorkspaceToFirestore(
       throw error;
     }
     handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+/**
+ * Persists reconciled trade Risk/R updates back to Firestore in a single lightweight
+ * atomic `writeBatch` commit (touching ONLY when trades actually changed).
+ */
+export async function persistReconciledTradesBatchToFirestore(
+  uid: string,
+  trades: any[],
+  updatedAtIso?: string
+): Promise<boolean> {
+  if (!isFirebaseConfigured || !uid || !Array.isArray(trades)) return false;
+  const path = `users/${uid}/data/workspace`;
+  try {
+    const workspaceRef = doc(db, 'users', uid, 'data', 'workspace');
+    const cleanTrades = sanitizeForFirestore(trades.filter((t: any) => t && !t.deleted));
+    const writeIso = updatedAtIso || new Date().toISOString();
+    const batch = writeBatch(db);
+    batch.set(
+      workspaceRef,
+      {
+        uid,
+        trades: cleanTrades,
+        updatedAt: writeIso,
+        updatedAtMs: Date.now(),
+      },
+      { merge: true }
+    );
+    await batch.commit();
+    return true;
+  } catch (error) {
+    if (isFirestoreOfflineError(error)) {
+      console.warn(`[Firestore] Reconciled trades batch deferred while offline (${path}).`);
+      return false;
+    }
+    console.warn(`[Firestore] Reconciled trades batch notice (${path}):`, error);
+    return false;
   }
 }
 
