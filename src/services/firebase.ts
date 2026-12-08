@@ -562,6 +562,79 @@ export async function persistReconciledTradesBatchToFirestore(
 }
 
 /**
+ * Atomically persists workspace trades & accounts updates alongside any newly uploaded
+ * lazy screenshot docs using Firestore `writeBatch` (chunked at 450 ops).
+ * Reused screenshot references on copied trades are NEVER re-uploaded or duplicated.
+ */
+export async function persistWorkspaceAndScreenshotsBatchToFirestore(
+  uid: string,
+  workspaceData: Partial<UserWorkspaceData>,
+  newScreenshotDocs: Array<{
+    id: string;
+    dataUrl: string;
+    tradeId: string;
+    accountId: string;
+    createdAt?: string;
+  }> = [],
+  options?: { updatedAt?: string }
+): Promise<string> {
+  const path = `users/${uid}/data/workspace`;
+  try {
+    const workspaceRef = doc(db, 'users', uid, 'data', 'workspace');
+    const writeIso = options?.updatedAt || new Date().toISOString();
+    const nowMs = Date.now();
+    const tradesToPersist = (workspaceData.trades || []).filter((t: any) => t && !t.deleted);
+
+    const payload: UserWorkspaceData = sanitizeForFirestore({
+      uid,
+      trades: tradesToPersist,
+      accounts: workspaceData.accounts || [],
+      setups: workspaceData.setups || [],
+      plan: workspaceData.plan || {},
+      goals: workspaceData.goals || [],
+      psychLogs: workspaceData.psychLogs || [],
+      journals: workspaceData.journals || [],
+      metadata: workspaceData.metadata || {},
+      initialized: workspaceData.initialized ?? true,
+      updatedAt: writeIso,
+      updatedAtMs: workspaceData.updatedAtMs ?? nowMs,
+    });
+
+    const ops: Array<(batch: WriteBatch) => void> = [];
+
+    for (const item of newScreenshotDocs) {
+      if (!item || !item.id || !item.dataUrl) continue;
+      ops.push((batch: WriteBatch) => {
+        const ref = doc(db, 'users', uid, 'screenshots', item.id);
+        const docPayload: LazyScreenshotDoc = sanitizeForFirestore({
+          id: item.id,
+          uid,
+          dataUrl: item.dataUrl,
+          tradeId: item.tradeId || '',
+          accountId: item.accountId || '',
+          createdAt: item.createdAt || writeIso,
+          updatedAtMs: nowMs,
+        });
+        batch.set(ref, docPayload);
+      });
+    }
+
+    ops.push((batch: WriteBatch) => {
+      batch.set(workspaceRef, payload, { merge: true });
+    });
+
+    await commitChunkedBatchOps(ops);
+    return writeIso;
+  } catch (error) {
+    if (isFirestoreOfflineError(error)) {
+      console.warn(`[Firestore] Batched workspace write deferred while offline (${path}).`);
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+/**
  * Deletes any Firebase Storage files referenced by download URLs or gs:// paths.
  * Silently ignores missing files or unconfigured storage so Firestore deletion is never blocked.
  */
@@ -782,7 +855,9 @@ export async function hardDeleteAccountSubcollectionDocs(
     }
   }
 
-  for (const subcol of ['trades', 'mindsetLogs', 'screenshots'] as const) {
+  // Only delete account-owned trades & mindsetLogs here; shared screenshots are ref-count checked
+  // and cleaned up via deleteScreenshotsBatchFromFirestore(uid, unreferencedIds) in repository.ts
+  for (const subcol of ['trades', 'mindsetLogs'] as const) {
     try {
       const q = query(collection(db, 'users', uid, subcol), where('accountId', '==', accountId));
       const snap = await getDocs(q);

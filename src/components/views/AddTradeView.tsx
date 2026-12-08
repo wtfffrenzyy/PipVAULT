@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion } from 'motion/react';
-import { Plus, Calculator, CheckCircle2, AlertTriangle, ArrowRight, ShieldCheck, ShieldAlert, LogIn, Tag, Hash, X, RotateCcw } from 'lucide-react';
+import { Plus, Calculator, CheckCircle2, AlertTriangle, ArrowRight, ShieldCheck, ShieldAlert, LogIn, Tag, Hash, X, RotateCcw, Copy, Check, Scale } from 'lucide-react';
 import { Trade, AssetClass, TradeDirection, SessionName, TimeFrame, Account, TradingPlan, Setup } from '../../types';
 import { generateUUID } from '../../utils/uuid';
 import { UnifiedScreenshotUploader } from '../UnifiedScreenshotUploader';
@@ -29,7 +29,10 @@ interface AddTradeViewProps {
   plan: TradingPlan;
   setups: Setup[];
   isLoggedIn?: boolean;
-  onSaveTrade: (trade: Trade) => void;
+  onSaveTrade: (
+    trade: Trade,
+    copyOptions?: { copyToAccountIds?: string[]; scaleByAccountSize?: boolean }
+  ) => void;
   onNavigateOverview: () => void;
   onSignInWithGoogle?: () => Promise<boolean>;
   onCreateTradingAccount?: (account: Account) => void;
@@ -147,6 +150,23 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
   const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
   const [pendingTrade, setPendingTrade] = useState<Trade | null>(null);
   const [isConfirmModalOpen, setIsConfirmModalOpen] = useState(false);
+
+  // Copy Trade to other accounts state (New Trades only, reset after save)
+  const [copyTargetAccountIds, setCopyTargetAccountIds] = useState<string[]>([]);
+  const [scaleCopyByAccountSize, setScaleCopyByAccountSize] = useState<boolean>(false);
+
+  const primaryAccountId = selectedAccountId || account?.id || '';
+  const otherAccounts = accounts.filter((a) => a.id !== primaryAccountId);
+
+  // Keep selected copy target IDs valid whenever active primary account or account list changes
+  useEffect(() => {
+    setCopyTargetAccountIds((prev) => {
+      const next = prev.filter(
+        (id) => id !== primaryAccountId && accounts.some((a) => a.id === id)
+      );
+      return next.length === prev.length ? prev : next;
+    });
+  }, [primaryAccountId, accounts]);
 
   // Keep selectedAccountId synced without overwriting a valid restored draft account
   const prevPropAccountIdRef = useRef<string | undefined>(account?.id);
@@ -348,6 +368,8 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
     setTags([]);
     setTagInput('');
     setScreenshots([]);
+    setCopyTargetAccountIds([]);
+    setScaleCopyByAccountSize(false);
   };
 
   // Parse Numbers Safely
@@ -478,7 +500,21 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
       hadDraftRef.current = false;
       clearAddTradeDraft(draftUidRef.current);
 
-      onSaveTrade(pendingTrade);
+      const validCopyIds = copyTargetAccountIds.filter(
+        (id) => id !== pendingTrade.accountId && accounts.some((a) => a.id === id)
+      );
+
+      onSaveTrade(
+        pendingTrade,
+        validCopyIds.length > 0
+          ? {
+              copyToAccountIds: validCopyIds,
+              scaleByAccountSize: scaleCopyByAccountSize,
+            }
+          : undefined
+      );
+      setCopyTargetAccountIds([]);
+      setScaleCopyByAccountSize(false);
       setIsConfirmModalOpen(false);
       onNavigateOverview();
     }
@@ -990,6 +1026,114 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
                 onChange={setScreenshots}
               />
             </motion.div>
+
+            {/* Form Section 4: Copy to Other Accounts (New Trades Only when multiple accounts exist) */}
+            {accounts.length > 1 && otherAccounts.length > 0 && (
+              <motion.div
+                variants={itemVariants}
+                className="glass-card rounded-2xl p-4 sm:p-5 space-y-3.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-[11px] font-bold text-[#8B989E] uppercase tracking-wider flex items-center gap-1.5">
+                      <Copy className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>Copy to other accounts</span>
+                    </div>
+                    <div className="text-[11px] text-[#8B989E] mt-0.5">
+                      Save independent copies of this trade to selected accounts in one step
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (copyTargetAccountIds.length === otherAccounts.length) {
+                        setCopyTargetAccountIds([]);
+                      } else {
+                        setCopyTargetAccountIds(otherAccounts.map((a) => a.id));
+                      }
+                    }}
+                    className="text-[11px] font-semibold text-emerald-400 hover:text-emerald-300 transition-colors cursor-pointer shrink-0"
+                  >
+                    {copyTargetAccountIds.length === otherAccounts.length ? 'Clear All' : 'Select All'}
+                  </button>
+                </div>
+
+                {/* Selectable Account Pills */}
+                <div className="flex flex-wrap gap-2">
+                  {otherAccounts.map((acc) => {
+                    const checked = copyTargetAccountIds.includes(acc.id);
+                    return (
+                      <button
+                        key={acc.id}
+                        type="button"
+                        onClick={() => {
+                          setCopyTargetAccountIds((prev) =>
+                            prev.includes(acc.id)
+                              ? prev.filter((id) => id !== acc.id)
+                              : [...prev, acc.id]
+                          );
+                        }}
+                        className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
+                          checked
+                            ? 'bg-emerald-500/[0.12] border-emerald-500/45 text-[#F8FAFC]'
+                            : 'bg-white/[0.025] border-white/[0.06] text-[#8B989E] hover:text-[#F8FAFC] hover:bg-white/[0.045]'
+                        }`}
+                      >
+                        <span
+                          className={`w-3.5 h-3.5 rounded flex items-center justify-center border shrink-0 transition-colors ${
+                            checked
+                              ? 'bg-emerald-500 border-emerald-500 text-black'
+                              : 'border-white/[0.22] bg-transparent'
+                          }`}
+                        >
+                          {checked && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                        </span>
+                        <span className="truncate max-w-[160px]">{acc.name}</span>
+                        <span className="text-[10px] font-mono tabular-nums text-[#8B989E]">
+                          ${Number(acc.initialBalance || 0).toLocaleString('en-US', { maximumFractionDigits: 0 })}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Optional Account-Size Scaling Toggle */}
+                <div className="pt-2.5 border-t border-white/[0.05] flex items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={scaleCopyByAccountSize}
+                    onClick={() => setScaleCopyByAccountSize((v) => !v)}
+                    className="w-full flex items-center justify-between gap-3 text-left cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Scale className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                      <div className="min-w-0">
+                        <span className="text-xs font-semibold text-[#F8FAFC]">
+                          Scale Risk &amp; P&amp;L by account size
+                        </span>
+                        <span className="block text-[10px] text-[#8B989E]">
+                          {scaleCopyByAccountSize
+                            ? 'Proportional to each target account starting balance (R stays identical)'
+                            : 'Exact copy of P&L, Risk, Lots, and R'}
+                        </span>
+                      </div>
+                    </div>
+                    <span
+                      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                        scaleCopyByAccountSize ? 'bg-emerald-500' : 'bg-white/[0.15]'
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${
+                          scaleCopyByAccountSize ? 'translate-x-[18px]' : 'translate-x-[3px]'
+                        }`}
+                      />
+                    </span>
+                  </button>
+                </div>
+              </motion.div>
+            )}
           </div>
 
           {/* Right column: Live Risk Calculator & Plan Checks */}

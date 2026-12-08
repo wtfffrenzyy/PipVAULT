@@ -641,7 +641,10 @@ export default function App() {
     }
   };
 
-  const handleSaveTrade = (trade: Trade) => {
+  const handleSaveTrade = async (
+    trade: Trade,
+    copyOptions?: { copyToAccountIds?: string[]; scaleByAccountSize?: boolean }
+  ) => {
     const resolvedAccountId =
       trade.accountId && accounts.some((a) => a.id === trade.accountId)
         ? trade.accountId
@@ -650,6 +653,34 @@ export default function App() {
       ...trade,
       accountId: resolvedAccountId,
     };
+
+    const copyIds = (copyOptions?.copyToAccountIds || []).filter(
+      (id) => id !== resolvedAccountId && accounts.some((a) => a.id === id)
+    );
+
+    if (copyIds.length > 0) {
+      const res = await repository.addTradeWithCopies(
+        stampedTrade,
+        copyIds,
+        Boolean(copyOptions?.scaleByAccountSize)
+      );
+      if (!res.success) {
+        setToast({
+          type: 'error',
+          message: res.error || 'Failed to save and copy trade to selected accounts.',
+        });
+        return;
+      }
+      setToast({
+        type: 'success',
+        message:
+          res.targetCount > 0
+            ? `Trade for ${stampedTrade.instrument} saved & copied to ${res.targetCount} account${res.targetCount === 1 ? '' : 's'}!`
+            : `Trade for ${stampedTrade.instrument} saved successfully!`,
+      });
+      return;
+    }
+
     repository.addTrade(stampedTrade);
     setToast({
       type: 'success',
@@ -1032,10 +1063,14 @@ export default function App() {
                 <TradesView
                   trades={activeAccountTrades}
                   account={activeAccount}
+                  accounts={accounts}
                   traderName={metadata.userName}
                   onSelectTrade={handleSelectTrade}
                   onEditTrade={(t) => setEditingTrade(t)}
                   onOpenCertificate={(t) => setCertificateTrade(t)}
+                  onCopyTradesToAccounts={(tradesToCopy, targetIds, scale) =>
+                    repository.copyTradesToAccounts(tradesToCopy, targetIds, scale)
+                  }
                   onNavigateAddTrade={() => handleNavigateView('add-trade')}
                   onDeleteTrade={handleDeleteTrade}
                   onBulkDeleteTrades={async (ids) => {

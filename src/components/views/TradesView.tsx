@@ -17,12 +17,14 @@ import {
   RotateCcw,
   Award,
   Loader2,
+  Copy,
 } from 'lucide-react';
 import { Trade, Account } from '../../types';
 import { computeTradeRiskAndR, formatRMultiple, formatRiskDollar } from '../../utils/instruments';
 import { generatePerformancePdfReport } from '../../utils/pdfReport';
 import { exportTradesToExcel } from '../../utils/excelExport';
 import { ConfirmationModal } from '../ConfirmationModal';
+import { CopyTradeModal } from '../CopyTradeModal';
 import { SpotlightCard } from '../SpotlightCard';
 import {
   containerVariants,
@@ -34,10 +36,16 @@ import {
 interface TradesViewProps {
   trades: Trade[];
   account?: Account | null;
+  accounts?: Account[];
   traderName?: string;
   onSelectTrade: (trade: Trade) => void;
   onEditTrade?: (trade: Trade) => void;
   onOpenCertificate?: (trade: Trade) => void;
+  onCopyTradesToAccounts?: (
+    tradesToCopy: Trade[],
+    targetAccountIds: string[],
+    scaleByAccountSize: boolean
+  ) => Promise<{ success: boolean; copiedCount?: number; targetCount?: number; error?: string }>;
   onNavigateAddTrade: () => void;
   onDeleteTrade: (id: string) => void;
   onBulkDeleteTrades?: (ids: string[]) => void;
@@ -54,6 +62,7 @@ interface TradeLogRowProps {
   onToggleSelect: (id: string) => void;
   onEditTrade?: (trade: Trade) => void;
   onOpenCertificate?: (trade: Trade) => void;
+  onCopyTrade?: (trade: Trade) => void;
   onDeleteTrade: (id: string) => void;
 }
 
@@ -68,6 +77,7 @@ const TradeLogRow = React.memo<TradeLogRowProps>(
     onToggleSelect,
     onEditTrade,
     onOpenCertificate,
+    onCopyTrade,
     onDeleteTrade,
   }) => {
     const { riskAmount: displayRisk, rMultiple: displayR } = computeTradeRiskAndR(trade, account);
@@ -194,6 +204,17 @@ const TradeLogRow = React.memo<TradeLogRowProps>(
                 <Pencil className="w-3.5 h-3.5" />
               </button>
             )}
+            {onCopyTrade && (
+              <button
+                type="button"
+                onClick={() => onCopyTrade(trade)}
+                className="p-1.5 text-[#94a3b8] hover:text-emerald-400 hover:bg-emerald-500/10 rounded-lg transition-colors cursor-pointer"
+                title="Copy to accounts"
+                aria-label={`Copy ${trade.instrument} to accounts`}
+              >
+                <Copy className="w-3.5 h-3.5" />
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onDeleteTrade(trade.id)}
@@ -213,10 +234,12 @@ const TradeLogRow = React.memo<TradeLogRowProps>(
 export const TradesView: React.FC<TradesViewProps> = React.memo(({
   trades,
   account,
+  accounts = [],
   traderName,
   onSelectTrade,
   onEditTrade,
   onOpenCertificate,
+  onCopyTradesToAccounts,
   onNavigateAddTrade,
   onDeleteTrade,
   onBulkDeleteTrades,
@@ -232,6 +255,8 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
   const [selectedTradeIds, setSelectedTradeIds] = useState<Set<string>>(new Set());
   const [currentPage, setCurrentPage] = useState(1);
   const [isBulkDeleteModalOpen, setIsBulkDeleteModalOpen] = useState(false);
+  const [copyModalTrades, setCopyModalTrades] = useState<Trade[] | null>(null);
+  const [copyOriginIsBulk, setCopyOriginIsBulk] = useState(false);
   const [isExportingExcel, setIsExportingExcel] = useState(false);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const itemsPerPage = 12;
@@ -320,6 +345,18 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
       return next;
     });
   }, []);
+
+  const handleOpenSingleCopy = useCallback((trade: Trade) => {
+    setCopyOriginIsBulk(false);
+    setCopyModalTrades([trade]);
+  }, []);
+
+  const handleOpenBulkCopy = useCallback(() => {
+    const selectedList = trades.filter((t) => selectedTradeIds.has(t.id));
+    if (selectedList.length === 0) return;
+    setCopyOriginIsBulk(true);
+    setCopyModalTrades(selectedList);
+  }, [trades, selectedTradeIds]);
 
   const handleExportExcel = async () => {
     if (isExportingExcel) return;
@@ -659,6 +696,17 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
                           <Pencil className="w-3.5 h-3.5" />
                         </button>
                       )}
+                      {onCopyTradesToAccounts && (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenSingleCopy(trade)}
+                          className="p-1.5 text-[#94a3b8] hover:text-emerald-400 rounded-lg cursor-pointer"
+                          title="Copy to accounts"
+                          aria-label={`Copy ${trade.instrument} to accounts`}
+                        >
+                          <Copy className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => onDeleteTrade(trade.id)}
@@ -738,6 +786,7 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
                     onToggleSelect={toggleSelectOne}
                     onEditTrade={onEditTrade}
                     onOpenCertificate={onOpenCertificate}
+                    onCopyTrade={onCopyTradesToAccounts ? handleOpenSingleCopy : undefined}
                     onDeleteTrade={onDeleteTrade}
                   />
                 ))
@@ -818,6 +867,16 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
             >
               <X className="w-3.5 h-3.5" /> Clear
             </button>
+            {onCopyTradesToAccounts && (
+              <button
+                type="button"
+                onClick={handleOpenBulkCopy}
+                className="px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 hover:bg-emerald-500/25 text-emerald-400 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                <span>Copy to Accounts</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setIsBulkDeleteModalOpen(true)}
@@ -850,6 +909,48 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
           setIsBulkDeleteModalOpen(false);
         }}
         onCancel={() => setIsBulkDeleteModalOpen(false)}
+      />
+
+      {/* Copy Trade(s) to Selected Accounts Modal */}
+      <CopyTradeModal
+        isOpen={Boolean(copyModalTrades && copyModalTrades.length > 0)}
+        tradesToCopy={copyModalTrades || []}
+        accounts={accounts}
+        sourceAccountId={account?.id}
+        onClose={() => {
+          setCopyModalTrades(null);
+          setCopyOriginIsBulk(false);
+        }}
+        onConfirmCopy={async (targetAccountIds, scaleByAccountSize) => {
+          if (!onCopyTradesToAccounts || !copyModalTrades || copyModalTrades.length === 0) {
+            return;
+          }
+          const res = await onCopyTradesToAccounts(
+            copyModalTrades,
+            targetAccountIds,
+            scaleByAccountSize
+          );
+          if (!res.success) {
+            onNotify?.(
+              res.error || 'Failed to copy trade(s) to selected accounts.',
+              'error'
+            );
+            return;
+          }
+          const targetCount = res.targetCount ?? targetAccountIds.length;
+          const message =
+            copyModalTrades.length === 1
+              ? `Copied to ${targetCount} account${targetCount === 1 ? '' : 's'}`
+              : `Copied ${copyModalTrades.length} trades to ${targetCount} account${
+                  targetCount === 1 ? '' : 's'
+                }`;
+          onNotify?.(message, 'success');
+          setCopyModalTrades(null);
+          if (copyOriginIsBulk) {
+            setSelectedTradeIds(new Set());
+            setCopyOriginIsBulk(false);
+          }
+        }}
       />
     </motion.div>
   );

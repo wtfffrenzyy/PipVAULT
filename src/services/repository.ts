@@ -45,11 +45,13 @@ import {
   hardDeleteSubcollectionDocs,
   hardDeleteAccountSubcollectionDocs,
   persistReconciledTradesBatchToFirestore,
+  persistWorkspaceAndScreenshotsBatchToFirestore,
   UserWorkspaceData,
 } from './firebase';
 import { exportTradesToCSV } from '../utils/csvExport';
 import { getTradeScreenshots } from '../utils/screenshots';
 import { computeTradeRiskAndR } from '../utils/instruments';
+import { generateUUID } from '../utils/uuid';
 import {
   AUTOSAVE_DEBOUNCE_MS,
   FIREBASE_CACHE_TTL_MS,
@@ -2016,6 +2018,463 @@ export class LocalRepository {
     this.persistUserData(true);
   }
 
+  /**
+   * Filters candidate screenshot URLs/IDs down to ONLY those that are NOT still referenced
+   * by any remaining trade across any account — preventing deletion in Account A from
+   * breaking a copied trade's shared screenshot in Account B.
+   */
+  private filterUnreferencedScreenshots(
+    candidateUrls: string[],
+    remainingTrades: Trade[]
+  ): { unreferencedUrls: string[]; unreferencedIds: string[] } {
+    if (!Array.isArray(candidateUrls) || candidateUrls.length === 0) {
+      return { unreferencedUrls: [], unreferencedIds: [] };
+    }
+
+    const referencedUrls = new Set<string>();
+    const referencedIds = new Set<string>();
+
+    for (const trade of remainingTrades) {
+      if (!trade || trade.deleted) continue;
+      for (const url of getTradeScreenshots(trade)) {
+        referencedUrls.add(url);
+        const shotId = parseScreenshotIdFromRef(url);
+        if (shotId) referencedIds.add(shotId);
+      }
+      if (Array.isArray(trade.screenshotIds)) {
+        for (const id of trade.screenshotIds) {
+          if (typeof id === 'string' && id) referencedIds.add(id);
+        }
+      }
+    }
+
+    const uniqueCandidates = Array.from(new Set(candidateUrls));
+    const unreferencedUrls = uniqueCandidates.filter((url) => {
+      if (referencedUrls.has(url)) return false;
+      const shotId = parseScreenshotIdFromRef(url);
+      if (shotId && referencedIds.has(shotId)) return false;
+      return true;
+    });
+    const unreferencedIds = extractLazyScreenshotIds(unreferencedUrls).filter(
+      (id) => !referencedIds.has(id)
+    );
+
+    return { unreferencedUrls, unreferencedIds };
+  }
+
+  /**
+   * Builds an independent copied Trade for `targetAccount`, reusing the source trade's
+   * existing screenshot URLs / `screenshotIds` (0 duplicate uploads) and optionally scaling
+   * position size, Risk, and P&L proportionally to starting balance while keeping R identical.
+   */
+  private buildCopiedTradeForAccount(
+    sourceTrade: Trade,
+    sourceAccount: Account | undefined,
+    targetAccount: Account,
+    scaleByAccountSize: boolean,
+    nowIso: string,
+    nowMs: number
+  ): Trade {
+    const roundTwo = (val: number): number => {
+      if (!Number.isFinite(val)) return 0;
+      const r = Math.round((val + Number.EPSILON) * 100) / 100;
+      return Object.is(r, -0) || r === 0 ? 0 : r;
+    };
+
+    const sourceRiskAndR = computeTradeRiskAndR(sourceTrade, sourceAccount);
+
+    let scaleRatio = 1;
+    if (scaleByAccountSize) {
+      const srcBase =
+        sourceAccount && sourceAccount.initialBalance > 0
+          ? sourceAccount.initialBalance
+          : sourceAccount && sourceAccount.currentBalance > 0
+          ? sourceAccount.currentBalance
+          : 0;
+      const tgtBase =
+        targetAccount.initialBalance > 0
+          ? targetAccount.initialBalance
+          : targetAccount.currentBalance > 0
+          ? targetAccount.currentBalance
+          : 0;
+      if (srcBase > 0 && tgtBase > 0) {
+        scaleRatio = tgtBase / srcBase;
+      }
+    }
+
+    const sourceExtra = sourceTrade as Trade & Record<string, unknown>;
+    const scaledNetPnL = scaleByAccountSize
+      ? roundTwo((sourceTrade.netPnL || 0) * scaleRatio)
+      : roundTwo(sourceTrade.netPnL || 0);
+    const scaledRiskAmount = scaleByAccountSize
+      ? roundTwo((sourceRiskAndR.riskAmount || 0) * scaleRatio)
+      : roundTwo(sourceRiskAndR.riskAmount || 0);
+    const scaledLotSize = scaleByAccountSize
+      ? roundTwo((sourceTrade.lotSize || 0) * scaleRatio)
+      : sourceTrade.lotSize || 0;
+
+    const copiedBase: Trade & Record<string, unknown> = {
+      ...sourceTrade,
+      id: generateUUID(),
+      accountId: targetAccount.id,
+      lotSize: scaledLotSize,
+      riskAmount: scaledRiskAmount,
+      netPnL: scaledNetPnL,
+      rMultiple: sourceRiskAndR.rMultiple,
+      screenshots: Array.isArray(sourceTrade.screenshots) ? [...sourceTrade.screenshots] : [],
+      ...(Array.isArray(sourceTrade.screenshotIds)
+        ? { screenshotIds: [...sourceTrade.screenshotIds] }
+        : {}),
+      mistakes: Array.isArray(sourceTrade.mistakes) ? [...sourceTrade.mistakes] : [],
+      tags: Array.isArray(sourceTrade.tags) ? [...sourceTrade.tags] : [],
+      psychology: sourceTrade.psychology
+        ? { ...sourceTrade.psychology }
+        : {
+            confidence: sourceTrade.confidence || 5,
+            fomo: false,
+            fear: false,
+            greed: false,
+            stress: 2,
+            patience: 4,
+            focus: 5,
+          },
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      updatedAtMs: nowMs,
+    };
+
+    if (scaleByAccountSize) {
+      if (typeof sourceTrade.positionSize === 'number' && Number.isFinite(sourceTrade.positionSize)) {
+        copiedBase.positionSize = roundTwo(sourceTrade.positionSize * scaleRatio);
+      }
+      if (typeof sourceExtra.fees === 'number' && Number.isFinite(sourceExtra.fees)) {
+        copiedBase.fees = roundTwo(sourceExtra.fees * scaleRatio);
+      }
+      if (typeof sourceExtra.quantity === 'number' && Number.isFinite(sourceExtra.quantity)) {
+        copiedBase.quantity = roundTwo(sourceExtra.quantity * scaleRatio);
+      }
+      if (typeof sourceExtra.pnl === 'number' && Number.isFinite(sourceExtra.pnl)) {
+        copiedBase.pnl = scaledNetPnL;
+      }
+      if (typeof sourceExtra.netPnl === 'number' && Number.isFinite(sourceExtra.netPnl)) {
+        copiedBase.netPnl = scaledNetPnL;
+      }
+      if (typeof sourceExtra.risk === 'number' && Number.isFinite(sourceExtra.risk)) {
+        copiedBase.risk = scaledRiskAmount;
+      }
+    }
+
+    const verified = computeTradeRiskAndR(copiedBase, targetAccount);
+    copiedBase.riskAmount = verified.riskAmount;
+    // Keep R identical when scaling proportionally (avoid tiny +/-0.01 rounding drift on scaled ratios)
+    copiedBase.rMultiple =
+      scaleByAccountSize && sourceRiskAndR.rMultiple !== 0
+        ? sourceRiskAndR.rMultiple
+        : verified.rMultiple;
+
+    return copiedBase;
+  }
+
+  /**
+   * Saves a primary trade AND independent copies to all selected target accounts in ONE
+   * single batched Firestore write (with 0 duplicate screenshot uploads and 0 extra reads).
+   */
+  public async addTradeWithCopies(
+    trade: Trade,
+    targetAccountIds: string[] = [],
+    scaleByAccountSize = false
+  ): Promise<{ success: boolean; copiedCount: number; targetCount: number; error?: string }> {
+    const activeAcc = this.getActiveAccount();
+    const fallbackAccountId =
+      activeAcc.id !== 'no_account' ? activeAcc.id : this.accounts[0]?.id || 'acc_primary';
+    const resolvedAccountId =
+      trade.accountId && this.accounts.some((a) => a.id === trade.accountId)
+        ? trade.accountId
+        : fallbackAccountId;
+
+    const validTargetIds = Array.from(
+      new Set(
+        targetAccountIds.filter(
+          (id) => id && id !== resolvedAccountId && this.accounts.some((a) => a.id === id)
+        )
+      )
+    );
+
+    if (validTargetIds.length === 0) {
+      this.addTrade(trade);
+      return { success: true, copiedCount: 0, targetCount: 0 };
+    }
+
+    const nowIso = new Date().toISOString();
+    const nowMs = Date.now();
+    let stampedPrimary: Trade = this.normalizeTradeRiskAndR({
+      ...trade,
+      accountId: resolvedAccountId,
+      updatedAt: nowIso,
+      updatedAtMs: nowMs,
+    });
+
+    let newScreenshotDocs: Array<{
+      id: string;
+      dataUrl: string;
+      tradeId: string;
+      accountId: string;
+      createdAt: string;
+    }> = [];
+
+    const uid = this.currentUid;
+    if (isFirebaseConfigured && uid && this.metadata.isLoggedIn && !this.metadata.isGuest) {
+      // Offload inline screenshots ONCE on primary so all copied trades reuse the exact pv-shot:// refs
+      const offloaded = this.extractLazyScreenshotOffloadForTrade(stampedPrimary, uid);
+      stampedPrimary = offloaded.normalizedTrade;
+      newScreenshotDocs = offloaded.docsToWrite;
+    }
+
+    const sourceAccount = this.accounts.find((a) => a.id === resolvedAccountId);
+    const copiedTrades: Trade[] = [];
+    for (const targetId of validTargetIds) {
+      const targetAcc = this.accounts.find((a) => a.id === targetId);
+      if (!targetAcc) continue;
+      copiedTrades.push(
+        this.buildCopiedTradeForAccount(
+          stampedPrimary,
+          sourceAccount,
+          targetAcc,
+          scaleByAccountSize,
+          nowIso,
+          nowMs
+        )
+      );
+    }
+
+    const affectedAccountIds = new Set<string>([resolvedAccountId, ...validTargetIds]);
+    this.trades = [stampedPrimary, ...copiedTrades, ...this.trades];
+    this.recalculateAccountBalances();
+    this.accounts = this.accounts.map((acc) =>
+      affectedAccountIds.has(acc.id)
+        ? { ...acc, updatedAt: nowIso, updatedAtMs: nowMs }
+        : acc
+    );
+
+    const timeNow = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    this.metadata.lastSyncedAt = timeNow;
+    this.saveToLocalOnly();
+    this.notify();
+
+    if (isFirebaseConfigured && uid && this.metadata.isLoggedIn && !this.metadata.isGuest) {
+      if (this.firestoreSyncDebounceTimer) {
+        clearTimeout(this.firestoreSyncDebounceTimer);
+        this.firestoreSyncDebounceTimer = null;
+      }
+      this.syncState = 'syncing';
+      this.notify();
+      try {
+        await persistWorkspaceAndScreenshotsBatchToFirestore(
+          uid,
+          {
+            trades: this.trades,
+            accounts: this.accounts,
+            setups: this.setups,
+            plan: this.plan,
+            goals: this.goals,
+            psychLogs: this.psychLogs,
+            journals: this.journals,
+            initialized: true,
+            updatedAtMs: nowMs,
+            metadata: this.buildCloudMetadataPayload(uid, timeNow),
+          },
+          newScreenshotDocs,
+          { updatedAt: nowIso }
+        );
+        this.lastLocalWriteIso = nowIso;
+        this.lastPersistedCloudHash = this.computeCurrentWorkspaceSyncHash();
+        this.hasPendingUnsyncedChanges = false;
+        this.syncState = 'synced';
+        this.saveToLocalOnly({ markSyncedNow: true });
+        this.notify();
+      } catch (err) {
+        console.warn('[Firestore] Batched add+copy deferred:', err);
+        this.hasPendingUnsyncedChanges = true;
+        this.syncState = isFirestoreOfflineError(err) ? 'offline' : 'error';
+        this.notify();
+      }
+    }
+
+    return {
+      success: true,
+      copiedCount: copiedTrades.length,
+      targetCount: validTargetIds.length,
+    };
+  }
+
+  /**
+   * Copies 1 or more existing trades into all selected target accounts using a single
+   * batched Firestore write, zero duplicate screenshot uploads, and zero extra reads.
+   */
+  public async copyTradesToAccounts(
+    sourceTrades: Trade[],
+    targetAccountIds: string[],
+    scaleByAccountSize = false
+  ): Promise<{ success: boolean; copiedCount: number; targetCount: number; error?: string }> {
+    if (!Array.isArray(sourceTrades) || sourceTrades.length === 0) {
+      return { success: false, copiedCount: 0, targetCount: 0, error: 'No trades selected to copy.' };
+    }
+
+    const validTargetAccounts = Array.from(new Set(targetAccountIds))
+      .map((id) => this.accounts.find((a) => a.id === id))
+      .filter((a): a is Account => Boolean(a));
+
+    if (validTargetAccounts.length === 0) {
+      return {
+        success: false,
+        copiedCount: 0,
+        targetCount: 0,
+        error: 'Select at least one target trading account.',
+      };
+    }
+
+    const nowIso = new Date().toISOString();
+    const nowMs = Date.now();
+    const uid = this.currentUid;
+    const isCloudUser = Boolean(
+      isFirebaseConfigured && uid && this.metadata.isLoggedIn && !this.metadata.isGuest
+    );
+    const primaryAccountId = this.accounts[0]?.id;
+
+    const newScreenshotDocs: Array<{
+      id: string;
+      dataUrl: string;
+      tradeId: string;
+      accountId: string;
+      createdAt: string;
+    }> = [];
+
+    // Ensure any legacy inline screenshots on source trades are offloaded ONCE so copies share refs
+    const preparedSources: Trade[] = sourceTrades.map((rawSource) => {
+      const latestInRepo = this.trades.find((t) => t.id === rawSource.id) || rawSource;
+      if (!isCloudUser || !uid) return latestInRepo;
+      const hasInline = getTradeScreenshots(latestInRepo).some((u) => u.startsWith('data:image/'));
+      if (!hasInline) return latestInRepo;
+
+      const { normalizedTrade, docsToWrite } = this.extractLazyScreenshotOffloadForTrade(
+        latestInRepo,
+        uid
+      );
+      if (docsToWrite.length > 0) {
+        newScreenshotDocs.push(...docsToWrite);
+      }
+      const idx = this.trades.findIndex((t) => t.id === latestInRepo.id);
+      if (idx !== -1) {
+        this.trades[idx] = normalizedTrade;
+      }
+      return normalizedTrade;
+    });
+
+    const copiedTrades: Trade[] = [];
+    const affectedAccountIds = new Set<string>();
+
+    for (const srcTrade of preparedSources) {
+      const srcAccountId = srcTrade.accountId || primaryAccountId;
+      const sourceAccount = this.accounts.find((a) => a.id === srcAccountId);
+      for (const targetAcc of validTargetAccounts) {
+        if (targetAcc.id === srcAccountId) continue;
+        copiedTrades.push(
+          this.buildCopiedTradeForAccount(
+            srcTrade,
+            sourceAccount,
+            targetAcc,
+            scaleByAccountSize,
+            nowIso,
+            nowMs
+          )
+        );
+        affectedAccountIds.add(targetAcc.id);
+      }
+    }
+
+    if (copiedTrades.length === 0) {
+      return {
+        success: false,
+        copiedCount: 0,
+        targetCount: 0,
+        error: 'Selected trades already belong to the chosen account.',
+      };
+    }
+
+    const prevTrades = [...this.trades];
+    const prevAccounts = [...this.accounts];
+
+    this.trades = [...copiedTrades, ...this.trades];
+    this.recalculateAccountBalances();
+    this.accounts = this.accounts.map((acc) =>
+      affectedAccountIds.has(acc.id)
+        ? { ...acc, updatedAt: nowIso, updatedAtMs: nowMs }
+        : acc
+    );
+
+    const timeNow = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    this.metadata.lastSyncedAt = timeNow;
+    this.saveToLocalOnly();
+    this.notify();
+
+    if (isCloudUser && uid) {
+      if (this.firestoreSyncDebounceTimer) {
+        clearTimeout(this.firestoreSyncDebounceTimer);
+        this.firestoreSyncDebounceTimer = null;
+      }
+      this.syncState = 'syncing';
+      this.notify();
+      try {
+        await persistWorkspaceAndScreenshotsBatchToFirestore(
+          uid,
+          {
+            trades: this.trades,
+            accounts: this.accounts,
+            setups: this.setups,
+            plan: this.plan,
+            goals: this.goals,
+            psychLogs: this.psychLogs,
+            journals: this.journals,
+            initialized: true,
+            updatedAtMs: nowMs,
+            metadata: this.buildCloudMetadataPayload(uid, timeNow),
+          },
+          newScreenshotDocs,
+          { updatedAt: nowIso }
+        );
+        this.lastLocalWriteIso = nowIso;
+        this.lastPersistedCloudHash = this.computeCurrentWorkspaceSyncHash();
+        this.hasPendingUnsyncedChanges = false;
+        this.syncState = 'synced';
+        this.saveToLocalOnly({ markSyncedNow: true });
+        this.notify();
+      } catch (err: unknown) {
+        const errorObj = err as { message?: string };
+        console.error('[Firestore] Copy trades batch failed:', err);
+        this.trades = prevTrades;
+        this.accounts = prevAccounts;
+        this.recalculateAccountBalances();
+        this.saveToLocalOnly();
+        this.syncState = isFirestoreOfflineError(err) ? 'offline' : 'error';
+        this.notify();
+        return {
+          success: false,
+          copiedCount: 0,
+          targetCount: 0,
+          error: isFirestoreOfflineError(err)
+            ? 'You are currently offline. Could not copy trades to Firestore.'
+            : errorObj?.message || 'Failed to copy trades to Cloud Firestore.',
+        };
+      }
+    }
+
+    return {
+      success: true,
+      copiedCount: copiedTrades.length,
+      targetCount: affectedAccountIds.size,
+    };
+  }
+
   public async updateTrade(updated: Trade): Promise<{ success: boolean; error?: string }> {
     const index = this.trades.findIndex((t) => t.id === updated.id);
     if (index === -1) return { success: true };
@@ -2027,7 +2486,6 @@ export class LocalRepository {
       : getTradeScreenshots(updated);
     const nextSet = new Set(nextScreenshots);
     const removedScreenshots = oldScreenshots.filter((url) => !nextSet.has(url));
-    const removedShotIds = extractLazyScreenshotIds(removedScreenshots);
 
     const activeAcc = this.getActiveAccount();
     const preservedAccountId =
@@ -2077,6 +2535,11 @@ export class LocalRepository {
       newScreenshotDocs = offloaded.docsToWrite;
     }
 
+    // Only delete underlying storage / lazy screenshot docs if NO other trade references them
+    const tradesAfterEdit = this.trades.map((t) => (t.id === updated.id ? cleanedTrade : t));
+    const { unreferencedUrls: safeRemovedUrls, unreferencedIds: safeRemovedShotIds } =
+      this.filterUnreferencedScreenshots(removedScreenshots, tradesAfterEdit);
+
     return this.commitHardMutation(
       () => {
         const currentIdx = this.trades.findIndex((t) => t.id === updated.id);
@@ -2089,14 +2552,14 @@ export class LocalRepository {
           newScreenshotDocs.length > 0
             ? saveScreenshotsBatchToFirestore(uid, newScreenshotDocs)
             : Promise.resolve(),
-          removedShotIds.length > 0
-            ? deleteScreenshotsBatchFromFirestore(uid, removedShotIds)
+          safeRemovedShotIds.length > 0
+            ? deleteScreenshotsBatchFromFirestore(uid, safeRemovedShotIds)
             : Promise.resolve(),
-          removedScreenshots.length > 0
-            ? deleteFirebaseStorageUrls(removedScreenshots)
+          safeRemovedUrls.length > 0
+            ? deleteFirebaseStorageUrls(safeRemovedUrls)
             : Promise.resolve(),
-          removedScreenshots.length > 0
-            ? evictMediaFromCache(removedScreenshots, uid)
+          safeRemovedUrls.length > 0
+            ? evictMediaFromCache(safeRemovedUrls, uid)
             : Promise.resolve(),
         ]);
       }
@@ -2106,8 +2569,12 @@ export class LocalRepository {
   public async deleteTrade(id: string): Promise<{ success: boolean; error?: string }> {
     const existing = this.trades.find((t) => t.id === id);
     if (!existing) return { success: true };
-    const screenshotUrls = getTradeScreenshots(existing);
-    const screenshotIds = extractLazyScreenshotIds(screenshotUrls);
+    const candidateUrls = getTradeScreenshots(existing);
+    const remainingTrades = this.trades.filter((t) => t.id !== id);
+    const { unreferencedUrls, unreferencedIds } = this.filterUnreferencedScreenshots(
+      candidateUrls,
+      remainingTrades
+    );
 
     return this.commitHardMutation(
       () => {
@@ -2116,9 +2583,9 @@ export class LocalRepository {
       async (uid) => {
         await Promise.all([
           hardDeleteSubcollectionDocs(uid, 'trades', [id]),
-          deleteScreenshotsBatchFromFirestore(uid, screenshotIds),
-          deleteFirebaseStorageUrls(screenshotUrls),
-          evictMediaFromCache(screenshotUrls, uid),
+          deleteScreenshotsBatchFromFirestore(uid, unreferencedIds),
+          deleteFirebaseStorageUrls(unreferencedUrls),
+          evictMediaFromCache(unreferencedUrls, uid),
         ]);
       }
     );
@@ -2127,10 +2594,14 @@ export class LocalRepository {
   public async bulkDeleteTrades(ids: string[]): Promise<{ success: boolean; error?: string }> {
     if (!Array.isArray(ids) || ids.length === 0) return { success: true };
     const idSet = new Set(ids);
-    const screenshotUrls = this.trades
+    const candidateUrls = this.trades
       .filter((t) => idSet.has(t.id))
       .flatMap((t) => getTradeScreenshots(t));
-    const screenshotIds = extractLazyScreenshotIds(screenshotUrls);
+    const remainingTrades = this.trades.filter((t) => !idSet.has(t.id));
+    const { unreferencedUrls, unreferencedIds } = this.filterUnreferencedScreenshots(
+      candidateUrls,
+      remainingTrades
+    );
 
     return this.commitHardMutation(
       () => {
@@ -2139,9 +2610,9 @@ export class LocalRepository {
       async (uid) => {
         await Promise.all([
           hardDeleteSubcollectionDocs(uid, 'trades', ids),
-          deleteScreenshotsBatchFromFirestore(uid, screenshotIds),
-          deleteFirebaseStorageUrls(screenshotUrls),
-          evictMediaFromCache(screenshotUrls, uid),
+          deleteScreenshotsBatchFromFirestore(uid, unreferencedIds),
+          deleteFirebaseStorageUrls(unreferencedUrls),
+          evictMediaFromCache(unreferencedUrls, uid),
         ]);
       }
     );
@@ -2155,8 +2626,19 @@ export class LocalRepository {
     );
     const deletedTradeIds = tradesToDelete.map((t) => t.id);
     const deletedPsychIds = this.psychLogs.filter((p) => p.accountId === id).map((p) => p.id);
-    const screenshotUrls = tradesToDelete.flatMap((t) => getTradeScreenshots(t));
-    const screenshotIds = extractLazyScreenshotIds(screenshotUrls);
+    const candidateUrls = tradesToDelete.flatMap((t) => getTradeScreenshots(t));
+    const remainingAccountIds = new Set(
+      this.accounts.filter((a) => a.id !== id).map((a) => a.id)
+    );
+    const remainingTrades = this.trades.filter((t) => {
+      if (t.accountId === id) return false;
+      if (isDeletingPrimary && !t.accountId) return false;
+      return Boolean(t.accountId && remainingAccountIds.has(t.accountId));
+    });
+    const { unreferencedUrls, unreferencedIds } = this.filterUnreferencedScreenshots(
+      candidateUrls,
+      remainingTrades
+    );
 
     return this.commitHardMutation(
       () => {
@@ -2182,9 +2664,9 @@ export class LocalRepository {
           hardDeleteAccountSubcollectionDocs(uid, id),
           hardDeleteSubcollectionDocs(uid, 'trades', deletedTradeIds),
           hardDeleteSubcollectionDocs(uid, 'mindsetLogs', deletedPsychIds),
-          deleteScreenshotsBatchFromFirestore(uid, screenshotIds),
-          deleteFirebaseStorageUrls(screenshotUrls),
-          evictMediaFromCache(screenshotUrls, uid),
+          deleteScreenshotsBatchFromFirestore(uid, unreferencedIds),
+          deleteFirebaseStorageUrls(unreferencedUrls),
+          evictMediaFromCache(unreferencedUrls, uid),
         ]);
       }
     );
