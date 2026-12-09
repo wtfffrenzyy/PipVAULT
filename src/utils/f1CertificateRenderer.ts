@@ -510,9 +510,11 @@ export async function renderF1TelemetryCertificateCanvas(
 // =============================================================================
 
 /**
- * Computes exact off-center cinema source rectangle inside the video frame:
- * crops left 11% (onboard PiP camera box) and bottom 10% (Max|Oscar chyron),
- * maintaining clean 16:9 aspect ratio with zero stretching or distortion.
+ * Replicates the live preview `<video>` framing mathematically 1:1:
+ * 1) `object-cover object-center` onto the target aspect ratio (`targetW / targetH`)
+ * 2) CSS `transform: scale(1.1364) translate(-5%, 4.5%)` around `transform-origin: center`
+ * Strictly preserves `sw / sh === targetW / targetH` so exported frames never stretch
+ * or crop differently between mobile (864x480) and desktop (1280x720).
  */
 export function computeCinemaCropRect(
   vw: number,
@@ -520,26 +522,39 @@ export function computeCinemaCropRect(
   targetW: number,
   targetH: number
 ): { sx: number; sy: number; sw: number; sh: number } {
-  const safeX = vw * 0.11;
-  const safeY = vh * 0.01;
-  const safeW = vw * 0.88;
-  const safeH = vh * 0.89;
+  const safeVw = vw > 0 ? vw : 1920;
+  const safeVh = vh > 0 ? vh : 1080;
+  const srcAspect = safeVw / safeVh;
+  const dstAspect = targetW / targetH;
 
-  const targetAspect = targetW / targetH;
-  const safeAspect = safeW / safeH;
-
-  let sw = safeW;
-  let sh = safeH;
-  if (safeAspect > targetAspect) {
-    sh = safeH;
-    sw = safeH * targetAspect;
+  // Step 1: Exact aspect-preserving `object-cover object-center` crop
+  let coverW: number;
+  let coverH: number;
+  let coverX: number;
+  let coverY: number;
+  if (srcAspect > dstAspect) {
+    coverH = safeVh;
+    coverW = safeVh * dstAspect;
+    coverX = (safeVw - coverW) / 2;
+    coverY = 0;
   } else {
-    sw = safeW;
-    sh = safeW / targetAspect;
+    coverW = safeVw;
+    coverH = safeVw / dstAspect;
+    coverX = 0;
+    coverY = (safeVh - coverH) / 2;
   }
 
-  const sx = safeX + (safeW - sw) / 2;
-  const sy = safeY + (safeH - sh) / 2;
+  // Step 2: Exact inverse of `transform: scale(1.1364) translate(-5%, 4.5%)` around center (0.5, 0.5)
+  const zoom = 1.1364;
+  const tx = -0.05;
+  const ty = 0.045;
+  const uMin = 0.5 - 0.5 / zoom - tx;
+  const vMin = 0.5 - 0.5 / zoom - ty;
+
+  const sw = coverW / zoom;
+  const sh = coverH / zoom;
+  const sx = Math.max(0, Math.min(safeVw - sw, coverX + uMin * coverW));
+  const sy = Math.max(0, Math.min(safeVh - sh, coverY + vMin * coverH));
   return { sx, sy, sw, sh };
 }
 
@@ -799,10 +814,39 @@ type VideoWithFrameCallback = HTMLVideoElement & {
   cancelVideoFrameCallback?: (handle: number) => void;
 };
 
-const easeOutCubic = (t: number) => {
-  const x = clamp01(t);
-  return 1 - Math.pow(1 - x, 3);
-};
+// Exact font stacks matching `--font-display`, `--font-sans`, and `--font-mono` in src/index.css
+const VERSTAPPEN_FONT_DISPLAY = "'Bricolage Grotesque', 'Manrope', system-ui, sans-serif";
+const VERSTAPPEN_FONT_SANS = "'Manrope', system-ui, -apple-system, BlinkMacSystemFont, sans-serif";
+const VERSTAPPEN_FONT_MONO = "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace";
+
+/**
+ * Exact solver for CSS `cubic-bezier(0.16, 1, 0.3, 1)` used on the live preview reveal transition.
+ */
+function easePreviewEditorialBezier(xInput: number): number {
+  const x = clamp01(xInput);
+  if (x <= 0) return 0;
+  if (x >= 1) return 1;
+  const x1 = 0.16;
+  const y1 = 1.0;
+  const x2 = 0.3;
+  const y2 = 1.0;
+
+  const sampleX = (u: number) =>
+    3 * (1 - u) * (1 - u) * u * x1 + 3 * (1 - u) * u * u * x2 + u * u * u;
+  const sampleY = (u: number) =>
+    3 * (1 - u) * (1 - u) * u * y1 + 3 * (1 - u) * u * u * y2 + u * u * u;
+
+  let lo = 0;
+  let hi = 1;
+  let u = x;
+  for (let i = 0; i < 14; i += 1) {
+    const mid = (lo + hi) * 0.5;
+    if (sampleX(mid) < x) lo = mid;
+    else hi = mid;
+    u = mid;
+  }
+  return clamp01(sampleY(u));
+}
 
 // Module-level Blob URL cache so /certificates/max-verstappen-f1.mp4 is fetched once into RAM
 const cachedVideoBlobUrls = new Map<string, string>();
@@ -876,139 +920,214 @@ function getMod16ExportProfile(): {
 }
 
 /**
- * Pre-bakes ONLY the persistent minimal top bar (`PipVault. | VER 01` + `XAUUSD • BUY`)
- * with zero dark scrims or vignettes so the cropped video stays at 100% original brightness.
+ * Pre-bakes ONLY the persistent top bar (`PipVault. | VER 01` + `XAUUSD • BUY`)
+ * in a normalized 1280x720 virtual coordinate system on an explicit transparent canvas
+ * so mobile (864x480) and desktop (1280x720) exports match the live preview 1:1.
  */
 function bakeStaticOverlayCanvas(
-  W: number,
-  H: number,
+  exportWidth: number,
+  exportHeight: number,
   data: MonolithF1Summary
 ): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext('2d');
+  canvas.width = exportWidth;
+  canvas.height = exportHeight;
+  const ctx = canvas.getContext('2d', { alpha: true });
   if (!ctx) return canvas;
 
-  const s = W / 1280;
-  ctx.save();
-  ctx.scale(s, s);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, exportWidth, exportHeight);
+  ctx.setTransform(exportWidth / 1280, 0, 0, exportHeight / 720, 0, 0);
+
   const DW = 1280;
-  const padX = 52;
-  const topY = 40;
+  // Matches preview `px-[4.2%] pt-[3.8%]` scaled from 780px studio stage to 1280x720
+  const padX = DW * 0.042;
+  const padTop = 720 * 0.038;
+  const topY = padTop + 16.4;
 
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
   ctx.shadowBlur = 10;
+  ctx.shadowOffsetX = 0;
   ctx.shadowOffsetY = 2;
 
-  ctx.font = `700 20px ${FONT_DISPLAY}`;
+  // Top-left: `PipVault.` (font-display, text-sm -> 23px, font-bold, tracking-tight -0.025em)
+  const brandSize = 23;
+  const brandTrack = -brandSize * 0.025;
+  ctx.font = `700 ${brandSize}px ${VERSTAPPEN_FONT_DISPLAY}`;
   ctx.fillStyle = '#F6F8F7';
-  const pvW = ctx.measureText('PipVault').width;
-  ctx.fillText('PipVault', padX, topY);
+  const pvW = drawTrackedText(ctx, 'PipVault', padX, topY, brandTrack);
   ctx.fillStyle = '#2DE5A0';
-  ctx.fillText('.', padX + pvW, topY);
-  const dotW = ctx.measureText('.').width;
+  const dotW = drawTrackedText(ctx, '.', padX + pvW + brandTrack, topY, 0);
 
-  const sepX = padX + pvW + dotW + 16;
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
-  ctx.fillRect(sepX, topY - 7, 1, 14);
+  // Hairline divider (`h-3 w-px bg-white/30`, gap-2.5 -> 16.4px)
+  const gap = 16.4;
+  const sepX = padX + pvW + brandTrack + dotW + gap;
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.30)';
+  ctx.fillRect(sepX, topY - 10, 1.5, 20);
 
-  ctx.font = `600 13px ${FONT_DISPLAY}`;
+  // `VER 01` (`font-sans`, text-[10px] -> 16.4px, font-semibold, uppercase, tracking-[0.24em])
+  const tagSize = 16.4;
+  ctx.font = `600 ${tagSize}px ${VERSTAPPEN_FONT_SANS}`;
   ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
-  drawTrackedText(ctx, 'VER 01', sepX + 16, topY + 0.5, 3.2);
+  drawTrackedText(ctx, 'VER 01', sepX + 1.5 + gap, topY + 0.5, tagSize * 0.24);
 
-  ctx.font = `600 13px ${FONT_MONO}`;
+  // Top-right: `{symbol} • {sideLabel}` (`font-mono`, text-[10px] -> 16.4px, font-semibold, tracking-[0.2em])
+  const rightSize = 16.4;
+  const rightTrack = rightSize * 0.2;
+  const bulletMargin = 9.8; // mx-1.5 scaled
+  ctx.font = `600 ${rightSize}px ${VERSTAPPEN_FONT_MONO}`;
+  const symW = measureTrackedText(ctx, data.symbol, rightTrack);
+  const bulletW = ctx.measureText('•').width;
+  const sideW = measureTrackedText(ctx, data.sideLabel, rightTrack);
+  const totalRightW = symW + bulletMargin + bulletW + bulletMargin + sideW;
+  let rx = DW - padX - totalRightW;
+
   ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
-  drawTrackedTextRight(ctx, `${data.symbol}  •  ${data.sideLabel}`, DW - padX, topY + 0.5, 2.4);
+  drawTrackedText(ctx, data.symbol, rx, topY + 0.5, rightTrack);
+  rx += symW + bulletMargin;
+
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+  ctx.fillText('•', rx, topY + 0.5);
+  rx += bulletW + bulletMargin;
+
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
+  drawTrackedText(ctx, data.sideLabel, rx, topY + 0.5, rightTrack);
 
   ctx.shadowColor = 'transparent';
   ctx.shadowBlur = 0;
+  ctx.shadowOffsetX = 0;
   ctx.shadowOffsetY = 0;
-  ctx.restore();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
   return canvas;
 }
 
 /**
  * Pre-bakes the bottom-left floating editorial block (`#E10600` bar, `VERSTAPPEN // P1`,
- * bold Net P&L numeral, and monospace telemetry line) ONCE before playback starts.
+ * Net P&L numeral, and monospace telemetry line) in normalized 1280x720 coordinates on
+ * an explicit transparent canvas matching the live preview 1:1.
  */
 function bakeHeroTextCanvas(
-  W: number,
-  H: number,
+  exportWidth: number,
+  exportHeight: number,
   data: MonolithF1Summary
 ): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext('2d');
+  canvas.width = exportWidth;
+  canvas.height = exportHeight;
+  const ctx = canvas.getContext('2d', { alpha: true });
   if (!ctx) return canvas;
 
-  const s = W / 1280;
-  ctx.save();
-  ctx.scale(s, s);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, exportWidth, exportHeight);
+  ctx.setTransform(exportWidth / 1280, 0, 0, exportHeight / 720, 0, 0);
 
   const DW = 1280;
   const DH = 720;
-  const padX = 52;
-  const baseY = DH - 48;
+  // Matches preview `px-[4.2%] pb-[4.6%]` and `max-w-[76%]`
+  const padX = DW * 0.042;
+  const padBottom = DH * 0.046;
+  const maxBlockW = DW * 0.76;
+  const bottomEdge = DH - padBottom;
 
   ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
   ctx.shadowBlur = 10;
+  ctx.shadowOffsetX = 0;
   ctx.shadowOffsetY = 2;
 
-  const kickerY = baseY - 116;
-  ctx.fillStyle = '#E10600';
-  ctx.fillRect(padX, kickerY - 2, 22, 2.5);
+  // 1. Telemetry line (bottom-most): `mt-2 font-mono text-xs font-medium text-white/[0.88]`
+  const telemetrySize = 19.7;
+  const telemetryLineH = 26.25;
+  const telemetryY = bottomEdge - telemetryLineH * 0.5;
+  const telemetryGap = 13.1; // gap-x-2 scaled
 
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.font = `600 13px ${FONT_DISPLAY}`;
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
-  drawTrackedText(ctx, 'VERSTAPPEN // P1', padX + 34, kickerY, 3.2);
-
-  let pnlSize = 68;
-  while (pnlSize > 44) {
-    ctx.font = `700 ${pnlSize}px ${FONT_DISPLAY}`;
-    if (measureTrackedText(ctx, data.pnlText, -pnlSize * 0.04) <= 680) break;
-    pnlSize -= 4;
-  }
-  ctx.textBaseline = 'alphabetic';
-  ctx.fillStyle = '#FFFFFF';
-  drawTrackedText(ctx, data.pnlText, padX - 2, baseY - 38, -pnlSize * 0.04);
-
-  const lineY = baseY - 4;
   let cx = padX;
-  ctx.font = `500 15.5px ${FONT_MONO}`;
+  let hasDrawnTelemetry = false;
+
+  const drawBullet = () => {
+    cx += telemetryGap;
+    ctx.font = `500 ${telemetrySize}px ${VERSTAPPEN_FONT_MONO}`;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.40)';
+    ctx.fillText('•', cx, telemetryY);
+    cx += ctx.measureText('•').width + telemetryGap;
+  };
 
   if (data.rText) {
+    ctx.font = `600 ${telemetrySize}px ${VERSTAPPEN_FONT_MONO}`;
     ctx.fillStyle = data.rColor;
-    ctx.fillText(data.rText, cx, lineY);
+    ctx.fillText(data.rText, cx, telemetryY);
     cx += ctx.measureText(data.rText).width;
+    hasDrawnTelemetry = true;
   }
 
-  const tailSegments: string[] = [`${data.entryText} → ${data.exitText}`];
-  if (data.riskCompactText) tailSegments.push(data.riskCompactText);
-  if (data.setupText) tailSegments.push(data.setupText);
+  const priceRangeText = `${data.entryText} → ${data.exitText}`;
+  if (hasDrawnTelemetry) drawBullet();
+  ctx.font = `500 ${telemetrySize}px ${VERSTAPPEN_FONT_MONO}`;
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+  ctx.fillText(priceRangeText, cx, telemetryY);
+  cx += ctx.measureText(priceRangeText).width;
+  hasDrawnTelemetry = true;
 
-  tailSegments.forEach((segText, idx) => {
-    if (idx > 0 || data.rText) {
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.42)';
-      ctx.fillText('  •  ', cx, lineY);
-      cx += ctx.measureText('  •  ').width;
-    }
-    const remaining = Math.max(120, DW - padX - 80 - cx);
+  if (data.riskCompactText) {
+    drawBullet();
+    ctx.font = `500 ${telemetrySize}px ${VERSTAPPEN_FONT_MONO}`;
     ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
-    const fitted = fitTextWidth(ctx, segText, remaining);
-    ctx.fillText(fitted, cx, lineY);
-    cx += ctx.measureText(fitted).width;
-  });
+    ctx.fillText(data.riskCompactText, cx, telemetryY);
+    cx += ctx.measureText(data.riskCompactText).width;
+  }
+
+  if (data.setupText) {
+    const remaining = padX + maxBlockW - (cx + telemetryGap * 2 + 12);
+    if (remaining > 60) {
+      drawBullet();
+      ctx.font = `500 ${telemetrySize}px ${VERSTAPPEN_FONT_MONO}`;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+      const fittedSetup = fitTextWidth(ctx, data.setupText, Math.min(328, remaining));
+      ctx.fillText(fittedSetup, cx, telemetryY);
+    }
+  }
+
+  // 2. Net P&L numeral (middle): `font-display font-bold text-white leading-[1.03] md:text-[46px] -0.04em`
+  const pnlMarginBottom = 13.1; // mt-2 on telemetry row
+  const pnlBoxBottom = bottomEdge - telemetryLineH - pnlMarginBottom;
+  let pnlSize = 75.5;
+  while (pnlSize > 44) {
+    ctx.font = `700 ${pnlSize}px ${VERSTAPPEN_FONT_DISPLAY}`;
+    if (measureTrackedText(ctx, data.pnlText, -pnlSize * 0.04) <= maxBlockW) break;
+    pnlSize -= 3;
+  }
+  const pnlLineH = pnlSize * 1.03;
+  const pnlCenterY = pnlBoxBottom - pnlLineH * 0.5;
+  ctx.font = `700 ${pnlSize}px ${VERSTAPPEN_FONT_DISPLAY}`;
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#FFFFFF';
+  drawTrackedText(ctx, data.pnlText, padX - 1.5, pnlCenterY, -pnlSize * 0.04);
+
+  // 3. Kicker row (top of bottom-left block): `w-[22px] h-[2px] #E10600` + `VERSTAPPEN // P1`
+  const kickerMarginBottom = 9.85; // mb-1.5 scaled
+  const kickerLineH = 24.6;
+  const kickerY = pnlBoxBottom - pnlLineH - kickerMarginBottom - kickerLineH * 0.5;
+  const barW = 36; // 22px * 1.641
+  const barH = 3.3; // 2px * 1.641
+  const kickerGap = 16.4; // gap-2.5 scaled
+
+  ctx.fillStyle = '#E10600';
+  ctx.fillRect(padX, kickerY - barH * 0.5, barW, barH);
+
+  const kickerSize = 16.4;
+  ctx.font = `600 ${kickerSize}px ${VERSTAPPEN_FONT_SANS}`;
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+  ctx.textBaseline = 'middle';
+  drawTrackedText(ctx, 'VERSTAPPEN // P1', padX + barW + kickerGap, kickerY, kickerSize * 0.24);
 
   ctx.shadowColor = 'transparent';
   ctx.shadowBlur = 0;
+  ctx.shadowOffsetX = 0;
   ctx.shadowOffsetY = 0;
-  ctx.restore();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
   return canvas;
 }
 
@@ -1810,7 +1929,26 @@ export async function exportVerstappenVideoCertificate(
     await resetVideoToZero(exportVideo, signal);
     if (signal?.aborted) throw new Error('Export cancelled');
 
-    // 2. Pre-bake static overlay & hero title card ONCE before frame 0 (zero ctx.filter)
+    // 2. Ensure exact preview webfonts are loaded, then pre-bake transparent 1280x720 overlays ONCE
+    if (typeof document !== 'undefined' && document.fonts) {
+      try {
+        await Promise.race([
+          Promise.all([
+            document.fonts.load('700 23px "Bricolage Grotesque"'),
+            document.fonts.load('700 76px "Bricolage Grotesque"'),
+            document.fonts.load('600 16px "Manrope"'),
+            document.fonts.load('500 20px "JetBrains Mono"'),
+            document.fonts.load('600 20px "JetBrains Mono"'),
+            document.fonts.ready,
+          ]),
+          new Promise<void>((resolve) => setTimeout(resolve, 1500)),
+        ]);
+      } catch {
+        // continue with available fonts
+      }
+    }
+    if (signal?.aborted) throw new Error('Export cancelled');
+
     const vw = exportVideo.videoWidth || 1920;
     const vh = exportVideo.videoHeight || 1080;
     const { sx, sy, sw, sh } = computeCinemaCropRect(vw, vh, width, height);
@@ -1818,31 +1956,46 @@ export async function exportVerstappenVideoCertificate(
     const staticOverlayCanvas = bakeStaticOverlayCanvas(width, height, data);
     const heroTextCanvas = bakeHeroTextCanvas(width, height, data);
 
-    const progressH = Math.max(1.5, (height / 720) * 1.5);
-    const progressY = height - progressH;
-    const slidePx = Math.round((height / 720) * 14);
+    // Matches preview `translateY(14px)` scaled from 780px stage to 1280x720 (~23px virtual)
+    const slidePx = (23 * height) / 720;
+    const scaleX = width / 1280;
+    const scaleY = height / 720;
+    const progressBarH = 2.5; // matches preview `h-[1.5px]` scaled to 720p virtual coordinates
 
-    // Strictly 4 GPU ops per frame, zero ctx.filter
+    // 1:1 per-frame composite matching live preview brightness, framing, timing, and overlays
     const drawFrame = (t: number) => {
+      // Reset canvas state cleanly every tick so alpha/shadow never bleeds onto the video frame
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.filter = 'none';
+      ctx.shadowColor = 'transparent';
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 0;
+
       ctx.drawImage(exportVideo, sx, sy, sw, sh, 0, 0, width, height);
       ctx.drawImage(staticOverlayCanvas, 0, 0);
 
       if (t >= 3.2) {
-        const alpha = easeOutCubic(clamp01((t - 3.2) / 0.65));
-        if (alpha > 0.002) {
-          ctx.globalAlpha = alpha;
-          ctx.drawImage(heroTextCanvas, 0, Math.round((1 - alpha) * slidePx));
+        const eased = easePreviewEditorialBezier(clamp01((t - 3.2) / 0.65));
+        if (eased > 0.002) {
+          ctx.globalAlpha = eased;
+          ctx.drawImage(heroTextCanvas, 0, (1 - eased) * slidePx);
           ctx.globalAlpha = 1;
         }
       }
 
+      // Draw bottom emerald progress bar in normalized 1280x720 virtual coordinate space
       const prog = clamp01(duration > 0 ? t / duration : 0);
+      ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
       ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
-      ctx.fillRect(0, progressY, width, progressH);
+      ctx.fillRect(0, 720 - progressBarH, 1280, progressBarH);
       if (prog > 0) {
         ctx.fillStyle = '#2DE5A0';
-        ctx.fillRect(0, progressY, width * prog, progressH);
+        ctx.fillRect(0, 720 - progressBarH, 1280 * prog, progressBarH);
       }
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
     };
 
     // Paint Frame 0 immediately onto the visible export canvas
