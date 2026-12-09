@@ -173,10 +173,15 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
       getCachedVerstappenVideoUrl(defaultVerstappenVideoUrl).catch(() => undefined);
     }
 
+    // Do not run preview RAF state updates while exporting video
+    if (isExporting === 'video') {
+      return;
+    }
+
     let rafId = 0;
     const syncClock = () => {
       const vid = previewVideoRef.current;
-      if (vid) {
+      if (vid && !vid.paused) {
         if (Number.isFinite(vid.currentTime)) {
           setVideoTimeSec(vid.currentTime);
         }
@@ -188,7 +193,7 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
     };
     rafId = requestAnimationFrame(syncClock);
     return () => cancelAnimationFrame(rafId);
-  }, [trade, isVerstappenVideoPreset, localVideoUrl, defaultVerstappenVideoUrl]);
+  }, [trade, isVerstappenVideoPreset, localVideoUrl, defaultVerstappenVideoUrl, isExporting]);
 
   // Escape key & body scroll lock while open
   useEffect(() => {
