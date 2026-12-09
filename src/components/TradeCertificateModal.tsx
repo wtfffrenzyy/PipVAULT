@@ -99,7 +99,6 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
   const [avatarFailed, setAvatarFailed] = useState<boolean>(false);
   const [failedPresets, setFailedPresets] = useState<Record<string, boolean>>({});
   const [isExporting, setIsExporting] = useState<'download' | 'copy' | 'share' | 'video' | null>(null);
-  const [videoExportProgress, setVideoExportProgress] = useState<number>(0);
   const [copiedRecently, setCopiedRecently] = useState<boolean>(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [showAdjustments, setShowAdjustments] = useState<boolean>(false);
@@ -115,6 +114,11 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
   const localVideoInputRef = useRef<HTMLInputElement>(null);
   const previewVideoRef = useRef<HTMLVideoElement>(null);
   const videoExportAbortRef = useRef<AbortController | null>(null);
+  const isExportingRef = useRef<'download' | 'copy' | 'share' | 'video' | null>(null);
+  isExportingRef.current = isExporting;
+  const exportProgressTextRef = useRef<HTMLSpanElement>(null);
+  const exportProgressBarRef = useRef<HTMLDivElement>(null);
+  const exportFooterTextRef = useRef<HTMLSpanElement>(null);
   const customImageUrlRef = useRef<string | null>(null);
   customImageUrlRef.current = customImageUrl;
   const localVideoUrlRef = useRef<string | null>(null);
@@ -162,7 +166,6 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
       }
       if (!trade) {
         setIsVideoMuted(true);
-        setVideoExportProgress(0);
         setShowAdjustments(false);
       }
       return;
@@ -369,21 +372,32 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
       return;
     }
 
-    // Pause visible preview video so the device only decodes one video stream during export
     const previewVid = previewVideoRef.current;
-    const shouldResumePreview = Boolean(previewVid && !previewVid.paused);
-    if (previewVid) {
-      try {
-        previewVid.pause();
-      } catch {
-        // ignore
-      }
+    if (!previewVid) {
+      onNotify?.('Video preview is still loading. Please try again in a moment.', 'error');
+      return;
     }
 
     const controller = new AbortController();
     videoExportAbortRef.current = controller;
     setIsExporting('video');
-    setVideoExportProgress(1);
+
+    // Direct DOM-ref progress updates ONLY — zero React re-renders during encoding
+    let lastDomPct = -1;
+    const updateProgressDom = (pct: number) => {
+      const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+      if (clamped === lastDomPct) return;
+      lastDomPct = clamped;
+      if (exportProgressTextRef.current) {
+        exportProgressTextRef.current.textContent = `Exporting... ${clamped}%`;
+      }
+      if (exportProgressBarRef.current) {
+        exportProgressBarRef.current.style.width = `${clamped}%`;
+      }
+      if (exportFooterTextRef.current) {
+        exportFooterTextRef.current.textContent = `Exporting ${clamped}%`;
+      }
+    };
 
     try {
       const result = await exportVerstappenVideoCertificate(
@@ -394,8 +408,9 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
           userEmail,
           hideDollarPnL,
         },
+        previewVid,
         activeVerstappenVideoSrc,
-        (pct) => setVideoExportProgress(pct),
+        updateProgressDom,
         controller.signal
       );
 
@@ -422,11 +437,6 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
         videoExportAbortRef.current = null;
       }
       setIsExporting(null);
-      setVideoExportProgress(0);
-      // Resume visible preview playback cleanly after export finishes or cancels
-      if (shouldResumePreview && previewVideoRef.current) {
-        previewVideoRef.current.play().catch(() => undefined);
-      }
     }
   };
 
@@ -810,6 +820,7 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
                           if (!localVideoUrl) setVideoLoadFailed(true);
                         }}
                         onLoadedData={(e) => {
+                          if (isExportingRef.current === 'video') return;
                           setVideoLoadFailed(false);
                           const d = e.currentTarget.duration;
                           if (Number.isFinite(d) && d > 0.5) setVideoDurationSec(d);
@@ -989,23 +1000,29 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
                       </div>
                     )}
 
-                    {/* Minimal Render Progress Veil */}
+                    {/* Lightweight Non-Blocking Export Progress Indicator (keeps preview <video> fully visible) */}
                     {isExporting === 'video' && (
-                      <div className="absolute inset-0 z-40 bg-[#050707]/80 backdrop-blur-sm flex flex-col items-center justify-center gap-3 px-6">
-                        <Loader2 className="w-6 h-6 text-[#2DE5A0] animate-spin" />
-                        <div className="text-xs font-mono tabular-nums font-medium text-[#F6F8F7] tracking-wide">
-                          Rendering Video Certificate... {videoExportProgress}%
-                        </div>
-                        <div className="w-52 h-[2px] bg-white/[0.14] overflow-hidden">
-                          <div
-                            className="h-full bg-[#2DE5A0] transition-all duration-150"
-                            style={{ width: `${videoExportProgress}%` }}
-                          />
+                      <div className="absolute top-3 left-1/2 -translate-x-1/2 z-40 px-3.5 py-2 rounded-full bg-black/75 border border-white/[0.16] flex items-center gap-2.5 shadow-lg">
+                        <Loader2 className="w-3.5 h-3.5 text-[#2DE5A0] animate-spin shrink-0" />
+                        <div className="flex flex-col gap-1 min-w-[116px]">
+                          <span
+                            ref={exportProgressTextRef}
+                            className="text-[10.5px] font-mono tabular-nums font-medium text-[#F6F8F7] leading-none"
+                          >
+                            Exporting... 0%
+                          </span>
+                          <div className="w-full h-[2px] bg-white/[0.16] overflow-hidden rounded-full">
+                            <div
+                              ref={exportProgressBarRef}
+                              className="h-full bg-[#2DE5A0]"
+                              style={{ width: '0%' }}
+                            />
+                          </div>
                         </div>
                         <button
                           type="button"
                           onClick={handleCancelVideoExport}
-                          className="mt-1 h-7 px-3.5 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.16] text-[11px] font-medium text-[#F6F8F7] transition-colors cursor-pointer"
+                          className="h-6 px-2.5 rounded-full bg-white/[0.10] hover:bg-white/[0.18] border border-white/[0.14] text-[10px] font-medium text-[#F6F8F7] transition-colors cursor-pointer shrink-0"
                         >
                           Cancel
                         </button>
@@ -1487,8 +1504,11 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
                     {isExporting === 'video' ? (
                       <>
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        <span className="font-mono tabular-nums">
-                          Rendering {videoExportProgress}%
+                        <span
+                          ref={exportFooterTextRef}
+                          className="font-mono tabular-nums"
+                        >
+                          Exporting 0%
                         </span>
                       </>
                     ) : (

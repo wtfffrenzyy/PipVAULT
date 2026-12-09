@@ -1,3 +1,4 @@
+import { Muxer, ArrayBufferTarget } from 'mp4-muxer';
 import { Trade } from '../types';
 import { computeTradeRiskAndR, formatRMultiple } from './instruments';
 import {
@@ -806,8 +807,10 @@ export async function renderVerstappenStillCanvas(
 }
 
 // =============================================================================
-// CLIENT-SIDE REAL-TIME VIDEO EXPORTER (~9–10s, Zero Stalls)
-// DOM-mounted 1x1 <video> + Pre-Baked Overlays + Hardware MediaRecorder (Video-Only)
+// CLIENT-SIDE FULL-DURATION VIDEO EXPORTER (0.00s -> ended, Zero Frame Cuts)
+// Uses the ALREADY-VISIBLE preview <video> (zero Chrome 1x1 throttling)
+// Path A: WebCodecs VideoEncoder (Level 3.1+, prefer-hardware) + mp4-muxer
+// Path B: Fixed MediaRecorder (Level 3.1+, NO timeslice, stops on video.onended)
 // =============================================================================
 
 export interface ExportedVideoCertificateResult {
@@ -817,12 +820,19 @@ export interface ExportedVideoCertificateResult {
   extension: 'mp4' | 'webm';
 }
 
+type VideoWithFrameCallback = HTMLVideoElement & {
+  requestVideoFrameCallback?: (
+    callback: (now: number, metadata: { mediaTime?: number }) => void
+  ) => number;
+  cancelVideoFrameCallback?: (handle: number) => void;
+};
+
 const easeOutCubic = (t: number) => {
   const x = clamp01(t);
   return 1 - Math.pow(1 - x, 3);
 };
 
-// Module-level Blob URL cache so /certificates/max-verstappen-f1.mp4 is fetched once
+// Module-level Blob URL cache so /certificates/max-verstappen-f1.mp4 is fetched once into RAM
 const cachedVideoBlobUrls = new Map<string, string>();
 const pendingVideoBlobFetches = new Map<string, Promise<string>>();
 
@@ -875,16 +885,22 @@ export async function getCachedVerstappenVideoUrl(
   });
 }
 
-function getExportProfile(): {
+/**
+ * Strict multiple-of-16 dimensions required by Android/iOS H.264 hardware encoders:
+ * Mobile (<768px): 864x480 (54*16 x 30*16)
+ * Desktop (>=768px): 1280x720 (80*16 x 45*16)
+ */
+function getMod16ExportProfile(): {
   width: number;
   height: number;
   fps: number;
   bitrate: number;
+  isMobile: boolean;
 } {
   const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
   return isMobile
-    ? { width: 854, height: 480, fps: 24, bitrate: 1_800_000 }
-    : { width: 1280, height: 720, fps: 30, bitrate: 3_200_000 };
+    ? { width: 864, height: 480, fps: 30, bitrate: 2_200_000, isMobile: true }
+    : { width: 1280, height: 720, fps: 30, bitrate: 3_800_000, isMobile: false };
 }
 
 /**
@@ -1054,12 +1070,409 @@ export function buildVerstappenVideoFilename(
 }
 
 /**
- * Selects the fastest hardware-supported MIME type, strictly banning VP9 / AV1.
+ * Ensures the ALREADY-VISIBLE preview <video> is backed by the in-memory Blob URL
+ * and has readyState >= 2 with valid finite duration > 1s.
  */
-function pickFastHardwareMimeType(): string {
+async function ensureVisibleVideoLoadedWithBlob(
+  video: HTMLVideoElement,
+  blobUrl: string,
+  signal?: AbortSignal
+): Promise<number> {
+  if (signal?.aborted) throw new Error('Export cancelled');
+
+  const alreadyUsingBlob =
+    video.src === blobUrl || video.currentSrc === blobUrl;
+
+  if (!alreadyUsingBlob || video.readyState < 2 || !Number.isFinite(video.duration) || video.duration <= 1) {
+    await new Promise<void>((resolve, reject) => {
+      let settled = false;
+      const cleanup = () => {
+        video.removeEventListener('loadeddata', onReady);
+        video.removeEventListener('canplay', onReady);
+        video.removeEventListener('loadedmetadata', onReady);
+        video.removeEventListener('error', onError);
+        signal?.removeEventListener('abort', onAbort);
+      };
+      const isReady = () =>
+        video.readyState >= 2 && Number.isFinite(video.duration) && video.duration > 1;
+      const onReady = () => {
+        if (settled || !isReady()) return;
+        settled = true;
+        cleanup();
+        resolve();
+      };
+      const onError = () => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(new Error('Could not load F1 video clip for export.'));
+      };
+      const onAbort = () => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(new Error('Export cancelled'));
+      };
+
+      signal?.addEventListener('abort', onAbort, { once: true });
+      video.addEventListener('loadeddata', onReady);
+      video.addEventListener('canplay', onReady);
+      video.addEventListener('loadedmetadata', onReady);
+      video.addEventListener('error', onError);
+
+      if (!alreadyUsingBlob) {
+        video.src = blobUrl;
+        video.load();
+      } else if (isReady()) {
+        onReady();
+      }
+    });
+  }
+
+  if (!Number.isFinite(video.duration) || video.duration <= 1) {
+    throw new Error('Video duration could not be verified. Please wait a moment and try again.');
+  }
+
+  return video.duration;
+}
+
+/**
+ * Cleanly resets the visible preview <video> to 0.00s and explicitly awaits `seeked`
+ * (skipping the wait ONLY if `video.currentTime === 0` already).
+ */
+async function resetVideoToZero(
+  video: HTMLVideoElement,
+  signal?: AbortSignal
+): Promise<void> {
+  if (signal?.aborted) throw new Error('Export cancelled');
+  if (video.currentTime === 0 && video.readyState >= 2) return;
+
+  await new Promise<void>((resolve, reject) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      video.removeEventListener('seeked', onSeeked);
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    };
+    const onSeeked = () => finish();
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      video.removeEventListener('seeked', onSeeked);
+      reject(new Error('Export cancelled'));
+    };
+    const timer = setTimeout(() => finish(), 1500);
+    video.addEventListener('seeked', onSeeked, { once: true });
+    signal?.addEventListener('abort', onAbort, { once: true });
+    video.currentTime = 0;
+  });
+}
+
+// --- Path A: WebCodecs VideoEncoder (Level 3.1+) + mp4-muxer ---
+
+interface WebCodecsVideoConfigLike {
+  codec: string;
+  width: number;
+  height: number;
+  bitrate: number;
+  framerate: number;
+  hardwareAcceleration?: 'prefer-hardware' | 'no-preference' | 'prefer-software';
+}
+
+interface WebCodecsVideoEncoderLike {
+  readonly state: string;
+  readonly encodeQueueSize: number;
+  configure: (config: WebCodecsVideoConfigLike) => void;
+  encode: (frame: unknown, options?: { keyFrame?: boolean }) => void;
+  flush: () => Promise<void>;
+  close: () => void;
+}
+
+interface WebCodecsVideoEncoderCtor {
+  new (init: {
+    output: (chunk: unknown, metadata?: unknown) => void;
+    error: (err: unknown) => void;
+  }): WebCodecsVideoEncoderLike;
+  isConfigSupported: (
+    config: WebCodecsVideoConfigLike
+  ) => Promise<{ supported?: boolean; config?: WebCodecsVideoConfigLike }>;
+}
+
+interface WebCodecsVideoFrameCtor {
+  new (
+    image: CanvasImageSource,
+    init: { timestamp: number; duration?: number }
+  ): { close: () => void };
+}
+
+function getWebCodecsVideoCtors(): {
+  VideoEncoderCtor?: WebCodecsVideoEncoderCtor;
+  VideoFrameCtor?: WebCodecsVideoFrameCtor;
+} {
+  if (typeof window === 'undefined') return {};
+  const win = window as unknown as Record<string, unknown>;
+  return {
+    VideoEncoderCtor:
+      'VideoEncoder' in window
+        ? (win.VideoEncoder as WebCodecsVideoEncoderCtor | undefined)
+        : undefined,
+    VideoFrameCtor:
+      'VideoFrame' in window
+        ? (win.VideoFrame as WebCodecsVideoFrameCtor | undefined)
+        : undefined,
+  };
+}
+
+async function resolveMod16WebCodecsConfig(
+  width: number,
+  height: number,
+  bitrate: number,
+  fps: number
+): Promise<WebCodecsVideoConfigLike | null> {
+  const { VideoEncoderCtor, VideoFrameCtor } = getWebCodecsVideoCtors();
+  if (!VideoEncoderCtor || !VideoFrameCtor) return null;
+
+  // Strict H.264 Level 3.1 codecs (Main -> High -> Baseline)
+  const codecs = ['avc1.4D401F', 'avc1.64001F', 'avc1.42001F'];
+  for (const codec of codecs) {
+    const cfg: WebCodecsVideoConfigLike = {
+      codec,
+      width,
+      height,
+      bitrate,
+      framerate: fps,
+      hardwareAcceleration: 'prefer-hardware',
+    };
+    try {
+      const res = await VideoEncoderCtor.isConfigSupported(cfg);
+      if (res?.supported) {
+        return { ...(res.config || cfg), hardwareAcceleration: 'prefer-hardware' };
+      }
+    } catch {
+      // try next Level 3.1 profile
+    }
+  }
+  return null;
+}
+
+async function runPathAWebCodecsExport(
+  video: VideoWithFrameCallback,
+  canvas: HTMLCanvasElement,
+  drawFrame: (t: number) => void,
+  duration: number,
+  width: number,
+  height: number,
+  fps: number,
+  config: WebCodecsVideoConfigLike,
+  trade: Trade,
+  onProgress?: (pct: number) => void,
+  signal?: AbortSignal
+): Promise<ExportedVideoCertificateResult> {
+  const { VideoEncoderCtor, VideoFrameCtor } = getWebCodecsVideoCtors();
+  if (!VideoEncoderCtor || !VideoFrameCtor) {
+    throw new Error('WebCodecs unavailable');
+  }
+
+  const target = new ArrayBufferTarget();
+  const muxer = new Muxer({
+    target,
+    video: { codec: 'avc', width, height },
+    fastStart: 'in-memory',
+    firstTimestampBehavior: 'offset',
+  });
+
+  type MuxerVideoChunkArg = Parameters<typeof muxer.addVideoChunk>[0];
+  type MuxerVideoMetaArg = Parameters<typeof muxer.addVideoChunk>[1];
+
+  let encoderError: Error | null = null;
+  const encoder = new VideoEncoderCtor({
+    output: (chunk, meta) => {
+      muxer.addVideoChunk(chunk as MuxerVideoChunkArg, meta as MuxerVideoMetaArg);
+    },
+    error: (err) => {
+      encoderError = err instanceof Error ? err : new Error(String(err));
+    },
+  });
+  encoder.configure(config);
+
+  const frameDurationUs = Math.round(1_000_000 / fps);
+  const useRvfc = typeof video.requestVideoFrameCallback === 'function';
+
+  let rafId = 0;
+  let rvfcId = 0;
+  let safetyTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const stopLoops = () => {
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+    if (rvfcId && typeof video.cancelVideoFrameCallback === 'function') {
+      try {
+        video.cancelVideoFrameCallback(rvfcId);
+      } catch {
+        // ignore
+      }
+      rvfcId = 0;
+    }
+    if (safetyTimer) {
+      clearTimeout(safetyTimer);
+      safetyTimer = null;
+    }
+    video.onended = null;
+  };
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      let done = false;
+      let frameIndex = 0;
+      let lastTimestampUs = -1;
+
+      const finish = () => {
+        if (done) return;
+        done = true;
+        stopLoops();
+        signal?.removeEventListener('abort', onAbort);
+        resolve();
+      };
+
+      const fail = (err: Error) => {
+        if (done) return;
+        done = true;
+        stopLoops();
+        signal?.removeEventListener('abort', onAbort);
+        try {
+          video.pause();
+        } catch {
+          // ignore
+        }
+        reject(err);
+      };
+
+      const onAbort = () => fail(new Error('Export cancelled'));
+      if (signal?.aborted) {
+        onAbort();
+        return;
+      }
+      signal?.addEventListener('abort', onAbort, { once: true });
+
+      const captureAndEncode = (tSec: number) => {
+        if (encoderError) {
+          fail(encoderError);
+          return false;
+        }
+        drawFrame(tSec);
+
+        const rawTsUs = Math.round(tSec * 1_000_000);
+        const timestampUs =
+          lastTimestampUs < 0
+            ? Math.max(0, rawTsUs)
+            : Math.max(lastTimestampUs + 1000, rawTsUs);
+        lastTimestampUs = timestampUs;
+
+        if (encoder.state === 'configured' && encoder.encodeQueueSize < 16) {
+          const frame = new VideoFrameCtor(canvas, {
+            timestamp: timestampUs,
+            duration: frameDurationUs,
+          });
+          try {
+            encoder.encode(frame, { keyFrame: frameIndex % fps === 0 });
+            frameIndex += 1;
+          } finally {
+            frame.close();
+          }
+        }
+
+        const pct = Math.min(99, Math.max(1, Math.round((tSec / duration) * 100)));
+        onProgress?.(pct);
+        return true;
+      };
+
+      // Stop ONLY on video.onended (plus generous (duration + 4)s fallback safety timeout)
+      video.onended = () => {
+        if (!done) {
+          captureAndEncode(duration);
+          finish();
+        }
+      };
+      safetyTimer = setTimeout(() => {
+        if (!done) {
+          captureAndEncode(duration);
+          finish();
+        }
+      }, Math.ceil((duration + 4) * 1000));
+
+      const onRvfc = (_now: number, meta: { mediaTime?: number }) => {
+        if (done) return;
+        const t =
+          typeof meta?.mediaTime === 'number' && Number.isFinite(meta.mediaTime)
+            ? meta.mediaTime
+            : video.currentTime || 0;
+        if (!captureAndEncode(t)) return;
+        if (!video.ended) {
+          rvfcId = video.requestVideoFrameCallback!(onRvfc);
+        }
+      };
+
+      const onRaf = () => {
+        if (done) return;
+        const t = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+        if (!captureAndEncode(t)) return;
+        if (!video.ended) {
+          rafId = requestAnimationFrame(onRaf);
+        }
+      };
+
+      if (useRvfc) {
+        rvfcId = video.requestVideoFrameCallback!(onRvfc);
+      } else {
+        rafId = requestAnimationFrame(onRaf);
+      }
+
+      video.play().catch(() => {
+        fail(new Error('Unable to start video playback for export.'));
+      });
+    });
+
+    if (signal?.aborted) throw new Error('Export cancelled');
+    if (encoderError) throw encoderError;
+
+    await encoder.flush();
+    if (encoderError) throw encoderError;
+    encoder.close();
+
+    muxer.finalize();
+    const blob = new Blob([target.buffer], { type: 'video/mp4' });
+    const filename = buildVerstappenVideoFilename(trade, 'mp4');
+    onProgress?.(100);
+
+    return {
+      blob,
+      filename,
+      mimeType: 'video/mp4',
+      extension: 'mp4',
+    };
+  } finally {
+    stopLoops();
+    try {
+      if (encoder.state !== 'closed') encoder.close();
+    } catch {
+      // ignore
+    }
+  }
+}
+
+// --- Path B: Fixed MediaRecorder (Level 3.1+ MIME, NO timeslice, stops on video.onended) ---
+
+function pickValidLevel31MediaRecorderMime(): string {
   if (typeof MediaRecorder === 'undefined') return '';
   const candidates = [
-    'video/mp4;codecs=avc1.42E01E',
+    'video/mp4;codecs=avc1.4D401F',
+    'video/mp4;codecs=avc1.64001F',
     'video/mp4',
     'video/webm;codecs=vp8',
     'video/webm',
@@ -1070,256 +1483,79 @@ function pickFastHardwareMimeType(): string {
         return mime;
       }
     } catch {
-      // try next
+      // continue
     }
   }
   return '';
 }
 
-/**
- * Creates a DOM-mounted 1x1 viewport-visible export <video> (prevents Chrome decoder throttling)
- * and resolves once readyState >= 2 (loadeddata / canplay).
- */
-async function mountAndLoadExportVideo(
-  src: string,
-  signal?: AbortSignal
-): Promise<{ video: HTMLVideoElement; remove: () => void }> {
-  const video = document.createElement('video');
-  video.muted = true;
-  video.playsInline = true;
-  video.setAttribute('playsinline', '');
-  video.setAttribute('webkit-playsinline', '');
-  video.loop = false;
-  video.preload = 'auto';
-  video.crossOrigin = 'anonymous';
-  video.style.cssText =
-    'position: fixed; top: 0; left: 0; width: 1px; height: 1px; opacity: 0.001; pointer-events: none; z-index: -1;';
-  document.body.appendChild(video);
-
-  const remove = () => {
-    video.onloadeddata = null;
-    video.oncanplay = null;
-    video.onerror = null;
-    video.onended = null;
-    try {
-      video.pause();
-    } catch {
-      // ignore
-    }
-    video.removeAttribute('src');
-    try {
-      video.load();
-    } catch {
-      // ignore
-    }
-    if (video.parentNode) {
-      video.parentNode.removeChild(video);
-    }
-  };
-
-  try {
-    await new Promise<void>((resolve, reject) => {
-      if (signal?.aborted) {
-        reject(new Error('Export cancelled'));
-        return;
-      }
-
-      let settled = false;
-      const cleanupListeners = () => {
-        video.onloadeddata = null;
-        video.oncanplay = null;
-        video.onerror = null;
-        signal?.removeEventListener('abort', onAbort);
-      };
-
-      const onReady = () => {
-        if (settled || video.readyState < 2) return;
-        settled = true;
-        cleanupListeners();
-        resolve();
-      };
-
-      const onError = () => {
-        if (settled) return;
-        settled = true;
-        cleanupListeners();
-        reject(new Error('Could not load F1 video clip for export.'));
-      };
-
-      const onAbort = () => {
-        if (settled) return;
-        settled = true;
-        cleanupListeners();
-        reject(new Error('Export cancelled'));
-      };
-
-      signal?.addEventListener('abort', onAbort, { once: true });
-      video.onloadeddata = onReady;
-      video.oncanplay = onReady;
-      video.onerror = onError;
-      video.src = src;
-      video.load();
-
-      if (video.readyState >= 2) {
-        onReady();
-      }
-    });
-
-    return { video, remove };
-  } catch (err) {
-    remove();
-    throw err;
-  }
-}
-
-export async function exportVerstappenVideoCertificate(
-  options: F1StaticRenderOptions,
-  videoSrc: string,
+async function runPathBMediaRecorderExport(
+  video: VideoWithFrameCallback,
+  canvas: HTMLCanvasElement & { captureStream?: (frameRate?: number) => MediaStream },
+  drawFrame: (t: number) => void,
+  duration: number,
+  fps: number,
+  bitrate: number,
+  trade: Trade,
   onProgress?: (pct: number) => void,
   signal?: AbortSignal
 ): Promise<ExportedVideoCertificateResult> {
-  if (typeof MediaRecorder === 'undefined') {
+  if (typeof MediaRecorder === 'undefined' || typeof canvas.captureStream !== 'function') {
     throw new Error('Video recording is not supported in this browser. Use Save Still instead.');
   }
 
-  if (typeof document !== 'undefined' && document.fonts?.ready) {
-    try {
-      await document.fonts.ready;
-    } catch {
-      // continue
-    }
+  const stream = canvas.captureStream(fps);
+  const chosenMime = pickValidLevel31MediaRecorderMime();
+  const opts: MediaRecorderOptions = { videoBitsPerSecond: bitrate };
+  if (chosenMime) opts.mimeType = chosenMime;
+
+  let recorder: MediaRecorder;
+  try {
+    recorder = new MediaRecorder(stream, opts);
+  } catch {
+    recorder = new MediaRecorder(stream);
   }
 
-  const data = computeMonolithF1Summary(
-    options.trade,
-    options.accountBalance,
-    options.userName,
-    options.userEmail,
-    options.hideDollarPnL
-  );
+  const chunks: BlobPart[] = [];
+  recorder.ondataavailable = (ev) => {
+    if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+  };
 
-  onProgress?.(1);
-
-  // 1. Resolve cached Blob URL once (0ms buffering on export)
-  const cachedSrc = await getCachedVerstappenVideoUrl(videoSrc, signal);
-  if (signal?.aborted) throw new Error('Export cancelled');
-
-  // 2. Mount 1x1 viewport export <video> and wait for readyState >= 2
-  const { video: exportVideo, remove: removeExportVideo } = await mountAndLoadExportVideo(
-    cachedSrc,
-    signal
-  );
-
-  let stream: MediaStream | null = null;
+  const useRvfc = typeof video.requestVideoFrameCallback === 'function';
   let rafId = 0;
+  let rvfcId = 0;
   let safetyTimer: ReturnType<typeof setTimeout> | null = null;
 
+  const stopLoops = () => {
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+    if (rvfcId && typeof video.cancelVideoFrameCallback === 'function') {
+      try {
+        video.cancelVideoFrameCallback(rvfcId);
+      } catch {
+        // ignore
+      }
+      rvfcId = 0;
+    }
+    if (safetyTimer) {
+      clearTimeout(safetyTimer);
+      safetyTimer = null;
+    }
+    video.onended = null;
+  };
+
   try {
-    const duration =
-      Number.isFinite(exportVideo.duration) && exportVideo.duration > 0.5
-        ? Math.min(exportVideo.duration, 20)
-        : F1_DEFAULT_DURATION_SEC;
-
-    exportVideo.currentTime = 0;
-
-    // 3. Configure mobile-safe resolution & hardware-friendly FPS/bitrate
-    const { width, height, fps, bitrate } = getExportProfile();
-    const canvas = document.createElement('canvas') as HTMLCanvasElement & {
-      captureStream?: (frameRate?: number) => MediaStream;
-    };
-    canvas.width = width;
-    canvas.height = height;
-
-    const ctx = canvas.getContext('2d', { alpha: false });
-    if (!ctx || typeof canvas.captureStream !== 'function') {
-      throw new Error('Canvas video capture is unavailable in this browser.');
-    }
-
-    // 4. Pre-compute exact 0.11 / 0.01 / 0.88 / 0.89 cinema crop & pre-bake static canvases ONCE
-    const vw = exportVideo.videoWidth || 1920;
-    const vh = exportVideo.videoHeight || 1080;
-    const { sx, sy, sw, sh } = computeCinemaCropRect(vw, vh, width, height);
-
-    const staticOverlayCanvas = bakeStaticOverlayCanvas(width, height, data);
-    const heroTextCanvas = bakeHeroTextCanvas(width, height, data);
-
-    const progressH = 1.5;
-    const progressY = height - progressH;
-    const slidePx = 14;
-
-    // Strictly 4 GPU canvas operations per frame, zero ctx.filter
-    const drawFrame = (t: number) => {
-      ctx.drawImage(exportVideo, sx, sy, sw, sh, 0, 0, width, height);
-      ctx.drawImage(staticOverlayCanvas, 0, 0);
-
-      if (t >= 3.2) {
-        const alpha = easeOutCubic(clamp01((t - 3.2) / 0.65));
-        if (alpha > 0.002) {
-          ctx.globalAlpha = alpha;
-          ctx.drawImage(heroTextCanvas, 0, Math.round((1 - alpha) * slidePx));
-          ctx.globalAlpha = 1;
-        }
-      }
-
-      const prog = clamp01(duration > 0 ? t / duration : 0);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
-      ctx.fillRect(0, progressY, width, progressH);
-      if (prog > 0) {
-        ctx.fillStyle = '#2DE5A0';
-        ctx.fillRect(0, progressY, width * prog, progressH);
-      }
-    };
-
-    // Paint Frame 0 immediately before recording begins
-    ctx.fillStyle = '#050707';
-    ctx.fillRect(0, 0, width, height);
-    drawFrame(0);
-
-    // 5. Video-only captureStream(fps) — zero AudioContext / MediaElementAudioSourceNode
-    stream = canvas.captureStream(fps);
-    const chosenMime = pickFastHardwareMimeType();
-    const recorderOpts: MediaRecorderOptions = { videoBitsPerSecond: bitrate };
-    if (chosenMime) recorderOpts.mimeType = chosenMime;
-
-    let recorder: MediaRecorder;
-    try {
-      recorder = new MediaRecorder(stream, recorderOpts);
-    } catch {
-      recorder = new MediaRecorder(stream);
-    }
-
-    const chunks: BlobPart[] = [];
-    recorder.ondataavailable = (ev) => {
-      if (ev.data && ev.data.size > 0) chunks.push(ev.data);
-    };
-
-    // 6. Start timesliced recording + play video + throttled rAF draw loop
-    const blobResult = await new Promise<ExportedVideoCertificateResult>((resolve, reject) => {
-      let stopped = false;
+    return await new Promise<ExportedVideoCertificateResult>((resolve, reject) => {
+      let stopRequested = false;
       let settled = false;
 
-      const stopLoopAndTimer = () => {
-        if (rafId) {
-          cancelAnimationFrame(rafId);
-          rafId = 0;
-        }
-        if (safetyTimer) {
-          clearTimeout(safetyTimer);
-          safetyTimer = null;
-        }
-        exportVideo.onended = null;
-      };
-
       const finish = () => {
-        if (stopped || settled) return;
-        stopped = true;
-        stopLoopAndTimer();
+        if (stopRequested || settled) return;
+        stopRequested = true;
+        stopLoops();
         drawFrame(duration);
-        try {
-          exportVideo.pause();
-        } catch {
-          // ignore
-        }
         onProgress?.(99);
         try {
           if (recorder.state !== 'inactive') {
@@ -1337,10 +1573,10 @@ export async function exportVerstappenVideoCertificate(
       const onAbort = () => {
         if (settled) return;
         settled = true;
-        stopped = true;
-        stopLoopAndTimer();
+        stopRequested = true;
+        stopLoops();
         try {
-          exportVideo.pause();
+          video.pause();
         } catch {
           // ignore
         }
@@ -1361,7 +1597,7 @@ export async function exportVerstappenVideoCertificate(
       recorder.onerror = () => {
         if (settled) return;
         settled = true;
-        stopLoopAndTimer();
+        stopLoops();
         signal?.removeEventListener('abort', onAbort);
         reject(new Error('Video recorder failed during export.'));
       };
@@ -1369,13 +1605,12 @@ export async function exportVerstappenVideoCertificate(
       recorder.onstop = () => {
         if (settled) return;
         settled = true;
-        stopLoopAndTimer();
+        stopLoops();
         signal?.removeEventListener('abort', onAbort);
-
         const finalMime = recorder.mimeType || chosenMime || 'video/webm';
         const extension: 'mp4' | 'webm' = finalMime.includes('mp4') ? 'mp4' : 'webm';
         const blob = new Blob(chunks, { type: finalMime });
-        const filename = buildVerstappenVideoFilename(options.trade, extension);
+        const filename = buildVerstappenVideoFilename(trade, extension);
         onProgress?.(100);
         resolve({
           blob,
@@ -1385,78 +1620,225 @@ export async function exportVerstappenVideoCertificate(
         });
       };
 
-      exportVideo.onended = () => finish();
-      safetyTimer = setTimeout(() => finish(), Math.ceil((duration + 1.5) * 1000));
+      // Stop ONLY on video.onended (plus generous (duration + 4)s fallback safety timeout)
+      video.onended = () => finish();
+      safetyTimer = setTimeout(() => finish(), Math.ceil((duration + 4) * 1000));
 
-      let lastProgressMs = 0;
-      let lastReportedPct = 1;
-
-      const tick = (now: number) => {
-        if (settled || stopped) return;
-
-        const t = Number.isFinite(exportVideo.currentTime) ? exportVideo.currentTime : 0;
+      const onRvfc = (_now: number, meta: { mediaTime?: number }) => {
+        if (settled || stopRequested) return;
+        const t =
+          typeof meta?.mediaTime === 'number' && Number.isFinite(meta.mediaTime)
+            ? meta.mediaTime
+            : video.currentTime || 0;
         drawFrame(t);
-
-        const pct = Math.min(99, Math.max(1, Math.round((t / duration) * 100)));
-        if (now - lastProgressMs >= 250 || pct - lastReportedPct >= 3) {
-          if (pct !== lastReportedPct) {
-            lastProgressMs = now;
-            lastReportedPct = pct;
-            onProgress?.(pct);
-          }
+        onProgress?.(Math.min(99, Math.max(1, Math.round((t / duration) * 100))));
+        if (!video.ended) {
+          rvfcId = video.requestVideoFrameCallback!(onRvfc);
         }
-
-        if (exportVideo.ended || t >= duration - 0.04) {
-          finish();
-          return;
-        }
-
-        rafId = requestAnimationFrame(tick);
       };
 
-      recorder.start(250);
-      exportVideo
-        .play()
-        .then(() => {
-          if (!settled && !stopped) {
-            rafId = requestAnimationFrame(tick);
-          }
-        })
-        .catch(() => {
-          if (!settled) {
-            settled = true;
-            stopped = true;
-            stopLoopAndTimer();
-            signal?.removeEventListener('abort', onAbort);
-            try {
-              if (recorder.state !== 'inactive') recorder.stop();
-            } catch {
-              // ignore
-            }
-            reject(new Error('Unable to start video playback for export.'));
-          }
-        });
-    });
+      const onRaf = () => {
+        if (settled || stopRequested) return;
+        const t = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+        drawFrame(t);
+        onProgress?.(Math.min(99, Math.max(1, Math.round((t / duration) * 100))));
+        if (!video.ended) {
+          rafId = requestAnimationFrame(onRaf);
+        }
+      };
 
-    return blobResult;
+      // Start recorder with NO timeslice argument to avoid mobile Chrome MP4 truncation
+      recorder.start();
+
+      if (useRvfc) {
+        rvfcId = video.requestVideoFrameCallback!(onRvfc);
+      } else {
+        rafId = requestAnimationFrame(onRaf);
+      }
+
+      video.play().catch(() => {
+        if (!settled) {
+          settled = true;
+          stopRequested = true;
+          stopLoops();
+          signal?.removeEventListener('abort', onAbort);
+          try {
+            if (recorder.state !== 'inactive') recorder.stop();
+          } catch {
+            // ignore
+          }
+          reject(new Error('Unable to start video playback for export.'));
+        }
+      });
+    });
   } finally {
-    if (rafId) {
-      cancelAnimationFrame(rafId);
-      rafId = 0;
+    stopLoops();
+    stream.getTracks().forEach((t) => {
+      try {
+        t.stop();
+      } catch {
+        // ignore
+      }
+    });
+  }
+}
+
+export async function exportVerstappenVideoCertificate(
+  options: F1StaticRenderOptions,
+  previewVideo: HTMLVideoElement,
+  videoSrc: string,
+  onProgress?: (pct: number) => void,
+  signal?: AbortSignal
+): Promise<ExportedVideoCertificateResult> {
+  if (typeof document !== 'undefined' && document.fonts?.ready) {
+    try {
+      await document.fonts.ready;
+    } catch {
+      // continue
     }
-    if (safetyTimer) {
-      clearTimeout(safetyTimer);
-      safetyTimer = null;
+  }
+
+  const data = computeMonolithF1Summary(
+    options.trade,
+    options.accountBalance,
+    options.userName,
+    options.userEmail,
+    options.hideDollarPnL
+  );
+
+  onProgress?.(0);
+
+  // Save visible preview <video> state so we restore looping cleanly in finally
+  const prevLoop = previewVideo.loop;
+  const prevMuted = previewVideo.muted;
+  const prevPlaybackRate = previewVideo.playbackRate;
+
+  try {
+    // 1. Pause visible preview, prepare for deterministic 0.00s -> ended pass
+    try {
+      previewVideo.pause();
+    } catch {
+      // ignore
     }
-    if (stream) {
-      stream.getTracks().forEach((t) => {
+    previewVideo.loop = false;
+    previewVideo.muted = true;
+    previewVideo.playbackRate = 1;
+
+    // 2. Ensure full in-memory Blob URL is loaded onto the ALREADY-VISIBLE preview <video>
+    const cachedBlobUrl = await getCachedVerstappenVideoUrl(videoSrc, signal);
+    const duration = await ensureVisibleVideoLoadedWithBlob(
+      previewVideo,
+      cachedBlobUrl,
+      signal
+    );
+
+    // 3. Seek cleanly back to 0.00s and explicitly await `seeked`
+    await resetVideoToZero(previewVideo, signal);
+    if (signal?.aborted) throw new Error('Export cancelled');
+
+    // 4. Prepare strict multiple-of-16 export canvas & pre-baked static overlays ONCE
+    const { width, height, fps, bitrate } = getMod16ExportProfile();
+    const canvas = document.createElement('canvas') as HTMLCanvasElement & {
+      captureStream?: (frameRate?: number) => MediaStream;
+    };
+    canvas.width = width;
+    canvas.height = height;
+
+    const ctx = canvas.getContext('2d', { alpha: false });
+    if (!ctx) throw new Error('Canvas 2D context unavailable.');
+
+    const vw = previewVideo.videoWidth || 1920;
+    const vh = previewVideo.videoHeight || 1080;
+    const { sx, sy, sw, sh } = computeCinemaCropRect(vw, vh, width, height);
+
+    const staticOverlayCanvas = bakeStaticOverlayCanvas(width, height, data);
+    const heroTextCanvas = bakeHeroTextCanvas(width, height, data);
+
+    const progressH = Math.max(1.5, (height / 720) * 1.5);
+    const progressY = height - progressH;
+    const slidePx = Math.round((height / 720) * 14);
+
+    // Strictly 4 GPU ops per frame, zero ctx.filter
+    const drawFrame = (t: number) => {
+      ctx.drawImage(previewVideo, sx, sy, sw, sh, 0, 0, width, height);
+      ctx.drawImage(staticOverlayCanvas, 0, 0);
+
+      if (t >= 3.2) {
+        const alpha = easeOutCubic(clamp01((t - 3.2) / 0.65));
+        if (alpha > 0.002) {
+          ctx.globalAlpha = alpha;
+          ctx.drawImage(heroTextCanvas, 0, Math.round((1 - alpha) * slidePx));
+          ctx.globalAlpha = 1;
+        }
+      }
+
+      const prog = clamp01(duration > 0 ? t / duration : 0);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+      ctx.fillRect(0, progressY, width, progressH);
+      if (prog > 0) {
+        ctx.fillStyle = '#2DE5A0';
+        ctx.fillRect(0, progressY, width * prog, progressH);
+      }
+    };
+
+    // Paint Frame 0 before starting encoder/recorder
+    ctx.fillStyle = '#050707';
+    ctx.fillRect(0, 0, width, height);
+    drawFrame(0);
+
+    const videoWithRvfc = previewVideo as VideoWithFrameCallback;
+
+    // 5. Path A (Primary): WebCodecs VideoEncoder (Level 3.1+) + mp4-muxer
+    const webCodecsConfig = await resolveMod16WebCodecsConfig(width, height, bitrate, fps);
+    if (webCodecsConfig) {
+      try {
+        return await runPathAWebCodecsExport(
+          videoWithRvfc,
+          canvas,
+          drawFrame,
+          duration,
+          width,
+          height,
+          fps,
+          webCodecsConfig,
+          options.trade,
+          onProgress,
+          signal
+        );
+      } catch (err: unknown) {
+        if (err instanceof Error && err.message === 'Export cancelled') {
+          throw err;
+        }
+        // Reset cleanly back to 0.00s before falling back to Path B
         try {
-          t.stop();
+          previewVideo.pause();
         } catch {
           // ignore
         }
-      });
+        await resetVideoToZero(previewVideo, signal);
+        drawFrame(0);
+      }
     }
-    removeExportVideo();
+
+    // 6. Path B (Fallback): Fixed MediaRecorder (Level 3.1+, NO timeslice, stops on onended)
+    return await runPathBMediaRecorderExport(
+      videoWithRvfc,
+      canvas,
+      drawFrame,
+      duration,
+      fps,
+      bitrate,
+      options.trade,
+      onProgress,
+      signal
+    );
+  } finally {
+    previewVideo.onended = null;
+    previewVideo.loop = prevLoop;
+    previewVideo.muted = prevMuted;
+    previewVideo.playbackRate = prevPlaybackRate || 1;
+    if (previewVideo.isConnected) {
+      previewVideo.play().catch(() => undefined);
+    }
   }
 }
