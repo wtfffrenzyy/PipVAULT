@@ -45,6 +45,7 @@ import {
   F1_CINEMA_VIDEO_TRANSFORM,
   F1_CINEMA_VIDEO_FILTER,
   computeMonolithF1Summary,
+  getCachedVerstappenVideoUrl,
   exportVerstappenVideoCertificate,
 } from '../utils/f1CertificateRenderer';
 
@@ -167,6 +168,11 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
       return;
     }
 
+    // Silently pre-warm module-level Blob URL cache so clicking Export Video starts with zero network wait
+    if (!localVideoUrl) {
+      getCachedVerstappenVideoUrl(defaultVerstappenVideoUrl).catch(() => undefined);
+    }
+
     let rafId = 0;
     const syncClock = () => {
       const vid = previewVideoRef.current;
@@ -182,7 +188,7 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
     };
     rafId = requestAnimationFrame(syncClock);
     return () => cancelAnimationFrame(rafId);
-  }, [trade, isVerstappenVideoPreset]);
+  }, [trade, isVerstappenVideoPreset, localVideoUrl, defaultVerstappenVideoUrl]);
 
   // Escape key & body scroll lock while open
   useEffect(() => {
@@ -344,6 +350,13 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
     }
   };
 
+  const handleCancelVideoExport = useCallback(() => {
+    if (videoExportAbortRef.current) {
+      videoExportAbortRef.current.abort();
+      videoExportAbortRef.current = null;
+    }
+  }, []);
+
   const handleExportVideo = async () => {
     if (!trade || isExporting || !isVerstappenVideoPreset) return;
     if (videoLoadFailed && !localVideoUrl) {
@@ -351,10 +364,21 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
       return;
     }
 
+    // Pause visible preview video so the device only decodes one video stream during export
+    const previewVid = previewVideoRef.current;
+    const shouldResumePreview = Boolean(previewVid && !previewVid.paused);
+    if (previewVid) {
+      try {
+        previewVid.pause();
+      } catch {
+        // ignore
+      }
+    }
+
     const controller = new AbortController();
     videoExportAbortRef.current = controller;
     setIsExporting('video');
-    setVideoExportProgress(2);
+    setVideoExportProgress(1);
 
     try {
       const result = await exportVerstappenVideoCertificate(
@@ -394,6 +418,10 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
       }
       setIsExporting(null);
       setVideoExportProgress(0);
+      // Resume visible preview playback cleanly after export finishes or cancels
+      if (shouldResumePreview && previewVideoRef.current) {
+        previewVideoRef.current.play().catch(() => undefined);
+      }
     }
   };
 
@@ -969,6 +997,13 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
                             style={{ width: `${videoExportProgress}%` }}
                           />
                         </div>
+                        <button
+                          type="button"
+                          onClick={handleCancelVideoExport}
+                          className="mt-1 h-7 px-3.5 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.16] text-[11px] font-medium text-[#F6F8F7] transition-colors cursor-pointer"
+                        >
+                          Cancel
+                        </button>
                       </div>
                     )}
                   </div>
@@ -1428,26 +1463,37 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
               </div>
 
               {isVerstappenVideoPreset ? (
-                <button
-                  type="button"
-                  disabled={isExporting !== null || (videoLoadFailed && !localVideoUrl)}
-                  onClick={handleExportVideo}
-                  className="h-10 px-5 rounded-full btn-primary-obsidian text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
-                >
-                  {isExporting === 'video' ? (
-                    <>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      <span className="font-mono tabular-nums">
-                        Rendering {videoExportProgress}%
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <Film className="w-3.5 h-3.5" />
-                      <span>Export Video</span>
-                    </>
+                <div className="flex items-center gap-2">
+                  {isExporting === 'video' && (
+                    <button
+                      type="button"
+                      onClick={handleCancelVideoExport}
+                      className="h-10 px-3.5 rounded-full bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.12] text-[#F8FAFC] text-xs font-medium inline-flex items-center justify-center transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      Cancel
+                    </button>
                   )}
-                </button>
+                  <button
+                    type="button"
+                    disabled={isExporting !== null || (videoLoadFailed && !localVideoUrl)}
+                    onClick={handleExportVideo}
+                    className="h-10 px-5 rounded-full btn-primary-obsidian text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+                  >
+                    {isExporting === 'video' ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <span className="font-mono tabular-nums">
+                          Rendering {videoExportProgress}%
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <Film className="w-3.5 h-3.5" />
+                        <span>Export Video</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               ) : (
                 <button
                   type="button"

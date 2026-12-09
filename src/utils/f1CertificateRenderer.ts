@@ -807,9 +807,9 @@ export async function renderVerstappenStillCanvas(
 }
 
 // =============================================================================
-// CLIENT-SIDE HD VIDEO EXPORTER (1280x720, 30fps)
-// Primary: WebCodecs VideoEncoder + mp4-muxer (with optional AAC AudioEncoder)
-// Fallback: canvas.captureStream(30) + MediaRecorder (with Web Audio capture)
+// CLIENT-SIDE REAL-TIME VIDEO EXPORTER (~9–10s Hardware-Accelerated Playback)
+// Primary: Hardware-Accelerated MediaRecorder (canvas.captureStream(30) + Silent Web Audio)
+// Fallback: WebCodecs VideoEncoder (prefer-hardware, realtime) fed by continuous playback
 // =============================================================================
 
 export interface ExportedVideoCertificateResult {
@@ -819,12 +819,740 @@ export interface ExportedVideoCertificateResult {
   extension: 'mp4' | 'webm';
 }
 
+type VideoWithFrameCallback = HTMLVideoElement & {
+  requestVideoFrameCallback?: (
+    callback: (now: number, metadata: { mediaTime?: number }) => void
+  ) => number;
+  cancelVideoFrameCallback?: (handle: number) => void;
+};
+
+const easeOutCubic = (t: number) => {
+  const x = clamp01(t);
+  return 1 - Math.pow(1 - x, 3);
+};
+
+// Module-level Blob URL cache so /certificates/max-verstappen-f1.mp4 is fetched at most once
+const cachedVideoBlobUrls = new Map<string, string>();
+const pendingVideoBlobFetches = new Map<string, Promise<string>>();
+
+export async function getCachedVerstappenVideoUrl(
+  src: string,
+  signal?: AbortSignal
+): Promise<string> {
+  if (!src || src.startsWith('blob:') || src.startsWith('data:')) {
+    return src;
+  }
+  const existing = cachedVideoBlobUrls.get(src);
+  if (existing) return existing;
+
+  let inflight = pendingVideoBlobFetches.get(src);
+  if (!inflight) {
+    inflight = (async () => {
+      try {
+        const resp = await fetch(src, { cache: 'force-cache' });
+        if (!resp.ok) return src;
+        const blob = await resp.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        cachedVideoBlobUrls.set(src, blobUrl);
+        return blobUrl;
+      } catch {
+        return src;
+      } finally {
+        pendingVideoBlobFetches.delete(src);
+      }
+    })();
+    pendingVideoBlobFetches.set(src, inflight);
+  }
+
+  if (!signal) return inflight;
+  if (signal.aborted) throw new Error('Export cancelled');
+
+  return new Promise<string>((resolve, reject) => {
+    const onAbort = () => reject(new Error('Export cancelled'));
+    signal.addEventListener('abort', onAbort, { once: true });
+    inflight!.then(
+      (url) => {
+        signal.removeEventListener('abort', onAbort);
+        if (signal.aborted) reject(new Error('Export cancelled'));
+        else resolve(url);
+      },
+      (err) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(err);
+      }
+    );
+  });
+}
+
+function getExportDimensionsAndBitrate(): {
+  width: number;
+  height: number;
+  bitrate: number;
+  isMobile: boolean;
+} {
+  const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
+  return {
+    width: isMobile ? 960 : F1_VIDEO_WIDTH,
+    height: isMobile ? 540 : F1_VIDEO_HEIGHT,
+    bitrate: isMobile ? 2_500_000 : 3_500_000,
+    isMobile,
+  };
+}
+
+/**
+ * Pre-bakes Scrim 1 (top edge vignette), Scrim 2 (bottom-left soft obsidian vignette),
+ * and the persistent whisper-quiet top bar (`PipVault. | VER 01` + `XAUUSD • BUY`) ONCE.
+ */
+function bakeStaticOverlayCanvas(
+  W: number,
+  H: number,
+  data: MonolithF1Summary
+): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return canvas;
+
+  // Scrim 1: Subtle top edge vignette (fading to transparent by ~22% height)
+  const topScrim = ctx.createLinearGradient(0, 0, 0, H * 0.22);
+  topScrim.addColorStop(0, 'rgba(4, 6, 6, 0.58)');
+  topScrim.addColorStop(0.55, 'rgba(4, 6, 6, 0.22)');
+  topScrim.addColorStop(1, 'rgba(4, 6, 6, 0)');
+  ctx.fillStyle = topScrim;
+  ctx.fillRect(0, 0, W, H * 0.24);
+
+  // Scrim 2: Bottom-left soft linear + radial obsidian vignette
+  const bottomLinear = ctx.createLinearGradient(0, H * 0.54, 0, H);
+  bottomLinear.addColorStop(0, 'rgba(4, 6, 6, 0)');
+  bottomLinear.addColorStop(0.5, 'rgba(4, 6, 6, 0.36)');
+  bottomLinear.addColorStop(1, 'rgba(4, 6, 6, 0.84)');
+  ctx.fillStyle = bottomLinear;
+  ctx.fillRect(0, H * 0.52, W, H * 0.48);
+
+  const bottomLeftRadial = ctx.createRadialGradient(
+    W * 0.14,
+    H * 0.92,
+    W * 0.04,
+    W * 0.14,
+    H * 0.92,
+    W * 0.58
+  );
+  bottomLeftRadial.addColorStop(0, 'rgba(4, 6, 6, 0.86)');
+  bottomLeftRadial.addColorStop(0.55, 'rgba(4, 6, 6, 0.40)');
+  bottomLeftRadial.addColorStop(1, 'rgba(4, 6, 6, 0)');
+  ctx.fillStyle = bottomLeftRadial;
+  ctx.fillRect(0, H * 0.42, W * 0.82, H * 0.58);
+
+  // Persistent Top Bar (scaled cleanly from 1280x720 design coordinates)
+  const s = W / 1280;
+  ctx.save();
+  ctx.scale(s, s);
+  const DW = 1280;
+  const padX = 52;
+  const topY = 40;
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+
+  ctx.font = `700 20px ${FONT_DISPLAY}`;
+  ctx.fillStyle = '#F6F8F7';
+  const pvW = ctx.measureText('PipVault').width;
+  ctx.fillText('PipVault', padX, topY);
+  ctx.fillStyle = '#2DE5A0';
+  ctx.fillText('.', padX + pvW, topY);
+  const dotW = ctx.measureText('.').width;
+
+  const sepX = padX + pvW + dotW + 16;
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
+  ctx.fillRect(sepX, topY - 7, 1, 14);
+
+  ctx.font = `600 13px ${FONT_DISPLAY}`;
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.68)';
+  drawTrackedText(ctx, 'VER 01', sepX + 16, topY + 0.5, 3.2);
+
+  ctx.font = `600 13px ${FONT_MONO}`;
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+  drawTrackedTextRight(ctx, `${data.symbol}  •  ${data.sideLabel}`, DW - padX, topY + 0.5, 2.4);
+
+  ctx.restore();
+  return canvas;
+}
+
+/**
+ * Pre-bakes the bottom-left floating editorial block (`#E10600` bar, `VERSTAPPEN // P1`,
+ * bold Net P&L numeral, and monospace telemetry line) ONCE before Frame 0.
+ */
+function bakeHeroTextCanvas(
+  W: number,
+  H: number,
+  data: MonolithF1Summary
+): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return canvas;
+
+  const s = W / 1280;
+  ctx.save();
+  ctx.scale(s, s);
+
+  const DW = 1280;
+  const DH = 720;
+  const padX = 52;
+  const baseY = DH - 48;
+
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.52)';
+  ctx.shadowBlur = 18;
+  ctx.shadowOffsetY = 3;
+
+  // Crimson accent bar + VERSTAPPEN // P1
+  const kickerY = baseY - 116;
+  ctx.fillStyle = '#E10600';
+  ctx.fillRect(padX, kickerY - 2, 28, 2.5);
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.font = `600 13px ${FONT_DISPLAY}`;
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.68)';
+  drawTrackedText(ctx, 'VERSTAPPEN // P1', padX + 40, kickerY, 3.2);
+
+  // Sculptural pure white Net P&L numeral
+  let pnlSize = 68;
+  while (pnlSize > 44) {
+    ctx.font = `700 ${pnlSize}px ${FONT_DISPLAY}`;
+    if (measureTrackedText(ctx, data.pnlText, -pnlSize * 0.04) <= 680) break;
+    pnlSize -= 4;
+  }
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = '#FFFFFF';
+  drawTrackedText(ctx, data.pnlText, padX - 2, baseY - 38, -pnlSize * 0.04);
+
+  // Single refined horizontal monospace telemetry line
+  const lineY = baseY - 4;
+  let cx = padX;
+  ctx.font = `500 15.5px ${FONT_MONO}`;
+
+  if (data.rText) {
+    ctx.fillStyle = data.rColor;
+    ctx.fillText(data.rText, cx, lineY);
+    cx += ctx.measureText(data.rText).width;
+  }
+
+  const tailSegments: string[] = [`${data.entryText} → ${data.exitText}`];
+  if (data.riskCompactText) tailSegments.push(data.riskCompactText);
+  if (data.setupText) tailSegments.push(data.setupText);
+
+  tailSegments.forEach((segText, idx) => {
+    if (idx > 0 || data.rText) {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.30)';
+      ctx.fillText('  •  ', cx, lineY);
+      cx += ctx.measureText('  •  ').width;
+    }
+    const remaining = Math.max(120, DW - padX - 80 - cx);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.80)';
+    const fitted = fitTextWidth(ctx, segText, remaining);
+    ctx.fillText(fitted, cx, lineY);
+    cx += ctx.measureText(fitted).width;
+  });
+
+  ctx.restore();
+  return canvas;
+}
+
+interface PreparedExportPipeline {
+  exportVideo: VideoWithFrameCallback;
+  durationSec: number;
+  width: number;
+  height: number;
+  drawFrame: (tSec: number) => void;
+  cleanupVideo: () => void;
+}
+
+async function createHiddenExportVideo(
+  src: string,
+  signal?: AbortSignal
+): Promise<{ video: VideoWithFrameCallback; detach: () => void }> {
+  return new Promise((resolve, reject) => {
+    const video = document.createElement('video') as VideoWithFrameCallback;
+    video.crossOrigin = 'anonymous';
+    video.muted = true;
+    video.playsInline = true;
+    video.setAttribute('playsinline', '');
+    video.setAttribute('webkit-playsinline', '');
+    video.preload = 'auto';
+    // Keep mounted invisibly offscreen so Safari/mobile hardware decoders never suspend playback
+    video.style.position = 'fixed';
+    video.style.left = '-9999px';
+    video.style.top = '-9999px';
+    video.style.width = '2px';
+    video.style.height = '2px';
+    video.style.opacity = '0.001';
+    video.style.pointerEvents = 'none';
+    document.body.appendChild(video);
+
+    const detach = () => {
+      video.onloadeddata = null;
+      video.onerror = null;
+      video.onended = null;
+      try {
+        video.pause();
+      } catch {
+        // ignore
+      }
+      video.removeAttribute('src');
+      try {
+        video.load();
+      } catch {
+        // ignore
+      }
+      if (video.parentNode) {
+        video.parentNode.removeChild(video);
+      }
+    };
+
+    const cleanupListeners = () => {
+      video.onloadeddata = null;
+      video.onerror = null;
+      signal?.removeEventListener('abort', onAbort);
+    };
+
+    const onAbort = () => {
+      cleanupListeners();
+      detach();
+      reject(new Error('Export cancelled'));
+    };
+
+    if (signal?.aborted) {
+      onAbort();
+      return;
+    }
+    signal?.addEventListener('abort', onAbort, { once: true });
+
+    video.onloadeddata = () => {
+      cleanupListeners();
+      resolve({ video, detach });
+    };
+    video.onerror = () => {
+      cleanupListeners();
+      detach();
+      reject(new Error('Could not load F1 video clip for export.'));
+    };
+
+    video.src = src;
+    video.load();
+  });
+}
+
+async function prepareFastExportPipeline(
+  videoSrc: string,
+  data: MonolithF1Summary,
+  width: number,
+  height: number,
+  ctx: CanvasRenderingContext2D,
+  signal?: AbortSignal
+): Promise<PreparedExportPipeline> {
+  const { video: exportVideo, detach } = await createHiddenExportVideo(videoSrc, signal);
+  const durationSec =
+    Number.isFinite(exportVideo.duration) && exportVideo.duration > 0.5
+      ? Math.min(exportVideo.duration, 20)
+      : F1_DEFAULT_DURATION_SEC;
+
+  // Pre-compute exact 0.11 / 0.01 / 0.88 / 0.89 cinema crop once before Frame 0
+  const vw = exportVideo.videoWidth || 1920;
+  const vh = exportVideo.videoHeight || 1080;
+  const { sx, sy, sw, sh } = computeCinemaCropRect(vw, vh, width, height);
+
+  // Pre-bake both static overlay canvases ONCE before Frame 0 (zero per-frame text/gradients)
+  const staticOverlayCanvas = bakeStaticOverlayCanvas(width, height, data);
+  const heroTextCanvas = bakeHeroTextCanvas(width, height, data);
+
+  const progressH = Math.max(1.5, (height / 720) * 1.5);
+  const progressY = height - progressH;
+  const slideOffsetPx = Math.round((height / 720) * 14);
+
+  // Ultra-fast per-frame loop: strictly 4 GPU operations, zero ctx.filter
+  const drawFrame = (tSec: number) => {
+    // 1. Direct GPU video blit with exact cinema crop
+    ctx.drawImage(exportVideo, sx, sy, sw, sh, 0, 0, width, height);
+
+    // 2. Pre-baked obsidian scrims + persistent top bar
+    ctx.drawImage(staticOverlayCanvas, 0, 0);
+
+    // 3. Pre-baked bottom-left editorial hero block (3.2s -> 3.85s easeOutCubic)
+    if (tSec >= 3.2) {
+      const p = easeOutCubic(clamp01((tSec - 3.2) / 0.65));
+      if (p > 0.002) {
+        ctx.globalAlpha = p;
+        ctx.drawImage(heroTextCanvas, 0, Math.round((1 - p) * slideOffsetPx));
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    // 4. Razor-thin 1.5px bottom progress line
+    const prog = clamp01(durationSec > 0 ? tSec / durationSec : 0);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+    ctx.fillRect(0, progressY, width, progressH);
+    if (prog > 0) {
+      ctx.fillStyle = '#2DE5A0';
+      ctx.fillRect(0, progressY, width * prog, progressH);
+    }
+  };
+
+  return {
+    exportVideo,
+    durationSec,
+    width,
+    height,
+    drawFrame,
+    cleanupVideo: detach,
+  };
+}
+
+export function buildVerstappenVideoFilename(
+  trade: Trade,
+  ext: 'mp4' | 'webm'
+): string {
+  const sym = (trade.instrument || 'TRADE')
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]/g, '');
+  return `pipvault-verstappen-${sym || 'trade'}.${ext}`;
+}
+
+function pickFastMediaRecorderMime(): { mimeType: string; extension: 'mp4' | 'webm' } {
+  if (typeof MediaRecorder === 'undefined') {
+    return { mimeType: '', extension: 'webm' };
+  }
+  const candidates: Array<{ mime: string; ext: 'mp4' | 'webm' }> = [
+    { mime: 'video/mp4;codecs=avc1,mp4a.40.2', ext: 'mp4' },
+    { mime: 'video/mp4', ext: 'mp4' },
+    { mime: 'video/webm;codecs=vp8,opus', ext: 'webm' },
+    { mime: 'video/webm', ext: 'webm' },
+  ];
+  for (const c of candidates) {
+    try {
+      if (MediaRecorder.isTypeSupported(c.mime)) {
+        return { mimeType: c.mime, extension: c.ext };
+      }
+    } catch {
+      // continue
+    }
+  }
+  return { mimeType: '', extension: 'webm' };
+}
+
+/**
+ * Primary Export Path: Hardware-Accelerated MediaRecorder + canvas.captureStream(30)
+ * + Silent Web Audio routing + continuous forward playback (zero currentTime seeking).
+ */
+async function exportVerstappenMediaRecorderRealtime(
+  videoSrc: string,
+  data: MonolithF1Summary,
+  trade: Trade,
+  onProgress?: (pct: number) => void,
+  signal?: AbortSignal
+): Promise<ExportedVideoCertificateResult> {
+  if (typeof MediaRecorder === 'undefined') {
+    throw new Error('MediaRecorder unavailable');
+  }
+
+  const { width, height, bitrate } = getExportDimensionsAndBitrate();
+  const canvas = document.createElement('canvas') as HTMLCanvasElement & {
+    captureStream?: (fps?: number) => MediaStream;
+  };
+  canvas.width = width;
+  canvas.height = height;
+
+  const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
+  if (!ctx || typeof canvas.captureStream !== 'function') {
+    throw new Error('Canvas video capture unavailable');
+  }
+
+  const pipeline = await prepareFastExportPipeline(
+    videoSrc,
+    data,
+    width,
+    height,
+    ctx,
+    signal
+  );
+  const { exportVideo, durationSec, drawFrame, cleanupVideo } = pipeline;
+
+  // Draw Frame 0 immediately so the canvas is never blank when recording starts
+  ctx.fillStyle = '#050707';
+  ctx.fillRect(0, 0, width, height);
+  drawFrame(0);
+
+  // Silent Audio Capture: MediaElementAudioSourceNode -> MediaStreamAudioDestinationNode ONLY
+  // (Never connect to audioCtx.destination so speakers stay completely silent during export)
+  let audioCtx: AudioContext | null = null;
+  let audioTracks: MediaStreamTrack[] = [];
+  const teardownAudio = () => {
+    audioTracks.forEach((t) => {
+      try {
+        t.stop();
+      } catch {
+        // ignore
+      }
+    });
+    audioTracks = [];
+    if (audioCtx) {
+      audioCtx.close().catch(() => undefined);
+      audioCtx = null;
+    }
+  };
+
+  try {
+    const AudioCtxCtor =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (AudioCtxCtor) {
+      audioCtx = new AudioCtxCtor();
+      if (audioCtx.state === 'suspended') {
+        await audioCtx.resume().catch(() => undefined);
+      }
+      const source = audioCtx.createMediaElementSource(exportVideo);
+      const dest = audioCtx.createMediaStreamDestination();
+      source.connect(dest);
+      audioTracks = dest.stream.getAudioTracks();
+      exportVideo.muted = false;
+    }
+  } catch {
+    exportVideo.muted = true;
+    teardownAudio();
+  }
+
+  // Start continuous forward playback from 0 (fall back cleanly to muted if unmuted play is blocked)
+  try {
+    exportVideo.currentTime = 0;
+    await exportVideo.play();
+  } catch {
+    teardownAudio();
+    exportVideo.muted = true;
+    try {
+      exportVideo.currentTime = 0;
+      await exportVideo.play();
+    } catch {
+      cleanupVideo();
+      throw new Error('Unable to start video playback for export.');
+    }
+  }
+
+  if (signal?.aborted) {
+    teardownAudio();
+    cleanupVideo();
+    throw new Error('Export cancelled');
+  }
+
+  const canvasStream = canvas.captureStream(F1_VIDEO_FPS);
+  const combinedStream = new MediaStream([
+    ...canvasStream.getVideoTracks(),
+    ...audioTracks,
+  ]);
+
+  const { mimeType, extension } = pickFastMediaRecorderMime();
+  const recorderOptions: MediaRecorderOptions = { videoBitsPerSecond: bitrate };
+  if (mimeType) recorderOptions.mimeType = mimeType;
+
+  let recorder: MediaRecorder;
+  try {
+    recorder = new MediaRecorder(combinedStream, recorderOptions);
+  } catch {
+    recorder = new MediaRecorder(combinedStream);
+  }
+
+  const chunks: BlobPart[] = [];
+  recorder.ondataavailable = (ev) => {
+    if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+  };
+
+  return new Promise<ExportedVideoCertificateResult>((resolve, reject) => {
+    let rafId = 0;
+    let rvfcId = 0;
+    let stopRequested = false;
+    let settled = false;
+    let safetyTimer: ReturnType<typeof setTimeout> | null = null;
+    const useRvfc = typeof exportVideo.requestVideoFrameCallback === 'function';
+
+    const cancelFrameLoop = () => {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      if (rvfcId && typeof exportVideo.cancelVideoFrameCallback === 'function') {
+        try {
+          exportVideo.cancelVideoFrameCallback(rvfcId);
+        } catch {
+          // ignore
+        }
+        rvfcId = 0;
+      }
+      if (safetyTimer) {
+        clearTimeout(safetyTimer);
+        safetyTimer = null;
+      }
+    };
+
+    const cleanup = () => {
+      cancelFrameLoop();
+      combinedStream.getTracks().forEach((t) => {
+        try {
+          t.stop();
+        } catch {
+          // ignore
+        }
+      });
+      canvasStream.getTracks().forEach((t) => {
+        try {
+          t.stop();
+        } catch {
+          // ignore
+        }
+      });
+      teardownAudio();
+      cleanupVideo();
+    };
+
+    const finishRecording = () => {
+      if (stopRequested || settled) return;
+      stopRequested = true;
+      cancelFrameLoop();
+      // Draw final frame cleanly at durationSec before stopping
+      drawFrame(durationSec);
+      onProgress?.(99);
+      try {
+        if (recorder.state === 'recording') {
+          recorder.requestData();
+        }
+      } catch {
+        // ignore
+      }
+      try {
+        if (recorder.state !== 'inactive') {
+          recorder.stop();
+        }
+      } catch {
+        if (!settled) {
+          settled = true;
+          cleanup();
+          signal?.removeEventListener('abort', onAbort);
+          reject(new Error('Video recorder failed to finalize.'));
+        }
+      }
+    };
+
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      stopRequested = true;
+      try {
+        if (recorder.state !== 'inactive') recorder.stop();
+      } catch {
+        // ignore
+      }
+      cleanup();
+      reject(new Error('Export cancelled'));
+    };
+
+    if (signal?.aborted) {
+      onAbort();
+      return;
+    }
+    signal?.addEventListener('abort', onAbort, { once: true });
+
+    recorder.onerror = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      signal?.removeEventListener('abort', onAbort);
+      reject(new Error('Video recorder failed during export.'));
+    };
+
+    recorder.onstop = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      signal?.removeEventListener('abort', onAbort);
+      const finalMime = recorder.mimeType || mimeType || 'video/webm';
+      const finalExt: 'mp4' | 'webm' = finalMime.includes('mp4') ? 'mp4' : extension;
+      const blob = new Blob(chunks, { type: finalMime });
+      const filename = buildVerstappenVideoFilename(trade, finalExt);
+      onProgress?.(100);
+      resolve({
+        blob,
+        filename,
+        mimeType: finalMime,
+        extension: finalExt,
+      });
+    };
+
+    exportVideo.onended = () => {
+      finishRecording();
+    };
+
+    // Hard safety timeout so export can NEVER hang at 99%
+    safetyTimer = setTimeout(() => {
+      finishRecording();
+    }, Math.ceil((durationSec + 1.5) * 1000));
+
+    let lastReportedPct = -1;
+    const renderCurrentFrame = (tSec: number) => {
+      drawFrame(tSec);
+      const pct = Math.min(99, Math.max(0, Math.round((tSec / durationSec) * 100)));
+      if (pct !== lastReportedPct) {
+        lastReportedPct = pct;
+        onProgress?.(pct);
+      }
+    };
+
+    const onRvfcFrame = (_now: number, meta: { mediaTime?: number }) => {
+      if (settled || stopRequested) return;
+      const tSec =
+        typeof meta?.mediaTime === 'number' && Number.isFinite(meta.mediaTime)
+          ? meta.mediaTime
+          : exportVideo.currentTime || 0;
+      renderCurrentFrame(tSec);
+      if (exportVideo.ended || tSec >= durationSec - 0.02) {
+        finishRecording();
+        return;
+      }
+      rvfcId = exportVideo.requestVideoFrameCallback!(onRvfcFrame);
+    };
+
+    const onRafFrame = () => {
+      if (settled || stopRequested) return;
+      const tSec = Number.isFinite(exportVideo.currentTime) ? exportVideo.currentTime : 0;
+      renderCurrentFrame(tSec);
+      if (exportVideo.ended || tSec >= durationSec - 0.02) {
+        finishRecording();
+        return;
+      }
+      rafId = requestAnimationFrame(onRafFrame);
+    };
+
+    recorder.start(250);
+    if (useRvfc) {
+      rvfcId = exportVideo.requestVideoFrameCallback!(onRvfcFrame);
+    } else {
+      rafId = requestAnimationFrame(onRafFrame);
+    }
+  });
+}
+
+// =============================================================================
+// FALLBACK: CONTINUOUS-PLAYBACK HARDWARE WEBCODECS MP4 EXPORTER
+// (Zero currentTime seeking — feeds frames live from requestVideoFrameCallback)
+// =============================================================================
+
 interface WebCodecsVideoConfigLike {
   codec: string;
   width: number;
   height: number;
   bitrate: number;
   framerate: number;
+  hardwareAcceleration?: 'prefer-hardware' | 'no-preference' | 'prefer-software';
+  latencyMode?: 'realtime' | 'quality';
 }
 
 interface WebCodecsVideoEncoderLike {
@@ -907,126 +1635,34 @@ function getWebCodecsCtors(): {
   };
 }
 
-async function resolveVideoEncoderConfig(): Promise<{
-  config: WebCodecsVideoConfigLike;
-  fps: number;
-} | null> {
+async function resolveRealtimeWebCodecsConfig(
+  width: number,
+  height: number
+): Promise<WebCodecsVideoConfigLike | null> {
   const { VideoEncoderCtor, VideoFrameCtor } = getWebCodecsCtors();
   if (!VideoEncoderCtor || !VideoFrameCtor) return null;
 
-  const candidates = [
-    { codec: 'avc1.640028', bitrate: 5_200_000, fps: F1_VIDEO_FPS },
-    { codec: 'avc1.4d0028', bitrate: 4_800_000, fps: F1_VIDEO_FPS },
-    { codec: 'avc1.42001f', bitrate: 4_200_000, fps: F1_VIDEO_FPS },
-  ];
-
-  for (const c of candidates) {
+  const codecs = ['avc1.640028', 'avc1.4d0028', 'avc1.42001f'];
+  for (const codec of codecs) {
     const cfg: WebCodecsVideoConfigLike = {
-      codec: c.codec,
-      width: F1_VIDEO_WIDTH,
-      height: F1_VIDEO_HEIGHT,
-      bitrate: c.bitrate,
-      framerate: c.fps,
+      codec,
+      width,
+      height,
+      bitrate: 2_800_000,
+      framerate: F1_VIDEO_FPS,
+      hardwareAcceleration: 'prefer-hardware',
+      latencyMode: 'realtime',
     };
     try {
       const res = await VideoEncoderCtor.isConfigSupported(cfg);
       if (res?.supported) {
-        return { config: res.config || cfg, fps: c.fps };
+        return { ...(res.config || cfg), hardwareAcceleration: 'prefer-hardware', latencyMode: 'realtime' };
       }
     } catch {
-      // try next candidate
+      // try next
     }
   }
   return null;
-}
-
-async function loadOffscreenVideo(
-  src: string,
-  signal?: AbortSignal
-): Promise<HTMLVideoElement> {
-  return new Promise<HTMLVideoElement>((resolve, reject) => {
-    const video = document.createElement('video');
-    video.crossOrigin = 'anonymous';
-    video.muted = true;
-    video.playsInline = true;
-    video.preload = 'auto';
-    video.src = src;
-
-    const cleanupListeners = () => {
-      video.onloadeddata = null;
-      video.onerror = null;
-      if (signal) signal.removeEventListener('abort', onAbort);
-    };
-
-    const onAbort = () => {
-      cleanupListeners();
-      video.pause();
-      video.removeAttribute('src');
-      video.load();
-      reject(new Error('Export cancelled'));
-    };
-
-    if (signal?.aborted) {
-      onAbort();
-      return;
-    }
-    signal?.addEventListener('abort', onAbort, { once: true });
-
-    video.onloadeddata = () => {
-      cleanupListeners();
-      resolve(video);
-    };
-    video.onerror = () => {
-      cleanupListeners();
-      reject(new Error('Could not load F1 video clip for export.'));
-    };
-
-    video.load();
-  });
-}
-
-function seekVideoToTime(
-  video: HTMLVideoElement,
-  targetTime: number,
-  signal?: AbortSignal
-): Promise<void> {
-  return new Promise<void>((resolve, reject) => {
-    if (signal?.aborted) {
-      reject(new Error('Export cancelled'));
-      return;
-    }
-    const clamped = Math.max(
-      0,
-      Math.min(targetTime, Math.max(0, (video.duration || F1_DEFAULT_DURATION_SEC) - 0.02))
-    );
-    if (Math.abs(video.currentTime - clamped) < 0.004 && video.readyState >= 2) {
-      resolve();
-      return;
-    }
-
-    let settled = false;
-    const finish = () => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      video.removeEventListener('seeked', onSeeked);
-      signal?.removeEventListener('abort', onAbort);
-      resolve();
-    };
-    const onSeeked = () => finish();
-    const onAbort = () => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      video.removeEventListener('seeked', onSeeked);
-      reject(new Error('Export cancelled'));
-    };
-
-    const timer = setTimeout(() => finish(), 350);
-    video.addEventListener('seeked', onSeeked, { once: true });
-    signal?.addEventListener('abort', onAbort, { once: true });
-    video.currentTime = clamped;
-  });
 }
 
 async function tryDecodeSourceAudio(
@@ -1051,44 +1687,42 @@ async function tryDecodeSourceAudio(
     return null;
   } finally {
     if (ctx) {
-      try {
-        await ctx.close();
-      } catch {
-        // ignore
-      }
+      await ctx.close().catch(() => undefined);
     }
   }
 }
 
-export function buildVerstappenVideoFilename(
-  trade: Trade,
-  ext: 'mp4' | 'webm'
-): string {
-  const sym = (trade.instrument || 'TRADE')
-    .toLowerCase()
-    .replace(/[^a-z0-9_-]/g, '');
-  return `pipvault-verstappen-${sym || 'trade'}.${ext}`;
-}
-
-async function exportVerstappenWebCodecsMp4(
+async function exportVerstappenWebCodecsRealtime(
   videoSrc: string,
   data: MonolithF1Summary,
   trade: Trade,
-  chosen: { config: WebCodecsVideoConfigLike; fps: number },
   onProgress?: (pct: number) => void,
   signal?: AbortSignal
 ): Promise<ExportedVideoCertificateResult> {
   const { VideoEncoderCtor, VideoFrameCtor, AudioEncoderCtor, AudioDataCtor } = getWebCodecsCtors();
-  if (!VideoEncoderCtor || !VideoFrameCtor) {
-    throw new Error('WebCodecs unavailable');
+  const { width, height } = getExportDimensionsAndBitrate();
+  const chosenConfig = await resolveRealtimeWebCodecsConfig(width, height);
+  if (!VideoEncoderCtor || !VideoFrameCtor || !chosenConfig) {
+    throw new Error('Video export is not supported in this browser. Use Save Still instead.');
   }
 
-  const video = await loadOffscreenVideo(videoSrc, signal);
-  const durationSec =
-    Number.isFinite(video.duration) && video.duration > 0.5
-      ? Math.min(video.duration, 20)
-      : F1_DEFAULT_DURATION_SEC;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
+  if (!ctx) throw new Error('Canvas 2D context unavailable.');
 
+  const pipeline = await prepareFastExportPipeline(
+    videoSrc,
+    data,
+    width,
+    height,
+    ctx,
+    signal
+  );
+  const { exportVideo, durationSec, drawFrame, cleanupVideo } = pipeline;
+
+  // Optional AAC audio track (decoded from cached local blob, zero network wait)
   let decodedAudio: AudioBuffer | null = null;
   let audioConfig: {
     codec: string;
@@ -1118,20 +1752,10 @@ async function exportVerstappenWebCodecsMp4(
     }
   }
 
-  const canvas = document.createElement('canvas');
-  canvas.width = F1_VIDEO_WIDTH;
-  canvas.height = F1_VIDEO_HEIGHT;
-  const ctx = canvas.getContext('2d', { alpha: false });
-  if (!ctx) throw new Error('Canvas 2D context unavailable');
-
   const target = new ArrayBufferTarget();
   const muxer = new Muxer({
     target,
-    video: {
-      codec: 'avc',
-      width: F1_VIDEO_WIDTH,
-      height: F1_VIDEO_HEIGHT,
-    },
+    video: { codec: 'avc', width, height },
     ...(audioConfig
       ? {
           audio: {
@@ -1159,7 +1783,7 @@ async function exportVerstappenWebCodecsMp4(
       encoderError = err instanceof Error ? err : new Error(String(err));
     },
   });
-  videoEncoder.configure(chosen.config);
+  videoEncoder.configure(chosenConfig);
 
   let audioEncoder: WebCodecsAudioEncoderLike | null = null;
   if (audioConfig && decodedAudio && AudioEncoderCtor && AudioDataCtor) {
@@ -1168,9 +1792,7 @@ async function exportVerstappenWebCodecsMp4(
         output: (chunk, meta) => {
           muxer.addAudioChunk(chunk as MuxerAudioChunkArg, meta as MuxerAudioMetaArg);
         },
-        error: () => {
-          // ignore audio failure so video finishes cleanly
-        },
+        error: () => undefined,
       });
       audioEncoder.configure(audioConfig);
     } catch {
@@ -1178,44 +1800,129 @@ async function exportVerstappenWebCodecsMp4(
     }
   }
 
-  const fps = chosen.fps;
-  const totalFrames = Math.max(1, Math.round(durationSec * fps));
-  const frameDurationUs = Math.round(1_000_000 / fps);
+  const frameDurationUs = Math.round(1_000_000 / F1_VIDEO_FPS);
+  const useRvfc = typeof exportVideo.requestVideoFrameCallback === 'function';
 
   try {
-    for (let i = 0; i < totalFrames; i += 1) {
-      if (signal?.aborted) throw new Error('Export cancelled');
-      if (encoderError) throw encoderError;
+    exportVideo.muted = true;
+    exportVideo.currentTime = 0;
+    await exportVideo.play();
 
-      while (videoEncoder.encodeQueueSize > 5) {
-        if (signal?.aborted) throw new Error('Export cancelled');
-        if (encoderError) throw encoderError;
-        await new Promise<void>((r) => setTimeout(r, 8));
+    await new Promise<void>((resolve, reject) => {
+      let rafId = 0;
+      let rvfcId = 0;
+      let done = false;
+      let frameIndex = 0;
+      let lastTimestampUs = -1;
+      let lastReportedPct = -1;
+      let safetyTimer: ReturnType<typeof setTimeout> | null = null;
+
+      const stopLoop = () => {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+        if (rvfcId && typeof exportVideo.cancelVideoFrameCallback === 'function') {
+          try {
+            exportVideo.cancelVideoFrameCallback(rvfcId);
+          } catch {
+            // ignore
+          }
+          rvfcId = 0;
+        }
+        if (safetyTimer) {
+          clearTimeout(safetyTimer);
+          safetyTimer = null;
+        }
+        exportVideo.onended = null;
+        signal?.removeEventListener('abort', onAbort);
+      };
+
+      const finish = () => {
+        if (done) return;
+        done = true;
+        stopLoop();
+        resolve();
+      };
+
+      const fail = (err: Error) => {
+        if (done) return;
+        done = true;
+        stopLoop();
+        reject(err);
+      };
+
+      const onAbort = () => fail(new Error('Export cancelled'));
+      if (signal?.aborted) {
+        onAbort();
+        return;
       }
+      signal?.addEventListener('abort', onAbort, { once: true });
 
-      const tSec = Math.min(durationSec, i / fps);
-      await seekVideoToTime(video, tSec, signal);
+      const encodeFrameAt = (tSec: number) => {
+        if (encoderError) {
+          fail(encoderError);
+          return false;
+        }
+        drawFrame(tSec);
+        const timestampUs = Math.max(lastTimestampUs + 1000, Math.round(tSec * 1_000_000));
+        lastTimestampUs = timestampUs;
 
-      drawZoomedVideoFrame(ctx, video, F1_VIDEO_WIDTH, F1_VIDEO_HEIGHT);
-      drawVerstappenHudOnCanvas(ctx, F1_VIDEO_WIDTH, F1_VIDEO_HEIGHT, tSec, data, durationSec);
+        if (videoEncoder.encodeQueueSize < 8 && videoEncoder.state === 'configured') {
+          const frame = new VideoFrameCtor(canvas, {
+            timestamp: timestampUs,
+            duration: frameDurationUs,
+          });
+          try {
+            videoEncoder.encode(frame, { keyFrame: frameIndex % F1_VIDEO_FPS === 0 });
+            frameIndex += 1;
+          } finally {
+            frame.close();
+          }
+        }
 
-      const timestampUs = Math.round(i * (1_000_000 / fps));
-      const frame = new VideoFrameCtor(canvas, {
-        timestamp: timestampUs,
-        duration: frameDurationUs,
-      });
+        const pct = Math.min(99, Math.max(0, Math.round((tSec / durationSec) * 100)));
+        if (pct !== lastReportedPct) {
+          lastReportedPct = pct;
+          onProgress?.(pct);
+        }
+        return true;
+      };
 
-      try {
-        videoEncoder.encode(frame, { keyFrame: i % fps === 0 });
-      } finally {
-        frame.close();
+      exportVideo.onended = () => finish();
+      safetyTimer = setTimeout(() => finish(), Math.ceil((durationSec + 1.5) * 1000));
+
+      const onRvfcFrame = (_now: number, meta: { mediaTime?: number }) => {
+        if (done) return;
+        const tSec =
+          typeof meta?.mediaTime === 'number' && Number.isFinite(meta.mediaTime)
+            ? meta.mediaTime
+            : exportVideo.currentTime || 0;
+        if (!encodeFrameAt(tSec)) return;
+        if (exportVideo.ended || tSec >= durationSec - 0.02) {
+          finish();
+          return;
+        }
+        rvfcId = exportVideo.requestVideoFrameCallback!(onRvfcFrame);
+      };
+
+      const onRafFrame = () => {
+        if (done) return;
+        const tSec = Number.isFinite(exportVideo.currentTime) ? exportVideo.currentTime : 0;
+        if (!encodeFrameAt(tSec)) return;
+        if (exportVideo.ended || tSec >= durationSec - 0.02) {
+          finish();
+          return;
+        }
+        rafId = requestAnimationFrame(onRafFrame);
+      };
+
+      if (useRvfc) {
+        rvfcId = exportVideo.requestVideoFrameCallback!(onRvfcFrame);
+      } else {
+        rafId = requestAnimationFrame(onRafFrame);
       }
-
-      onProgress?.(Math.min(92, Math.round(((i + 1) / totalFrames) * 90)));
-      if (i % 4 === 0) {
-        await new Promise<void>((r) => setTimeout(r, 0));
-      }
-    }
+    });
 
     if (signal?.aborted) throw new Error('Export cancelled');
     if (encoderError) throw encoderError;
@@ -1253,7 +1960,6 @@ async function exportVerstappenWebCodecsMp4(
       }
       await audioEncoder.flush();
       audioEncoder.close();
-      onProgress?.(96);
     }
 
     await videoEncoder.flush();
@@ -1282,213 +1988,8 @@ async function exportVerstappenWebCodecsMp4(
     } catch {
       // ignore
     }
-    video.pause();
-    video.removeAttribute('src');
-    video.load();
+    cleanupVideo();
   }
-}
-
-function pickMediaRecorderMime(): { mimeType: string; extension: 'mp4' | 'webm' } {
-  if (typeof MediaRecorder === 'undefined') {
-    return { mimeType: '', extension: 'webm' };
-  }
-  const candidates: Array<{ mime: string; ext: 'mp4' | 'webm' }> = [
-    { mime: 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', ext: 'mp4' },
-    { mime: 'video/mp4', ext: 'mp4' },
-    { mime: 'video/webm;codecs=vp9,opus', ext: 'webm' },
-    { mime: 'video/webm;codecs=vp8,opus', ext: 'webm' },
-    { mime: 'video/webm', ext: 'webm' },
-  ];
-  for (const c of candidates) {
-    try {
-      if (MediaRecorder.isTypeSupported(c.mime)) {
-        return { mimeType: c.mime, extension: c.ext };
-      }
-    } catch {
-      // continue
-    }
-  }
-  return { mimeType: '', extension: 'webm' };
-}
-
-async function exportVerstappenMediaRecorderFallback(
-  videoSrc: string,
-  data: MonolithF1Summary,
-  trade: Trade,
-  onProgress?: (pct: number) => void,
-  signal?: AbortSignal
-): Promise<ExportedVideoCertificateResult> {
-  if (typeof MediaRecorder === 'undefined') {
-    throw new Error('Video recording is not supported in this browser. Use Save Still instead.');
-  }
-
-  const video = await loadOffscreenVideo(videoSrc, signal);
-  const durationSec =
-    Number.isFinite(video.duration) && video.duration > 0.5
-      ? Math.min(video.duration, 20)
-      : F1_DEFAULT_DURATION_SEC;
-
-  const canvas = document.createElement('canvas') as HTMLCanvasElement & {
-    captureStream?: (fps?: number) => MediaStream;
-  };
-  canvas.width = F1_VIDEO_WIDTH;
-  canvas.height = F1_VIDEO_HEIGHT;
-  const ctx = canvas.getContext('2d', { alpha: false });
-  if (!ctx || typeof canvas.captureStream !== 'function') {
-    video.removeAttribute('src');
-    video.load();
-    throw new Error('Canvas video capture is unavailable in this browser.');
-  }
-
-  let audioCtx: AudioContext | null = null;
-  let audioTracks: MediaStreamTrack[] = [];
-  try {
-    const AudioCtxCtor =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (AudioCtxCtor) {
-      audioCtx = new AudioCtxCtor();
-      const source = audioCtx.createMediaElementSource(video);
-      const dest = audioCtx.createMediaStreamDestination();
-      source.connect(dest);
-      audioTracks = dest.stream.getAudioTracks();
-      video.muted = false;
-    }
-  } catch {
-    video.muted = true;
-    if (audioCtx) {
-      try {
-        await audioCtx.close();
-      } catch {
-        // ignore
-      }
-      audioCtx = null;
-    }
-  }
-
-  const canvasStream = canvas.captureStream(F1_VIDEO_FPS);
-  const combinedStream = new MediaStream([
-    ...canvasStream.getVideoTracks(),
-    ...audioTracks,
-  ]);
-
-  const { mimeType, extension } = pickMediaRecorderMime();
-  const options: MediaRecorderOptions = { videoBitsPerSecond: 4_800_000 };
-  if (mimeType) options.mimeType = mimeType;
-
-  let recorder: MediaRecorder;
-  try {
-    recorder = new MediaRecorder(combinedStream, options);
-  } catch {
-    recorder = new MediaRecorder(combinedStream);
-  }
-
-  const chunks: BlobPart[] = [];
-  recorder.ondataavailable = (ev) => {
-    if (ev.data && ev.data.size > 0) chunks.push(ev.data);
-  };
-
-  drawZoomedVideoFrame(ctx, video, F1_VIDEO_WIDTH, F1_VIDEO_HEIGHT);
-  drawVerstappenHudOnCanvas(ctx, F1_VIDEO_WIDTH, F1_VIDEO_HEIGHT, 0, data, durationSec);
-
-  return new Promise<ExportedVideoCertificateResult>((resolve, reject) => {
-    let rafId = 0;
-    let finished = false;
-
-    const cleanup = () => {
-      if (rafId) cancelAnimationFrame(rafId);
-      combinedStream.getTracks().forEach((t) => t.stop());
-      video.pause();
-      video.removeAttribute('src');
-      video.load();
-      if (audioCtx) {
-        audioCtx.close().catch(() => undefined);
-      }
-    };
-
-    const onAbort = () => {
-      if (finished) return;
-      finished = true;
-      try {
-        if (recorder.state !== 'inactive') recorder.stop();
-      } catch {
-        // ignore
-      }
-      cleanup();
-      reject(new Error('Export cancelled'));
-    };
-
-    if (signal?.aborted) {
-      onAbort();
-      return;
-    }
-    signal?.addEventListener('abort', onAbort, { once: true });
-
-    recorder.onerror = () => {
-      if (finished) return;
-      finished = true;
-      cleanup();
-      signal?.removeEventListener('abort', onAbort);
-      reject(new Error('Video recorder failed during export.'));
-    };
-
-    recorder.onstop = () => {
-      if (finished) return;
-      finished = true;
-      cleanup();
-      signal?.removeEventListener('abort', onAbort);
-      const finalMime = recorder.mimeType || mimeType || 'video/webm';
-      const finalExt: 'mp4' | 'webm' = finalMime.includes('mp4') ? 'mp4' : extension;
-      const blob = new Blob(chunks, { type: finalMime });
-      const filename = buildVerstappenVideoFilename(trade, finalExt);
-      onProgress?.(100);
-      resolve({
-        blob,
-        filename,
-        mimeType: finalMime,
-        extension: finalExt,
-      });
-    };
-
-    video.currentTime = 0;
-    recorder.start(250);
-
-    video.play().catch(() => {
-      video.muted = true;
-      video.play().catch(() => undefined);
-    });
-
-    const startWall = performance.now();
-    const step = () => {
-      if (finished) return;
-      const elapsedWall = (performance.now() - startWall) / 1000;
-      const tSec =
-        Number.isFinite(video.currentTime) && video.currentTime > 0
-          ? video.currentTime
-          : elapsedWall;
-
-      drawZoomedVideoFrame(ctx, video, F1_VIDEO_WIDTH, F1_VIDEO_HEIGHT);
-      drawVerstappenHudOnCanvas(ctx, F1_VIDEO_WIDTH, F1_VIDEO_HEIGHT, tSec, data, durationSec);
-      onProgress?.(Math.min(97, Math.round((tSec / durationSec) * 97)));
-
-      if (video.ended || tSec >= durationSec - 0.03 || elapsedWall >= durationSec + 0.5) {
-        try {
-          if (recorder.state === 'recording') recorder.requestData();
-        } catch {
-          // ignore
-        }
-        setTimeout(() => {
-          if (!finished && recorder.state !== 'inactive') {
-            recorder.stop();
-          }
-        }, 180);
-        return;
-      }
-      rafId = requestAnimationFrame(step);
-    };
-
-    rafId = requestAnimationFrame(step);
-  });
 }
 
 export async function exportVerstappenVideoCertificate(
@@ -1513,16 +2014,19 @@ export async function exportVerstappenVideoCertificate(
     options.hideDollarPnL
   );
 
-  onProgress?.(2);
+  onProgress?.(1);
 
-  const webCodecs = await resolveVideoEncoderConfig();
-  if (webCodecs) {
+  // Zero re-download: resolve cached local Blob URL once so playback begins immediately
+  const cachedSrc = await getCachedVerstappenVideoUrl(videoSrc, signal);
+  if (signal?.aborted) throw new Error('Export cancelled');
+
+  // Primary: Hardware-Accelerated MediaRecorder via continuous forward playback
+  if (typeof MediaRecorder !== 'undefined') {
     try {
-      return await exportVerstappenWebCodecsMp4(
-        videoSrc,
+      return await exportVerstappenMediaRecorderRealtime(
+        cachedSrc,
         data,
         options.trade,
-        webCodecs,
         onProgress,
         signal
       );
@@ -1530,12 +2034,12 @@ export async function exportVerstappenVideoCertificate(
       if (err instanceof Error && err.message === 'Export cancelled') {
         throw err;
       }
-      // Clean fallback to MediaRecorder
+      // Fall through cleanly to continuous-playback hardware WebCodecs
     }
   }
 
-  return exportVerstappenMediaRecorderFallback(
-    videoSrc,
+  return exportVerstappenWebCodecsRealtime(
+    cachedSrc,
     data,
     options.trade,
     onProgress,
