@@ -814,9 +814,9 @@ type VideoWithFrameCallback = HTMLVideoElement & {
   cancelVideoFrameCallback?: (handle: number) => void;
 };
 
-// Exact font stacks matching `--font-display`, `--font-sans`, and `--font-mono` in src/index.css
-const VERSTAPPEN_FONT_DISPLAY = "'Bricolage Grotesque', 'Manrope', system-ui, sans-serif";
-const VERSTAPPEN_FONT_SANS = "'Manrope', system-ui, -apple-system, BlinkMacSystemFont, sans-serif";
+// Clean Inter + JetBrains Mono stacks for Preset #8 export canvas (all loaded in index.html)
+const VERSTAPPEN_FONT_DISPLAY = "'Inter', 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif";
+const VERSTAPPEN_FONT_SANS = "'Inter', 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif";
 const VERSTAPPEN_FONT_MONO = "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace";
 
 /**
@@ -921,8 +921,7 @@ function getMod16ExportProfile(): {
 
 /**
  * Pre-bakes ONLY the persistent top bar (`PipVault. | VER 01` + `XAUUSD • BUY`)
- * in a normalized 1280x720 virtual coordinate system on an explicit transparent canvas
- * so mobile (864x480) and desktop (1280x720) exports match the live preview 1:1.
+ * in a normalized 1280x720 virtual coordinate system on an explicit transparent canvas.
  */
 function bakeStaticOverlayCanvas(
   exportWidth: number,
@@ -940,43 +939,42 @@ function bakeStaticOverlayCanvas(
   ctx.setTransform(exportWidth / 1280, 0, 0, exportHeight / 720, 0, 0);
 
   const DW = 1280;
-  // Matches preview `px-[4.2%] pt-[3.8%]` scaled from 780px studio stage to 1280x720
-  const padX = DW * 0.042;
-  const padTop = 720 * 0.038;
-  const topY = padTop + 16.4;
+  const padX = 52;
+  const padTop = 44;
+  const brandSize = 42;
+  const topY = padTop + brandSize * 0.5;
 
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
-  ctx.shadowBlur = 10;
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.78)';
+  ctx.shadowBlur = 14;
   ctx.shadowOffsetX = 0;
-  ctx.shadowOffsetY = 2;
+  ctx.shadowOffsetY = 3;
 
-  // Top-left: `PipVault.` (font-display, text-sm -> 23px, font-bold, tracking-tight -0.025em)
-  const brandSize = 23;
+  // Top-left: `PipVault.` in 42px ExtraBold (800) #FFFFFF with #2DE5A0 period
   const brandTrack = -brandSize * 0.025;
-  ctx.font = `700 ${brandSize}px ${VERSTAPPEN_FONT_DISPLAY}`;
-  ctx.fillStyle = '#F6F8F7';
+  ctx.font = `800 ${brandSize}px ${VERSTAPPEN_FONT_DISPLAY}`;
+  ctx.fillStyle = '#FFFFFF';
   const pvW = drawTrackedText(ctx, 'PipVault', padX, topY, brandTrack);
   ctx.fillStyle = '#2DE5A0';
   const dotW = drawTrackedText(ctx, '.', padX + pvW + brandTrack, topY, 0);
 
-  // Hairline divider (`h-3 w-px bg-white/30`, gap-2.5 -> 16.4px)
-  const gap = 16.4;
-  const sepX = padX + pvW + brandTrack + dotW + gap;
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.30)';
-  ctx.fillRect(sepX, topY - 10, 1.5, 20);
+  // Crisp 1.5px x 28px vertical divider
+  const dividerGap = 20;
+  const sepX = padX + pvW + brandTrack + dotW + dividerGap;
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.32)';
+  ctx.fillRect(sepX, topY - 14, 1.5, 28);
 
-  // `VER 01` (`font-sans`, text-[10px] -> 16.4px, font-semibold, uppercase, tracking-[0.24em])
-  const tagSize = 16.4;
-  ctx.font = `600 ${tagSize}px ${VERSTAPPEN_FONT_SANS}`;
+  // `VER 01` in 28px Medium (500) uppercase with tracked spacing
+  const tagSize = 28;
+  ctx.font = `500 ${tagSize}px ${VERSTAPPEN_FONT_SANS}`;
   ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
-  drawTrackedText(ctx, 'VER 01', sepX + 1.5 + gap, topY + 0.5, tagSize * 0.24);
+  drawTrackedText(ctx, 'VER 01', sepX + 1.5 + dividerGap, topY + 1, tagSize * 0.2);
 
-  // Top-right: `{symbol} • {sideLabel}` (`font-mono`, text-[10px] -> 16.4px, font-semibold, tracking-[0.2em])
-  const rightSize = 16.4;
-  const rightTrack = rightSize * 0.2;
-  const bulletMargin = 9.8; // mx-1.5 scaled
+  // Top-right: `{symbol}  •  {sideLabel}` right-aligned in 28px SemiBold (600) monospace uppercase
+  const rightSize = 28;
+  const rightTrack = rightSize * 0.14;
+  const bulletMargin = 14;
   ctx.font = `600 ${rightSize}px ${VERSTAPPEN_FONT_MONO}`;
   const symW = measureTrackedText(ctx, data.symbol, rightTrack);
   const bulletW = ctx.measureText('•').width;
@@ -984,34 +982,34 @@ function bakeStaticOverlayCanvas(
   const totalRightW = symW + bulletMargin + bulletW + bulletMargin + sideW;
   let rx = DW - padX - totalRightW;
 
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
-  drawTrackedText(ctx, data.symbol, rx, topY + 0.5, rightTrack);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+  drawTrackedText(ctx, data.symbol, rx, topY + 1, rightTrack);
   rx += symW + bulletMargin;
 
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
-  ctx.fillText('•', rx, topY + 0.5);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.48)';
+  ctx.fillText('•', rx, topY + 1);
   rx += bulletW + bulletMargin;
 
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
-  drawTrackedText(ctx, data.sideLabel, rx, topY + 0.5, rightTrack);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+  drawTrackedText(ctx, data.sideLabel, rx, topY + 1, rightTrack);
 
   ctx.shadowColor = 'transparent';
   ctx.shadowBlur = 0;
   ctx.shadowOffsetX = 0;
   ctx.shadowOffsetY = 0;
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
   return canvas;
 }
 
 /**
- * Pre-bakes the bottom-left floating editorial block (`#E10600` bar, `VERSTAPPEN // P1`,
- * Net P&L numeral, and monospace telemetry line) in normalized 1280x720 coordinates on
- * an explicit transparent canvas matching the live preview 1:1.
+ * Pre-bakes the bottom-left hero block (`#E10600` bar, `VERSTAPPEN // P1`,
+ * 110px ExtraBold Net P&L numeral, and wrapped 28px SemiBold monospace telemetry)
+ * in normalized 1280x720 coordinates on an explicit transparent canvas.
  */
 function bakeHeroTextCanvas(
   exportWidth: number,
   exportHeight: number,
-  data: MonolithF1Summary
+  data: MonolithF1Summary,
+  showSetup: boolean
 ): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = exportWidth;
@@ -1023,111 +1021,135 @@ function bakeHeroTextCanvas(
   ctx.clearRect(0, 0, exportWidth, exportHeight);
   ctx.setTransform(exportWidth / 1280, 0, 0, exportHeight / 720, 0, 0);
 
-  const DW = 1280;
   const DH = 720;
-  // Matches preview `px-[4.2%] pb-[4.6%]` and `max-w-[76%]`
-  const padX = DW * 0.042;
-  const padBottom = DH * 0.046;
-  const maxBlockW = DW * 0.76;
-  const bottomEdge = DH - padBottom;
-
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
-  ctx.shadowBlur = 10;
-  ctx.shadowOffsetX = 0;
-  ctx.shadowOffsetY = 2;
-
-  // 1. Telemetry line (bottom-most): `mt-2 font-mono text-xs font-medium text-white/[0.88]`
-  const telemetrySize = 19.7;
-  const telemetryLineH = 26.25;
-  const telemetryY = bottomEdge - telemetryLineH * 0.5;
-  const telemetryGap = 13.1; // gap-x-2 scaled
+  const padX = 52;
+  const padBottom = 48;
+  const progressBarH = 5;
+  const bottomEdge = DH - progressBarH - padBottom;
 
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  let cx = padX;
-  let hasDrawnTelemetry = false;
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.78)';
+  ctx.shadowBlur = 14;
+  ctx.shadowOffsetX = 0;
+  ctx.shadowOffsetY = 3;
 
-  const drawBullet = () => {
-    cx += telemetryGap;
-    ctx.font = `500 ${telemetrySize}px ${VERSTAPPEN_FONT_MONO}`;
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.40)';
-    ctx.fillText('•', cx, telemetryY);
-    cx += ctx.measureText('•').width + telemetryGap;
-  };
+  // 1. Telemetry Metadata (28px SemiBold monospace, line-height 40px, wrapped cleanly at 740px)
+  const telemetrySize = 28;
+  const telemetryLineH = 40;
+  const telemetryMaxW = 740;
+  const sepText = '  •  ';
 
+  ctx.font = `600 ${telemetrySize}px ${VERSTAPPEN_FONT_MONO}`;
+  const sepW = ctx.measureText(sepText).width;
+
+  type TelemetrySegment = { text: string; color: string };
+  const line1Segments: TelemetrySegment[] = [];
   if (data.rText) {
-    ctx.font = `600 ${telemetrySize}px ${VERSTAPPEN_FONT_MONO}`;
-    ctx.fillStyle = data.rColor;
-    ctx.fillText(data.rText, cx, telemetryY);
-    cx += ctx.measureText(data.rText).width;
-    hasDrawnTelemetry = true;
+    line1Segments.push({ text: data.rText, color: data.rColor });
   }
+  line1Segments.push({
+    text: `${data.entryText} → ${data.exitText}`,
+    color: 'rgba(255, 255, 255, 0.92)',
+  });
 
-  const priceRangeText = `${data.entryText} → ${data.exitText}`;
-  if (hasDrawnTelemetry) drawBullet();
-  ctx.font = `500 ${telemetrySize}px ${VERSTAPPEN_FONT_MONO}`;
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
-  ctx.fillText(priceRangeText, cx, telemetryY);
-  cx += ctx.measureText(priceRangeText).width;
-  hasDrawnTelemetry = true;
-
+  const extraSegments: TelemetrySegment[] = [];
   if (data.riskCompactText) {
-    drawBullet();
-    ctx.font = `500 ${telemetrySize}px ${VERSTAPPEN_FONT_MONO}`;
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
-    ctx.fillText(data.riskCompactText, cx, telemetryY);
-    cx += ctx.measureText(data.riskCompactText).width;
+    extraSegments.push({ text: data.riskCompactText, color: 'rgba(255, 255, 255, 0.88)' });
+  }
+  if (showSetup && data.setupText) {
+    extraSegments.push({ text: data.setupText, color: 'rgba(255, 255, 255, 0.88)' });
   }
 
-  if (data.setupText) {
-    const remaining = padX + maxBlockW - (cx + telemetryGap * 2 + 12);
-    if (remaining > 60) {
-      drawBullet();
-      ctx.font = `500 ${telemetrySize}px ${VERSTAPPEN_FONT_MONO}`;
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
-      const fittedSetup = fitTextWidth(ctx, data.setupText, Math.min(328, remaining));
-      ctx.fillText(fittedSetup, cx, telemetryY);
+  const measureSegmentsWidth = (segs: TelemetrySegment[]) =>
+    segs.reduce(
+      (acc, segItem, idx) => acc + ctx.measureText(segItem.text).width + (idx > 0 ? sepW : 0),
+      0
+    );
+
+  const telemetryLines: TelemetrySegment[][] = [line1Segments];
+  if (extraSegments.length > 0) {
+    let activeLine = line1Segments;
+    let activeW = measureSegmentsWidth(activeLine);
+
+    for (const segItem of extraSegments) {
+      const itemW = ctx.measureText(segItem.text).width;
+      const needed = activeLine.length > 0 ? sepW + itemW : itemW;
+      if (telemetryLines.length === 1 && activeW + needed > telemetryMaxW) {
+        const nextLine: TelemetrySegment[] = [segItem];
+        telemetryLines.push(nextLine);
+        activeLine = nextLine;
+        activeW = itemW;
+      } else {
+        activeLine.push(segItem);
+        activeW += needed;
+      }
     }
   }
 
-  // 2. Net P&L numeral (middle): `font-display font-bold text-white leading-[1.03] md:text-[46px] -0.04em`
-  const pnlMarginBottom = 13.1; // mt-2 on telemetry row
-  const pnlBoxBottom = bottomEdge - telemetryLineH - pnlMarginBottom;
-  let pnlSize = 75.5;
-  while (pnlSize > 44) {
-    ctx.font = `700 ${pnlSize}px ${VERSTAPPEN_FONT_DISPLAY}`;
-    if (measureTrackedText(ctx, data.pnlText, -pnlSize * 0.04) <= maxBlockW) break;
-    pnlSize -= 3;
-  }
-  const pnlLineH = pnlSize * 1.03;
-  const pnlCenterY = pnlBoxBottom - pnlLineH * 0.5;
-  ctx.font = `700 ${pnlSize}px ${VERSTAPPEN_FONT_DISPLAY}`;
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#FFFFFF';
-  drawTrackedText(ctx, data.pnlText, padX - 1.5, pnlCenterY, -pnlSize * 0.04);
+  const telemetryTotalH = telemetryLines.length * telemetryLineH;
+  const telemetryTop = bottomEdge - telemetryTotalH;
 
-  // 3. Kicker row (top of bottom-left block): `w-[22px] h-[2px] #E10600` + `VERSTAPPEN // P1`
-  const kickerMarginBottom = 9.85; // mb-1.5 scaled
-  const kickerLineH = 24.6;
-  const kickerY = pnlBoxBottom - pnlLineH - kickerMarginBottom - kickerLineH * 0.5;
-  const barW = 36; // 22px * 1.641
-  const barH = 3.3; // 2px * 1.641
-  const kickerGap = 16.4; // gap-2.5 scaled
+  telemetryLines.forEach((lineSegs, lineIdx) => {
+    const lineY = telemetryTop + lineIdx * telemetryLineH + telemetryLineH * 0.5;
+    let cx = padX;
+    lineSegs.forEach((segItem, segIdx) => {
+      if (segIdx > 0) {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+        ctx.fillText(sepText, cx, lineY);
+        cx += sepW;
+      }
+      const remaining = Math.max(80, padX + telemetryMaxW - cx);
+      ctx.fillStyle = segItem.color;
+      const fitted = fitTextWidth(ctx, segItem.text, remaining);
+      ctx.fillText(fitted, cx, lineY);
+      cx += ctx.measureText(fitted).width;
+    });
+  });
+
+  // 2. Hero Net P&L: 110px ExtraBold (800) #FFFFFF, 18px above telemetry, auto-scaled within 780px
+  const pnlMaxW = 780;
+  const pnlGapBelow = 18;
+  const pnlBoxBottom = telemetryTop - pnlGapBelow;
+
+  let pnlSize = 110;
+  ctx.font = `800 ${pnlSize}px ${VERSTAPPEN_FONT_DISPLAY}`;
+  const rawPnlW = measureTrackedText(ctx, data.pnlText, -pnlSize * 0.04);
+  if (rawPnlW > pnlMaxW) {
+    pnlSize = Math.max(48, Math.floor(pnlSize * (pnlMaxW / rawPnlW)));
+    while (pnlSize > 48) {
+      ctx.font = `800 ${pnlSize}px ${VERSTAPPEN_FONT_DISPLAY}`;
+      if (measureTrackedText(ctx, data.pnlText, -pnlSize * 0.04) <= pnlMaxW) break;
+      pnlSize -= 2;
+    }
+  }
+
+  const pnlLineH = pnlSize * 1.04;
+  const pnlCenterY = pnlBoxBottom - pnlLineH * 0.5;
+  ctx.font = `800 ${pnlSize}px ${VERSTAPPEN_FONT_DISPLAY}`;
+  ctx.fillStyle = '#FFFFFF';
+  drawTrackedText(ctx, data.pnlText, padX - 2, pnlCenterY, -pnlSize * 0.04);
+
+  // 3. Crimson Bar (54px x 6px) + `VERSTAPPEN // P1` (28px SemiBold 600), 14px above P&L
+  const kickerGapBelow = 14;
+  const kickerSize = 28;
+  const kickerLineH = 34;
+  const kickerY = pnlBoxBottom - pnlLineH - kickerGapBelow - kickerLineH * 0.5;
+  const barW = 54;
+  const barH = 6;
+  const kickerGap = 18;
 
   ctx.fillStyle = '#E10600';
   ctx.fillRect(padX, kickerY - barH * 0.5, barW, barH);
 
-  const kickerSize = 16.4;
   ctx.font = `600 ${kickerSize}px ${VERSTAPPEN_FONT_SANS}`;
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
-  ctx.textBaseline = 'middle';
-  drawTrackedText(ctx, 'VERSTAPPEN // P1', padX + barW + kickerGap, kickerY, kickerSize * 0.24);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
+  drawTrackedText(ctx, 'VERSTAPPEN // P1', padX + barW + kickerGap, kickerY, kickerSize * 0.22);
 
   ctx.shadowColor = 'transparent';
   ctx.shadowBlur = 0;
   ctx.shadowOffsetX = 0;
   ctx.shadowOffsetY = 0;
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
   return canvas;
 }
 
@@ -1934,11 +1956,11 @@ export async function exportVerstappenVideoCertificate(
       try {
         await Promise.race([
           Promise.all([
-            document.fonts.load('700 23px "Bricolage Grotesque"'),
-            document.fonts.load('700 76px "Bricolage Grotesque"'),
-            document.fonts.load('600 16px "Manrope"'),
-            document.fonts.load('500 20px "JetBrains Mono"'),
-            document.fonts.load('600 20px "JetBrains Mono"'),
+            document.fonts.load('800 42px "Inter"'),
+            document.fonts.load('800 110px "Inter"'),
+            document.fonts.load('500 28px "Inter"'),
+            document.fonts.load('600 28px "Inter"'),
+            document.fonts.load('600 28px "JetBrains Mono"'),
             document.fonts.ready,
           ]),
           new Promise<void>((resolve) => setTimeout(resolve, 1500)),
@@ -1953,14 +1975,15 @@ export async function exportVerstappenVideoCertificate(
     const vh = exportVideo.videoHeight || 1080;
     const { sx, sy, sw, sh } = computeCinemaCropRect(vw, vh, width, height);
 
+    const showSetup = typeof window !== 'undefined' ? window.innerWidth >= 640 : true;
     const staticOverlayCanvas = bakeStaticOverlayCanvas(width, height, data);
-    const heroTextCanvas = bakeHeroTextCanvas(width, height, data);
+    const heroTextCanvas = bakeHeroTextCanvas(width, height, data, showSetup);
 
-    // Matches preview `translateY(14px)` scaled from 780px stage to 1280x720 (~23px virtual)
-    const slidePx = (23 * height) / 720;
+    // Matches preview `translateY(14px)` scaled to 1280x720 virtual space
+    const slidePx = (24 * height) / 720;
     const scaleX = width / 1280;
     const scaleY = height / 720;
-    const progressBarH = 2.5; // matches preview `h-[1.5px]` scaled to 720p virtual coordinates
+    const progressBarH = 5; // 5px height in 1280x720 virtual coordinates (scales cleanly with height / 720)
 
     // 1:1 per-frame composite matching live preview brightness, framing, timing, and overlays
     const drawFrame = (t: number) => {
