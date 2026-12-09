@@ -11,6 +11,11 @@ import {
   EyeOff,
   SlidersHorizontal,
   Image as ImageIcon,
+  Volume2,
+  VolumeX,
+  Film,
+  Loader2,
+  Share2,
 } from 'lucide-react';
 import { Trade } from '../types';
 import { EASE_OBSIDIAN } from '../utils/motionVariants';
@@ -34,6 +39,14 @@ import {
   renderTradeCertificateCanvas,
   canvasToPngBlob,
 } from '../utils/tradeCertificateCanvas';
+import {
+  F1_VIDEO_FILENAME,
+  F1_DEFAULT_DURATION_SEC,
+  F1_CINEMA_VIDEO_TRANSFORM,
+  F1_CINEMA_VIDEO_FILTER,
+  computeMonolithF1Summary,
+  exportVerstappenVideoCertificate,
+} from '../utils/f1CertificateRenderer';
 
 interface TradeCertificateModalProps {
   trade: Trade | null;
@@ -46,8 +59,11 @@ interface TradeCertificateModalProps {
 }
 
 const ACCEPTED_MIME_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
-const MAX_UPLOAD_BYTES = 18 * 1024 * 1024; // 18MB guard
+const MAX_UPLOAD_BYTES = 18 * 1024 * 1024;
 const PRESET_STORAGE_KEY = 'pipvault_certificate_preset';
+
+const FILM_GRAIN_SVG =
+  "url(\"data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E\")";
 
 function readStoredCertificatePreset(): CertificatePreset {
   if (typeof window === 'undefined') return 'obsidian-aurora';
@@ -81,28 +97,94 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
   const [isDraggingFile, setIsDraggingFile] = useState<boolean>(false);
   const [avatarFailed, setAvatarFailed] = useState<boolean>(false);
   const [failedPresets, setFailedPresets] = useState<Record<string, boolean>>({});
-  const [isExporting, setIsExporting] = useState<'download' | 'copy' | null>(null);
+  const [isExporting, setIsExporting] = useState<'download' | 'copy' | 'share' | 'video' | null>(null);
+  const [videoExportProgress, setVideoExportProgress] = useState<number>(0);
   const [copiedRecently, setCopiedRecently] = useState<boolean>(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [showAdjustments, setShowAdjustments] = useState<boolean>(false);
+
+  // Preset #8 (VERSTAPPEN // 01) cinema video state
+  const [isVideoMuted, setIsVideoMuted] = useState<boolean>(true);
+  const [videoLoadFailed, setVideoLoadFailed] = useState<boolean>(false);
+  const [localVideoUrl, setLocalVideoUrl] = useState<string | null>(null);
+  const [videoTimeSec, setVideoTimeSec] = useState<number>(0);
+  const [videoDurationSec, setVideoDurationSec] = useState<number>(F1_DEFAULT_DURATION_SEC);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const localVideoInputRef = useRef<HTMLInputElement>(null);
+  const previewVideoRef = useRef<HTMLVideoElement>(null);
+  const videoExportAbortRef = useRef<AbortController | null>(null);
   const customImageUrlRef = useRef<string | null>(null);
   customImageUrlRef.current = customImageUrl;
+  const localVideoUrlRef = useRef<string | null>(null);
+  localVideoUrlRef.current = localVideoUrl;
+
+  const isMonolithF1Preset = !customImageUrl && preset === 'f1-telemetry';
+  const isVerstappenVideoPreset = !customImageUrl && preset === 'max-verstappen-f1';
+  const defaultVerstappenVideoUrl = getCertificateImagePresetUrl(F1_VIDEO_FILENAME);
+  const activeVerstappenVideoSrc = localVideoUrl || defaultVerstappenVideoUrl;
 
   useEffect(() => {
     setAvatarFailed(false);
   }, [userAvatar]);
 
-  // Revoke any created Object URL on unmount
+  // Revoke object URLs & abort export on unmount
   useEffect(() => {
     return () => {
+      videoExportAbortRef.current?.abort();
       if (customImageUrlRef.current && customImageUrlRef.current.startsWith('blob:')) {
         URL.revokeObjectURL(customImageUrlRef.current);
+      }
+      if (localVideoUrlRef.current && localVideoUrlRef.current.startsWith('blob:')) {
+        URL.revokeObjectURL(localVideoUrlRef.current);
       }
     };
   }, []);
 
-  // Escape key & scroll lock while open
+  // Pause video, abort export & clean up local video blob when modal closes or preset switches away
+  useEffect(() => {
+    if (!trade || !isVerstappenVideoPreset) {
+      if (previewVideoRef.current) {
+        try {
+          previewVideoRef.current.pause();
+        } catch {
+          // ignore
+        }
+      }
+      if (videoExportAbortRef.current) {
+        videoExportAbortRef.current.abort();
+        videoExportAbortRef.current = null;
+      }
+      if (!trade && localVideoUrlRef.current && localVideoUrlRef.current.startsWith('blob:')) {
+        URL.revokeObjectURL(localVideoUrlRef.current);
+        setLocalVideoUrl(null);
+      }
+      if (!trade) {
+        setIsVideoMuted(true);
+        setVideoExportProgress(0);
+        setShowAdjustments(false);
+      }
+      return;
+    }
+
+    let rafId = 0;
+    const syncClock = () => {
+      const vid = previewVideoRef.current;
+      if (vid) {
+        if (Number.isFinite(vid.currentTime)) {
+          setVideoTimeSec(vid.currentTime);
+        }
+        if (Number.isFinite(vid.duration) && vid.duration > 0.5) {
+          setVideoDurationSec(vid.duration);
+        }
+      }
+      rafId = requestAnimationFrame(syncClock);
+    };
+    rafId = requestAnimationFrame(syncClock);
+    return () => cancelAnimationFrame(rafId);
+  }, [trade, isVerstappenVideoPreset]);
+
+  // Escape key & body scroll lock while open
   useEffect(() => {
     if (!trade) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -139,15 +221,26 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
 
   const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      applyUploadedFile(file);
-    }
+    if (file) applyUploadedFile(file);
     e.target.value = '';
   };
 
   const handleSelectPreset = useCallback((nextPreset: CertificatePreset) => {
     if (customImageUrlRef.current && customImageUrlRef.current.startsWith('blob:')) {
       URL.revokeObjectURL(customImageUrlRef.current);
+    }
+    if (nextPreset !== 'max-verstappen-f1' && previewVideoRef.current) {
+      try {
+        previewVideoRef.current.pause();
+      } catch {
+        // ignore
+      }
+    }
+    if (nextPreset === 'max-verstappen-f1') {
+      setVideoLoadFailed(false);
+    }
+    if (nextPreset === 'f1-telemetry' || nextPreset === 'max-verstappen-f1') {
+      setShowAdjustments(false);
     }
     setCustomImageUrl(null);
     setUploadError(null);
@@ -163,6 +256,23 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
       // Ignore storage write issues in restricted contexts
     }
   }, []);
+
+  const handleLocalVideoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('video/')) {
+      setUploadError('Please choose an .mp4 or .webm video file.');
+      return;
+    }
+    if (localVideoUrlRef.current && localVideoUrlRef.current.startsWith('blob:')) {
+      URL.revokeObjectURL(localVideoUrlRef.current);
+    }
+    const nextUrl = URL.createObjectURL(file);
+    setUploadError(null);
+    setVideoLoadFailed(false);
+    setLocalVideoUrl(nextUrl);
+  };
 
   const handleResetBackground = () => {
     if (customImageUrl && customImageUrl.startsWith('blob:')) {
@@ -184,37 +294,49 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
     e.stopPropagation();
     setIsDraggingFile(false);
     const file = e.dataTransfer.files?.[0];
-    if (file) {
-      applyUploadedFile(file);
-    }
+    if (file) applyUploadedFile(file);
+  };
+
+  const renderActivePngBlob = async (): Promise<{ blob: Blob; filename: string } | null> => {
+    if (!trade) return null;
+    const canvas = await renderTradeCertificateCanvas({
+      trade,
+      accountBalance,
+      userName,
+      userEmail,
+      userAvatar,
+      preset,
+      customImageUrl,
+      imageYOffset,
+      overlayDimness,
+      hideDollarPnL,
+      videoElement: isVerstappenVideoPreset ? previewVideoRef.current : null,
+    });
+    const blob = await canvasToPngBlob(canvas);
+    const symSlug = (trade.instrument || 'trade').toLowerCase().replace(/[^a-z0-9_-]/g, '');
+    const filename = isVerstappenVideoPreset
+      ? `pipvault-verstappen-${symSlug || 'trade'}.png`
+      : isMonolithF1Preset
+      ? `pipvault-monolith-${symSlug || 'trade'}.png`
+      : buildCertificateFilename(trade);
+    return { blob, filename };
   };
 
   const handleDownloadPng = async () => {
     if (!trade || isExporting) return;
     setIsExporting('download');
     try {
-      const canvas = await renderTradeCertificateCanvas({
-        trade,
-        accountBalance,
-        userName,
-        userEmail,
-        userAvatar,
-        preset,
-        customImageUrl,
-        imageYOffset,
-        overlayDimness,
-        hideDollarPnL,
-      });
-      const blob = await canvasToPngBlob(canvas);
-      const url = URL.createObjectURL(blob);
+      const rendered = await renderActivePngBlob();
+      if (!rendered) return;
+      const url = URL.createObjectURL(rendered.blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = buildCertificateFilename(trade);
+      a.download = rendered.filename;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
       window.setTimeout(() => URL.revokeObjectURL(url), 1500);
-      onNotify?.(`Saved ${buildCertificateFilename(trade)}`, 'success');
+      onNotify?.(`Saved ${rendered.filename}`, 'success');
     } catch {
       onNotify?.('Unable to export PNG right now. Please try again.', 'error');
     } finally {
@@ -222,34 +344,121 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
     }
   };
 
+  const handleExportVideo = async () => {
+    if (!trade || isExporting || !isVerstappenVideoPreset) return;
+    if (videoLoadFailed && !localVideoUrl) {
+      onNotify?.('Load max-verstappen-f1.mp4 first to export the video.', 'error');
+      return;
+    }
+
+    const controller = new AbortController();
+    videoExportAbortRef.current = controller;
+    setIsExporting('video');
+    setVideoExportProgress(2);
+
+    try {
+      const result = await exportVerstappenVideoCertificate(
+        {
+          trade,
+          accountBalance,
+          userName,
+          userEmail,
+          hideDollarPnL,
+        },
+        activeVerstappenVideoSrc,
+        (pct) => setVideoExportProgress(pct),
+        controller.signal
+      );
+
+      const url = URL.createObjectURL(result.blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = result.filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.setTimeout(() => URL.revokeObjectURL(url), 3000);
+      onNotify?.(`Saved ${result.filename}`, 'success');
+    } catch (err: unknown) {
+      if (!(err instanceof Error && err.message === 'Export cancelled')) {
+        onNotify?.(
+          err instanceof Error
+            ? err.message
+            : 'Unable to export video right now. Try Save Still instead.',
+          'error'
+        );
+      }
+    } finally {
+      if (videoExportAbortRef.current === controller) {
+        videoExportAbortRef.current = null;
+      }
+      setIsExporting(null);
+      setVideoExportProgress(0);
+    }
+  };
+
   const handleCopyImage = async () => {
     if (!trade || isExporting) return;
     setIsExporting('copy');
     try {
-      const canvas = await renderTradeCertificateCanvas({
-        trade,
-        accountBalance,
-        userName,
-        userEmail,
-        userAvatar,
-        preset,
-        customImageUrl,
-        imageYOffset,
-        overlayDimness,
-        hideDollarPnL,
-      });
-      const blob = await canvasToPngBlob(canvas);
+      const rendered = await renderActivePngBlob();
+      if (!rendered) return;
 
       if (navigator.clipboard && typeof ClipboardItem !== 'undefined') {
-        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': rendered.blob })]);
         setCopiedRecently(true);
         window.setTimeout(() => setCopiedRecently(false), 2200);
-        onNotify?.('Copied!', 'success');
+        onNotify?.('Copied to clipboard', 'success');
       } else {
         onNotify?.('Clipboard image copy is not supported in this browser. Use Download PNG instead.', 'info');
       }
     } catch {
       onNotify?.('Browser blocked clipboard copy. Use Download PNG instead.', 'error');
+    } finally {
+      setIsExporting(null);
+    }
+  };
+
+  const handleShareCertificate = async () => {
+    if (!trade || isExporting) return;
+    setIsExporting('share');
+    try {
+      const rendered = await renderActivePngBlob();
+      if (!rendered) return;
+      const file = new File([rendered.blob], rendered.filename, { type: 'image/png' });
+
+      if (
+        typeof navigator !== 'undefined' &&
+        typeof navigator.share === 'function' &&
+        (!navigator.canShare || navigator.canShare({ files: [file] }))
+      ) {
+        await navigator.share({
+          title: `PipVault — ${trade.instrument}`,
+          files: [file],
+        });
+        return;
+      }
+
+      if (navigator.clipboard && typeof ClipboardItem !== 'undefined') {
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': rendered.blob })]);
+        setCopiedRecently(true);
+        window.setTimeout(() => setCopiedRecently(false), 2200);
+        onNotify?.('Copied image to clipboard for sharing', 'success');
+        return;
+      }
+
+      const url = URL.createObjectURL(rendered.blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = rendered.filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+      onNotify?.(`Saved ${rendered.filename}`, 'success');
+    } catch (err: unknown) {
+      if (err instanceof Error && err.name === 'AbortError') return;
+      onNotify?.('Unable to share right now. Try Download PNG instead.', 'error');
     } finally {
       setIsExporting(null);
     }
@@ -270,6 +479,7 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
     ? getCertificateImagePresetUrl(activeImagePreset.filename)
     : null;
   const isImageFramingEnabled = Boolean(customImageUrl || activeImagePreset);
+  const supportsSurfaceAdjustments = !isMonolithF1Preset && !isVerstappenVideoPreset;
 
   const heroLabel = hideDollarPnL ? 'RETURN' : 'NET P&L';
   const heroValue = trade
@@ -278,6 +488,30 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
         (trade.result === 'WIN' ? 'WIN' : trade.result === 'LOSS' ? 'LOSS' : 'BE')
       : formatCertificatePnL(trade.netPnL)
     : '$0.00';
+
+  const monolithData = trade
+    ? computeMonolithF1Summary(trade, accountBalance, userName, userEmail, hideDollarPnL)
+    : null;
+
+  // Choreographed Preset #8 cinema timing (0.0s -> 3.2s unobstructed, 3.2s -> 9.25s glide-in)
+  const previewT = videoLoadFailed && !localVideoUrl ? 5.6 : videoTimeSec;
+  const progressPct = Math.max(0, Math.min(100, (previewT / Math.max(1, videoDurationSec)) * 100));
+  const isTitleCardVisible = previewT >= 3.2;
+
+  const presetTabs: Array<{
+    id: CertificatePreset;
+    label: string;
+    microTag?: 'F1' | 'VIDEO';
+  }> = [
+    { id: 'obsidian-aurora', label: 'Obsidian' },
+    { id: 'matte-charcoal', label: 'Charcoal' },
+    ...CERTIFICATE_IMAGE_PRESETS.map((p) => ({
+      id: p.id as CertificatePreset,
+      label: p.id === 'wolf-of-wall-street' ? 'Wall Street' : p.label,
+    })),
+    { id: 'f1-telemetry', label: 'MONOLITH // F1', microTag: 'F1' },
+    { id: 'max-verstappen-f1', label: 'VERSTAPPEN // 01', microTag: 'VIDEO' },
+  ];
 
   return createPortal(
     <AnimatePresence>
@@ -292,50 +526,55 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
           exit={{ opacity: 0 }}
           transition={{ duration: 0.18, ease: EASE_OBSIDIAN }}
           onClick={onClose}
-          style={{ willChange: 'opacity' }}
-          className="pv-dark-isolated fixed inset-0 z-[130] flex items-center justify-center p-3 sm:p-5 bg-black/65 backdrop-blur-md font-sans overflow-y-auto"
+          className="fixed inset-0 z-[130] glass-overlay flex items-center justify-center p-3 sm:p-5 font-sans"
         >
           <motion.div
             initial={{ opacity: 0, scale: 0.97, y: 10 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: 8 }}
-            transition={{ duration: 0.2, ease: EASE_OBSIDIAN }}
+            transition={{ duration: 0.22, ease: EASE_OBSIDIAN }}
             onClick={(e) => e.stopPropagation()}
-            style={{
-              willChange: 'transform, opacity',
-              background: 'rgba(12, 16, 17, 0.55)',
-              backdropFilter: 'blur(22px) saturate(130%)',
-              WebkitBackdropFilter: 'blur(22px) saturate(130%)',
-              border: '1px solid rgba(255, 255, 255, 0.08)',
-            }}
-            className="w-full max-w-[820px] rounded-2xl shadow-2xl overflow-hidden my-auto flex flex-col max-h-[94vh]"
+            className="glass-modal w-[calc(100vw-24px)] max-w-[920px] max-h-[90dvh] flex flex-col overflow-hidden rounded-3xl shadow-2xl"
           >
-            {/* Modal Header */}
-            <div className="px-5 py-4 border-b border-white/[0.07] flex items-center justify-between gap-3">
-              <div>
+            {/* Compact Studio Header (shrink-0) */}
+            <div className="shrink-0 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-white/[0.08] flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
                 <h2
                   id="trade-certificate-modal-title"
-                  className="font-display text-base font-bold text-[#F8FAFC] tracking-tight"
+                  className="font-display text-sm sm:text-base font-bold text-[#F8FAFC] tracking-tight shrink-0"
                 >
                   Trade Certificate
                 </h2>
-                <p className="text-[11px] text-[#8B989E] mt-0.5">
-                  Upload a custom photo or choose a studio backdrop, then export in crisp 1600×900 PNG.
-                </p>
+                <span className="h-3.5 w-px bg-white/[0.12] shrink-0" aria-hidden="true" />
+                <span className="font-mono tabular-nums text-[11px] sm:text-xs text-[#8B989E] truncate">
+                  {symbol}
+                  <span className="mx-1.5 opacity-45">•</span>
+                  <span
+                    className={
+                      trade.netPnL > 0
+                        ? 'text-emerald-400 font-semibold'
+                        : trade.netPnL < 0
+                        ? 'text-red-400 font-semibold'
+                        : 'text-[#F8FAFC]'
+                    }
+                  >
+                    {formatCertificatePnL(trade.netPnL)}
+                  </span>
+                </span>
               </div>
+
               <button
                 type="button"
                 onClick={onClose}
                 aria-label="Close Trade Certificate modal"
-                className="p-2 rounded-xl text-[#8B989E] hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
+                className="w-8 h-8 rounded-full bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-[#8B989E] hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            {/* Modal Content */}
-            <div className="p-4 sm:p-5 space-y-4 overflow-y-auto">
-              {/* Live 16:9 Editorial Certificate Preview (Drag & Drop Enabled) */}
+            {/* Hero Preview Stage (flex-1 min-h-0, Generous Studio Framing) */}
+            <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 pt-4 sm:pt-6 pb-3 flex flex-col items-center justify-center">
               <div
                 onDragOver={(e) => {
                   e.preventDefault();
@@ -348,461 +587,767 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
                   setIsDraggingFile(false);
                 }}
                 onDrop={handleDrop}
-                className={`relative w-full aspect-video rounded-2xl overflow-hidden select-none border transition-colors ${
+                className={`pv-dark-isolated relative w-full max-w-[780px] aspect-video rounded-2xl overflow-hidden select-none shadow-2xl border transition-colors ${
                   isDraggingFile
                     ? 'border-emerald-400/80 ring-2 ring-emerald-400/30'
                     : 'border-white/[0.10]'
                 }`}
               >
-                {/* Layer 1: Background Photo, Local Image Preset, or Built-in Gradient */}
-                {customImageUrl ? (
-                  <img
-                    src={customImageUrl}
-                    alt="Custom certificate background"
-                    referrerPolicy="no-referrer"
-                    className="absolute inset-0 w-full h-full object-cover"
-                    style={{ objectPosition: `50% ${imageYOffset}%` }}
-                  />
-                ) : activeImagePreset && activeImagePresetUrl && !failedPresets[activeImagePreset.id] ? (
-                  <>
-                    <div
-                      className="absolute inset-0"
-                      style={{
-                        backgroundColor: '#070909',
-                        backgroundImage:
-                          'radial-gradient(circle at 78% 24%, rgba(16, 185, 129, 0.28) 0%, rgba(16, 185, 129, 0.09) 34%, transparent 66%), radial-gradient(circle at 88% 86%, rgba(13, 148, 136, 0.26) 0%, rgba(13, 148, 136, 0.08) 38%, transparent 68%), radial-gradient(circle at 34% 52%, rgba(52, 211, 153, 0.11) 0%, transparent 56%)',
-                      }}
-                    />
-                    <img
-                      src={activeImagePresetUrl}
-                      alt={`${activeImagePreset.label} certificate background`}
-                      referrerPolicy="no-referrer"
-                      onError={() => markPresetFailed(activeImagePreset.id)}
-                      className="absolute inset-0 w-full h-full object-cover"
-                      style={{ objectPosition: `50% ${imageYOffset}%` }}
-                    />
-                  </>
-                ) : preset === 'matte-charcoal' ? (
-                  <div
-                    className="absolute inset-0"
-                    style={{
-                      backgroundImage:
-                        'radial-gradient(circle at 82% 18%, rgba(255, 255, 255, 0.06) 0%, transparent 55%), linear-gradient(135deg, #111418 0%, #171B21 55%, #0A0D10 100%)',
-                    }}
-                  />
-                ) : (
-                  <div
-                    className="absolute inset-0"
-                    style={{
-                      backgroundColor: '#070909',
-                      backgroundImage:
-                        'radial-gradient(circle at 78% 24%, rgba(16, 185, 129, 0.28) 0%, rgba(16, 185, 129, 0.09) 34%, transparent 66%), radial-gradient(circle at 88% 86%, rgba(13, 148, 136, 0.26) 0%, rgba(13, 148, 136, 0.08) 38%, transparent 68%), radial-gradient(circle at 34% 52%, rgba(52, 211, 153, 0.11) 0%, transparent 56%)',
-                    }}
-                  />
-                )}
-
-                {/* Layer 2: Natural Readability Gradient Scrim */}
-                <div
-                  className="absolute inset-0 pointer-events-none"
-                  style={{
-                    backgroundImage: `linear-gradient(95deg, rgba(7, 9, 9, ${scrim.left}) 0%, rgba(7, 9, 9, ${scrim.mid}) 55%, rgba(7, 9, 9, ${scrim.right}) 100%), linear-gradient(180deg, rgba(7, 9, 9, 0) 52%, rgba(7, 9, 9, ${scrim.bottom}) 100%)`,
-                  }}
+                <input
+                  ref={localVideoInputRef}
+                  type="file"
+                  accept="video/mp4,video/webm,video/quicktime"
+                  onChange={handleLocalVideoFileChange}
+                  className="hidden"
                 />
 
-                {/* Drag-Over Visual Cue */}
-                {isDraggingFile && (
-                  <div className="absolute inset-0 z-30 bg-[#070909]/65 backdrop-blur-sm flex flex-col items-center justify-center gap-2 text-emerald-300 pointer-events-none">
-                    <ImageIcon className="w-7 h-7" />
-                    <span className="text-xs font-semibold tracking-wide">
-                      Drop image to set certificate background
-                    </span>
-                  </div>
-                )}
+                {isMonolithF1Preset && monolithData ? (
+                  /* ============================================================
+                   * PRESET #7: MONOLITH // F1 — Porsche Design × PipVault Obsidian
+                   * ============================================================ */
+                  <div
+                    className="relative w-full h-full flex flex-col justify-between overflow-hidden"
+                    style={{ backgroundColor: '#050707' }}
+                  >
+                    {/* Whisper-soft top-right studio radial light */}
+                    <div
+                      className="absolute inset-0 pointer-events-none"
+                      style={{
+                        backgroundImage:
+                          'radial-gradient(circle at 84% 14%, rgba(255,255,255,0.038) 0%, rgba(255,255,255,0.012) 45%, transparent 72%)',
+                      }}
+                    />
 
-                {/* Layer 3: Editorial Content Overlay */}
-                <div className="relative z-10 h-full w-full flex flex-col justify-between px-[5.5%] pt-[5.2%] pb-[4.2%]">
-                  {/* Top-Left Instrument Header */}
-                  <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
-                    {isGold ? (
+                    {/* Ultra-fine 2% anodized aluminum film grain */}
+                    <div
+                      className="absolute inset-0 pointer-events-none"
+                      style={{
+                        backgroundImage: FILM_GRAIN_SVG,
+                        backgroundSize: '140px 140px',
+                        opacity: 0.028,
+                      }}
+                    />
+
+                    {/* Right-Side Architectural Detail Only: Cropped "01" + Razor Apex Line + Glowing Red Dot */}
+                    <div className="absolute inset-0 pointer-events-none overflow-hidden">
                       <span
-                        aria-hidden="true"
-                        className="w-6 h-6 sm:w-8 sm:h-8 rounded-full flex items-center justify-center shrink-0 border border-amber-100/45"
+                        className="absolute -right-[2.5%] top-1/2 -translate-y-1/2 font-display font-extrabold leading-none tracking-[-0.06em]"
                         style={{
-                          background:
-                            'linear-gradient(135deg, #FDE68A 0%, #F59E0B 50%, #B45309 100%)',
+                          fontSize: 'clamp(130px, 27vw, 260px)',
+                          color: 'rgba(255, 255, 255, 0.025)',
                         }}
                       >
-                        <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 sm:w-4 sm:h-4">
-                          <path d="M5 16L8 8H16L19 16H5Z" fill="#451A03" />
-                          <path d="M8.5 9.8H15.5L14.6 11.4H9.4L8.5 9.8Z" fill="#FEF3C7" />
-                        </svg>
+                        01
                       </span>
-                    ) : (
-                      <span
-                        aria-hidden="true"
-                        className="w-6 h-6 sm:w-8 sm:h-8 rounded-full bg-white/[0.12] border border-white/[0.22] flex items-center justify-center text-[9px] sm:text-[11px] font-bold text-white shrink-0 font-display"
+                      <svg
+                        viewBox="0 0 1600 900"
+                        preserveAspectRatio="none"
+                        className="absolute inset-0 w-full h-full"
                       >
-                        {trade.assetClass === 'Forex'
-                          ? 'FX'
-                          : trade.assetClass === 'Crypto'
-                          ? symbol.slice(0, 3)
-                          : symbol.slice(0, 2)}
-                      </span>
+                        <defs>
+                          <radialGradient id="monolithApexDotGlow" cx="50%" cy="50%" r="50%">
+                            <stop offset="0%" stopColor="#E10600" stopOpacity="0.55" />
+                            <stop offset="50%" stopColor="#E10600" stopOpacity="0.14" />
+                            <stop offset="100%" stopColor="#E10600" stopOpacity="0" />
+                          </radialGradient>
+                        </defs>
+                        <path
+                          d="M 992 846 C 1088 558, 1232 270, 1632 153"
+                          fill="none"
+                          stroke="rgba(255,255,255,0.08)"
+                          strokeWidth="1.6"
+                        />
+                        <circle cx="1256" cy="392" r="24" fill="url(#monolithApexDotGlow)" />
+                        <circle cx="1256" cy="392" r="4.5" fill="#E10600" />
+                      </svg>
+                    </div>
+
+                    {/* Pure Typographic Editorial Layout (Generous Inner Margins) */}
+                    <div className="relative z-10 h-full w-full flex flex-col justify-between px-[6%] py-[6.2%]">
+                      {/* Top Header Bar — Zero Boxes */}
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                          <span className="font-display text-xs sm:text-base font-bold tracking-tight text-[#F6F8F7] shrink-0">
+                            PipVault<span className="text-[#2DE5A0]">.</span>
+                          </span>
+                          <span
+                            className="h-3 sm:h-3.5 w-px bg-white/[0.16] shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span className="text-[8px] sm:text-[10px] font-semibold uppercase tracking-[0.28em] text-[#7C858B] truncate">
+                            APEX EDITION
+                          </span>
+                        </div>
+
+                        <div className="font-mono text-[8px] sm:text-[11px] font-medium uppercase tracking-[0.18em] text-[#A1ABB0] truncate shrink-0">
+                          {monolithData.symbol}
+                          <span className="mx-1.5 sm:mx-2 opacity-45">•</span>
+                          {monolithData.directionLabel}
+                          <span className="mx-1.5 sm:mx-2 opacity-45">•</span>
+                          {monolithData.fullDateText}
+                        </div>
+                      </div>
+
+                      {/* Centerpiece Hero — Left-Aligned, Airy & Sculptural */}
+                      <div className="my-auto py-2">
+                        <div
+                          className="w-6 sm:w-7 h-[2px] sm:h-[2.5px] mb-2 sm:mb-3"
+                          style={{ backgroundColor: '#E10600' }}
+                        />
+                        <div className="text-[8px] sm:text-[10px] font-semibold uppercase tracking-[0.26em] text-[#7C858B]">
+                          {monolithData.executionLabel}
+                        </div>
+                        <div
+                          className="font-display font-bold text-[#F6F8F7] leading-[1.03] mt-1 sm:mt-2 text-3xl sm:text-5xl md:text-[62px]"
+                          style={{
+                            letterSpacing: '-0.045em',
+                            fontVariantNumeric: 'tabular-nums',
+                          }}
+                        >
+                          {monolithData.pnlText}
+                        </div>
+
+                        {(monolithData.rText || monolithData.setupText) && (
+                          <div className="mt-1.5 sm:mt-3 flex items-center gap-2 sm:gap-3 text-[11px] sm:text-sm font-mono tabular-nums">
+                            {monolithData.rText && !hideDollarPnL && (
+                              <span
+                                className="font-bold"
+                                style={{ color: monolithData.rColor }}
+                              >
+                                {monolithData.rText}
+                              </span>
+                            )}
+                            {monolithData.rText && !hideDollarPnL && monolithData.setupText && (
+                              <span className="text-white/25" aria-hidden="true">
+                                •
+                              </span>
+                            )}
+                            {monolithData.setupText && (
+                              <span className="text-[10px] sm:text-xs font-medium tracking-[0.14em] text-[#A1ABB0] truncate">
+                                {monolithData.setupText}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Bottom Spec Rail — Zero Boxes, Pure Hairline Alignment */}
+                      <div className="pt-3 sm:pt-5 border-t border-white/[0.08] grid grid-cols-4 gap-3 sm:gap-6">
+                        {[
+                          { label: 'ENTRY', value: monolithData.entryText, color: '#F6F8F7' },
+                          { label: 'EXIT', value: monolithData.exitText, color: '#F6F8F7' },
+                          { label: 'RISK', value: monolithData.riskText, color: '#F6F8F7' },
+                          {
+                            label: 'RESULT',
+                            value: monolithData.resultDisplay,
+                            color: monolithData.resultAccentColor,
+                          },
+                        ].map((col) => (
+                          <div key={col.label} className="min-w-0">
+                            <div className="text-[7.5px] sm:text-[9.5px] font-semibold uppercase tracking-[0.22em] text-[#6E777D] truncate">
+                              {col.label}
+                            </div>
+                            <div
+                              className="font-mono tabular-nums text-[11px] sm:text-[17px] font-medium mt-0.5 sm:mt-1 truncate"
+                              style={{ color: col.color }}
+                            >
+                              {col.value}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                ) : isVerstappenVideoPreset && monolithData ? (
+                  /* ============================================================
+                   * PRESET #8: VERSTAPPEN // 01 — Apple TV+ Cinema Title Card
+                   * ============================================================ */
+                  <div className="relative w-full h-full bg-[#050707] overflow-hidden">
+                    {!videoLoadFailed || localVideoUrl ? (
+                      <video
+                        key={activeVerstappenVideoSrc}
+                        ref={previewVideoRef}
+                        src={activeVerstappenVideoSrc}
+                        autoPlay
+                        loop
+                        muted={isVideoMuted}
+                        playsInline
+                        crossOrigin="anonymous"
+                        onError={() => {
+                          if (!localVideoUrl) setVideoLoadFailed(true);
+                        }}
+                        onLoadedData={(e) => {
+                          setVideoLoadFailed(false);
+                          const d = e.currentTarget.duration;
+                          if (Number.isFinite(d) && d > 0.5) setVideoDurationSec(d);
+                        }}
+                        className="absolute inset-0 w-full h-full object-cover object-center"
+                        style={{
+                          transform: F1_CINEMA_VIDEO_TRANSFORM,
+                          filter: F1_CINEMA_VIDEO_FILTER,
+                        }}
+                      />
+                    ) : (
+                      /* Clean Minimal Fallback ONLY when /certificates/max-verstappen-f1.mp4 fails to load */
+                      <div
+                        className="absolute inset-0 z-20 flex flex-col items-center justify-center text-center px-6"
+                        style={{
+                          background:
+                            'radial-gradient(circle at 80% 20%, rgba(255,255,255,0.04), transparent 55%), #050707',
+                        }}
+                      >
+                        <Film className="w-6 h-6 text-[#7C858B] mb-2.5" />
+                        <p className="text-xs sm:text-sm font-semibold text-[#F6F8F7]">
+                          Video asset not found
+                        </p>
+                        <p className="text-[11px] text-[#7C858B] mt-1 max-w-md leading-relaxed">
+                          Add{' '}
+                          <code className="text-[#F6F8F7] font-mono text-[10.5px]">
+                            public/certificates/max-verstappen-f1.mp4
+                          </code>{' '}
+                          or load a local <span className="font-mono">.mp4</span> clip to preview and export.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => localVideoInputRef.current?.click()}
+                          className="mt-3.5 px-4 py-2 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.14] text-xs font-medium text-[#F6F8F7] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                        >
+                          <Upload className="w-3.5 h-3.5 text-[#2DE5A0]" />
+                          <span>Load Local .mp4</span>
+                        </button>
+                      </div>
                     )}
 
-                    <span className="font-display text-base sm:text-xl md:text-2xl font-bold uppercase tracking-tight text-white">
-                      {symbol}
-                    </span>
-
-                    <span
-                      className="px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full text-[9px] sm:text-[11px] font-bold uppercase tracking-wider"
+                    {/* Feather-Soft Top Edge Vignette (20% height) */}
+                    <div
+                      className="absolute inset-x-0 top-0 h-[22%] pointer-events-none z-10"
                       style={{
-                        background: isLong
-                          ? 'rgba(16, 185, 129, 0.18)'
-                          : 'rgba(239, 68, 68, 0.18)',
-                        color: isLong ? '#6EE7B7' : '#FCA5A5',
-                        border: isLong
-                          ? '1px solid rgba(110, 231, 183, 0.25)'
-                          : '1px solid rgba(252, 165, 165, 0.25)',
+                        background:
+                          'linear-gradient(180deg, rgba(4,6,6,0.58) 0%, rgba(4,6,6,0.22) 55%, rgba(4,6,6,0) 100%)',
                       }}
-                    >
-                      {isLong ? 'LONG' : 'SHORT'}
-                    </span>
-
-                    <span
-                      className="px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full text-[9px] sm:text-[11px] font-medium text-slate-100/80"
-                      style={{
-                        background: 'rgba(255, 255, 255, 0.10)',
-                        border: '1px solid rgba(255, 255, 255, 0.12)',
-                      }}
-                    >
-                      {formatCertificateDate(trade.date)}
-                    </span>
-                  </div>
-
-                  {/* Middle: Hero Net P&L Block + 3-Column Execution Metrics */}
-                  <div className="my-auto py-1 space-y-3 sm:space-y-6">
-                    <div>
-                      <div className="text-[9px] sm:text-[11px] font-semibold uppercase tracking-[0.18em] text-white/60">
-                        {heroLabel}
-                      </div>
-                      <div
-                        className="font-display text-3xl sm:text-5xl md:text-[58px] font-bold text-white leading-[1.05] tracking-tight mt-0.5 sm:mt-1"
-                        style={{ fontVariantNumeric: 'tabular-nums' }}
-                      >
-                        {heroValue}
-                      </div>
-                      {!hideDollarPnL && returnInfo && (
-                        <div
-                          className="text-xs sm:text-base md:text-lg font-semibold mt-0.5 sm:mt-1.5"
-                          style={{
-                            color:
-                              returnInfo.tone === 'win'
-                                ? '#6EE7B7'
-                                : returnInfo.tone === 'loss'
-                                ? '#FCA5A5'
-                                : '#CBD5E1',
-                          }}
-                        >
-                          {returnInfo.subLineText}
-                        </div>
-                      )}
-                      {hideDollarPnL && (
-                        <div
-                          className="text-xs sm:text-sm font-medium mt-0.5 sm:mt-1.5"
-                          style={{
-                            color:
-                              returnInfo?.tone === 'win'
-                                ? '#6EE7B7'
-                                : returnInfo?.tone === 'loss'
-                                ? '#FCA5A5'
-                                : 'rgba(255, 255, 255, 0.65)',
-                          }}
-                        >
-                          {trade.result === 'WIN'
-                            ? 'Winning execution'
-                            : trade.result === 'LOSS'
-                            ? 'Managed loss'
-                            : 'Breakeven execution'}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* 3-Column Execution Metrics Row */}
-                    <div className="flex items-stretch pt-0.5 sm:pt-1">
-                      <div className="pr-4 sm:pr-7">
-                        <div className="text-[8px] sm:text-[10px] font-semibold uppercase tracking-[0.15em] text-white/55">
-                          ENTRY
-                        </div>
-                        <div
-                          className="font-display text-xs sm:text-base md:text-lg font-semibold text-white mt-0.5"
-                          style={{ fontVariantNumeric: 'tabular-nums' }}
-                        >
-                          {formatCertificatePrice(trade.entry, symbol, trade.assetClass)}
-                        </div>
-                      </div>
-
-                      <div
-                        className="px-4 sm:px-7"
-                        style={{ borderLeft: '1px solid rgba(255, 255, 255, 0.18)' }}
-                      >
-                        <div className="text-[8px] sm:text-[10px] font-semibold uppercase tracking-[0.15em] text-white/55">
-                          EXIT
-                        </div>
-                        <div
-                          className="font-display text-xs sm:text-base md:text-lg font-semibold text-white mt-0.5"
-                          style={{ fontVariantNumeric: 'tabular-nums' }}
-                        >
-                          {formatCertificatePrice(trade.exit, symbol, trade.assetClass)}
-                        </div>
-                      </div>
-
-                      <div
-                        className="pl-4 sm:pl-7"
-                        style={{ borderLeft: '1px solid rgba(255, 255, 255, 0.18)' }}
-                      >
-                        <div className="text-[8px] sm:text-[10px] font-semibold uppercase tracking-[0.15em] text-white/55">
-                          SIZE
-                        </div>
-                        <div
-                          className="font-display text-xs sm:text-base md:text-lg font-semibold text-white mt-0.5"
-                          style={{ fontVariantNumeric: 'tabular-nums' }}
-                        >
-                          {formatCertificateSize(trade.lotSize)}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Bottom Footer Bar */}
-                  <div
-                    className="pt-2.5 sm:pt-3.5 flex items-center justify-between gap-3"
-                    style={{ borderTop: '1px solid rgba(255, 255, 255, 0.16)' }}
-                  >
-                    <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
-                      <span className="font-display text-sm sm:text-lg font-extrabold tracking-tight text-white shrink-0">
-                        PipVault<span className="text-[#10B981]">.</span>
-                      </span>
-                      <span className="text-white/40 text-xs sm:text-sm shrink-0">×</span>
-                      {showAvatarPhoto ? (
-                        <img
-                          src={userAvatar}
-                          alt={displayName}
-                          referrerPolicy="no-referrer"
-                          onError={() => setAvatarFailed(true)}
-                          className="w-5 h-5 sm:w-6 sm:h-6 rounded-full object-cover border border-white/25 shrink-0"
-                        />
-                      ) : (
-                        <span className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-emerald-500/20 border border-emerald-300/35 text-emerald-200 text-[9px] sm:text-[10px] font-bold flex items-center justify-center shrink-0">
-                          {initials}
-                        </span>
-                      )}
-                      <span className="text-xs sm:text-sm font-medium text-[#F8FAFC] truncate">
-                        {displayName}
-                      </span>
-                    </div>
-
-                    <span className="text-[10px] sm:text-xs font-medium text-white/50 shrink-0">
-                      pipvault.app
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {uploadError && (
-                <p className="text-xs text-red-400 px-1" role="alert">
-                  {uploadError}
-                </p>
-              )}
-
-              {/* Compact Customization Control Bar */}
-              <div className="rounded-xl bg-white/[0.03] border border-white/[0.07] p-3.5 sm:p-4 space-y-3.5">
-                {/* Row 1: Upload Custom Background, Reset, and Privacy Toggle */}
-                <div className="flex flex-wrap items-center justify-between gap-2.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp"
-                      onChange={handleFileInputChange}
-                      className="hidden"
                     />
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      className={`h-9 px-3.5 rounded-xl border text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
-                        customImageUrl
-                          ? 'bg-emerald-500/15 border-[#10B981]/60 text-[#F8FAFC] ring-1 ring-[#10B981]/50'
-                          : 'bg-white/[0.07] hover:bg-white/[0.12] border-white/[0.12] text-[#F8FAFC]'
-                      }`}
-                    >
-                      <Upload className="w-3.5 h-3.5 text-emerald-400" />
-                      <span>{customImageUrl ? 'Custom Background' : 'Upload Background'}</span>
-                    </button>
 
-                    {customImageUrl && (
+                    {/* Feather-Soft Bottom-Left Vignette (46% height) */}
+                    <div
+                      className="absolute inset-0 pointer-events-none z-10"
+                      style={{
+                        backgroundImage:
+                          'linear-gradient(180deg, rgba(4,6,6,0) 54%, rgba(4,6,6,0.36) 76%, rgba(4,6,6,0.84) 100%), radial-gradient(ellipse 62% 56% at 14% 94%, rgba(4,6,6,0.88) 0%, rgba(4,6,6,0.42) 55%, rgba(4,6,6,0) 100%)',
+                      }}
+                    />
+
+                    {/* Minimal Floating Cinema Typography */}
+                    {(!videoLoadFailed || localVideoUrl) && (
+                      <div className="relative z-20 h-full w-full flex flex-col justify-between px-[4.2%] pt-[3.8%] pb-[4.6%] pointer-events-none">
+                        {/* Whisper-Quiet Top Bar (0.0s -> 9.25s, Zero Box) */}
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex items-center gap-2 sm:gap-2.5">
+                            <span className="font-display text-[11px] sm:text-sm font-bold tracking-tight text-[#F6F8F7]">
+                              PipVault<span className="text-[#2DE5A0]">.</span>
+                            </span>
+                            <span className="h-2.5 sm:h-3 w-px bg-white/25" aria-hidden="true" />
+                            <span className="text-[8.5px] sm:text-[10px] font-semibold uppercase tracking-[0.24em] text-white/[0.68]">
+                              VER 01
+                            </span>
+                          </div>
+
+                          <span className="font-mono text-[8.5px] sm:text-[10px] font-semibold uppercase tracking-[0.2em] text-white/[0.72]">
+                            {monolithData.symbol}
+                            <span className="mx-1.5 opacity-45">•</span>
+                            {monolithData.sideLabel}
+                          </span>
+                        </div>
+
+                        {/* Bottom-Left Unboxed Editorial Reveal (3.2s -> 9.25s, 650ms cubic-bezier(0.16,1,0.3,1)) */}
+                        <div
+                          className="max-w-[76%] transition-all"
+                          style={{
+                            opacity: isTitleCardVisible ? 1 : 0,
+                            transform: isTitleCardVisible ? 'translateY(0px)' : 'translateY(14px)',
+                            transitionDuration: '650ms',
+                            transitionTimingFunction: 'cubic-bezier(0.16, 1, 0.3, 1)',
+                            textShadow: '0 2px 16px rgba(0, 0, 0, 0.55)',
+                          }}
+                        >
+                          <div className="flex items-center gap-2 sm:gap-2.5 mb-1 sm:mb-1.5">
+                            <span
+                              className="w-[18px] sm:w-[22px] h-[2px] shrink-0"
+                              style={{ backgroundColor: '#E10600' }}
+                            />
+                            <span className="text-[8px] sm:text-[10px] font-semibold uppercase tracking-[0.24em] text-white/[0.68]">
+                              VERSTAPPEN // P1
+                            </span>
+                          </div>
+
+                          <div
+                            className="font-display font-bold text-white leading-[1.03] text-2xl sm:text-4xl md:text-[46px]"
+                            style={{
+                              letterSpacing: '-0.04em',
+                              fontVariantNumeric: 'tabular-nums',
+                            }}
+                          >
+                            {monolithData.pnlText}
+                          </div>
+
+                          <div className="mt-1 sm:mt-2 flex items-center flex-wrap gap-x-2 gap-y-0.5 font-mono text-[9.5px] sm:text-xs font-medium text-white/[0.80] tabular-nums">
+                            {monolithData.rText && (
+                              <>
+                                <span
+                                  className="font-semibold"
+                                  style={{ color: monolithData.rColor }}
+                                >
+                                  {monolithData.rText}
+                                </span>
+                                <span className="text-white/30" aria-hidden="true">
+                                  •
+                                </span>
+                              </>
+                            )}
+                            <span>
+                              {monolithData.entryText} → {monolithData.exitText}
+                            </span>
+                            {monolithData.riskCompactText && (
+                              <>
+                                <span className="text-white/30" aria-hidden="true">
+                                  •
+                                </span>
+                                <span>{monolithData.riskCompactText}</span>
+                              </>
+                            )}
+                            {monolithData.setupText && (
+                              <>
+                                <span className="hidden sm:inline text-white/30" aria-hidden="true">
+                                  •
+                                </span>
+                                <span className="hidden sm:inline truncate max-w-[200px]">
+                                  {monolithData.setupText}
+                                </span>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Minimal Translucent Mute/Unmute Icon Pill — Bottom-Right Corner ONLY */}
+                    {(!videoLoadFailed || localVideoUrl) && (
                       <button
                         type="button"
-                        onClick={handleResetBackground}
-                        className="h-9 px-3 rounded-xl bg-white/[0.03] hover:bg-white/[0.07] border border-white/[0.08] text-[#94A3B8] hover:text-white text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                        onClick={() => setIsVideoMuted((m) => !m)}
+                        aria-label={isVideoMuted ? 'Unmute video audio' : 'Mute video audio'}
+                        title={isVideoMuted ? 'Unmute audio' : 'Mute audio'}
+                        className="absolute bottom-3.5 right-3.5 z-30 w-8 h-8 rounded-full bg-black/45 hover:bg-black/70 border border-white/[0.16] text-white/85 hover:text-white flex items-center justify-center backdrop-blur-md transition-colors cursor-pointer"
                       >
-                        <RotateCcw className="w-3.5 h-3.5" />
-                        <span>Reset</span>
+                        {isVideoMuted ? (
+                          <VolumeX className="w-3.5 h-3.5" />
+                        ) : (
+                          <Volume2 className="w-3.5 h-3.5 text-[#2DE5A0]" />
+                        )}
                       </button>
                     )}
 
-                    {customImageUrl && (
-                      <span className="text-[11px] font-medium text-emerald-400 pl-0.5">
-                        Active · Custom
-                      </span>
+                    {/* Razor-Thin 1.5px Bottom Progress Line */}
+                    {(!videoLoadFailed || localVideoUrl) && (
+                      <div className="absolute inset-x-0 bottom-0 h-[1.5px] bg-white/[0.16] z-30 pointer-events-none">
+                        <div
+                          className="h-full bg-[#2DE5A0]"
+                          style={{ width: `${progressPct.toFixed(2)}%` }}
+                        />
+                      </div>
+                    )}
+
+                    {/* Minimal Render Progress Veil */}
+                    {isExporting === 'video' && (
+                      <div className="absolute inset-0 z-40 bg-[#050707]/80 backdrop-blur-sm flex flex-col items-center justify-center gap-3 px-6">
+                        <Loader2 className="w-6 h-6 text-[#2DE5A0] animate-spin" />
+                        <div className="text-xs font-mono tabular-nums font-medium text-[#F6F8F7] tracking-wide">
+                          Rendering Video Certificate... {videoExportProgress}%
+                        </div>
+                        <div className="w-52 h-[2px] bg-white/[0.14] overflow-hidden">
+                          <div
+                            className="h-full bg-[#2DE5A0] transition-all duration-150"
+                            style={{ width: `${videoExportProgress}%` }}
+                          />
+                        </div>
+                      </div>
                     )}
                   </div>
-
-                  {/* Privacy Switch: Hide $ P&L */}
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={hideDollarPnL}
-                    onClick={() => setHideDollarPnL((prev) => !prev)}
-                    className={`h-9 px-3 rounded-xl border text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
-                      hideDollarPnL
-                        ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300'
-                        : 'bg-white/[0.03] border-white/[0.08] text-[#94A3B8] hover:text-white'
-                    }`}
-                  >
-                    <EyeOff className="w-3.5 h-3.5" />
-                    <span>Hide $ P&amp;L</span>
-                    <span
-                      className={`w-7 h-4 rounded-full p-0.5 transition-colors flex items-center ${
-                        hideDollarPnL ? 'bg-emerald-500 justify-end' : 'bg-white/15 justify-start'
-                      }`}
-                    >
-                      <span className="w-3 h-3 rounded-full bg-white block" />
-                    </span>
-                  </button>
-                </div>
-
-                {/* Row 2: Studio & Local Image Preset Thumbnail Selector */}
-                <div className="pt-2.5 border-t border-white/[0.06]">
-                  <div className="flex items-start gap-2.5 overflow-x-auto pb-1">
-                    {/* Built-in Preset 1: Obsidian Aurora */}
-                    <button
-                      type="button"
-                      onClick={() => handleSelectPreset('obsidian-aurora')}
-                      aria-pressed={!customImageUrl && preset === 'obsidian-aurora'}
-                      className="group shrink-0 flex flex-col items-center gap-1.5 cursor-pointer rounded-lg p-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
-                    >
-                      <span
-                        className={`relative w-16 h-10 rounded-lg overflow-hidden block transition-all ${
-                          !customImageUrl && preset === 'obsidian-aurora'
-                            ? 'ring-2 ring-[#10B981] ring-offset-1 ring-offset-[#0C1011]'
-                            : 'border border-white/[0.12] group-hover:border-white/[0.28]'
-                        }`}
+                ) : (
+                  /* ============================================================
+                   * ORIGINAL 6 IMAGE PRESETS + 2 STUDIO PRESETS + CUSTOM PHOTO (100% PRESERVED)
+                   * ============================================================ */
+                  <>
+                    {customImageUrl ? (
+                      <img
+                        src={customImageUrl}
+                        alt="Custom certificate background"
+                        referrerPolicy="no-referrer"
+                        className="absolute inset-0 w-full h-full object-cover"
+                        style={{ objectPosition: `50% ${imageYOffset}%` }}
+                      />
+                    ) : activeImagePreset && activeImagePresetUrl && !failedPresets[activeImagePreset.id] ? (
+                      <>
+                        <div
+                          className="absolute inset-0"
+                          style={{
+                            backgroundColor: '#070909',
+                            backgroundImage:
+                              'radial-gradient(circle at 78% 24%, rgba(16, 185, 129, 0.28) 0%, rgba(16, 185, 129, 0.09) 34%, transparent 66%), radial-gradient(circle at 88% 86%, rgba(13, 148, 136, 0.26) 0%, rgba(13, 148, 136, 0.08) 38%, transparent 68%), radial-gradient(circle at 34% 52%, rgba(52, 211, 153, 0.11) 0%, transparent 56%)',
+                          }}
+                        />
+                        <img
+                          src={activeImagePresetUrl}
+                          alt={`${activeImagePreset.label} certificate background`}
+                          referrerPolicy="no-referrer"
+                          onError={() => markPresetFailed(activeImagePreset.id)}
+                          className="absolute inset-0 w-full h-full object-cover"
+                          style={{ objectPosition: `50% ${imageYOffset}%` }}
+                        />
+                      </>
+                    ) : preset === 'matte-charcoal' ? (
+                      <div
+                        className="absolute inset-0"
+                        style={{
+                          backgroundImage:
+                            'radial-gradient(circle at 82% 18%, rgba(255, 255, 255, 0.06) 0%, transparent 55%), linear-gradient(135deg, #111418 0%, #171B21 55%, #0A0D10 100%)',
+                        }}
+                      />
+                    ) : (
+                      <div
+                        className="absolute inset-0"
                         style={{
                           backgroundColor: '#070909',
                           backgroundImage:
-                            'radial-gradient(circle at 76% 24%, rgba(16, 185, 129, 0.42), transparent 64%), radial-gradient(circle at 86% 86%, rgba(13, 148, 136, 0.34), transparent 68%)',
+                            'radial-gradient(circle at 78% 24%, rgba(16, 185, 129, 0.28) 0%, rgba(16, 185, 129, 0.09) 34%, transparent 66%), radial-gradient(circle at 88% 86%, rgba(13, 148, 136, 0.26) 0%, rgba(13, 148, 136, 0.08) 38%, transparent 68%), radial-gradient(circle at 34% 52%, rgba(52, 211, 153, 0.11) 0%, transparent 56%)',
                         }}
                       />
-                      <span
-                        className={`text-[10px] leading-tight font-medium whitespace-nowrap transition-colors ${
-                          !customImageUrl && preset === 'obsidian-aurora'
-                            ? 'text-[#F8FAFC]'
-                            : 'text-[#8B989E] group-hover:text-[#CBD5E1]'
-                        }`}
-                      >
-                        Obsidian Aurora
-                      </span>
-                    </button>
+                    )}
 
-                    {/* Built-in Preset 2: Matte Charcoal */}
+                    <div
+                      className="absolute inset-0 pointer-events-none"
+                      style={{
+                        backgroundImage: `linear-gradient(95deg, rgba(7, 9, 9, ${scrim.left}) 0%, rgba(7, 9, 9, ${scrim.mid}) 55%, rgba(7, 9, 9, ${scrim.right}) 100%), linear-gradient(180deg, rgba(7, 9, 9, 0) 52%, rgba(7, 9, 9, ${scrim.bottom}) 100%)`,
+                      }}
+                    />
+
+                    {isDraggingFile && (
+                      <div className="absolute inset-0 z-30 bg-[#070909]/65 backdrop-blur-sm flex flex-col items-center justify-center gap-2 text-emerald-300 pointer-events-none">
+                        <ImageIcon className="w-7 h-7" />
+                        <span className="text-xs font-semibold tracking-wide">
+                          Drop image to set certificate background
+                        </span>
+                      </div>
+                    )}
+
+                    <div className="relative z-10 h-full w-full flex flex-col justify-between px-[5.5%] pt-[5.2%] pb-[4.2%]">
+                      <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
+                        {isGold ? (
+                          <span
+                            aria-hidden="true"
+                            className="w-6 h-6 sm:w-8 sm:h-8 rounded-full flex items-center justify-center shrink-0 border border-amber-100/45"
+                            style={{
+                              background:
+                                'linear-gradient(135deg, #FDE68A 0%, #F59E0B 50%, #B45309 100%)',
+                            }}
+                          >
+                            <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 sm:w-4 sm:h-4">
+                              <path d="M5 16L8 8H16L19 16H5Z" fill="#451A03" />
+                              <path d="M8.5 9.8H15.5L14.6 11.4H9.4L8.5 9.8Z" fill="#FEF3C7" />
+                            </svg>
+                          </span>
+                        ) : (
+                          <span
+                            aria-hidden="true"
+                            className="w-6 h-6 sm:w-8 sm:h-8 rounded-full bg-white/[0.12] border border-white/[0.22] flex items-center justify-center text-[9px] sm:text-[11px] font-bold text-white shrink-0 font-display"
+                          >
+                            {trade.assetClass === 'Forex'
+                              ? 'FX'
+                              : trade.assetClass === 'Crypto'
+                              ? symbol.slice(0, 3)
+                              : symbol.slice(0, 2)}
+                          </span>
+                        )}
+
+                        <span className="font-display text-base sm:text-xl md:text-2xl font-bold uppercase tracking-tight text-white">
+                          {symbol}
+                        </span>
+
+                        <span
+                          className="px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full text-[9px] sm:text-[11px] font-bold uppercase tracking-wider"
+                          style={{
+                            background: isLong
+                              ? 'rgba(16, 185, 129, 0.18)'
+                              : 'rgba(239, 68, 68, 0.18)',
+                            color: isLong ? '#6EE7B7' : '#FCA5A5',
+                            border: isLong
+                              ? '1px solid rgba(110, 231, 183, 0.25)'
+                              : '1px solid rgba(252, 165, 165, 0.25)',
+                          }}
+                        >
+                          {isLong ? 'LONG' : 'SHORT'}
+                        </span>
+
+                        <span
+                          className="px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full text-[9px] sm:text-[11px] font-medium text-slate-100/80"
+                          style={{
+                            background: 'rgba(255, 255, 255, 0.10)',
+                            border: '1px solid rgba(255, 255, 255, 0.12)',
+                          }}
+                        >
+                          {formatCertificateDate(trade.date)}
+                        </span>
+                      </div>
+
+                      <div className="my-auto py-1 space-y-3 sm:space-y-6">
+                        <div>
+                          <div className="text-[9px] sm:text-[11px] font-semibold uppercase tracking-[0.18em] text-white/60">
+                            {heroLabel}
+                          </div>
+                          <div
+                            className="font-display text-3xl sm:text-5xl md:text-[58px] font-bold text-white leading-[1.05] tracking-tight mt-0.5 sm:mt-1"
+                            style={{ fontVariantNumeric: 'tabular-nums' }}
+                          >
+                            {heroValue}
+                          </div>
+                          {!hideDollarPnL && returnInfo && (
+                            <div
+                              className="text-xs sm:text-base md:text-lg font-semibold mt-0.5 sm:mt-1.5"
+                              style={{
+                                color:
+                                  returnInfo.tone === 'win'
+                                    ? '#6EE7B7'
+                                    : returnInfo.tone === 'loss'
+                                    ? '#FCA5A5'
+                                    : '#CBD5E1',
+                              }}
+                            >
+                              {returnInfo.subLineText}
+                            </div>
+                          )}
+                          {hideDollarPnL && (
+                            <div
+                              className="text-xs sm:text-sm font-medium mt-0.5 sm:mt-1.5"
+                              style={{
+                                color:
+                                  returnInfo?.tone === 'win'
+                                    ? '#6EE7B7'
+                                    : returnInfo?.tone === 'loss'
+                                    ? '#FCA5A5'
+                                    : 'rgba(255, 255, 255, 0.65)',
+                              }}
+                            >
+                              {trade.result === 'WIN'
+                                ? 'Winning execution'
+                                : trade.result === 'LOSS'
+                                ? 'Managed loss'
+                                : 'Breakeven execution'}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="flex items-stretch pt-0.5 sm:pt-1">
+                          <div className="pr-4 sm:pr-7">
+                            <div className="text-[8px] sm:text-[10px] font-semibold uppercase tracking-[0.15em] text-white/55">
+                              ENTRY
+                            </div>
+                            <div
+                              className="font-display text-xs sm:text-base md:text-lg font-semibold text-white mt-0.5"
+                              style={{ fontVariantNumeric: 'tabular-nums' }}
+                            >
+                              {formatCertificatePrice(trade.entry, symbol, trade.assetClass)}
+                            </div>
+                          </div>
+
+                          <div
+                            className="px-4 sm:px-7"
+                            style={{ borderLeft: '1px solid rgba(255, 255, 255, 0.18)' }}
+                          >
+                            <div className="text-[8px] sm:text-[10px] font-semibold uppercase tracking-[0.15em] text-white/55">
+                              EXIT
+                            </div>
+                            <div
+                              className="font-display text-xs sm:text-base md:text-lg font-semibold text-white mt-0.5"
+                              style={{ fontVariantNumeric: 'tabular-nums' }}
+                            >
+                              {formatCertificatePrice(trade.exit, symbol, trade.assetClass)}
+                            </div>
+                          </div>
+
+                          <div
+                            className="pl-4 sm:pl-7"
+                            style={{ borderLeft: '1px solid rgba(255, 255, 255, 0.18)' }}
+                          >
+                            <div className="text-[8px] sm:text-[10px] font-semibold uppercase tracking-[0.15em] text-white/55">
+                              SIZE
+                            </div>
+                            <div
+                              className="font-display text-xs sm:text-base md:text-lg font-semibold text-white mt-0.5"
+                              style={{ fontVariantNumeric: 'tabular-nums' }}
+                            >
+                              {formatCertificateSize(trade.lotSize)}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div
+                        className="pt-2.5 sm:pt-3.5 flex items-center justify-between gap-3"
+                        style={{ borderTop: '1px solid rgba(255, 255, 255, 0.16)' }}
+                      >
+                        <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+                          <span className="font-display text-sm sm:text-lg font-extrabold tracking-tight text-white shrink-0">
+                            PipVault<span className="text-[#10B981]">.</span>
+                          </span>
+                          <span className="text-white/40 text-xs sm:text-sm shrink-0">×</span>
+                          {showAvatarPhoto ? (
+                            <img
+                              src={userAvatar}
+                              alt={displayName}
+                              referrerPolicy="no-referrer"
+                              onError={() => setAvatarFailed(true)}
+                              className="w-5 h-5 sm:w-6 sm:h-6 rounded-full object-cover border border-white/25 shrink-0"
+                            />
+                          ) : (
+                            <span className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-emerald-500/20 border border-emerald-300/35 text-emerald-200 text-[9px] sm:text-[10px] font-bold flex items-center justify-center shrink-0">
+                              {initials}
+                            </span>
+                          )}
+                          <span className="text-xs sm:text-sm font-medium text-[#F8FAFC] truncate">
+                            {displayName}
+                          </span>
+                        </div>
+
+                        <span className="text-[10px] sm:text-xs font-medium text-white/50 shrink-0">
+                          pipvault.app
+                        </span>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
+
+              {uploadError && (
+                <p className="text-xs text-red-400 mt-2.5 text-center" role="alert">
+                  {uploadError}
+                </p>
+              )}
+            </div>
+
+            {/* Sleek Horizontal Preset Strip + Quiet Studio Controls (shrink-0) */}
+            <div className="shrink-0 px-4 sm:px-6 pt-2 pb-3 space-y-2.5 border-t border-white/[0.06]">
+              {/* Single-Row Horizontally Scrollable Pill Tab Strip */}
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                {presetTabs.map((tab) => {
+                  const isActive = !customImageUrl && preset === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => handleSelectPreset(tab.id)}
+                      aria-pressed={isActive}
+                      className={`h-8 px-3 rounded-full text-[11px] font-medium inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 border ${
+                        isActive
+                          ? 'bg-emerald-500/[0.14] border-emerald-400/50 text-[#F8FAFC] font-semibold'
+                          : 'bg-white/[0.03] hover:bg-white/[0.06] border-white/[0.07] text-[#8B989E] hover:text-[#F8FAFC]'
+                      }`}
+                    >
+                      {tab.microTag === 'F1' && (
+                        <span
+                          className="w-1.5 h-1.5 rounded-full bg-[#E10600] shrink-0"
+                          aria-hidden="true"
+                        />
+                      )}
+                      {tab.microTag === 'VIDEO' && (
+                        <span
+                          className="w-1.5 h-1.5 rounded-full bg-[#2DE5A0] shrink-0"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span>{tab.label}</span>
+                      {tab.microTag === 'VIDEO' && (
+                        <span className="text-[9px] font-mono tracking-wider uppercase text-emerald-400/90">
+                          VIDEO
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Quiet Utility Row: Upload Photo, Optional Framing Pop-down, Hide $ P&L */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    onChange={handleFileInputChange}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className={`h-8 px-3 rounded-full border text-[11px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                      customImageUrl
+                        ? 'bg-emerald-500/15 border-emerald-400/50 text-[#F8FAFC]'
+                        : 'bg-white/[0.03] hover:bg-white/[0.06] border-white/[0.08] text-[#8B989E] hover:text-[#F8FAFC]'
+                    }`}
+                  >
+                    <Upload className="w-3 h-3 text-emerald-400" />
+                    <span>{customImageUrl ? 'Custom Photo' : 'Upload Photo'}</span>
+                  </button>
+
+                  {customImageUrl && (
                     <button
                       type="button"
-                      onClick={() => handleSelectPreset('matte-charcoal')}
-                      aria-pressed={!customImageUrl && preset === 'matte-charcoal'}
-                      className="group shrink-0 flex flex-col items-center gap-1.5 cursor-pointer rounded-lg p-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
+                      onClick={handleResetBackground}
+                      className="h-8 px-2.5 rounded-full bg-white/[0.03] hover:bg-white/[0.06] border border-white/[0.08] text-[#8B989E] hover:text-[#F8FAFC] text-[11px] font-medium inline-flex items-center gap-1 transition-colors cursor-pointer"
                     >
-                      <span
-                        className={`relative w-16 h-10 rounded-lg overflow-hidden block transition-all ${
-                          !customImageUrl && preset === 'matte-charcoal'
-                            ? 'ring-2 ring-[#10B981] ring-offset-1 ring-offset-[#0C1011]'
-                            : 'border border-white/[0.12] group-hover:border-white/[0.28]'
-                        }`}
-                        style={{
-                          backgroundImage:
-                            'radial-gradient(circle at 82% 20%, rgba(255, 255, 255, 0.08), transparent 58%), linear-gradient(135deg, #1b2027 0%, #14181e 55%, #0A0D10 100%)',
-                        }}
-                      />
-                      <span
-                        className={`text-[10px] leading-tight font-medium whitespace-nowrap transition-colors ${
-                          !customImageUrl && preset === 'matte-charcoal'
-                            ? 'text-[#F8FAFC]'
-                            : 'text-[#8B989E] group-hover:text-[#CBD5E1]'
-                        }`}
-                      >
-                        Matte Charcoal
-                      </span>
+                      <RotateCcw className="w-3 h-3" />
+                      <span>Reset</span>
                     </button>
+                  )}
 
-                    {/* 6 Local Default Image Presets from public/certificates/ */}
-                    {CERTIFICATE_IMAGE_PRESETS.map((item) => {
-                      const isActive = !customImageUrl && preset === item.id;
-                      const thumbUrl = getCertificateImagePresetUrl(item.filename);
-                      const isMissing = Boolean(failedPresets[item.id]);
-
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => handleSelectPreset(item.id)}
-                          aria-pressed={isActive}
-                          className="group shrink-0 flex flex-col items-center gap-1.5 cursor-pointer rounded-lg p-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
-                        >
-                          <span
-                            className={`relative w-16 h-10 rounded-lg overflow-hidden block transition-all ${
-                              isActive
-                                ? 'ring-2 ring-[#10B981] ring-offset-1 ring-offset-[#0C1011]'
-                                : 'border border-white/[0.12] group-hover:border-white/[0.28]'
-                            }`}
-                            style={{ backgroundImage: item.fallbackGradient }}
-                          >
-                            {!isMissing && (
-                              <img
-                                src={thumbUrl}
-                                alt={item.label}
-                                referrerPolicy="no-referrer"
-                                loading="lazy"
-                                onError={() => markPresetFailed(item.id)}
-                                className="w-full h-full object-cover block"
-                              />
-                            )}
-                          </span>
-                          <span
-                            className={`text-[10px] leading-tight font-medium whitespace-nowrap transition-colors ${
-                              isActive
-                                ? 'text-[#F8FAFC]'
-                                : 'text-[#8B989E] group-hover:text-[#CBD5E1]'
-                            }`}
-                          >
-                            {item.label}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                  {supportsSurfaceAdjustments && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAdjustments((v) => !v)}
+                      aria-expanded={showAdjustments}
+                      className={`h-8 px-3 rounded-full border text-[11px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                        showAdjustments
+                          ? 'bg-white/[0.08] border-white/[0.16] text-[#F8FAFC]'
+                          : 'bg-white/[0.03] hover:bg-white/[0.06] border-white/[0.08] text-[#8B989E] hover:text-[#F8FAFC]'
+                      }`}
+                    >
+                      <SlidersHorizontal className="w-3 h-3" />
+                      <span>Adjust</span>
+                    </button>
+                  )}
                 </div>
 
-                {/* Row 3: Fine-Tuning Sliders (Image Y-Offset & Overlay Dimness) */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-white/[0.06]">
-                  <label className="space-y-1.5 block">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="text-[#94A3B8] font-medium flex items-center gap-1.5">
-                        <SlidersHorizontal className="w-3 h-3 text-[#64748B]" />
-                        Image Position (Y-Offset)
-                      </span>
-                      <span className="font-mono tabular-nums text-[#F8FAFC]">
-                        {imageYOffset}%
-                      </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={hideDollarPnL}
+                  onClick={() => setHideDollarPnL((prev) => !prev)}
+                  className={`h-8 px-3 rounded-full border text-[11px] font-medium inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+                    hideDollarPnL
+                      ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300'
+                      : 'bg-white/[0.03] hover:bg-white/[0.06] border-white/[0.08] text-[#8B989E] hover:text-[#F8FAFC]'
+                  }`}
+                >
+                  <EyeOff className="w-3 h-3" />
+                  <span>Hide $ P&amp;L</span>
+                </button>
+              </div>
+
+              {/* Optional Framing Sliders for Custom/Image Presets */}
+              {supportsSurfaceAdjustments && showAdjustments && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2 border-t border-white/[0.06]">
+                  <label className="space-y-1 block">
+                    <div className="flex items-center justify-between text-[10.5px]">
+                      <span className="text-[#8B989E]">Image Position</span>
+                      <span className="font-mono tabular-nums text-[#F8FAFC]">{imageYOffset}%</span>
                     </div>
                     <input
                       type="range"
@@ -816,12 +1361,10 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
                     />
                   </label>
 
-                  <label className="space-y-1.5 block">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="text-[#94A3B8] font-medium">Overlay Dimness</span>
-                      <span className="font-mono tabular-nums text-[#F8FAFC]">
-                        {overlayDimness}%
-                      </span>
+                  <label className="space-y-1 block">
+                    <div className="flex items-center justify-between text-[10.5px]">
+                      <span className="text-[#8B989E]">Overlay Dimness</span>
+                      <span className="font-mono tabular-nums text-[#F8FAFC]">{overlayDimness}%</span>
                     </div>
                     <input
                       type="range"
@@ -834,39 +1377,88 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
                     />
                   </label>
                 </div>
-              </div>
+              )}
+            </div>
 
-              {/* Action Footer Buttons */}
-              <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 pt-1">
+            {/* Clean Action Footer (shrink-0) */}
+            <div className="shrink-0 px-4 sm:px-6 py-3.5 border-t border-white/[0.08] flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
                   disabled={isExporting !== null}
-                  onClick={handleCopyImage}
-                  className="h-11 px-5 rounded-full bg-white/[0.06] hover:bg-white/[0.11] border border-white/[0.12] text-[#F8FAFC] text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
+                  onClick={handleShareCertificate}
+                  className="h-10 px-4 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.10] text-[#F8FAFC] text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-45 whitespace-nowrap"
                 >
-                  {copiedRecently ? (
+                  <Share2 className="w-3.5 h-3.5 text-[#8B989E]" />
+                  <span>{isExporting === 'share' ? 'Preparing...' : 'Share'}</span>
+                </button>
+
+                {!isVerstappenVideoPreset && (
+                  <button
+                    type="button"
+                    disabled={isExporting !== null}
+                    onClick={handleCopyImage}
+                    className="h-10 px-4 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.10] text-[#F8FAFC] text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-45 whitespace-nowrap"
+                  >
+                    {copiedRecently ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-400" />
+                        <span className="text-emerald-400">Copied</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5 text-[#8B989E]" />
+                        <span>{isExporting === 'copy' ? 'Copying...' : 'Copy'}</span>
+                      </>
+                    )}
+                  </button>
+                )}
+
+                {isVerstappenVideoPreset && (
+                  <button
+                    type="button"
+                    disabled={isExporting !== null}
+                    onClick={handleDownloadPng}
+                    className="h-10 px-4 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.10] text-[#F8FAFC] text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-45 whitespace-nowrap"
+                  >
+                    <Download className="w-3.5 h-3.5 text-[#8B989E]" />
+                    <span>{isExporting === 'download' ? 'Saving...' : 'Save Still'}</span>
+                  </button>
+                )}
+              </div>
+
+              {isVerstappenVideoPreset ? (
+                <button
+                  type="button"
+                  disabled={isExporting !== null || (videoLoadFailed && !localVideoUrl)}
+                  onClick={handleExportVideo}
+                  className="h-10 px-5 rounded-full btn-primary-obsidian text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+                >
+                  {isExporting === 'video' ? (
                     <>
-                      <Check className="w-4 h-4 text-emerald-400" />
-                      <span className="text-emerald-300">Copied!</span>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span className="font-mono tabular-nums">
+                        Rendering {videoExportProgress}%
+                      </span>
                     </>
                   ) : (
                     <>
-                      <Copy className="w-4 h-4 text-[#94A3B8]" />
-                      <span>{isExporting === 'copy' ? 'Rendering...' : 'Copy Image'}</span>
+                      <Film className="w-3.5 h-3.5" />
+                      <span>Export Video</span>
                     </>
                   )}
                 </button>
-
+              ) : (
                 <button
                   type="button"
                   disabled={isExporting !== null}
                   onClick={handleDownloadPng}
-                  className="h-11 px-6 rounded-full bg-[#FFFFFF] hover:bg-[#F1F5F9] text-[#070909] text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+                  className="h-10 px-5 rounded-full btn-primary-obsidian text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 whitespace-nowrap"
                 >
-                  <Download className="w-4 h-4" />
-                  <span>{isExporting === 'download' ? 'Exporting PNG...' : 'Download PNG'}</span>
+                  <Download className="w-3.5 h-3.5" />
+                  <span>{isExporting === 'download' ? 'Exporting...' : 'Download PNG'}</span>
                 </button>
-              </div>
+              )}
             </div>
           </motion.div>
         </motion.div>

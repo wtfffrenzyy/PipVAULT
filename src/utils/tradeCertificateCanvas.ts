@@ -1,5 +1,9 @@
 /// <reference types="vite/client" />
 import { Trade } from '../types';
+import {
+  renderF1TelemetryCertificateCanvas,
+  renderVerstappenStillCanvas,
+} from './f1CertificateRenderer';
 
 export type CertificateImagePresetId =
   | 'silver-surfer'
@@ -12,7 +16,9 @@ export type CertificateImagePresetId =
 export type CertificatePreset =
   | 'obsidian-aurora'
   | 'matte-charcoal'
-  | CertificateImagePresetId;
+  | CertificateImagePresetId
+  | 'f1-telemetry'
+  | 'max-verstappen-f1';
 
 export interface CertificateImagePresetConfig {
   id: CertificateImagePresetId;
@@ -86,6 +92,8 @@ export const CERTIFICATE_PRESET_DEFAULTS: Record<
   'world-is-yours': { dimness: 45, yOffset: 45 },
   'midnight-lambo': { dimness: 35, yOffset: 55 },
   'wolf-of-wall-street': { dimness: 48, yOffset: 35 },
+  'f1-telemetry': { dimness: 45, yOffset: 50 },
+  'max-verstappen-f1': { dimness: 45, yOffset: 50 },
 };
 
 export function isCertificatePreset(value: unknown): value is CertificatePreset {
@@ -115,6 +123,7 @@ export interface CertificateRenderOptions {
   imageYOffset: number; // 0 to 100
   overlayDimness: number; // 20 to 85
   hideDollarPnL: boolean;
+  videoElement?: HTMLVideoElement | null;
 }
 
 export interface ScrimStops {
@@ -357,6 +366,29 @@ function measureTrackedText(
 export async function renderTradeCertificateCanvas(
   options: CertificateRenderOptions
 ): Promise<HTMLCanvasElement> {
+  if (!options.customImageUrl && options.preset === 'f1-telemetry') {
+    return renderF1TelemetryCertificateCanvas({
+      trade: options.trade,
+      accountBalance: options.accountBalance,
+      userName: options.userName,
+      userEmail: options.userEmail,
+      hideDollarPnL: options.hideDollarPnL,
+    });
+  }
+
+  if (!options.customImageUrl && options.preset === 'max-verstappen-f1') {
+    return renderVerstappenStillCanvas(
+      {
+        trade: options.trade,
+        accountBalance: options.accountBalance,
+        userName: options.userName,
+        userEmail: options.userEmail,
+        hideDollarPnL: options.hideDollarPnL,
+      },
+      options.videoElement || null
+    );
+  }
+
   if (typeof document !== 'undefined' && document.fonts?.ready) {
     try {
       await document.fonts.ready;
