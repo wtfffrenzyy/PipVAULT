@@ -20,7 +20,7 @@ export const F1_DEFAULT_DURATION_SEC = 9.25;
  * while preserving 16:9 aspect ratio with zero stretching.
  */
 export const F1_CINEMA_VIDEO_TRANSFORM = 'scale(1.1364) translate(-5%, 4.5%)';
-export const F1_CINEMA_VIDEO_FILTER = 'contrast(1.06) saturate(0.94) brightness(0.96)';
+export const F1_CINEMA_VIDEO_FILTER = 'none';
 
 export interface MonolithF1Summary {
   symbol: string;
@@ -563,15 +563,7 @@ export function drawZoomedVideoFrame(
       W,
       H
     );
-    ctx.save();
-    try {
-      ctx.filter = F1_CINEMA_VIDEO_FILTER;
-    } catch {
-      // ignore on browsers without canvas filter support
-    }
     ctx.drawImage(video, sx, sy, sw, sh, 0, 0, W, H);
-    ctx.filter = 'none';
-    ctx.restore();
   } else {
     // Minimal matte cinema fallback when rendering still without loaded video
     const grad = ctx.createLinearGradient(0, 0, W, H);
@@ -581,36 +573,6 @@ export function drawZoomedVideoFrame(
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, W, H);
   }
-
-  // Scrim 1: Subtle top edge vignette (rgba(4,6,6,0.58) fading to transparent by 20% height)
-  const topScrim = ctx.createLinearGradient(0, 0, 0, H * 0.22);
-  topScrim.addColorStop(0, 'rgba(4, 6, 6, 0.58)');
-  topScrim.addColorStop(0.55, 'rgba(4, 6, 6, 0.22)');
-  topScrim.addColorStop(1, 'rgba(4, 6, 6, 0)');
-  ctx.fillStyle = topScrim;
-  ctx.fillRect(0, 0, W, H * 0.24);
-
-  // Scrim 2: Bottom-left soft linear + radial vignette (fading smoothly to transparent by 46% height)
-  const bottomLinear = ctx.createLinearGradient(0, H * 0.54, 0, H);
-  bottomLinear.addColorStop(0, 'rgba(4, 6, 6, 0)');
-  bottomLinear.addColorStop(0.5, 'rgba(4, 6, 6, 0.36)');
-  bottomLinear.addColorStop(1, 'rgba(4, 6, 6, 0.84)');
-  ctx.fillStyle = bottomLinear;
-  ctx.fillRect(0, H * 0.52, W, H * 0.48);
-
-  const bottomLeftRadial = ctx.createRadialGradient(
-    W * 0.14,
-    H * 0.92,
-    W * 0.04,
-    W * 0.14,
-    H * 0.92,
-    W * 0.58
-  );
-  bottomLeftRadial.addColorStop(0, 'rgba(4, 6, 6, 0.86)');
-  bottomLeftRadial.addColorStop(0.55, 'rgba(4, 6, 6, 0.40)');
-  bottomLeftRadial.addColorStop(1, 'rgba(4, 6, 6, 0)');
-  ctx.fillStyle = bottomLeftRadial;
-  ctx.fillRect(0, H * 0.42, W * 0.82, H * 0.58);
 }
 
 /**
@@ -640,6 +602,9 @@ export function drawVerstappenHudOnCanvas(
   // ---------------------------------------------------------------------------
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
+  ctx.shadowBlur = 10;
+  ctx.shadowOffsetY = 2;
 
   // Top-left: PipVault. | VER 01
   ctx.font = `700 20px ${FONT_DISPLAY}`;
@@ -651,17 +616,21 @@ export function drawVerstappenHudOnCanvas(
   const dotW = ctx.measureText('.').width;
 
   const sepX = padX + pvW + dotW + 16;
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
   ctx.fillRect(sepX, topY - 7, 1, 14);
 
   ctx.font = `600 13px ${FONT_DISPLAY}`;
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.68)';
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
   drawTrackedText(ctx, 'VER 01', sepX + 16, topY + 0.5, 3.2);
 
   // Top-right: XAUUSD  •  BUY
   ctx.font = `600 13px ${FONT_MONO}`;
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
   drawTrackedTextRight(ctx, `${data.symbol}  •  ${data.sideLabel}`, DW - padX, topY + 0.5, 2.4);
+
+  ctx.shadowColor = 'transparent';
+  ctx.shadowBlur = 0;
+  ctx.shadowOffsetY = 0;
 
   // ---------------------------------------------------------------------------
   // 2. FLOATING BOTTOM-LEFT EDITORIAL BLOCK (3.2s -> 9.25s, 650ms Eased Reveal)
@@ -673,21 +642,21 @@ export function drawVerstappenHudOnCanvas(
     const translateY = (1 - reveal) * 18;
     const baseY = DH - 48 + translateY;
 
-    // Subtle soft text shadow for razor legibility over asphalt
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.52)';
-    ctx.shadowBlur = 18;
-    ctx.shadowOffsetY = 3;
+    // Tight, subtle text shadow for razor legibility without darkening the video
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
+    ctx.shadowBlur = 10;
+    ctx.shadowOffsetY = 2;
 
-    // Tiny crimson accent bar (28px x 2.5px at 1280) + VERSTAPPEN // P1
+    // Tiny crimson accent bar (22px x 2.5px at 1280) + VERSTAPPEN // P1
     const kickerY = baseY - 116;
     ctx.fillStyle = '#E10600';
-    ctx.fillRect(padX, kickerY - 2, 28, 2.5);
+    ctx.fillRect(padX, kickerY - 2, 22, 2.5);
 
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.font = `600 13px ${FONT_DISPLAY}`;
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.68)';
-    drawTrackedText(ctx, 'VERSTAPPEN // P1', padX + 40, kickerY, 3.2);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+    drawTrackedText(ctx, 'VERSTAPPEN // P1', padX + 34, kickerY, 3.2);
 
     // Sculptural pure white Net P&L numeral
     let pnlSize = 68;
@@ -717,17 +686,20 @@ export function drawVerstappenHudOnCanvas(
 
     tailSegments.forEach((segText, idx) => {
       if (idx > 0 || data.rText) {
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.30)';
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.42)';
         ctx.fillText('  •  ', cx, lineY);
         cx += ctx.measureText('  •  ').width;
       }
       const remaining = Math.max(120, DW - padX - 80 - cx);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.80)';
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
       const fitted = fitTextWidth(ctx, segText, remaining);
       ctx.fillText(fitted, cx, lineY);
       cx += ctx.measureText(fitted).width;
     });
 
+    ctx.shadowColor = 'transparent';
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
     ctx.restore();
   }
 
@@ -904,8 +876,8 @@ function getMod16ExportProfile(): {
 }
 
 /**
- * Pre-bakes Scrim 1 (top edge vignette), Scrim 2 (bottom-left soft obsidian vignette),
- * and the persistent whisper-quiet top bar (`PipVault. | VER 01` + `XAUUSD • BUY`) ONCE.
+ * Pre-bakes ONLY the persistent minimal top bar (`PipVault. | VER 01` + `XAUUSD • BUY`)
+ * with zero dark scrims or vignettes so the cropped video stays at 100% original brightness.
  */
 function bakeStaticOverlayCanvas(
   W: number,
@@ -918,34 +890,6 @@ function bakeStaticOverlayCanvas(
   const ctx = canvas.getContext('2d');
   if (!ctx) return canvas;
 
-  const topScrim = ctx.createLinearGradient(0, 0, 0, H * 0.22);
-  topScrim.addColorStop(0, 'rgba(4, 6, 6, 0.58)');
-  topScrim.addColorStop(0.55, 'rgba(4, 6, 6, 0.22)');
-  topScrim.addColorStop(1, 'rgba(4, 6, 6, 0)');
-  ctx.fillStyle = topScrim;
-  ctx.fillRect(0, 0, W, H * 0.24);
-
-  const bottomLinear = ctx.createLinearGradient(0, H * 0.54, 0, H);
-  bottomLinear.addColorStop(0, 'rgba(4, 6, 6, 0)');
-  bottomLinear.addColorStop(0.5, 'rgba(4, 6, 6, 0.36)');
-  bottomLinear.addColorStop(1, 'rgba(4, 6, 6, 0.84)');
-  ctx.fillStyle = bottomLinear;
-  ctx.fillRect(0, H * 0.52, W, H * 0.48);
-
-  const bottomLeftRadial = ctx.createRadialGradient(
-    W * 0.14,
-    H * 0.92,
-    W * 0.04,
-    W * 0.14,
-    H * 0.92,
-    W * 0.58
-  );
-  bottomLeftRadial.addColorStop(0, 'rgba(4, 6, 6, 0.86)');
-  bottomLeftRadial.addColorStop(0.55, 'rgba(4, 6, 6, 0.40)');
-  bottomLeftRadial.addColorStop(1, 'rgba(4, 6, 6, 0)');
-  ctx.fillStyle = bottomLeftRadial;
-  ctx.fillRect(0, H * 0.42, W * 0.82, H * 0.58);
-
   const s = W / 1280;
   ctx.save();
   ctx.scale(s, s);
@@ -955,6 +899,9 @@ function bakeStaticOverlayCanvas(
 
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
+  ctx.shadowBlur = 10;
+  ctx.shadowOffsetY = 2;
 
   ctx.font = `700 20px ${FONT_DISPLAY}`;
   ctx.fillStyle = '#F6F8F7';
@@ -965,17 +912,20 @@ function bakeStaticOverlayCanvas(
   const dotW = ctx.measureText('.').width;
 
   const sepX = padX + pvW + dotW + 16;
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
   ctx.fillRect(sepX, topY - 7, 1, 14);
 
   ctx.font = `600 13px ${FONT_DISPLAY}`;
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.68)';
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
   drawTrackedText(ctx, 'VER 01', sepX + 16, topY + 0.5, 3.2);
 
   ctx.font = `600 13px ${FONT_MONO}`;
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
   drawTrackedTextRight(ctx, `${data.symbol}  •  ${data.sideLabel}`, DW - padX, topY + 0.5, 2.4);
 
+  ctx.shadowColor = 'transparent';
+  ctx.shadowBlur = 0;
+  ctx.shadowOffsetY = 0;
   ctx.restore();
   return canvas;
 }
@@ -1004,19 +954,19 @@ function bakeHeroTextCanvas(
   const padX = 52;
   const baseY = DH - 48;
 
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.52)';
-  ctx.shadowBlur = 18;
-  ctx.shadowOffsetY = 3;
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
+  ctx.shadowBlur = 10;
+  ctx.shadowOffsetY = 2;
 
   const kickerY = baseY - 116;
   ctx.fillStyle = '#E10600';
-  ctx.fillRect(padX, kickerY - 2, 28, 2.5);
+  ctx.fillRect(padX, kickerY - 2, 22, 2.5);
 
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.font = `600 13px ${FONT_DISPLAY}`;
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.68)';
-  drawTrackedText(ctx, 'VERSTAPPEN // P1', padX + 40, kickerY, 3.2);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+  drawTrackedText(ctx, 'VERSTAPPEN // P1', padX + 34, kickerY, 3.2);
 
   let pnlSize = 68;
   while (pnlSize > 44) {
@@ -1044,17 +994,20 @@ function bakeHeroTextCanvas(
 
   tailSegments.forEach((segText, idx) => {
     if (idx > 0 || data.rText) {
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.30)';
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.42)';
       ctx.fillText('  •  ', cx, lineY);
       cx += ctx.measureText('  •  ').width;
     }
     const remaining = Math.max(120, DW - padX - 80 - cx);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.80)';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
     const fitted = fitTextWidth(ctx, segText, remaining);
     ctx.fillText(fitted, cx, lineY);
     cx += ctx.measureText(fitted).width;
   });
 
+  ctx.shadowColor = 'transparent';
+  ctx.shadowBlur = 0;
+  ctx.shadowOffsetY = 0;
   ctx.restore();
   return canvas;
 }

@@ -43,7 +43,6 @@ import {
   F1_VIDEO_FILENAME,
   F1_DEFAULT_DURATION_SEC,
   F1_CINEMA_VIDEO_TRANSFORM,
-  F1_CINEMA_VIDEO_FILTER,
   computeMonolithF1Summary,
   getCachedVerstappenVideoUrl,
   exportVerstappenVideoCertificate,
@@ -846,7 +845,6 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
                         className="absolute inset-0 w-full h-full object-cover object-center"
                         style={{
                           transform: F1_CINEMA_VIDEO_TRANSFORM,
-                          filter: F1_CINEMA_VIDEO_FILTER,
                         }}
                       />
                     ) : (
@@ -880,40 +878,25 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
                       </div>
                     )}
 
-                    {/* Feather-Soft Top Edge Vignette (20% height) */}
-                    <div
-                      className="absolute inset-x-0 top-0 h-[22%] pointer-events-none z-10"
-                      style={{
-                        background:
-                          'linear-gradient(180deg, rgba(4,6,6,0.58) 0%, rgba(4,6,6,0.22) 55%, rgba(4,6,6,0) 100%)',
-                      }}
-                    />
-
-                    {/* Feather-Soft Bottom-Left Vignette (46% height) */}
-                    <div
-                      className="absolute inset-0 pointer-events-none z-10"
-                      style={{
-                        backgroundImage:
-                          'linear-gradient(180deg, rgba(4,6,6,0) 54%, rgba(4,6,6,0.36) 76%, rgba(4,6,6,0.84) 100%), radial-gradient(ellipse 62% 56% at 14% 94%, rgba(4,6,6,0.88) 0%, rgba(4,6,6,0.42) 55%, rgba(4,6,6,0) 100%)',
-                      }}
-                    />
-
-                    {/* Minimal Floating Cinema Typography */}
+                    {/* Minimal Floating Cinema Typography (Zero Dark Scrims — Clean Text Shadow Only) */}
                     {(!videoLoadFailed || localVideoUrl) && (
                       <div className="relative z-20 h-full w-full flex flex-col justify-between px-[4.2%] pt-[3.8%] pb-[4.6%] pointer-events-none">
                         {/* Whisper-Quiet Top Bar (0.0s -> 9.25s, Zero Box) */}
-                        <div className="flex items-center justify-between gap-3">
+                        <div
+                          className="flex items-center justify-between gap-3"
+                          style={{ textShadow: '0 2px 10px rgba(0, 0, 0, 0.72)' }}
+                        >
                           <div className="flex items-center gap-2 sm:gap-2.5">
                             <span className="font-display text-[11px] sm:text-sm font-bold tracking-tight text-[#F6F8F7]">
                               PipVault<span className="text-[#2DE5A0]">.</span>
                             </span>
-                            <span className="h-2.5 sm:h-3 w-px bg-white/25" aria-hidden="true" />
-                            <span className="text-[8.5px] sm:text-[10px] font-semibold uppercase tracking-[0.24em] text-white/[0.68]">
+                            <span className="h-2.5 sm:h-3 w-px bg-white/30" aria-hidden="true" />
+                            <span className="text-[8.5px] sm:text-[10px] font-semibold uppercase tracking-[0.24em] text-white/[0.78]">
                               VER 01
                             </span>
                           </div>
 
-                          <span className="font-mono text-[8.5px] sm:text-[10px] font-semibold uppercase tracking-[0.2em] text-white/[0.72]">
+                          <span className="font-mono text-[8.5px] sm:text-[10px] font-semibold uppercase tracking-[0.2em] text-white/[0.82]">
                             {monolithData.symbol}
                             <span className="mx-1.5 opacity-45">•</span>
                             {monolithData.sideLabel}
@@ -928,15 +911,18 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
                             transform: isTitleCardVisible ? 'translateY(0px)' : 'translateY(14px)',
                             transitionDuration: '650ms',
                             transitionTimingFunction: 'cubic-bezier(0.16, 1, 0.3, 1)',
-                            textShadow: '0 2px 16px rgba(0, 0, 0, 0.55)',
+                            textShadow: '0 2px 10px rgba(0, 0, 0, 0.72)',
                           }}
                         >
                           <div className="flex items-center gap-2 sm:gap-2.5 mb-1 sm:mb-1.5">
                             <span
                               className="w-[18px] sm:w-[22px] h-[2px] shrink-0"
-                              style={{ backgroundColor: '#E10600' }}
+                              style={{
+                                backgroundColor: '#E10600',
+                                boxShadow: '0 2px 10px rgba(0, 0, 0, 0.72)',
+                              }}
                             />
-                            <span className="text-[8px] sm:text-[10px] font-semibold uppercase tracking-[0.24em] text-white/[0.68]">
+                            <span className="text-[8px] sm:text-[10px] font-semibold uppercase tracking-[0.24em] text-white/[0.78]">
                               VERSTAPPEN // P1
                             </span>
                           </div>
@@ -951,7 +937,7 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
                             {monolithData.pnlText}
                           </div>
 
-                          <div className="mt-1 sm:mt-2 flex items-center flex-wrap gap-x-2 gap-y-0.5 font-mono text-[9.5px] sm:text-xs font-medium text-white/[0.80] tabular-nums">
+                          <div className="mt-1 sm:mt-2 flex items-center flex-wrap gap-x-2 gap-y-0.5 font-mono text-[9.5px] sm:text-xs font-medium text-white/[0.88] tabular-nums">
                             {monolithData.rText && (
                               <>
                                 <span
@@ -960,7 +946,7 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
                                 >
                                   {monolithData.rText}
                                 </span>
-                                <span className="text-white/30" aria-hidden="true">
+                                <span className="text-white/40" aria-hidden="true">
                                   •
                                 </span>
                               </>
@@ -970,7 +956,7 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
                             </span>
                             {monolithData.riskCompactText && (
                               <>
-                                <span className="text-white/30" aria-hidden="true">
+                                <span className="text-white/40" aria-hidden="true">
                                   •
                                 </span>
                                 <span>{monolithData.riskCompactText}</span>
@@ -978,7 +964,7 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
                             )}
                             {monolithData.setupText && (
                               <>
-                                <span className="hidden sm:inline text-white/30" aria-hidden="true">
+                                <span className="hidden sm:inline text-white/40" aria-hidden="true">
                                   •
                                 </span>
                                 <span className="hidden sm:inline truncate max-w-[200px]">
