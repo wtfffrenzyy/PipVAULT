@@ -814,10 +814,16 @@ type VideoWithFrameCallback = HTMLVideoElement & {
   cancelVideoFrameCallback?: (handle: number) => void;
 };
 
-// Clean Inter + JetBrains Mono stacks for Preset #8 export canvas (all loaded in index.html)
-const VERSTAPPEN_FONT_DISPLAY = "'Inter', 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif";
-const VERSTAPPEN_FONT_SANS = "'Inter', 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif";
-const VERSTAPPEN_FONT_MONO = "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace";
+/**
+ * Live preview DOM elements captured 1:1 for Preset #8 video export.
+ */
+export interface VerstappenDomCaptureRefs {
+  stageEl: HTMLElement;
+  previewVideoEl: HTMLVideoElement | null;
+  topOverlayEl: HTMLElement | null;
+  heroOverlayEl: HTMLElement | null;
+  previewProgressBarHeight?: number;
+}
 
 /**
  * Exact solver for CSS `cubic-bezier(0.16, 1, 0.3, 1)` used on the live preview reveal transition.
@@ -919,237 +925,377 @@ function getMod16ExportProfile(): {
     : { width: 1280, height: 720, fps: 30, bitrate: 3_800_000, isMobile: false };
 }
 
-/**
- * Pre-bakes ONLY the persistent top bar (`PipVault. | VER 01` + `XAUUSD • BUY`)
- * in a normalized 1280x720 virtual coordinate system on an explicit transparent canvas.
- */
-function bakeStaticOverlayCanvas(
-  exportWidth: number,
-  exportHeight: number,
-  data: MonolithF1Summary
-): HTMLCanvasElement {
-  const canvas = document.createElement('canvas');
-  canvas.width = exportWidth;
-  canvas.height = exportHeight;
-  const ctx = canvas.getContext('2d', { alpha: true });
-  if (!ctx) return canvas;
-
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, exportWidth, exportHeight);
-  ctx.setTransform(exportWidth / 1280, 0, 0, exportHeight / 720, 0, 0);
-
-  const DW = 1280;
-  const padX = 52;
-  const padTop = 44;
-  const brandSize = 42;
-  const topY = padTop + brandSize * 0.5;
-
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.78)';
-  ctx.shadowBlur = 14;
-  ctx.shadowOffsetX = 0;
-  ctx.shadowOffsetY = 3;
-
-  // Top-left: `PipVault.` in 42px ExtraBold (800) #FFFFFF with #2DE5A0 period
-  const brandTrack = -brandSize * 0.025;
-  ctx.font = `800 ${brandSize}px ${VERSTAPPEN_FONT_DISPLAY}`;
-  ctx.fillStyle = '#FFFFFF';
-  const pvW = drawTrackedText(ctx, 'PipVault', padX, topY, brandTrack);
-  ctx.fillStyle = '#2DE5A0';
-  const dotW = drawTrackedText(ctx, '.', padX + pvW + brandTrack, topY, 0);
-
-  // Crisp 1.5px x 28px vertical divider
-  const dividerGap = 20;
-  const sepX = padX + pvW + brandTrack + dotW + dividerGap;
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.32)';
-  ctx.fillRect(sepX, topY - 14, 1.5, 28);
-
-  // `VER 01` in 28px Medium (500) uppercase with tracked spacing
-  const tagSize = 28;
-  ctx.font = `500 ${tagSize}px ${VERSTAPPEN_FONT_SANS}`;
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
-  drawTrackedText(ctx, 'VER 01', sepX + 1.5 + dividerGap, topY + 1, tagSize * 0.2);
-
-  // Top-right: `{symbol}  •  {sideLabel}` right-aligned in 28px SemiBold (600) monospace uppercase
-  const rightSize = 28;
-  const rightTrack = rightSize * 0.14;
-  const bulletMargin = 14;
-  ctx.font = `600 ${rightSize}px ${VERSTAPPEN_FONT_MONO}`;
-  const symW = measureTrackedText(ctx, data.symbol, rightTrack);
-  const bulletW = ctx.measureText('•').width;
-  const sideW = measureTrackedText(ctx, data.sideLabel, rightTrack);
-  const totalRightW = symW + bulletMargin + bulletW + bulletMargin + sideW;
-  let rx = DW - padX - totalRightW;
-
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
-  drawTrackedText(ctx, data.symbol, rx, topY + 1, rightTrack);
-  rx += symW + bulletMargin;
-
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.48)';
-  ctx.fillText('•', rx, topY + 1);
-  rx += bulletW + bulletMargin;
-
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
-  drawTrackedText(ctx, data.sideLabel, rx, topY + 1, rightTrack);
-
-  ctx.shadowColor = 'transparent';
-  ctx.shadowBlur = 0;
-  ctx.shadowOffsetX = 0;
-  ctx.shadowOffsetY = 0;
-  return canvas;
+function parseObjectPositionPercent(token: string | undefined, fallback = 0.5): number {
+  if (!token) return fallback;
+  const lower = token.trim().toLowerCase();
+  if (lower === 'left' || lower === 'top') return 0;
+  if (lower === 'center') return 0.5;
+  if (lower === 'right' || lower === 'bottom') return 1;
+  if (lower.endsWith('%')) {
+    const val = parseFloat(lower);
+    return Number.isFinite(val) ? clamp01(val / 100) : fallback;
+  }
+  return fallback;
 }
 
 /**
- * Pre-bakes the bottom-left hero block (`#E10600` bar, `VERSTAPPEN // P1`,
- * 110px ExtraBold Net P&L numeral, and wrapped 28px SemiBold monospace telemetry)
- * in normalized 1280x720 coordinates on an explicit transparent canvas.
+ * Computes the exact source video crop rectangle directly from the live preview DOM
+ * (`previewStageRef` and `previewVideoRef`) so exported video framing matches the
+ * live preview mathematically 1:1 on both mobile and desktop.
  */
-function bakeHeroTextCanvas(
+function computeDomVideoCropRect(
+  stageEl: HTMLElement,
+  previewVideoEl: HTMLVideoElement | null,
+  vw: number,
+  vh: number,
   exportWidth: number,
-  exportHeight: number,
-  data: MonolithF1Summary,
-  showSetup: boolean
+  exportHeight: number
+): { sx: number; sy: number; sw: number; sh: number } {
+  if (!previewVideoEl || vw <= 0 || vh <= 0) {
+    return computeCinemaCropRect(vw, vh, exportWidth, exportHeight);
+  }
+
+  const cRect = stageEl.getBoundingClientRect();
+  const vRect = previewVideoEl.getBoundingClientRect();
+  if (cRect.width <= 0 || cRect.height <= 0 || vRect.width <= 0 || vRect.height <= 0) {
+    return computeCinemaCropRect(vw, vh, exportWidth, exportHeight);
+  }
+
+  const coverScale = Math.max(vRect.width / vw, vRect.height / vh);
+  if (!Number.isFinite(coverScale) || coverScale <= 0) {
+    return computeCinemaCropRect(vw, vh, exportWidth, exportHeight);
+  }
+
+  const objPos = (getComputedStyle(previewVideoEl).objectPosition || '50% 50%').trim().split(/\s+/);
+  const xPct = parseObjectPositionPercent(objPos[0], 0.5);
+  const yPct = parseObjectPositionPercent(objPos[1] ?? objPos[0], 0.5);
+
+  const imgW = vw * coverScale;
+  const imgH = vh * coverScale;
+  const imgLeft = vRect.left + (vRect.width - imgW) * xPct;
+  const imgTop = vRect.top + (vRect.height - imgH) * yPct;
+
+  const sx = Math.max(0, (cRect.left - imgLeft) / coverScale);
+  const sy = Math.max(0, (cRect.top - imgTop) / coverScale);
+  const sw = Math.max(1, Math.min(vw - sx, cRect.width / coverScale));
+  const sh = Math.max(1, Math.min(vh - sy, cRect.height / coverScale));
+
+  return { sx, sy, sw, sh };
+}
+
+function isTransparentCssColor(color: string | null | undefined): boolean {
+  if (!color) return true;
+  const c = color.trim().toLowerCase();
+  if (c === 'transparent' || c === 'none') return true;
+  const rgbaMatch = /^rgba\(\s*[\d.]+\s*,\s*[\d.]+\s*,\s*[\d.]+\s*,\s*([\d.]+)\s*\)$/.exec(c);
+  if (rgbaMatch && parseFloat(rgbaMatch[1]) <= 0.001) return true;
+  const modernMatch = /^rgba?\([^/]+\/\s*([\d.]+)(%?)\s*\)$/.exec(c);
+  if (modernMatch) {
+    const a = parseFloat(modernMatch[1]);
+    if ((modernMatch[2] === '%' ? a / 100 : a) <= 0.001) return true;
+  }
+  return false;
+}
+
+function getTransformTranslation(style: CSSStyleDeclaration): { tx: number; ty: number } {
+  const t = style.transform;
+  if (!t || t === 'none') return { tx: 0, ty: 0 };
+  const m2d = /^matrix\(([^)]+)\)$/.exec(t);
+  if (m2d) {
+    const parts = m2d[1].split(',').map((v) => parseFloat(v.trim()));
+    if (parts.length === 6 && Number.isFinite(parts[4]) && Number.isFinite(parts[5])) {
+      return { tx: parts[4], ty: parts[5] };
+    }
+  }
+  const m3d = /^matrix3d\(([^)]+)\)$/.exec(t);
+  if (m3d) {
+    const parts = m3d[1].split(',').map((v) => parseFloat(v.trim()));
+    if (parts.length === 16 && Number.isFinite(parts[12]) && Number.isFinite(parts[13])) {
+      return { tx: parts[12], ty: parts[13] };
+    }
+  }
+  return { tx: 0, ty: 0 };
+}
+
+function parseCssShadow(
+  shadowValue: string | null | undefined
+): { color: string; ox: number; oy: number; blur: number } | null {
+  if (!shadowValue || shadowValue === 'none') return null;
+  // Take first shadow if comma-separated outside parentheses
+  let first = '';
+  let depth = 0;
+  for (let i = 0; i < shadowValue.length; i += 1) {
+    const ch = shadowValue[i];
+    if (ch === '(') depth += 1;
+    else if (ch === ')') depth = Math.max(0, depth - 1);
+    else if (ch === ',' && depth === 0) break;
+    first += ch;
+  }
+  const trimmed = first.trim();
+  if (!trimmed || trimmed === 'none') return null;
+
+  const colorMatch = /(rgba?\([^)]+\)|hsla?\([^)]+\)|#[0-9a-fA-F]{3,8})/.exec(trimmed);
+  const color = colorMatch ? colorMatch[1] : 'rgba(0, 0, 0, 0.72)';
+  const withoutColor = colorMatch ? trimmed.replace(colorMatch[0], ' ') : trimmed;
+  const nums = withoutColor.match(/-?\d*\.?\d+px/g)?.map((n) => parseFloat(n)) || [];
+  if (nums.length < 2) return null;
+  return {
+    color,
+    ox: nums[0] || 0,
+    oy: nums[1] || 0,
+    blur: nums[2] || 0,
+  };
+}
+
+function applyCssTextTransform(text: string, transform: string): string {
+  switch (transform) {
+    case 'uppercase':
+      return text.toUpperCase();
+    case 'lowercase':
+      return text.toLowerCase();
+    case 'capitalize':
+      return text.replace(/\b\w/g, (ch) => ch.toUpperCase());
+    default:
+      return text;
+  }
+}
+
+function getEffectiveOpacityBelowRoot(el: HTMLElement, rootEl: HTMLElement): number {
+  let opacity = 1;
+  let cur: HTMLElement | null = el;
+  while (cur && cur !== rootEl) {
+    const s = getComputedStyle(cur);
+    if (s.display === 'none' || s.visibility === 'hidden') return 0;
+    const op = parseFloat(s.opacity);
+    if (Number.isFinite(op)) opacity *= op;
+    cur = cur.parentElement;
+  }
+  return clamp01(opacity);
+}
+
+/**
+ * Clones a live preview DOM overlay subtree pixel-for-pixel onto an explicit transparent
+ * offscreen canvas (zero external libraries, zero SVG foreignObject taint issues).
+ * Subtracts root CSS translateY/translateX and ignores root opacity so hidden or mid-slide
+ * overlays (such as heroOverlayRef prior to 3.2s) bake cleanly at full opacity & resting layout.
+ */
+function rasterizeDomOverlayToCanvas(
+  rootEl: HTMLElement | null,
+  stageRect: DOMRect,
+  exportWidth: number,
+  exportHeight: number
 ): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = exportWidth;
   canvas.height = exportHeight;
-  const ctx = canvas.getContext('2d', { alpha: true });
-  if (!ctx) return canvas;
+  const ctx = canvas.getContext('2d', { alpha: true }) as
+    | (CanvasRenderingContext2D & { letterSpacing?: string })
+    | null;
+  if (!ctx || !rootEl || stageRect.width <= 0 || stageRect.height <= 0) {
+    return canvas;
+  }
 
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, exportWidth, exportHeight);
-  ctx.setTransform(exportWidth / 1280, 0, 0, exportHeight / 720, 0, 0);
 
-  const DH = 720;
-  const padX = 52;
-  const padBottom = 48;
-  const progressBarH = 5;
-  const bottomEdge = DH - progressBarH - padBottom;
+  const scaleX = exportWidth / stageRect.width;
+  const scaleY = exportHeight / stageRect.height;
 
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.78)';
-  ctx.shadowBlur = 14;
-  ctx.shadowOffsetX = 0;
-  ctx.shadowOffsetY = 3;
-
-  // 1. Telemetry Metadata (28px SemiBold monospace, line-height 40px, wrapped cleanly at 740px)
-  const telemetrySize = 28;
-  const telemetryLineH = 40;
-  const telemetryMaxW = 740;
-  const sepText = '  •  ';
-
-  ctx.font = `600 ${telemetrySize}px ${VERSTAPPEN_FONT_MONO}`;
-  const sepW = ctx.measureText(sepText).width;
-
-  type TelemetrySegment = { text: string; color: string };
-  const line1Segments: TelemetrySegment[] = [];
-  if (data.rText) {
-    line1Segments.push({ text: data.rText, color: data.rColor });
+  // Subtract any CSS transform translation on rootEl (e.g. translateY(14px) prior to 3.2s)
+  const rootStyle = getComputedStyle(rootEl);
+  if (rootStyle.display === 'none' || rootStyle.visibility === 'hidden') {
+    return canvas;
   }
-  line1Segments.push({
-    text: `${data.entryText} → ${data.exitText}`,
-    color: 'rgba(255, 255, 255, 0.92)',
-  });
+  const { tx, ty } = getTransformTranslation(rootStyle);
 
-  const extraSegments: TelemetrySegment[] = [];
-  if (data.riskCompactText) {
-    extraSegments.push({ text: data.riskCompactText, color: 'rgba(255, 255, 255, 0.88)' });
-  }
-  if (showSetup && data.setupText) {
-    extraSegments.push({ text: data.setupText, color: 'rgba(255, 255, 255, 0.88)' });
-  }
+  // 1. Clone every visible box, divider, crimson bar, or bordered element
+  const elements: HTMLElement[] = [
+    rootEl,
+    ...Array.from(rootEl.querySelectorAll<HTMLElement>('*')),
+  ];
 
-  const measureSegmentsWidth = (segs: TelemetrySegment[]) =>
-    segs.reduce(
-      (acc, segItem, idx) => acc + ctx.measureText(segItem.text).width + (idx > 0 ? sepW : 0),
-      0
-    );
+  for (const el of elements) {
+    if (el.closest('[data-export-ignore="true"]')) continue;
+    const effectiveOpacity = el === rootEl ? 1 : getEffectiveOpacityBelowRoot(el, rootEl);
+    if (effectiveOpacity <= 0.001) continue;
 
-  const telemetryLines: TelemetrySegment[][] = [line1Segments];
-  if (extraSegments.length > 0) {
-    let activeLine = line1Segments;
-    let activeW = measureSegmentsWidth(activeLine);
+    const style = getComputedStyle(el);
+    const hasBg = !isTransparentCssColor(style.backgroundColor);
+    const borderW = parseFloat(style.borderTopWidth) || 0;
+    const hasBorder = borderW > 0 && !isTransparentCssColor(style.borderTopColor);
+    if (!hasBg && !hasBorder) continue;
 
-    for (const segItem of extraSegments) {
-      const itemW = ctx.measureText(segItem.text).width;
-      const needed = activeLine.length > 0 ? sepW + itemW : itemW;
-      if (telemetryLines.length === 1 && activeW + needed > telemetryMaxW) {
-        const nextLine: TelemetrySegment[] = [segItem];
-        telemetryLines.push(nextLine);
-        activeLine = nextLine;
-        activeW = itemW;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) continue;
+
+    const bx = (rect.left - tx - stageRect.left) * scaleX;
+    const by = (rect.top - ty - stageRect.top) * scaleY;
+    const bw = rect.width * scaleX;
+    const bh = rect.height * scaleY;
+    const radius = Math.max(0, (parseFloat(style.borderTopLeftRadius) || 0) * scaleX);
+    const boxShadow = parseCssShadow(style.boxShadow);
+
+    ctx.save();
+    ctx.globalAlpha = effectiveOpacity;
+    if (boxShadow) {
+      ctx.shadowColor = boxShadow.color;
+      ctx.shadowOffsetX = boxShadow.ox * scaleX;
+      ctx.shadowOffsetY = boxShadow.oy * scaleY;
+      ctx.shadowBlur = boxShadow.blur * scaleX;
+    }
+
+    if (hasBg) {
+      ctx.fillStyle = style.backgroundColor;
+      if (radius > 0.25) {
+        roundedRect(ctx, bx, by, bw, bh, radius);
+        ctx.fill();
       } else {
-        activeLine.push(segItem);
-        activeW += needed;
+        ctx.fillRect(bx, by, bw, bh);
       }
     }
-  }
 
-  const telemetryTotalH = telemetryLines.length * telemetryLineH;
-  const telemetryTop = bottomEdge - telemetryTotalH;
-
-  telemetryLines.forEach((lineSegs, lineIdx) => {
-    const lineY = telemetryTop + lineIdx * telemetryLineH + telemetryLineH * 0.5;
-    let cx = padX;
-    lineSegs.forEach((segItem, segIdx) => {
-      if (segIdx > 0) {
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
-        ctx.fillText(sepText, cx, lineY);
-        cx += sepW;
+    if (hasBorder) {
+      ctx.shadowColor = 'transparent';
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 0;
+      ctx.strokeStyle = style.borderTopColor;
+      ctx.lineWidth = borderW * scaleX;
+      if (radius > 0.25) {
+        roundedRect(ctx, bx, by, bw, bh, radius);
+        ctx.stroke();
+      } else {
+        ctx.strokeRect(bx, by, bw, bh);
       }
-      const remaining = Math.max(80, padX + telemetryMaxW - cx);
-      ctx.fillStyle = segItem.color;
-      const fitted = fitTextWidth(ctx, segItem.text, remaining);
-      ctx.fillText(fitted, cx, lineY);
-      cx += ctx.measureText(fitted).width;
-    });
-  });
-
-  // 2. Hero Net P&L: 110px ExtraBold (800) #FFFFFF, 18px above telemetry, auto-scaled within 780px
-  const pnlMaxW = 780;
-  const pnlGapBelow = 18;
-  const pnlBoxBottom = telemetryTop - pnlGapBelow;
-
-  let pnlSize = 110;
-  ctx.font = `800 ${pnlSize}px ${VERSTAPPEN_FONT_DISPLAY}`;
-  const rawPnlW = measureTrackedText(ctx, data.pnlText, -pnlSize * 0.04);
-  if (rawPnlW > pnlMaxW) {
-    pnlSize = Math.max(48, Math.floor(pnlSize * (pnlMaxW / rawPnlW)));
-    while (pnlSize > 48) {
-      ctx.font = `800 ${pnlSize}px ${VERSTAPPEN_FONT_DISPLAY}`;
-      if (measureTrackedText(ctx, data.pnlText, -pnlSize * 0.04) <= pnlMaxW) break;
-      pnlSize -= 2;
     }
+    ctx.restore();
   }
 
-  const pnlLineH = pnlSize * 1.04;
-  const pnlCenterY = pnlBoxBottom - pnlLineH * 0.5;
-  ctx.font = `800 ${pnlSize}px ${VERSTAPPEN_FONT_DISPLAY}`;
-  ctx.fillStyle = '#FFFFFF';
-  drawTrackedText(ctx, data.pnlText, padX - 2, pnlCenterY, -pnlSize * 0.04);
+  // 2. Clone every visible text node with exact wrapped line boxes via Range
+  const walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  const supportsLetterSpacing = 'letterSpacing' in ctx;
 
-  // 3. Crimson Bar (54px x 6px) + `VERSTAPPEN // P1` (28px SemiBold 600), 14px above P&L
-  const kickerGapBelow = 14;
-  const kickerSize = 28;
-  const kickerLineH = 34;
-  const kickerY = pnlBoxBottom - pnlLineH - kickerGapBelow - kickerLineH * 0.5;
-  const barW = 54;
-  const barH = 6;
-  const kickerGap = 18;
+  let current = walker.nextNode();
+  while (current) {
+    const textNode = current as Text;
+    current = walker.nextNode();
 
-  ctx.fillStyle = '#E10600';
-  ctx.fillRect(padX, kickerY - barH * 0.5, barW, barH);
+    const raw = textNode.nodeValue || '';
+    if (!raw.trim()) continue;
 
-  ctx.font = `600 ${kickerSize}px ${VERSTAPPEN_FONT_SANS}`;
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
-  drawTrackedText(ctx, 'VERSTAPPEN // P1', padX + barW + kickerGap, kickerY, kickerSize * 0.22);
+    const parent = textNode.parentElement;
+    if (!parent || parent.closest('[data-export-ignore="true"]')) continue;
 
-  ctx.shadowColor = 'transparent';
-  ctx.shadowBlur = 0;
-  ctx.shadowOffsetX = 0;
-  ctx.shadowOffsetY = 0;
+    const effectiveOpacity = getEffectiveOpacityBelowRoot(parent, rootEl);
+    if (effectiveOpacity <= 0.001) continue;
+
+    const parentRect = parent.getBoundingClientRect();
+    if (parentRect.width <= 0 || parentRect.height <= 0) continue;
+
+    const style = getComputedStyle(parent);
+    const fontSizePx = (parseFloat(style.fontSize) || 14) * scaleX;
+    const fontStyle = style.fontStyle || 'normal';
+    const fontWeight = style.fontWeight || '400';
+    const fontFamily = style.fontFamily || 'sans-serif';
+    const rawLetterSpacing =
+      style.letterSpacing && style.letterSpacing !== 'normal'
+        ? parseFloat(style.letterSpacing) * scaleX
+        : 0;
+    const textShadow = parseCssShadow(style.textShadow);
+
+    // Group contiguous characters sharing the same rendered visual line box
+    type VisualLine = { text: string; left: number; top: number; bottom: number };
+    const lines: VisualLine[] = [];
+    let activeLine: VisualLine | null = null;
+
+    for (let i = 0; i < raw.length; i += 1) {
+      range.setStart(textNode, i);
+      range.setEnd(textNode, i + 1);
+      const charRect = range.getBoundingClientRect();
+      if (charRect.width <= 0 && charRect.height <= 0) continue;
+
+      const ch = raw[i] === '\n' || raw[i] === '\r' || raw[i] === '\t' ? ' ' : raw[i];
+      if (
+        !activeLine ||
+        Math.abs(charRect.top - activeLine.top) > Math.max(2, (activeLine.bottom - activeLine.top) * 0.45)
+      ) {
+        activeLine = {
+          text: ch,
+          left: charRect.left,
+          top: charRect.top,
+          bottom: charRect.bottom,
+        };
+        lines.push(activeLine);
+      } else {
+        activeLine.text += ch;
+        activeLine.left = Math.min(activeLine.left, charRect.left);
+        activeLine.top = Math.min(activeLine.top, charRect.top);
+        activeLine.bottom = Math.max(activeLine.bottom, charRect.bottom);
+      }
+    }
+
+    if (lines.length === 0) continue;
+
+    const shouldClipParent =
+      style.overflowX === 'hidden' || style.overflow === 'hidden';
+    const shouldEllipsize = shouldClipParent && style.textOverflow === 'ellipsis';
+    const parentMaxW = parentRect.width * scaleX;
+
+    ctx.save();
+    if (shouldClipParent && !shouldEllipsize) {
+      ctx.beginPath();
+      ctx.rect(
+        (parentRect.left - tx - stageRect.left) * scaleX,
+        (parentRect.top - ty - stageRect.top) * scaleY,
+        parentRect.width * scaleX,
+        parentRect.height * scaleY
+      );
+      ctx.clip();
+    }
+
+    ctx.globalAlpha = effectiveOpacity;
+    ctx.font = `${fontStyle} ${fontWeight} ${fontSizePx}px ${fontFamily}`;
+    ctx.fillStyle = style.color;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+
+    if (supportsLetterSpacing) {
+      ctx.letterSpacing = rawLetterSpacing ? `${rawLetterSpacing}px` : '0px';
+    }
+
+    if (textShadow) {
+      ctx.shadowColor = textShadow.color;
+      ctx.shadowOffsetX = textShadow.ox * scaleX;
+      ctx.shadowOffsetY = textShadow.oy * scaleY;
+      ctx.shadowBlur = textShadow.blur * scaleX;
+    }
+
+    for (const line of lines) {
+      const normalized = line.text.replace(/\s+/g, ' ');
+      if (!normalized.trim()) continue;
+      let displayStr = applyCssTextTransform(normalized, style.textTransform);
+      if (shouldEllipsize) {
+        displayStr = fitTextWidth(ctx, displayStr, parentMaxW);
+      }
+
+      const drawX = (line.left - tx - stageRect.left) * scaleX;
+      const drawY =
+        (line.top - ty - stageRect.top + (line.bottom - line.top) * 0.5) * scaleY;
+
+      if (!supportsLetterSpacing && rawLetterSpacing) {
+        drawTrackedText(ctx, displayStr, drawX, drawY, rawLetterSpacing);
+      } else {
+        ctx.fillText(displayStr, drawX, drawY);
+      }
+    }
+
+    if (supportsLetterSpacing) {
+      ctx.letterSpacing = '0px';
+    }
+    ctx.restore();
+  }
+
   return canvas;
 }
 
@@ -1874,7 +2020,7 @@ async function runPathBMediaRecorderExport(
 
 export async function exportVerstappenVideoCertificate(
   options: F1StaticRenderOptions,
-  stageContainer: HTMLElement,
+  domRefs: VerstappenDomCaptureRefs,
   videoSrc: string,
   onProgress?: (pct: number) => void,
   signal?: AbortSignal
@@ -1889,17 +2035,34 @@ export async function exportVerstappenVideoCertificate(
 
   if (signal?.aborted) throw new Error('Export cancelled');
 
-  const data = computeMonolithF1Summary(
-    options.trade,
-    options.accountBalance,
-    options.userName,
-    options.userEmail,
-    options.hideDollarPnL
-  );
+  const {
+    stageEl: stageContainer,
+    previewVideoEl,
+    topOverlayEl,
+    heroOverlayEl,
+    previewProgressBarHeight = 1.5,
+  } = domRefs;
 
   onProgress?.(0);
 
   const { width, height, fps, bitrate, isMobile } = getMod16ExportProfile();
+
+  // Measure live preview geometry & clone live preview DOM overlays BEFORE mounting export layers
+  const stageRect = stageContainer.getBoundingClientRect();
+  const domScaleY = stageRect.height > 0 ? height / stageRect.height : height / 720;
+
+  const staticOverlayCanvas = rasterizeDomOverlayToCanvas(
+    topOverlayEl,
+    stageRect,
+    width,
+    height
+  );
+  const heroTextCanvas = rasterizeDomOverlayToCanvas(
+    heroOverlayEl,
+    stageRect,
+    width,
+    height
+  );
 
   // Mount completely isolated imperative export layer inside stageContainer:
   // 1) Visible live <canvas> (z-index: 20) showing the exact rendered export frames
@@ -1951,39 +2114,22 @@ export async function exportVerstappenVideoCertificate(
     await resetVideoToZero(exportVideo, signal);
     if (signal?.aborted) throw new Error('Export cancelled');
 
-    // 2. Ensure exact preview webfonts are loaded, then pre-bake transparent 1280x720 overlays ONCE
-    if (typeof document !== 'undefined' && document.fonts) {
-      try {
-        await Promise.race([
-          Promise.all([
-            document.fonts.load('800 42px "Inter"'),
-            document.fonts.load('800 110px "Inter"'),
-            document.fonts.load('500 28px "Inter"'),
-            document.fonts.load('600 28px "Inter"'),
-            document.fonts.load('600 28px "JetBrains Mono"'),
-            document.fonts.ready,
-          ]),
-          new Promise<void>((resolve) => setTimeout(resolve, 1500)),
-        ]);
-      } catch {
-        // continue with available fonts
-      }
-    }
-    if (signal?.aborted) throw new Error('Export cancelled');
-
+    // 2. Compute exact source crop directly from live preview stage & video bounding rects
     const vw = exportVideo.videoWidth || 1920;
     const vh = exportVideo.videoHeight || 1080;
-    const { sx, sy, sw, sh } = computeCinemaCropRect(vw, vh, width, height);
+    const { sx, sy, sw, sh } = computeDomVideoCropRect(
+      stageContainer,
+      previewVideoEl,
+      vw,
+      vh,
+      width,
+      height
+    );
 
-    const showSetup = typeof window !== 'undefined' ? window.innerWidth >= 640 : true;
-    const staticOverlayCanvas = bakeStaticOverlayCanvas(width, height, data);
-    const heroTextCanvas = bakeHeroTextCanvas(width, height, data, showSetup);
-
-    // Matches preview `translateY(14px)` scaled to 1280x720 virtual space
-    const slidePx = (24 * height) / 720;
-    const scaleX = width / 1280;
-    const scaleY = height / 720;
-    const progressBarH = 5; // 5px height in 1280x720 virtual coordinates (scales cleanly with height / 720)
+    // Match live preview 14px slide distance & emerald bottom progress bar thickness 1:1
+    const slidePx = 14 * domScaleY;
+    const progressBarH = Math.max(2, previewProgressBarHeight * domScaleY);
+    const progressBarY = height - progressBarH;
 
     // 1:1 per-frame composite matching live preview brightness, framing, timing, and overlays
     const drawFrame = (t: number) => {
@@ -2009,16 +2155,13 @@ export async function exportVerstappenVideoCertificate(
         }
       }
 
-      // Draw bottom emerald progress bar in normalized 1280x720 virtual coordinate space
       const prog = clamp01(duration > 0 ? t / duration : 0);
-      ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
       ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
-      ctx.fillRect(0, 720 - progressBarH, 1280, progressBarH);
+      ctx.fillRect(0, progressBarY, width, progressBarH);
       if (prog > 0) {
         ctx.fillStyle = '#2DE5A0';
-        ctx.fillRect(0, 720 - progressBarH, 1280 * prog, progressBarH);
+        ctx.fillRect(0, progressBarY, width * prog, progressBarH);
       }
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
     };
 
     // Paint Frame 0 immediately onto the visible export canvas

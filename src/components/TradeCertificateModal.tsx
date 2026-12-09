@@ -113,6 +113,9 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
   const localVideoInputRef = useRef<HTMLInputElement>(null);
   const previewStageRef = useRef<HTMLDivElement>(null);
   const previewVideoRef = useRef<HTMLVideoElement>(null);
+  const topOverlayRef = useRef<HTMLDivElement>(null);
+  const heroOverlayRef = useRef<HTMLDivElement>(null);
+  const previewProgressBarRef = useRef<HTMLDivElement>(null);
   const videoExportAbortRef = useRef<AbortController | null>(null);
   const isExportingRef = useRef<'download' | 'copy' | 'share' | 'video' | null>(null);
   isExportingRef.current = isExporting;
@@ -380,6 +383,8 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
 
     // Pause React preview <video> so only the isolated imperative export video decodes
     const previewVid = previewVideoRef.current;
+    const previewProgressBarHeight =
+      previewProgressBarRef.current?.getBoundingClientRect().height || 1.5;
     if (previewVid) {
       try {
         previewVid.pause();
@@ -418,7 +423,13 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
           userEmail,
           hideDollarPnL,
         },
-        stageEl,
+        {
+          stageEl,
+          previewVideoEl: previewVid,
+          topOverlayEl: topOverlayRef.current,
+          heroOverlayEl: heroOverlayRef.current,
+          previewProgressBarHeight,
+        },
         activeVerstappenVideoSrc,
         updateProgressDom,
         controller.signal
@@ -883,6 +894,7 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
                       <div className="relative z-20 h-full w-full flex flex-col justify-between px-[4.2%] pt-[3.8%] pb-[4.6%] pointer-events-none">
                         {/* Whisper-Quiet Top Bar (0.0s -> 9.25s, Zero Box) */}
                         <div
+                          ref={topOverlayRef}
                           className="flex items-center justify-between gap-3"
                           style={{ textShadow: '0 2px 10px rgba(0, 0, 0, 0.72)' }}
                         >
@@ -905,6 +917,7 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
 
                         {/* Bottom-Left Unboxed Editorial Reveal (3.2s -> 9.25s, 650ms cubic-bezier(0.16,1,0.3,1)) */}
                         <div
+                          ref={heroOverlayRef}
                           className="max-w-[76%] transition-all"
                           style={{
                             opacity: isTitleCardVisible ? 1 : 0,
@@ -981,6 +994,7 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
                     {(!videoLoadFailed || localVideoUrl) && isExporting !== 'video' && (
                       <button
                         type="button"
+                        data-export-ignore="true"
                         onClick={() => setIsVideoMuted((m) => !m)}
                         aria-label={isVideoMuted ? 'Unmute video audio' : 'Mute video audio'}
                         title={isVideoMuted ? 'Unmute audio' : 'Mute audio'}
@@ -996,7 +1010,10 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
 
                     {/* Razor-Thin 1.5px Bottom Progress Line */}
                     {(!videoLoadFailed || localVideoUrl) && isExporting !== 'video' && (
-                      <div className="absolute inset-x-0 bottom-0 h-[1.5px] bg-white/[0.16] z-30 pointer-events-none">
+                      <div
+                        ref={previewProgressBarRef}
+                        className="absolute inset-x-0 bottom-0 h-[1.5px] bg-white/[0.16] z-30 pointer-events-none"
+                      >
                         <div
                           className="h-full bg-[#2DE5A0]"
                           style={{ width: `${progressPct.toFixed(2)}%` }}
@@ -1006,7 +1023,10 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
 
                     {/* Lightweight Non-Blocking Export Progress Indicator (keeps preview <video> fully visible) */}
                     {isExporting === 'video' && (
-                      <div className="absolute top-3 left-1/2 -translate-x-1/2 z-40 px-3.5 py-2 rounded-full bg-black/75 border border-white/[0.16] flex items-center gap-2.5 shadow-lg">
+                      <div
+                        data-export-ignore="true"
+                        className="absolute top-3 left-1/2 -translate-x-1/2 z-40 px-3.5 py-2 rounded-full bg-black/75 border border-white/[0.16] flex items-center gap-2.5 shadow-lg"
+                      >
                         <Loader2 className="w-3.5 h-3.5 text-[#2DE5A0] animate-spin shrink-0" />
                         <div className="flex flex-col gap-1 min-w-[116px]">
                           <span
