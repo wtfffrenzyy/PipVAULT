@@ -112,6 +112,7 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const localVideoInputRef = useRef<HTMLInputElement>(null);
+  const previewStageRef = useRef<HTMLDivElement>(null);
   const previewVideoRef = useRef<HTMLVideoElement>(null);
   const videoExportAbortRef = useRef<AbortController | null>(null);
   const isExportingRef = useRef<'download' | 'copy' | 'share' | 'video' | null>(null);
@@ -372,10 +373,20 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
       return;
     }
 
-    const previewVid = previewVideoRef.current;
-    if (!previewVid) {
-      onNotify?.('Video preview is still loading. Please try again in a moment.', 'error');
+    const stageEl = previewStageRef.current;
+    if (!stageEl) {
+      onNotify?.('Video stage is not ready yet. Please try again in a moment.', 'error');
       return;
+    }
+
+    // Pause React preview <video> so only the isolated imperative export video decodes
+    const previewVid = previewVideoRef.current;
+    if (previewVid) {
+      try {
+        previewVid.pause();
+      } catch {
+        // ignore
+      }
     }
 
     const controller = new AbortController();
@@ -408,7 +419,7 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
           userEmail,
           hideDollarPnL,
         },
-        previewVid,
+        stageEl,
         activeVerstappenVideoSrc,
         updateProgressDom,
         controller.signal
@@ -437,6 +448,10 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
         videoExportAbortRef.current = null;
       }
       setIsExporting(null);
+      const activePreview = previewVideoRef.current;
+      if (activePreview && activePreview.isConnected) {
+        activePreview.play().catch(() => undefined);
+      }
     }
   };
 
@@ -805,7 +820,10 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
                   /* ============================================================
                    * PRESET #8: VERSTAPPEN // 01 — Apple TV+ Cinema Title Card
                    * ============================================================ */
-                  <div className="relative w-full h-full bg-[#050707] overflow-hidden">
+                  <div
+                    ref={previewStageRef}
+                    className="relative w-full h-full bg-[#050707] overflow-hidden"
+                  >
                     {!videoLoadFailed || localVideoUrl ? (
                       <video
                         key={activeVerstappenVideoSrc}
@@ -974,7 +992,7 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
                     )}
 
                     {/* Minimal Translucent Mute/Unmute Icon Pill — Bottom-Right Corner ONLY */}
-                    {(!videoLoadFailed || localVideoUrl) && (
+                    {(!videoLoadFailed || localVideoUrl) && isExporting !== 'video' && (
                       <button
                         type="button"
                         onClick={() => setIsVideoMuted((m) => !m)}
@@ -991,7 +1009,7 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
                     )}
 
                     {/* Razor-Thin 1.5px Bottom Progress Line */}
-                    {(!videoLoadFailed || localVideoUrl) && (
+                    {(!videoLoadFailed || localVideoUrl) && isExporting !== 'video' && (
                       <div className="absolute inset-x-0 bottom-0 h-[1.5px] bg-white/[0.16] z-30 pointer-events-none">
                         <div
                           className="h-full bg-[#2DE5A0]"

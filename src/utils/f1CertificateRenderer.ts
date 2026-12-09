@@ -1070,64 +1070,91 @@ export function buildVerstappenVideoFilename(
 }
 
 /**
- * Ensures the ALREADY-VISIBLE preview <video> is backed by the in-memory Blob URL
- * and has readyState >= 2 with valid finite duration > 1s.
+ * Waits for the imperative export <video> to load the cached in-memory Blob URL
+ * until `canplaythrough` (or readyState >= 3) AND a valid finite duration > 1s is confirmed.
  */
-async function ensureVisibleVideoLoadedWithBlob(
+async function loadImperativeExportVideo(
   video: HTMLVideoElement,
   blobUrl: string,
   signal?: AbortSignal
 ): Promise<number> {
   if (signal?.aborted) throw new Error('Export cancelled');
 
-  const alreadyUsingBlob =
-    video.src === blobUrl || video.currentSrc === blobUrl;
+  await new Promise<void>((resolve, reject) => {
+    let settled = false;
+    let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
 
-  if (!alreadyUsingBlob || video.readyState < 2 || !Number.isFinite(video.duration) || video.duration <= 1) {
-    await new Promise<void>((resolve, reject) => {
-      let settled = false;
-      const cleanup = () => {
-        video.removeEventListener('loadeddata', onReady);
-        video.removeEventListener('canplay', onReady);
-        video.removeEventListener('loadedmetadata', onReady);
-        video.removeEventListener('error', onError);
-        signal?.removeEventListener('abort', onAbort);
-      };
-      const isReady = () =>
-        video.readyState >= 2 && Number.isFinite(video.duration) && video.duration > 1;
-      const onReady = () => {
-        if (settled || !isReady()) return;
-        settled = true;
-        cleanup();
-        resolve();
-      };
-      const onError = () => {
-        if (settled) return;
-        settled = true;
-        cleanup();
-        reject(new Error('Could not load F1 video clip for export.'));
-      };
-      const onAbort = () => {
-        if (settled) return;
-        settled = true;
-        cleanup();
-        reject(new Error('Export cancelled'));
-      };
-
-      signal?.addEventListener('abort', onAbort, { once: true });
-      video.addEventListener('loadeddata', onReady);
-      video.addEventListener('canplay', onReady);
-      video.addEventListener('loadedmetadata', onReady);
-      video.addEventListener('error', onError);
-
-      if (!alreadyUsingBlob) {
-        video.src = blobUrl;
-        video.load();
-      } else if (isReady()) {
-        onReady();
+    const cleanup = () => {
+      if (fallbackTimer) {
+        clearTimeout(fallbackTimer);
+        fallbackTimer = null;
       }
-    });
-  }
+      video.removeEventListener('canplaythrough', onReady);
+      video.removeEventListener('canplay', onReady);
+      video.removeEventListener('loadeddata', onLoadedData);
+      video.removeEventListener('loadedmetadata', onReady);
+      video.removeEventListener('error', onError);
+      signal?.removeEventListener('abort', onAbort);
+    };
+
+    const hasValidDuration = () =>
+      Number.isFinite(video.duration) && video.duration > 1;
+
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve();
+    };
+
+    const onReady = () => {
+      if (settled) return;
+      if (video.readyState >= 3 && hasValidDuration()) {
+        finish();
+      }
+    };
+
+    const onLoadedData = () => {
+      if (settled) return;
+      if (video.readyState >= 3 && hasValidDuration()) {
+        finish();
+        return;
+      }
+      // Some mobile browsers stay at readyState 2 on blob URLs until play() begins;
+      // allow a brief grace period for canplaythrough, then proceed if duration is valid.
+      if (!fallbackTimer) {
+        fallbackTimer = setTimeout(() => {
+          if (!settled && video.readyState >= 2 && hasValidDuration()) {
+            finish();
+          }
+        }, 1200);
+      }
+    };
+
+    const onError = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(new Error('Could not load F1 video clip for export.'));
+    };
+
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(new Error('Export cancelled'));
+    };
+
+    signal?.addEventListener('abort', onAbort, { once: true });
+    video.addEventListener('canplaythrough', onReady);
+    video.addEventListener('canplay', onReady);
+    video.addEventListener('loadeddata', onLoadedData);
+    video.addEventListener('loadedmetadata', onReady);
+    video.addEventListener('error', onError);
+
+    video.src = blobUrl;
+    video.load();
+  });
 
   if (!Number.isFinite(video.duration) || video.duration <= 1) {
     throw new Error('Video duration could not be verified. Please wait a moment and try again.');
@@ -1137,8 +1164,7 @@ async function ensureVisibleVideoLoadedWithBlob(
 }
 
 /**
- * Cleanly resets the visible preview <video> to 0.00s and explicitly awaits `seeked`
- * (skipping the wait ONLY if `video.currentTime === 0` already).
+ * Cleanly resets the imperative export <video> to 0.00s and awaits `seeked` when needed.
  */
 async function resetVideoToZero(
   video: HTMLVideoElement,
@@ -1172,7 +1198,7 @@ async function resetVideoToZero(
   });
 }
 
-// --- Path A: WebCodecs VideoEncoder (Level 3.1+) + mp4-muxer ---
+// --- Path A: Zero-Drop WebCodecs VideoEncoder (H.264 Level 3.1) + mp4-muxer ---
 
 interface WebCodecsVideoConfigLike {
   codec: string;
@@ -1186,6 +1212,7 @@ interface WebCodecsVideoConfigLike {
 interface WebCodecsVideoEncoderLike {
   readonly state: string;
   readonly encodeQueueSize: number;
+  ondequeue?: (() => void) | null;
   configure: (config: WebCodecsVideoConfigLike) => void;
   encode: (frame: unknown, options?: { keyFrame?: boolean }) => void;
   flush: () => Promise<void>;
@@ -1236,24 +1263,38 @@ async function resolveMod16WebCodecsConfig(
   const { VideoEncoderCtor, VideoFrameCtor } = getWebCodecsVideoCtors();
   if (!VideoEncoderCtor || !VideoFrameCtor) return null;
 
-  // Strict H.264 Level 3.1 codecs (Main -> High -> Baseline)
-  const codecs = ['avc1.4D401F', 'avc1.64001F', 'avc1.42001F'];
+  // Probe H.264 Level 3.1 codecs in exact order: Baseline -> Main -> High
+  const codecs = ['avc1.42001f', 'avc1.4D401F', 'avc1.64001F'];
+  const accelModes: Array<'prefer-hardware' | 'no-preference'> = [
+    'prefer-hardware',
+    'no-preference',
+  ];
+
   for (const codec of codecs) {
-    const cfg: WebCodecsVideoConfigLike = {
-      codec,
-      width,
-      height,
-      bitrate,
-      framerate: fps,
-      hardwareAcceleration: 'prefer-hardware',
-    };
-    try {
-      const res = await VideoEncoderCtor.isConfigSupported(cfg);
-      if (res?.supported) {
-        return { ...(res.config || cfg), hardwareAcceleration: 'prefer-hardware' };
+    for (const hardwareAcceleration of accelModes) {
+      const cfg: WebCodecsVideoConfigLike = {
+        codec,
+        width,
+        height,
+        bitrate,
+        framerate: fps,
+        hardwareAcceleration,
+      };
+      try {
+        const res = await VideoEncoderCtor.isConfigSupported(cfg);
+        if (res?.supported) {
+          return {
+            ...(res.config || cfg),
+            width,
+            height,
+            bitrate,
+            framerate: fps,
+            hardwareAcceleration,
+          };
+        }
+      } catch {
+        // try next mode / profile
       }
-    } catch {
-      // try next Level 3.1 profile
     }
   }
   return null;
@@ -1266,7 +1307,7 @@ async function runPathAWebCodecsExport(
   duration: number,
   width: number,
   height: number,
-  fps: number,
+  isMobile: boolean,
   config: WebCodecsVideoConfigLike,
   trade: Trade,
   onProgress?: (pct: number) => void,
@@ -1299,14 +1340,30 @@ async function runPathAWebCodecsExport(
   });
   encoder.configure(config);
 
-  const frameDurationUs = Math.round(1_000_000 / fps);
+  const playbackRate = isMobile ? 0.7 : 1.0;
+  video.playbackRate = playbackRate;
+
   const useRvfc = typeof video.requestVideoFrameCallback === 'function';
 
   let rafId = 0;
   let rvfcId = 0;
   let safetyTimer: ReturnType<typeof setTimeout> | null = null;
+  let backpressurePollTimer: ReturnType<typeof setInterval> | null = null;
+
+  const clearBackpressureWait = () => {
+    if (backpressurePollTimer) {
+      clearInterval(backpressurePollTimer);
+      backpressurePollTimer = null;
+    }
+    try {
+      encoder.ondequeue = null;
+    } catch {
+      // ignore
+    }
+  };
 
   const stopLoops = () => {
+    clearBackpressureWait();
     if (rafId) {
       cancelAnimationFrame(rafId);
       rafId = 0;
@@ -1329,8 +1386,9 @@ async function runPathAWebCodecsExport(
   try {
     await new Promise<void>((resolve, reject) => {
       let done = false;
-      let frameIndex = 0;
-      let lastTimestampUs = -1;
+      let frameCount = 0;
+      let lastTs = 0;
+      let waitingForBackpressure = false;
 
       const finish = () => {
         if (done) return;
@@ -1360,51 +1418,110 @@ async function runPathAWebCodecsExport(
       }
       signal?.addEventListener('abort', onAbort, { once: true });
 
-      const captureAndEncode = (tSec: number) => {
+      const encodeFrameAt = (mediaTime: number): boolean => {
         if (encoderError) {
           fail(encoderError);
           return false;
         }
-        drawFrame(tSec);
-
-        const rawTsUs = Math.round(tSec * 1_000_000);
-        const timestampUs =
-          lastTimestampUs < 0
-            ? Math.max(0, rawTsUs)
-            : Math.max(lastTimestampUs + 1000, rawTsUs);
-        lastTimestampUs = timestampUs;
-
-        if (encoder.state === 'configured' && encoder.encodeQueueSize < 16) {
-          const frame = new VideoFrameCtor(canvas, {
-            timestamp: timestampUs,
-            duration: frameDurationUs,
-          });
-          try {
-            encoder.encode(frame, { keyFrame: frameIndex % fps === 0 });
-            frameIndex += 1;
-          } finally {
-            frame.close();
-          }
+        if (encoder.state !== 'configured') {
+          fail(new Error('Video encoder closed unexpectedly.'));
+          return false;
         }
 
-        const pct = Math.min(99, Math.max(1, Math.round((tSec / duration) * 100)));
+        drawFrame(mediaTime);
+
+        const rawTs = Math.round(mediaTime * 1_000_000);
+        const timestamp = frameCount === 0 ? 0 : Math.max(lastTs + 1000, rawTs);
+        lastTs = timestamp;
+
+        const vf = new VideoFrameCtor(canvas, {
+          timestamp,
+          duration: 33_333,
+        });
+        try {
+          encoder.encode(vf, { keyFrame: frameCount % 30 === 0 });
+          frameCount += 1;
+        } finally {
+          vf.close();
+        }
+
+        const pct = Math.min(99, Math.max(1, Math.round((mediaTime / duration) * 100)));
         onProgress?.(pct);
         return true;
       };
 
-      // Stop ONLY on video.onended (plus generous (duration + 4)s fallback safety timeout)
-      video.onended = () => {
-        if (!done) {
-          captureAndEncode(duration);
-          finish();
+      const scheduleNext = () => {
+        if (done || video.ended) return;
+        if (useRvfc) {
+          rvfcId = video.requestVideoFrameCallback!(onRvfc);
+        } else {
+          rafId = requestAnimationFrame(onRaf);
         }
       };
-      safetyTimer = setTimeout(() => {
-        if (!done) {
-          captureAndEncode(duration);
-          finish();
+
+      const pauseForBackpressureAndResume = () => {
+        if (done || video.ended || waitingForBackpressure) return;
+        waitingForBackpressure = true;
+        try {
+          video.pause();
+        } catch {
+          // ignore
         }
-      }, Math.ceil((duration + 4) * 1000));
+
+        const checkDrained = () => {
+          if (done) {
+            clearBackpressureWait();
+            waitingForBackpressure = false;
+            return;
+          }
+          if (encoderError) {
+            clearBackpressureWait();
+            waitingForBackpressure = false;
+            fail(encoderError);
+            return;
+          }
+          if (encoder.state !== 'configured') {
+            clearBackpressureWait();
+            waitingForBackpressure = false;
+            fail(new Error('Video encoder closed during backpressure drain.'));
+            return;
+          }
+          if (encoder.encodeQueueSize <= 1) {
+            clearBackpressureWait();
+            waitingForBackpressure = false;
+            if (!done && !video.ended) {
+              scheduleNext();
+              video.play().catch(() => {
+                if (!done) {
+                  fail(new Error('Unable to resume video playback during export.'));
+                }
+              });
+            }
+          }
+        };
+
+        try {
+          encoder.ondequeue = checkDrained;
+        } catch {
+          // ignore if browser doesn't support ondequeue assignment
+        }
+        backpressurePollTimer = setInterval(checkDrained, 16);
+        checkDrained();
+      };
+
+      const processStep = (mediaTime: number) => {
+        if (done || waitingForBackpressure) return;
+        if (!encodeFrameAt(mediaTime)) return;
+
+        if (video.ended) return;
+
+        // Backpressure Guard: pause decoding if encoder queue builds up, resume once <= 1
+        if (encoder.encodeQueueSize >= 4) {
+          pauseForBackpressureAndResume();
+        } else {
+          scheduleNext();
+        }
+      };
 
       const onRvfc = (_now: number, meta: { mediaTime?: number }) => {
         if (done) return;
@@ -1412,26 +1529,35 @@ async function runPathAWebCodecsExport(
           typeof meta?.mediaTime === 'number' && Number.isFinite(meta.mediaTime)
             ? meta.mediaTime
             : video.currentTime || 0;
-        if (!captureAndEncode(t)) return;
-        if (!video.ended) {
-          rvfcId = video.requestVideoFrameCallback!(onRvfc);
-        }
+        processStep(t);
       };
 
       const onRaf = () => {
         if (done) return;
         const t = Number.isFinite(video.currentTime) ? video.currentTime : 0;
-        if (!captureAndEncode(t)) return;
-        if (!video.ended) {
-          rafId = requestAnimationFrame(onRaf);
+        processStep(t);
+      };
+
+      // Stop ONLY on exportVideo.onended (with generous safety timeout accounting for playbackRate)
+      video.onended = () => {
+        if (!done) {
+          clearBackpressureWait();
+          waitingForBackpressure = false;
+          encodeFrameAt(duration);
+          finish();
         }
       };
 
-      if (useRvfc) {
-        rvfcId = video.requestVideoFrameCallback!(onRvfc);
-      } else {
-        rafId = requestAnimationFrame(onRaf);
-      }
+      safetyTimer = setTimeout(() => {
+        if (!done) {
+          clearBackpressureWait();
+          waitingForBackpressure = false;
+          encodeFrameAt(duration);
+          finish();
+        }
+      }, Math.ceil((duration / playbackRate + 6) * 1000));
+
+      scheduleNext();
 
       video.play().catch(() => {
         fail(new Error('Unable to start video playback for export.'));
@@ -1466,17 +1592,13 @@ async function runPathAWebCodecsExport(
   }
 }
 
-// --- Path B: Fixed MediaRecorder (Level 3.1+ MIME, NO timeslice, stops on video.onended) ---
+// --- Path B: Safe Fallback MediaRecorder (WebM VP8 first on Chromium/Android, NO timeslice) ---
 
-function pickValidLevel31MediaRecorderMime(): string {
+function pickSafeFallbackMediaRecorderMime(): string {
   if (typeof MediaRecorder === 'undefined') return '';
-  const candidates = [
-    'video/mp4;codecs=avc1.4D401F',
-    'video/mp4;codecs=avc1.64001F',
-    'video/mp4',
-    'video/webm;codecs=vp8',
-    'video/webm',
-  ];
+  // Ban MediaRecorder video/mp4 on Chrome/Android where WebM is supported (avoids H.264 decoder collision).
+  // Only fall back to video/mp4 when WebM is unsupported (e.g. Safari/iOS).
+  const candidates = ['video/webm;codecs=vp8', 'video/webm', 'video/mp4'];
   for (const mime of candidates) {
     try {
       if (MediaRecorder.isTypeSupported(mime)) {
@@ -1494,7 +1616,6 @@ async function runPathBMediaRecorderExport(
   canvas: HTMLCanvasElement & { captureStream?: (frameRate?: number) => MediaStream },
   drawFrame: (t: number) => void,
   duration: number,
-  fps: number,
   bitrate: number,
   trade: Trade,
   onProgress?: (pct: number) => void,
@@ -1504,8 +1625,10 @@ async function runPathBMediaRecorderExport(
     throw new Error('Video recording is not supported in this browser. Use Save Still instead.');
   }
 
-  const stream = canvas.captureStream(fps);
-  const chosenMime = pickValidLevel31MediaRecorderMime();
+  video.playbackRate = 1.0;
+
+  const stream = canvas.captureStream(30);
+  const chosenMime = pickSafeFallbackMediaRecorderMime();
   const opts: MediaRecorderOptions = { videoBitsPerSecond: bitrate };
   if (chosenMime) opts.mimeType = chosenMime;
 
@@ -1521,23 +1644,13 @@ async function runPathBMediaRecorderExport(
     if (ev.data && ev.data.size > 0) chunks.push(ev.data);
   };
 
-  const useRvfc = typeof video.requestVideoFrameCallback === 'function';
   let rafId = 0;
-  let rvfcId = 0;
   let safetyTimer: ReturnType<typeof setTimeout> | null = null;
 
   const stopLoops = () => {
     if (rafId) {
       cancelAnimationFrame(rafId);
       rafId = 0;
-    }
-    if (rvfcId && typeof video.cancelVideoFrameCallback === 'function') {
-      try {
-        video.cancelVideoFrameCallback(rvfcId);
-      } catch {
-        // ignore
-      }
-      rvfcId = 0;
     }
     if (safetyTimer) {
       clearTimeout(safetyTimer);
@@ -1620,22 +1733,9 @@ async function runPathBMediaRecorderExport(
         });
       };
 
-      // Stop ONLY on video.onended (plus generous (duration + 4)s fallback safety timeout)
+      // Stop strictly on exportVideo.onended (plus generous (duration + 6)s fallback safety timeout)
       video.onended = () => finish();
-      safetyTimer = setTimeout(() => finish(), Math.ceil((duration + 4) * 1000));
-
-      const onRvfc = (_now: number, meta: { mediaTime?: number }) => {
-        if (settled || stopRequested) return;
-        const t =
-          typeof meta?.mediaTime === 'number' && Number.isFinite(meta.mediaTime)
-            ? meta.mediaTime
-            : video.currentTime || 0;
-        drawFrame(t);
-        onProgress?.(Math.min(99, Math.max(1, Math.round((t / duration) * 100))));
-        if (!video.ended) {
-          rvfcId = video.requestVideoFrameCallback!(onRvfc);
-        }
-      };
+      safetyTimer = setTimeout(() => finish(), Math.ceil((duration + 6) * 1000));
 
       const onRaf = () => {
         if (settled || stopRequested) return;
@@ -1647,14 +1747,9 @@ async function runPathBMediaRecorderExport(
         }
       };
 
-      // Start recorder with NO timeslice argument to avoid mobile Chrome MP4 truncation
+      // Start recorder with NO timeslice argument so chunks stay intact across full clip
       recorder.start();
-
-      if (useRvfc) {
-        rvfcId = video.requestVideoFrameCallback!(onRvfc);
-      } else {
-        rafId = requestAnimationFrame(onRaf);
-      }
+      rafId = requestAnimationFrame(onRaf);
 
       video.play().catch(() => {
         if (!settled) {
@@ -1685,7 +1780,7 @@ async function runPathBMediaRecorderExport(
 
 export async function exportVerstappenVideoCertificate(
   options: F1StaticRenderOptions,
-  previewVideo: HTMLVideoElement,
+  stageContainer: HTMLElement,
   videoSrc: string,
   onProgress?: (pct: number) => void,
   signal?: AbortSignal
@@ -1698,6 +1793,8 @@ export async function exportVerstappenVideoCertificate(
     }
   }
 
+  if (signal?.aborted) throw new Error('Export cancelled');
+
   const data = computeMonolithF1Summary(
     options.trade,
     options.accountBalance,
@@ -1708,47 +1805,61 @@ export async function exportVerstappenVideoCertificate(
 
   onProgress?.(0);
 
-  // Save visible preview <video> state so we restore looping cleanly in finally
-  const prevLoop = previewVideo.loop;
-  const prevMuted = previewVideo.muted;
-  const prevPlaybackRate = previewVideo.playbackRate;
+  const { width, height, fps, bitrate, isMobile } = getMod16ExportProfile();
+
+  // Mount completely isolated imperative export layer inside stageContainer:
+  // 1) Visible live <canvas> (z-index: 20) showing the exact rendered export frames
+  const canvas = document.createElement('canvas') as HTMLCanvasElement & {
+    captureStream?: (frameRate?: number) => MediaStream;
+  };
+  canvas.width = width;
+  canvas.height = height;
+  canvas.style.position = 'absolute';
+  canvas.style.inset = '0';
+  canvas.style.width = '100%';
+  canvas.style.height = '100%';
+  canvas.style.zIndex = '20';
+  canvas.style.objectFit = 'contain';
+  canvas.style.backgroundColor = '#050707';
+
+  // 2) Full-size viewport-visible imperative <video> (z-index: 21, opacity: 0.004)
+  // so Chrome/Android never throttles hardware video decoding
+  const exportVideo = document.createElement('video') as VideoWithFrameCallback;
+  exportVideo.muted = true;
+  exportVideo.playsInline = true;
+  exportVideo.setAttribute('playsinline', '');
+  exportVideo.setAttribute('webkit-playsinline', '');
+  exportVideo.loop = false;
+  exportVideo.preload = 'auto';
+  exportVideo.crossOrigin = 'anonymous';
+  exportVideo.style.position = 'absolute';
+  exportVideo.style.inset = '0';
+  exportVideo.style.width = '100%';
+  exportVideo.style.height = '100%';
+  exportVideo.style.opacity = '0.004';
+  exportVideo.style.pointerEvents = 'none';
+  exportVideo.style.zIndex = '21';
+  exportVideo.style.objectFit = 'cover';
+
+  stageContainer.appendChild(canvas);
+  stageContainer.appendChild(exportVideo);
 
   try {
-    // 1. Pause visible preview, prepare for deterministic 0.00s -> ended pass
-    try {
-      previewVideo.pause();
-    } catch {
-      // ignore
-    }
-    previewVideo.loop = false;
-    previewVideo.muted = true;
-    previewVideo.playbackRate = 1;
-
-    // 2. Ensure full in-memory Blob URL is loaded onto the ALREADY-VISIBLE preview <video>
-    const cachedBlobUrl = await getCachedVerstappenVideoUrl(videoSrc, signal);
-    const duration = await ensureVisibleVideoLoadedWithBlob(
-      previewVideo,
-      cachedBlobUrl,
-      signal
-    );
-
-    // 3. Seek cleanly back to 0.00s and explicitly await `seeked`
-    await resetVideoToZero(previewVideo, signal);
-    if (signal?.aborted) throw new Error('Export cancelled');
-
-    // 4. Prepare strict multiple-of-16 export canvas & pre-baked static overlays ONCE
-    const { width, height, fps, bitrate } = getMod16ExportProfile();
-    const canvas = document.createElement('canvas') as HTMLCanvasElement & {
-      captureStream?: (frameRate?: number) => MediaStream;
-    };
-    canvas.width = width;
-    canvas.height = height;
-
     const ctx = canvas.getContext('2d', { alpha: false });
     if (!ctx) throw new Error('Canvas 2D context unavailable.');
 
-    const vw = previewVideo.videoWidth || 1920;
-    const vh = previewVideo.videoHeight || 1080;
+    ctx.fillStyle = '#050707';
+    ctx.fillRect(0, 0, width, height);
+
+    // 1. Fetch entire video into cached in-memory Blob URL and wait for canplaythrough + valid duration
+    const cachedBlobUrl = await getCachedVerstappenVideoUrl(videoSrc, signal);
+    const duration = await loadImperativeExportVideo(exportVideo, cachedBlobUrl, signal);
+    await resetVideoToZero(exportVideo, signal);
+    if (signal?.aborted) throw new Error('Export cancelled');
+
+    // 2. Pre-bake static overlay & hero title card ONCE before frame 0 (zero ctx.filter)
+    const vw = exportVideo.videoWidth || 1920;
+    const vh = exportVideo.videoHeight || 1080;
     const { sx, sy, sw, sh } = computeCinemaCropRect(vw, vh, width, height);
 
     const staticOverlayCanvas = bakeStaticOverlayCanvas(width, height, data);
@@ -1760,7 +1871,7 @@ export async function exportVerstappenVideoCertificate(
 
     // Strictly 4 GPU ops per frame, zero ctx.filter
     const drawFrame = (t: number) => {
-      ctx.drawImage(previewVideo, sx, sy, sw, sh, 0, 0, width, height);
+      ctx.drawImage(exportVideo, sx, sy, sw, sh, 0, 0, width, height);
       ctx.drawImage(staticOverlayCanvas, 0, 0);
 
       if (t >= 3.2) {
@@ -1781,25 +1892,21 @@ export async function exportVerstappenVideoCertificate(
       }
     };
 
-    // Paint Frame 0 before starting encoder/recorder
-    ctx.fillStyle = '#050707';
-    ctx.fillRect(0, 0, width, height);
+    // Paint Frame 0 immediately onto the visible export canvas
     drawFrame(0);
 
-    const videoWithRvfc = previewVideo as VideoWithFrameCallback;
-
-    // 5. Path A (Primary): WebCodecs VideoEncoder (Level 3.1+) + mp4-muxer
+    // 3. Path A (Primary): Zero-Drop WebCodecs VideoEncoder (Level 3.1) + mp4-muxer
     const webCodecsConfig = await resolveMod16WebCodecsConfig(width, height, bitrate, fps);
     if (webCodecsConfig) {
       try {
         return await runPathAWebCodecsExport(
-          videoWithRvfc,
+          exportVideo,
           canvas,
           drawFrame,
           duration,
           width,
           height,
-          fps,
+          isMobile,
           webCodecsConfig,
           options.trade,
           onProgress,
@@ -1809,36 +1916,48 @@ export async function exportVerstappenVideoCertificate(
         if (err instanceof Error && err.message === 'Export cancelled') {
           throw err;
         }
-        // Reset cleanly back to 0.00s before falling back to Path B
+        // Cleanly reset imperative export video to 0.00s before falling back to Path B
         try {
-          previewVideo.pause();
+          exportVideo.pause();
         } catch {
           // ignore
         }
-        await resetVideoToZero(previewVideo, signal);
+        exportVideo.playbackRate = 1.0;
+        await resetVideoToZero(exportVideo, signal);
         drawFrame(0);
       }
     }
 
-    // 6. Path B (Fallback): Fixed MediaRecorder (Level 3.1+, NO timeslice, stops on onended)
+    // 4. Path B (Fallback): WebM-first MediaRecorder (NO timeslice, stops on exportVideo.onended)
     return await runPathBMediaRecorderExport(
-      videoWithRvfc,
+      exportVideo,
       canvas,
       drawFrame,
       duration,
-      fps,
       bitrate,
       options.trade,
       onProgress,
       signal
     );
   } finally {
-    previewVideo.onended = null;
-    previewVideo.loop = prevLoop;
-    previewVideo.muted = prevMuted;
-    previewVideo.playbackRate = prevPlaybackRate || 1;
-    if (previewVideo.isConnected) {
-      previewVideo.play().catch(() => undefined);
+    // Release hardware decoder and remove both imperative elements cleanly
+    try {
+      exportVideo.onended = null;
+      exportVideo.pause();
+      exportVideo.removeAttribute('src');
+      exportVideo.load();
+    } catch {
+      // ignore
+    }
+    try {
+      exportVideo.remove();
+    } catch {
+      // ignore
+    }
+    try {
+      canvas.remove();
+    } catch {
+      // ignore
     }
   }
 }
