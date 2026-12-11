@@ -18,8 +18,12 @@ import {
 import { motion, AnimatePresence } from 'motion/react';
 import { ActiveView } from '../types';
 import { PipVaultLogo } from './PipVaultLogo';
-import { PipSurgeonSpark } from './PipSurgeonSpark';
+import { PipSurgeonBotIcon } from './PipSurgeonBotIcon';
 import { SPRING_SNAPPY, EASE_OBSIDIAN } from '../utils/motionVariants';
+
+const PipSurgeonNavIcon: React.FC<{ className?: string }> = () => (
+  <PipSurgeonBotIcon size={20} className="relative z-10" />
+);
 
 export interface CommandNavItem {
   id: ActiveView | 'about';
@@ -32,10 +36,10 @@ export const PRIMARY_TOP_NAV: CommandNavItem[] = [
   { id: 'trades', label: 'Trades Log', icon: ReceiptText },
   { id: 'analytics', label: 'Analytics', icon: BarChart2 },
   { id: 'calendar', label: 'Calendar', icon: CalendarIcon },
-  { id: 'ai-coach', label: 'PipSurgeon', icon: PipSurgeonSpark },
 ];
 
 export const LEFT_RAIL_ITEMS: CommandNavItem[] = [
+  { id: 'ai-coach', label: 'PipSurgeon', icon: PipSurgeonNavIcon },
   { id: 'backtest', label: 'Backtest', icon: Rewind },
   { id: 'mindset-logs', label: 'Daily Mindset', icon: HeartPulse },
   { id: 'setups', label: 'Playbook Setups', icon: Layers },
@@ -198,7 +202,7 @@ export const CommandRails: React.FC<CommandRailsProps> = ({
 
   const tabletRailItems: CommandNavItem[] = [
     ...PRIMARY_TOP_NAV,
-    ...LEFT_RAIL_ITEMS.slice(0, 2),
+    ...LEFT_RAIL_ITEMS.slice(0, 3),
     ...RIGHT_RAIL_ITEMS.filter((item) => item.id === 'accounts' || item.id === 'settings' || item.id === 'about'),
   ];
 

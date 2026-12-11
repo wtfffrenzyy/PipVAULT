@@ -35,7 +35,7 @@ import { CountUpText } from '../CountUpText';
 import { AnimatedCounter } from '../AnimatedCounter';
 import { SpotlightCard } from '../SpotlightCard';
 import { QuickNoteFab } from '../QuickNoteFab';
-import { PipSurgeonSpark } from '../PipSurgeonSpark';
+import { PipSurgeonBotIcon } from '../PipSurgeonBotIcon';
 import { OnDemandScreenshot } from '../OnDemandScreenshot';
 import {
   containerVariants,
@@ -1640,35 +1640,43 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
             )}
 
             {onNavigatePipSurgeon && (
-              <motion.button
-                type="button"
-                onClick={onNavigatePipSurgeon}
-                whileHover={{ y: -2, scale: 1.025 }}
-                whileTap={{ scale: 0.96 }}
-                transition={SPRING_SNAPPY}
-                aria-label="Open PipSurgeon"
-                className="pointer-events-auto group relative p-[1.5px] rounded-full shadow-[0_12px_32px_-8px_rgba(16,185,129,0.4)] hover:shadow-[0_16px_40px_-6px_rgba(6,182,212,0.55)] transition-shadow cursor-pointer"
-              >
-                {/* Gentle Breathing Emerald-Cyan Outer Glow */}
-                <span
-                  aria-hidden="true"
-                  className="ps-fab-breath pointer-events-none absolute -inset-1 rounded-full bg-gradient-to-r from-emerald-400/45 via-cyan-400/40 to-blue-500/40 blur-md"
-                />
-                {/* Animated Emerald-Cyan-Blue Border Rim */}
-                <span
-                  aria-hidden="true"
-                  className="pipsurgeon-fab-rim absolute inset-0 rounded-full opacity-85 group-hover:opacity-100 transition-opacity"
-                />
-                <span className="relative overflow-hidden flex items-center gap-2 h-10 px-4 rounded-full backdrop-blur-xl bg-white/92 dark:bg-[#0B1017]/92 text-slate-900 dark:text-white text-xs font-semibold tracking-tight whitespace-nowrap">
-                  {/* Subtle Slow-Sweeping Glass Sheen */}
+              <div className="pointer-events-auto relative group flex items-center">
+                {/* Minimal Desktop Hover Tooltip */}
+                <div
+                  role="tooltip"
+                  className="hidden md:flex pointer-events-none absolute right-full mr-3 top-1/2 -translate-y-1/2 translate-x-1.5 group-hover:translate-x-0 group-focus-within:translate-x-0 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] z-40"
+                >
+                  <div className="command-tooltip px-3 py-1.5 rounded-xl whitespace-nowrap text-xs font-semibold">
+                    PipSurgeon
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={onNavigatePipSurgeon}
+                  aria-label="Open PipSurgeon"
+                  className="relative w-14 h-14 rounded-full flex items-center justify-center p-[1.5px] transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:scale-105 active:scale-95 cursor-pointer"
+                >
+                  {/* Ambient Breathing Emerald-Cyan Outer Halo (Brightens on Hover) */}
                   <span
                     aria-hidden="true"
-                    className="ps-fab-sheen pointer-events-none absolute inset-y-0 left-0 w-10 bg-gradient-to-r from-transparent via-white/55 dark:via-white/25 to-transparent"
+                    className="ps-fab-breath pointer-events-none absolute -inset-1.5 rounded-full bg-gradient-to-tr from-emerald-400/45 via-cyan-400/35 to-blue-500/35 blur-md opacity-70 group-hover:opacity-100 transition-opacity duration-200"
                   />
-                  <PipSurgeonSpark className="w-4 h-4 relative z-10" glow />
-                  <span className="relative z-10">PipSurgeon</span>
-                </span>
-              </motion.button>
+                  {/* Subtle Animated Rim Highlight */}
+                  <span
+                    aria-hidden="true"
+                    className="pipsurgeon-fab-rim pointer-events-none absolute inset-0 rounded-full opacity-80 group-hover:opacity-100 transition-opacity duration-200"
+                  />
+                  {/* Circular Frosted Glass Surface */}
+                  <span className="relative overflow-hidden w-full h-full rounded-full flex items-center justify-center backdrop-blur-xl bg-white/90 dark:bg-[#0B0F17]/85 border border-emerald-500/30 dark:border-emerald-500/35 shadow-lg shadow-emerald-500/15 dark:shadow-[0_12px_34px_-6px_rgba(16,185,129,0.42)]">
+                    <span
+                      aria-hidden="true"
+                      className="ps-fab-sheen pointer-events-none absolute inset-y-0 left-0 w-9 bg-gradient-to-r from-transparent via-white/55 dark:via-white/20 to-transparent"
+                    />
+                    <PipSurgeonBotIcon size={30} className="relative z-10" />
+                  </span>
+                </button>
+              </div>
             )}
           </div>,
           document.body

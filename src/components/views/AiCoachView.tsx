@@ -17,6 +17,7 @@ import type { Account, Trade } from '../../types';
 import { buildCoachContext } from '../../utils/coachContext';
 import { getFirebaseAuth } from '../../services/firebase';
 import { PipSurgeonIntro } from '../PipSurgeonIntro';
+import { PipSurgeonBotIcon } from '../PipSurgeonBotIcon';
 
 export interface AiCoachViewProps {
   trades: Trade[];
@@ -389,6 +390,12 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
   const hasText = inputValue.trim().length > 0;
   const canSend = hasText && !isSending && !isLimitReached;
 
+  const desktopQuotaDisplay = isUnauthenticated
+    ? 'Sign in for quota'
+    : isLoadingQuota && remaining === null
+      ? 'Checking quota…'
+      : `${remaining ?? limit} / ${limit} left today`;
+
   return (
     <>
       <PipSurgeonIntro visible={showIntro} onComplete={handleIntroComplete} />
@@ -402,316 +409,396 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
         <div className="absolute inset-0 opacity-[0.38] dark:opacity-[0.26] [background-image:radial-gradient(rgba(15,23,42,0.11)_1px,transparent_1px)] dark:[background-image:radial-gradient(rgba(255,255,255,0.1)_1px,transparent_1px)] [background-size:26px_26px] [mask-image:radial-gradient(circle_at_50%_40%,black_12%,transparent_72%)]" />
       </div>
 
-      <div className="relative z-10 w-full max-w-3xl mx-auto flex flex-col min-h-[calc(100dvh-5.75rem)] md:min-h-[calc(100dvh-6.25rem)]">
-        {/* Minimal Editorial Top Header Bar */}
-        <header className="sticky top-0 z-20 -mx-2 px-2 py-3 flex items-center justify-between gap-2 border-b border-slate-900/[0.06] dark:border-white/[0.06] backdrop-blur-md bg-[#F4F7F6]/70 dark:bg-[#070909]/55">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <h1 className="font-display text-[15px] sm:text-base font-semibold tracking-tight text-slate-950 dark:text-white whitespace-nowrap shrink-0">
-              PipSurgeon
-            </h1>
-            <span
-              className="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium tabular-nums text-slate-600 dark:text-zinc-300 bg-slate-900/[0.04] dark:bg-white/[0.05] border border-slate-900/[0.07] dark:border-white/[0.08] truncate max-w-[210px]"
-              title={`${accountContext.accountName} • ${accountContext.totalTrades} ${
-                accountContext.totalTrades === 1 ? 'trade' : 'trades'
-              }`}
+      <div className="relative z-10 w-full max-w-3xl lg:max-w-[1260px] mx-auto flex flex-col lg:flex-row min-h-[calc(100dvh-5.75rem)] md:min-h-[calc(100dvh-6.25rem)] lg:h-[calc(100dvh-6.5rem)] lg:min-h-0 lg:overflow-hidden">
+        {/* Desktop Left-Side PipSurgeon Rail (lg+ ONLY) */}
+        <aside
+          aria-label="PipSurgeon Sidebar"
+          className="hidden lg:flex lg:flex-col w-64 shrink-0 h-full border-r border-slate-900/[0.08] dark:border-white/[0.08] bg-white/55 dark:bg-[#090D13]/65 backdrop-blur-xl px-4 py-5 justify-between gap-5"
+        >
+          <div className="flex flex-col gap-4 min-h-0 overflow-y-auto no-scrollbar">
+            {/* PipSurgeon Wordmark + Animated Bot Icon */}
+            <div className="px-1 flex items-center gap-2.5">
+              <PipSurgeonBotIcon size={22} />
+              <h1 className="font-display text-lg font-semibold tracking-tight text-slate-950 dark:text-white whitespace-nowrap">
+                PipSurgeon
+              </h1>
+            </div>
+
+            {/* New Chat Button */}
+            <button
+              type="button"
+              onClick={handleNewChat}
+              disabled={messages.length === 0 || isSending}
+              className="w-full flex items-center justify-center gap-2 h-10 px-3.5 rounded-xl text-xs font-semibold text-slate-800 dark:text-zinc-100 bg-white/80 dark:bg-white/[0.05] hover:bg-white dark:hover:bg-white/[0.09] border border-slate-900/[0.09] dark:border-white/[0.1] hover:border-emerald-500/35 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
             >
+              <SquarePen className="w-3.5 h-3.5 shrink-0" />
+              <span>New Chat</span>
+            </button>
+
+            {/* Active Account Context Badge */}
+            <div className="space-y-2 pt-1">
+              <div
+                className="w-full px-3 py-2 rounded-xl text-xs font-medium tabular-nums text-slate-700 dark:text-zinc-200 bg-slate-900/[0.04] dark:bg-white/[0.04] border border-slate-900/[0.07] dark:border-white/[0.08] truncate"
+                title={`${accountContext.accountName} • ${accountContext.totalTrades} ${
+                  accountContext.totalTrades === 1 ? 'trade' : 'trades'
+                }`}
+              >
+                {accountContext.accountName} • {accountContext.totalTrades}{' '}
+                {accountContext.totalTrades === 1 ? 'trade' : 'trades'}
+              </div>
+
+              {/* Daily Quota Pill */}
+              <div
+                className={`w-full inline-flex items-center justify-center px-3 py-1.5 rounded-full text-[11.5px] font-medium tabular-nums border whitespace-nowrap ${quotaPillTone}`}
+                title="Daily PipSurgeon messages reset at 00:00 UTC"
+              >
+                {desktopQuotaDisplay}
+              </div>
+            </div>
+
+            {/* Compact Vertical Quick-Prompt Shortcuts Once Chat Is Active */}
+            {messages.length > 0 && (
+              <div className="pt-3 mt-1 border-t border-slate-900/[0.07] dark:border-white/[0.07] space-y-1.5">
+                <div className="px-1 text-[11px] font-medium text-slate-500 dark:text-zinc-400">
+                  Quick Audits
+                </div>
+                {QUICK_PROMPTS.map(({ label, icon: ChipIcon }) => (
+                  <button
+                    key={label}
+                    type="button"
+                    disabled={isSending || isLimitReached}
+                    onClick={() => void sendPrompt(label)}
+                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left text-xs font-medium text-slate-700 dark:text-zinc-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-900/[0.05] dark:hover:bg-white/[0.06] transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    <ChipIcon className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <span className="truncate">{label}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="px-1 pt-2 border-t border-slate-900/[0.06] dark:border-white/[0.06] text-[11px] text-slate-400 dark:text-zinc-500">
+            Quota resets daily at 00:00 UTC
+          </div>
+        </aside>
+
+        {/* Right-Hand Full-Height Main Chat Canvas (Desktop) / Full Column (Mobile & Tablet) */}
+        <div className="flex-1 min-w-0 flex flex-col lg:h-full relative">
+          {/* Mobile & Tablet Minimal Editorial Top Header Bar (< lg ONLY) */}
+          <header className="lg:hidden sticky top-0 z-20 -mx-2 px-2 py-3 flex items-center justify-between gap-2 border-b border-slate-900/[0.06] dark:border-white/[0.06] backdrop-blur-md bg-[#F4F7F6]/70 dark:bg-[#070909]/55">
+            <div className="flex items-center gap-2 min-w-0">
+              <h1 className="font-display text-[15px] sm:text-base font-semibold tracking-tight text-slate-950 dark:text-white whitespace-nowrap shrink-0">
+                PipSurgeon
+              </h1>
+              <span
+                className="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium tabular-nums text-slate-600 dark:text-zinc-300 bg-slate-900/[0.04] dark:bg-white/[0.05] border border-slate-900/[0.07] dark:border-white/[0.08] truncate max-w-[210px]"
+                title={`${accountContext.accountName} • ${accountContext.totalTrades} ${
+                  accountContext.totalTrades === 1 ? 'trade' : 'trades'
+                }`}
+              >
+                {accountContext.accountName} • {accountContext.totalTrades}{' '}
+                {accountContext.totalTrades === 1 ? 'trade' : 'trades'}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <span
+                className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-medium tabular-nums border whitespace-nowrap ${quotaPillTone}`}
+                title="Daily PipSurgeon messages reset at 00:00 UTC"
+              >
+                {quotaDisplay}
+              </span>
+
+              <button
+                type="button"
+                onClick={handleNewChat}
+                disabled={messages.length === 0 || isSending}
+                title="New Chat"
+                aria-label="New Chat"
+                className="w-8 h-8 rounded-full flex items-center justify-center text-slate-600 dark:text-zinc-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.08] disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              >
+                <SquarePen className="w-4 h-4" />
+              </button>
+            </div>
+          </header>
+
+          {/* Compact Account Context Pill on Mobile (< sm ONLY) */}
+          <div className="sm:hidden pt-2.5 pb-1 flex items-center justify-center">
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium tabular-nums text-slate-600 dark:text-zinc-400 bg-slate-900/[0.04] dark:bg-white/[0.045] border border-slate-900/[0.07] dark:border-white/[0.07] truncate max-w-[260px]">
               {accountContext.accountName} • {accountContext.totalTrades}{' '}
               {accountContext.totalTrades === 1 ? 'trade' : 'trades'}
             </span>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <span
-              className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-medium tabular-nums border whitespace-nowrap ${quotaPillTone}`}
-              title="Daily PipSurgeon messages reset at 00:00 UTC"
-            >
-              {quotaDisplay}
-            </span>
-
-            <button
-              type="button"
-              onClick={handleNewChat}
-              disabled={messages.length === 0 || isSending}
-              title="New Chat"
-              aria-label="New Chat"
-              className="w-8 h-8 rounded-full flex items-center justify-center text-slate-600 dark:text-zinc-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.08] disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
-            >
-              <SquarePen className="w-4 h-4" />
-            </button>
-          </div>
-        </header>
-
-        {/* Compact Account Context Pill on Mobile */}
-        <div className="sm:hidden pt-2.5 pb-1 flex items-center justify-center">
-          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium tabular-nums text-slate-600 dark:text-zinc-400 bg-slate-900/[0.04] dark:bg-white/[0.045] border border-slate-900/[0.07] dark:border-white/[0.07] truncate max-w-[260px]">
-            {accountContext.accountName} • {accountContext.totalTrades}{' '}
-            {accountContext.totalTrades === 1 ? 'trade' : 'trades'}
-          </span>
-        </div>
-
-        {/* Main Scrollable Editorial Workspace */}
-        <div className="flex-1 flex flex-col pt-3 pb-56 md:pb-36">
-          {isUnauthenticated && (
-            <div className="mb-5 rounded-2xl px-4 py-3 bg-amber-500/10 border border-amber-500/25 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 text-xs text-amber-800 dark:text-amber-200">
-                <Lock className="w-3.5 h-3.5 shrink-0" />
-                <span>Sign in with your PipVault account to unlock PipSurgeon (10 audits/day).</span>
-              </div>
-              {onOpenAuthModal && (
-                <button
-                  type="button"
-                  onClick={onOpenAuthModal}
-                  className="px-3.5 py-1.5 rounded-full bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-xs font-semibold transition cursor-pointer whitespace-nowrap"
-                >
-                  Sign In
-                </button>
-              )}
-            </div>
-          )}
-
-          {messages.length === 0 ? (
-            /* Centered Gemini-Style Welcome State with 90ms Staggered Post-Intro Glide */
-            <div
-              key={`welcome-${revealTick}`}
-              className="relative flex-1 flex flex-col items-center justify-center text-center px-2 py-10 sm:py-16"
-            >
-              <div className="relative z-10 flex flex-col items-center max-w-xl w-full">
-                {/* Step 1 (0ms): Clean Personalized Greeting */}
-                <motion.div
-                  initial={{ opacity: 0, y: 14 }}
-                  animate={showIntro ? { opacity: 0, y: 14 } : { opacity: 1, y: 0 }}
-                  transition={{ duration: 0.55, delay: 0, ease: EASE_SURGICAL }}
-                  style={{ willChange: 'transform, opacity' }}
-                  className="flex flex-col items-center"
-                >
-                  <h2 className="font-display text-3xl sm:text-[42px] font-semibold tracking-[-0.03em] leading-[1.15]">
-                    <span className="block bg-gradient-to-r from-emerald-500 via-cyan-500 to-blue-500 dark:from-emerald-400 dark:via-cyan-400 dark:to-blue-400 bg-clip-text text-transparent">
-                      Hi {firstName},
-                    </span>
-                    <span className="block text-slate-900 dark:text-white mt-0.5">
-                      Ready when you are.
-                    </span>
-                  </h2>
-                </motion.div>
-
-                {/* Step 2 (90ms stagger): 4 Sleek Pill Starter Chips with Minimal Lucide Icons & Hover Shimmer Border */}
-                <motion.div
-                  initial={{ opacity: 0, y: 14 }}
-                  animate={showIntro ? { opacity: 0, y: 14 } : { opacity: 1, y: 0 }}
-                  transition={{ duration: 0.55, delay: 0.09, ease: EASE_SURGICAL }}
-                  style={{ willChange: 'transform, opacity' }}
-                  className="mt-8 flex flex-wrap items-center justify-center gap-2.5 max-w-xl"
-                >
-                  {QUICK_PROMPTS.map(({ label, icon: ChipIcon }) => (
-                    <motion.button
-                      key={label}
+          {/* Main Scrollable Editorial Workspace */}
+          <div className="flex-1 flex flex-col lg:overflow-y-auto pt-3 lg:pt-6 pb-56 md:pb-36 lg:pb-6 lg:px-8">
+            <div className="w-full max-w-3xl mx-auto flex-1 flex flex-col">
+              {isUnauthenticated && (
+                <div className="mb-5 rounded-2xl px-4 py-3 bg-amber-500/10 border border-amber-500/25 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 text-xs text-amber-800 dark:text-amber-200">
+                    <Lock className="w-3.5 h-3.5 shrink-0" />
+                    <span>Sign in with your PipVault account to unlock PipSurgeon (10 audits/day).</span>
+                  </div>
+                  {onOpenAuthModal && (
+                    <button
                       type="button"
-                      whileHover={{ y: -2, scale: 1.01 }}
-                      whileTap={{ scale: 0.97 }}
-                      transition={{ duration: 0.2, ease: EASE_SURGICAL }}
-                      disabled={isSending || isLimitReached}
-                      onClick={() => void sendPrompt(label)}
-                      className="group relative p-[1px] rounded-full disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                      onClick={onOpenAuthModal}
+                      className="px-3.5 py-1.5 rounded-full bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-xs font-semibold transition cursor-pointer whitespace-nowrap"
                     >
-                      {/* Animated Shimmer Border on Hover / Tap */}
-                      <span
-                        aria-hidden="true"
-                        className="pipsurgeon-fab-rim pointer-events-none absolute inset-0 rounded-full opacity-0 group-hover:opacity-90 group-active:opacity-100 transition-opacity duration-300"
-                      />
-                      <span className="relative inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-[13px] font-medium whitespace-nowrap backdrop-blur-xl bg-white/85 dark:bg-[#0D1219]/85 group-hover:bg-white/95 dark:group-hover:bg-[#111822]/95 text-slate-700 dark:text-zinc-200 group-hover:text-slate-950 dark:group-hover:text-white border border-slate-900/[0.08] dark:border-white/[0.09] group-hover:border-transparent shadow-[0_4px_16px_-6px_rgba(15,23,42,0.1)] dark:shadow-[0_6px_20px_-8px_rgba(0,0,0,0.55)] transition-colors">
-                        <ChipIcon className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 group-hover:text-cyan-500 dark:group-hover:text-cyan-300 transition-colors shrink-0" />
-                        <span>{label}</span>
-                      </span>
-                    </motion.button>
-                  ))}
-                </motion.div>
-              </div>
-            </div>
-          ) : (
-            /* Active Editorial Chat Thread (450ms Smooth Ease-Out Fade-Up) */
-            <div className="space-y-7 pt-3 px-0.5 sm:px-1">
-              {messages.map((msg) => {
-                const isUser = msg.role === 'user';
-                const isCopied = copiedId === msg.id;
-
-                if (isUser) {
-                  return (
-                    <motion.div
-                      key={msg.id}
-                      initial={{ opacity: 0, y: 12 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.45, ease: EASE_SURGICAL }}
-                      style={{ willChange: 'transform, opacity' }}
-                      className="flex justify-end"
-                    >
-                      <div className="ps-user-bubble max-w-[84%] sm:max-w-[74%] rounded-2xl px-4 py-2.5 text-[14px] sm:text-[15px] leading-relaxed">
-                        <p className="whitespace-pre-wrap break-words">{msg.content}</p>
-                      </div>
-                    </motion.div>
-                  );
-                }
-
-                return (
-                  <motion.article
-                    key={msg.id}
-                    initial={{ opacity: 0, y: 12 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.45, ease: EASE_SURGICAL }}
-                    style={{ willChange: 'transform, opacity' }}
-                    className="flex flex-col"
-                  >
-                    <div className="mb-1.5 font-display text-xs font-semibold tracking-tight text-emerald-600 dark:text-emerald-400">
-                      PipSurgeon
-                    </div>
-
-                    <div className="flex-1 min-w-0">
-                      <div className="text-[14.5px] sm:text-[15px] leading-[1.72] text-slate-800 dark:text-[#E6EDF3] space-y-3 break-words tabular-nums [&_strong]:font-semibold [&_strong]:text-slate-950 dark:[&_strong]:text-white [&_h1]:font-display [&_h1]:text-base [&_h1]:font-semibold [&_h1]:text-slate-950 dark:[&_h1]:text-white [&_h2]:font-display [&_h2]:text-[15px] [&_h2]:font-semibold [&_h2]:text-slate-950 dark:[&_h2]:text-white [&_h3]:font-display [&_h3]:text-[14.5px] [&_h3]:font-semibold [&_h3]:text-slate-950 dark:[&_h3]:text-white [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:space-y-2 [&_li]:leading-[1.68] [&_p]:leading-[1.72] [&_code]:font-mono [&_code]:text-[12.5px] [&_code]:tabular-nums [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded-md [&_code]:bg-slate-900/[0.06] dark:[&_code]:bg-white/[0.08]">
-                        <ReactMarkdown>{msg.content}</ReactMarkdown>
-                      </div>
-
-                      <div className="mt-2.5 flex items-center">
-                        <button
-                          type="button"
-                          onClick={() => void handleCopyReply(msg.id, msg.content)}
-                          aria-label={isCopied ? 'Copied reply' : 'Copy reply'}
-                          className="inline-flex items-center gap-1.5 px-2 py-1 -ml-2 rounded-lg text-[11.5px] font-medium text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-900/[0.05] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
-                        >
-                          {isCopied ? (
-                            <>
-                              <Check className="w-3.5 h-3.5 text-emerald-500 dark:text-emerald-400" />
-                              <span className="text-emerald-600 dark:text-emerald-400">Copied</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="w-3.5 h-3.5" />
-                              <span>Copy</span>
-                            </>
-                          )}
-                        </button>
-                      </div>
-                    </div>
-                  </motion.article>
-                );
-              })}
-
-              {/* Clean Minimal Thinking State (No Logo) */}
-              {isSending && (
-                <motion.div
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.4, ease: EASE_SURGICAL }}
-                  className="flex flex-col gap-1 py-1.5"
-                >
-                  <div className="font-display text-xs font-semibold tracking-tight text-emerald-600 dark:text-emerald-400">
-                    PipSurgeon
-                  </div>
-                  <span className="text-sm font-medium pipsurgeon-shimmer-text">
-                    Dissecting your execution data...
-                  </span>
-                </motion.div>
+                      Sign In
+                    </button>
+                  )}
+                </div>
               )}
-            </div>
-          )}
 
-          {/* Exact Backend Error Banner */}
-          {errorMessage && (
-            <div className="mt-5 rounded-2xl px-4 py-3 bg-rose-500/10 border border-rose-500/30 text-xs sm:text-[13px] text-rose-700 dark:text-rose-300 flex items-start gap-2.5">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span className="break-words">{errorMessage}</span>
-            </div>
-          )}
-
-          <div ref={messagesEndRef} />
-        </div>
-
-        {/* Step 3 (180ms stagger): Floating Pill Prompt Composer with Rotating Focus Border-Beam */}
-        <motion.div
-          key={`composer-${revealTick}`}
-          initial={{ opacity: 0, y: 14 }}
-          animate={showIntro ? { opacity: 0, y: 14 } : { opacity: 1, y: 0 }}
-          transition={{ duration: 0.55, delay: 0.18, ease: EASE_SURGICAL }}
-          style={{ willChange: 'transform, opacity' }}
-          className={`fixed left-0 right-0 bottom-[calc(84px+env(safe-area-inset-bottom))] md:bottom-6 z-30 pointer-events-none px-3 sm:px-5 ${
-            isZenMode ? 'md:px-6' : 'md:pl-[86px] md:pr-6 lg:px-[104px]'
-          }`}
-        >
-          <div className="max-w-3xl mx-auto pointer-events-auto">
-            {isLimitReached ? (
-              <div className="ps-composer-shell rounded-full px-5 py-3.5 text-center text-xs sm:text-[13px] font-medium text-rose-700 dark:text-rose-300 backdrop-blur-2xl">
-                Daily limit reached ({limit}/{limit}). Your PipSurgeon quota resets automatically at 00:00 UTC.
-              </div>
-            ) : (
-              <form onSubmit={handleFormSubmit} className="relative group">
-                {/* Soft Ambient Emerald-Cyan-Blue Focus Halo */}
+              {messages.length === 0 ? (
+                /* Centered Gemini-Style Welcome State with 90ms Staggered Post-Intro Glide */
                 <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute -inset-1 rounded-[32px] bg-gradient-to-r from-emerald-500/35 via-cyan-500/30 to-blue-500/35 blur-lg opacity-25 group-focus-within:opacity-80 transition-opacity duration-500"
-                />
+                  key={`welcome-${revealTick}`}
+                  className="relative flex-1 flex flex-col items-center justify-center text-center px-2 py-10 sm:py-16 lg:py-8"
+                >
+                  <div className="relative z-10 flex flex-col items-center max-w-xl w-full">
+                    {/* Step 1 (0ms): Clean Personalized Greeting */}
+                    <motion.div
+                      initial={{ opacity: 0, y: 14 }}
+                      animate={showIntro ? { opacity: 0, y: 14 } : { opacity: 1, y: 0 }}
+                      transition={{ duration: 0.55, delay: 0, ease: EASE_SURGICAL }}
+                      style={{ willChange: 'transform, opacity' }}
+                      className="flex flex-col items-center"
+                    >
+                      <h2 className="font-display text-3xl sm:text-[42px] font-semibold tracking-[-0.03em] leading-[1.15]">
+                        <span className="block bg-gradient-to-r from-emerald-500 via-cyan-500 to-blue-500 dark:from-emerald-400 dark:via-cyan-400 dark:to-blue-400 bg-clip-text text-transparent">
+                          Hi {firstName},
+                        </span>
+                        <span className="block text-slate-900 dark:text-white mt-0.5">
+                          Ready when you are.
+                        </span>
+                      </h2>
+                    </motion.div>
 
-                {/* Subtle Rotating Border-Beam Wrapper (Lights Up Smoothly on Focus) */}
-                <div className="relative p-[1.5px] rounded-[29.5px] overflow-hidden">
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 opacity-0 group-focus-within:opacity-100 transition-opacity duration-500"
-                  >
-                    <div className="ps-composer-beam" />
-                  </div>
-
-                  <div className="ps-composer-shell relative rounded-[28px] backdrop-blur-2xl pl-5 pr-2.5 py-2.5 flex items-end gap-2.5 transition-colors">
-                    <textarea
-                      ref={inputRef}
-                      rows={1}
-                      value={inputValue}
-                      onChange={(e) => setInputValue(e.target.value)}
-                      onKeyDown={handleKeyDown}
-                      disabled={isSending || isLimitReached}
-                      maxLength={1200}
-                      placeholder={
-                        isUnauthenticated
-                          ? 'Sign in to ask PipSurgeon about your trades...'
-                          : 'Ask PipSurgeon about your edge, leaks, or discipline...'
-                      }
-                      className="ps-composer-input flex-1 resize-none py-1.5 text-[14px] sm:text-[15px] leading-[1.45] text-slate-900 dark:text-[#F8FAFC] placeholder:text-slate-400 dark:placeholder:text-zinc-500 max-h-[140px] min-h-[26px]"
-                    />
-
-                    <div className="flex items-center gap-2 shrink-0 pb-0.5">
-                      <span
-                        className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-medium tabular-nums text-slate-400 dark:text-zinc-500 select-none pr-1 whitespace-nowrap"
-                        title="Daily PipSurgeon messages reset at 00:00 UTC"
-                      >
-                        <span>PipSurgeon</span>
-                        {!isUnauthenticated && (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <span>
-                              {remaining ?? limit}/{limit}
-                            </span>
-                          </>
-                        )}
-                      </span>
-
-                      <motion.button
-                        type="submit"
-                        whileHover={canSend ? { scale: 1.06 } : undefined}
-                        whileTap={canSend ? { scale: 0.92 } : undefined}
-                        transition={{ duration: 0.2, ease: EASE_SURGICAL }}
-                        disabled={!canSend}
-                        aria-label="Send message to PipSurgeon"
-                        className={`w-9 h-9 rounded-full flex items-center justify-center transition-[transform,box-shadow,background-color,opacity] duration-300 shrink-0 ${
-                          canSend
-                            ? 'bg-gradient-to-tr from-emerald-500 via-cyan-500 to-blue-500 text-white shadow-[0_0_24px_-2px_rgba(16,185,129,0.75)] hover:shadow-[0_0_28px_0px_rgba(6,182,212,0.85)] cursor-pointer preserve-white'
-                            : 'bg-slate-900/[0.08] dark:bg-white/[0.08] text-slate-400 dark:text-zinc-500 cursor-not-allowed'
-                        }`}
-                      >
-                        <ArrowUp className="w-4 h-4 stroke-[2.4]" />
-                      </motion.button>
-                    </div>
+                    {/* Step 2 (90ms stagger): 4 Sleek Pill Starter Chips with Minimal Lucide Icons & Hover Shimmer Border */}
+                    <motion.div
+                      initial={{ opacity: 0, y: 14 }}
+                      animate={showIntro ? { opacity: 0, y: 14 } : { opacity: 1, y: 0 }}
+                      transition={{ duration: 0.55, delay: 0.09, ease: EASE_SURGICAL }}
+                      style={{ willChange: 'transform, opacity' }}
+                      className="mt-8 flex flex-wrap items-center justify-center gap-2.5 max-w-xl"
+                    >
+                      {QUICK_PROMPTS.map(({ label, icon: ChipIcon }) => (
+                        <motion.button
+                          key={label}
+                          type="button"
+                          whileHover={{ y: -2, scale: 1.01 }}
+                          whileTap={{ scale: 0.97 }}
+                          transition={{ duration: 0.2, ease: EASE_SURGICAL }}
+                          disabled={isSending || isLimitReached}
+                          onClick={() => void sendPrompt(label)}
+                          className="group relative p-[1px] rounded-full disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                        >
+                          {/* Animated Shimmer Border on Hover / Tap */}
+                          <span
+                            aria-hidden="true"
+                            className="pipsurgeon-fab-rim pointer-events-none absolute inset-0 rounded-full opacity-0 group-hover:opacity-90 group-active:opacity-100 transition-opacity duration-300"
+                          />
+                          <span className="relative inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-[13px] font-medium whitespace-nowrap backdrop-blur-xl bg-white/85 dark:bg-[#0D1219]/85 group-hover:bg-white/95 dark:group-hover:bg-[#111822]/95 text-slate-700 dark:text-zinc-200 group-hover:text-slate-950 dark:group-hover:text-white border border-slate-900/[0.08] dark:border-white/[0.09] group-hover:border-transparent shadow-[0_4px_16px_-6px_rgba(15,23,42,0.1)] dark:shadow-[0_6px_20px_-8px_rgba(0,0,0,0.55)] transition-colors">
+                            <ChipIcon className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 group-hover:text-cyan-500 dark:group-hover:text-cyan-300 transition-colors shrink-0" />
+                            <span>{label}</span>
+                          </span>
+                        </motion.button>
+                      ))}
+                    </motion.div>
                   </div>
                 </div>
-              </form>
-            )}
+              ) : (
+                /* Active Editorial Chat Thread (450ms Smooth Ease-Out Fade-Up) */
+                <div className="space-y-7 pt-3 lg:pt-1 px-0.5 sm:px-1">
+                  {messages.map((msg) => {
+                    const isUser = msg.role === 'user';
+                    const isCopied = copiedId === msg.id;
+
+                    if (isUser) {
+                      return (
+                        <motion.div
+                          key={msg.id}
+                          initial={{ opacity: 0, y: 12 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{ duration: 0.45, ease: EASE_SURGICAL }}
+                          style={{ willChange: 'transform, opacity' }}
+                          className="flex justify-end"
+                        >
+                          <div className="ps-user-bubble max-w-[84%] sm:max-w-[74%] rounded-2xl px-4 py-2.5 text-[14px] sm:text-[15px] leading-relaxed">
+                            <p className="whitespace-pre-wrap break-words">{msg.content}</p>
+                          </div>
+                        </motion.div>
+                      );
+                    }
+
+                    return (
+                      <motion.article
+                        key={msg.id}
+                        initial={{ opacity: 0, y: 12 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.45, ease: EASE_SURGICAL }}
+                        style={{ willChange: 'transform, opacity' }}
+                        className="flex items-start gap-3 sm:gap-3.5"
+                      >
+                        <div className="mt-1 shrink-0" aria-hidden="true">
+                          <PipSurgeonBotIcon size={20} />
+                        </div>
+
+                        <div className="flex-1 min-w-0">
+                          <div className="mb-1 font-display text-xs font-semibold tracking-tight text-emerald-600 dark:text-emerald-400">
+                            PipSurgeon
+                          </div>
+
+                          <div className="text-[14.5px] sm:text-[15px] leading-[1.72] text-slate-800 dark:text-[#E6EDF3] space-y-3 break-words tabular-nums [&_strong]:font-semibold [&_strong]:text-slate-950 dark:[&_strong]:text-white [&_h1]:font-display [&_h1]:text-base [&_h1]:font-semibold [&_h1]:text-slate-950 dark:[&_h1]:text-white [&_h2]:font-display [&_h2]:text-[15px] [&_h2]:font-semibold [&_h2]:text-slate-950 dark:[&_h2]:text-white [&_h3]:font-display [&_h3]:text-[14.5px] [&_h3]:font-semibold [&_h3]:text-slate-950 dark:[&_h3]:text-white [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:space-y-2 [&_li]:leading-[1.68] [&_p]:leading-[1.72] [&_code]:font-mono [&_code]:text-[12.5px] [&_code]:tabular-nums [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded-md [&_code]:bg-slate-900/[0.06] dark:[&_code]:bg-white/[0.08]">
+                            <ReactMarkdown>{msg.content}</ReactMarkdown>
+                          </div>
+
+                          <div className="mt-2.5 flex items-center">
+                            <button
+                              type="button"
+                              onClick={() => void handleCopyReply(msg.id, msg.content)}
+                              aria-label={isCopied ? 'Copied reply' : 'Copy reply'}
+                              className="inline-flex items-center gap-1.5 px-2 py-1 -ml-2 rounded-lg text-[11.5px] font-medium text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-900/[0.05] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
+                            >
+                              {isCopied ? (
+                                <>
+                                  <Check className="w-3.5 h-3.5 text-emerald-500 dark:text-emerald-400" />
+                                  <span className="text-emerald-600 dark:text-emerald-400">Copied</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="w-3.5 h-3.5" />
+                                  <span>Copy</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        </div>
+                      </motion.article>
+                    );
+                  })}
+
+                  {/* Animated Bot Thinking State */}
+                  {isSending && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.4, ease: EASE_SURGICAL }}
+                      className="flex items-center gap-3 sm:gap-3.5 py-1.5"
+                    >
+                      <PipSurgeonBotIcon size={22} isThinking />
+                      <span className="text-sm font-medium pipsurgeon-shimmer-text">
+                        Dissecting your execution data...
+                      </span>
+                    </motion.div>
+                  )}
+                </div>
+              )}
+
+              {/* Exact Backend Error Banner */}
+              {errorMessage && (
+                <div className="mt-5 rounded-2xl px-4 py-3 bg-rose-500/10 border border-rose-500/30 text-xs sm:text-[13px] text-rose-700 dark:text-rose-300 flex items-start gap-2.5">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span className="break-words">{errorMessage}</span>
+                </div>
+              )}
+
+              <div ref={messagesEndRef} />
+            </div>
           </div>
-        </motion.div>
+
+          {/* Step 3 (180ms stagger): Floating Pill Prompt Composer (Fixed above mobile nav on < lg; docked cleanly at bottom of right chat canvas on lg+) */}
+          <motion.div
+            key={`composer-${revealTick}`}
+            initial={{ opacity: 0, y: 14 }}
+            animate={showIntro ? { opacity: 0, y: 14 } : { opacity: 1, y: 0 }}
+            transition={{ duration: 0.55, delay: 0.18, ease: EASE_SURGICAL }}
+            style={{ willChange: 'transform, opacity' }}
+            className={`fixed left-0 right-0 bottom-[calc(84px+env(safe-area-inset-bottom))] md:bottom-6 z-30 pointer-events-none px-3 sm:px-5 lg:static lg:left-auto lg:right-auto lg:bottom-auto lg:px-8 lg:pt-2 lg:pb-4 lg:shrink-0 ${
+              isZenMode ? 'md:px-6' : 'md:pl-[86px] md:pr-6'
+            }`}
+          >
+            <div className="max-w-3xl mx-auto pointer-events-auto">
+              {isLimitReached ? (
+                <div className="ps-composer-shell rounded-full px-5 py-3.5 text-center text-xs sm:text-[13px] font-medium text-rose-700 dark:text-rose-300 backdrop-blur-2xl">
+                  Daily limit reached ({limit}/{limit}). Your PipSurgeon quota resets automatically at 00:00 UTC.
+                </div>
+              ) : (
+                <form onSubmit={handleFormSubmit} className="relative group">
+                  {/* Soft Ambient Emerald-Cyan-Blue Focus Halo */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -inset-1 rounded-[32px] bg-gradient-to-r from-emerald-500/35 via-cyan-500/30 to-blue-500/35 blur-lg opacity-25 group-focus-within:opacity-80 transition-opacity duration-500"
+                  />
+
+                  {/* Subtle Rotating Border-Beam Wrapper (Lights Up Smoothly on Focus) */}
+                  <div className="relative p-[1.5px] rounded-[29.5px] overflow-hidden">
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 opacity-0 group-focus-within:opacity-100 transition-opacity duration-500"
+                    >
+                      <div className="ps-composer-beam" />
+                    </div>
+
+                    <div className="ps-composer-shell relative rounded-[28px] backdrop-blur-2xl pl-5 pr-2.5 py-2.5 flex items-end gap-2.5 transition-colors">
+                      <textarea
+                        ref={inputRef}
+                        rows={1}
+                        value={inputValue}
+                        onChange={(e) => setInputValue(e.target.value)}
+                        onKeyDown={handleKeyDown}
+                        disabled={isSending || isLimitReached}
+                        maxLength={1200}
+                        placeholder={
+                          isUnauthenticated
+                            ? 'Sign in to ask PipSurgeon about your trades...'
+                            : 'Ask PipSurgeon about your edge, leaks, or discipline...'
+                        }
+                        className="ps-composer-input flex-1 resize-none py-1.5 text-[14px] sm:text-[15px] leading-[1.45] text-slate-900 dark:text-[#F8FAFC] placeholder:text-slate-400 dark:placeholder:text-zinc-500 max-h-[140px] min-h-[26px]"
+                      />
+
+                      <div className="flex items-center gap-2 shrink-0 pb-0.5">
+                        <span
+                          className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-medium tabular-nums text-slate-400 dark:text-zinc-500 select-none pr-1 whitespace-nowrap"
+                          title="Daily PipSurgeon messages reset at 00:00 UTC"
+                        >
+                          <span>PipSurgeon</span>
+                          {!isUnauthenticated && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span>
+                                {remaining ?? limit}/{limit}
+                              </span>
+                            </>
+                          )}
+                        </span>
+
+                        <motion.button
+                          type="submit"
+                          whileHover={canSend ? { scale: 1.06 } : undefined}
+                          whileTap={canSend ? { scale: 0.92 } : undefined}
+                          transition={{ duration: 0.2, ease: EASE_SURGICAL }}
+                          disabled={!canSend}
+                          aria-label="Send message to PipSurgeon"
+                          className={`w-9 h-9 rounded-full flex items-center justify-center transition-[transform,box-shadow,background-color,opacity] duration-300 shrink-0 ${
+                            canSend
+                              ? 'bg-gradient-to-tr from-emerald-500 via-cyan-500 to-blue-500 text-white shadow-[0_0_24px_-2px_rgba(16,185,129,0.75)] hover:shadow-[0_0_28px_0px_rgba(6,182,212,0.85)] cursor-pointer preserve-white'
+                              : 'bg-slate-900/[0.08] dark:bg-white/[0.08] text-slate-400 dark:text-zinc-500 cursor-not-allowed'
+                          }`}
+                        >
+                          <ArrowUp className="w-4 h-4 stroke-[2.4]" />
+                        </motion.button>
+                      </div>
+                    </div>
+                  </div>
+                </form>
+              )}
+            </div>
+          </motion.div>
+        </div>
       </div>
     </>
   );

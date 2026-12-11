@@ -2754,10 +2754,118 @@ html:not(.dark) .pv-comm-card--inline,
   .pipsurgeon-fab-rim,
   .ps-fab-breath,
   .ps-fab-sheen,
-  .ps-composer-beam {
+  .ps-composer-beam,
+  .ps-bot-float,
+  .ps-bot-eye-blink,
+  .ps-bot-antenna-pulse,
+  .ps-bot-antenna-core,
+  .ps-bot-eyes-scan {
     animation: none;
   }
 }
+
+/* =========================================================
+   PIPSURGEON BOT ICON — THEME TOKENS & GPU MICRO-MOTION
+   ========================================================= */
+:root,
+html.dark {
+  --ps-bot-chassis-top: #263244;
+  --ps-bot-chassis-bottom: #0d131d;
+  --ps-bot-chassis-stroke: rgba(255, 255, 255, 0.24);
+  --ps-bot-ear-fill: #182231;
+  --ps-bot-highlight: rgba(255, 255, 255, 0.28);
+}
+
+html.light,
+html:not(.dark),
+.light {
+  --ps-bot-chassis-top: #ffffff;
+  --ps-bot-chassis-bottom: #e2ebe8;
+  --ps-bot-chassis-stroke: rgba(15, 23, 42, 0.22);
+  --ps-bot-ear-fill: #edf4f1;
+  --ps-bot-highlight: rgba(255, 255, 255, 0.95);
+}
+
+@keyframes psBotFloat {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -2px, 0);
+  }
+}
+
+.ps-bot-float {
+  will-change: transform;
+  animation: psBotFloat 3.2s ease-in-out infinite;
+}
+
+@keyframes psBotEyeBlink {
+  0%, 90%, 100% {
+    transform: scaleY(1);
+  }
+  94% {
+    transform: scaleY(0.1);
+  }
+  97% {
+    transform: scaleY(1);
+  }
+}
+
+.ps-bot-eye-blink {
+  transform-box: fill-box;
+  transform-origin: center;
+  will-change: transform;
+  animation: psBotEyeBlink 4.5s ease-in-out infinite;
+}
+
+@keyframes psBotAntennaPulse {
+  0%, 100% {
+    opacity: 0.38;
+    transform: scale(0.86);
+  }
+  50% {
+    opacity: 0.92;
+    transform: scale(1.18);
+  }
+}
+
+.ps-bot-antenna-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  will-change: transform, opacity;
+  animation: psBotAntennaPulse 2.8s ease-in-out infinite;
+}
+
+@keyframes psBotAntennaCore {
+  0%, 100% {
+    opacity: 0.85;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.ps-bot-antenna-core {
+  animation: psBotAntennaCore 2.8s ease-in-out infinite;
+}
+
+@keyframes psBotEyesScan {
+  0%, 100% {
+    transform: translate3d(-1.7px, 0, 0);
+    opacity: 0.82;
+  }
+  50% {
+    transform: translate3d(1.7px, 0, 0);
+    opacity: 1;
+  }
+}
+
+.ps-bot-eyes-scan {
+  will-change: transform, opacity;
+  animation: psBotEyesScan 1.5s ease-in-out infinite;
+}
+
 
 
 
