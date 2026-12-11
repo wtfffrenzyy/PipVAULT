@@ -219,7 +219,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       { id: 'add-trade', label: 'Add Trade (Full Form)', category: 'Primary' },
       { id: 'analytics', label: 'Performance Analytics', category: 'Primary' },
       { id: 'calendar', label: 'Trading Calendar', category: 'Primary' },
-      { id: 'ai-coach', label: 'AI Coach', category: 'Primary' },
+      { id: 'ai-coach', label: 'PipSurgeon', category: 'Primary' },
       { id: 'backtest', label: 'Backtest', category: 'Edge' },
       { id: 'mindset-logs', label: 'Daily Mindset', category: 'Edge' },
       { id: 'setups', label: 'Playbook Setups', category: 'Edge' },

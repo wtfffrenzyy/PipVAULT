@@ -139,9 +139,13 @@ function PipVaultWorkspace({
 
   const [overviewResetTick, setOverviewResetTick] = useState(0);
   const [calendarResetTick, setCalendarResetTick] = useState(0);
+  const [pipSurgeonLaunchNonce, setPipSurgeonLaunchNonce] = useState(0);
 
   // View navigation handler with browser history support
   const handleNavigateView = useCallback((newView: ActiveView, replace = false) => {
+    if (newView === 'ai-coach') {
+      setPipSurgeonLaunchNonce((n) => n + 1);
+    }
     if (newView === 'overview' && activeViewRef.current === 'overview') {
       if (selectedTradeRef.current) setSelectedTrade(null);
       if (typeof document !== 'undefined') {
@@ -1121,7 +1125,19 @@ function PipVaultWorkspace({
                   onSelectTrade={handleSelectTrade}
                   onNavigateAddTrade={() => handleNavigateView('add-trade')}
                   onNavigateTrades={() => handleNavigateView('trades')}
-                  hideFloatingActions={showWelcomeSplash || isWrappedOpen || isAboutModalOpen}
+                  onNavigatePipSurgeon={() => handleNavigateView('ai-coach')}
+                  hideFloatingActions={
+                    showWelcomeSplash ||
+                    isWrappedOpen ||
+                    isAboutModalOpen ||
+                    isAuthModalOpen ||
+                    isCommandPaletteOpen ||
+                    isQuickLogOpen ||
+                    isCommunityModalOpen ||
+                    Boolean(selectedTrade) ||
+                    Boolean(editingTrade) ||
+                    Boolean(certificateTrade)
+                  }
                   wrappedTrigger={wrappedTrigger}
                   resetTabSignal={overviewResetTick}
                 />
@@ -1374,8 +1390,11 @@ function PipVaultWorkspace({
                   trades={activeAccountTrades}
                   activeAccount={activeAccount}
                   userUid={repository.getCurrentUid()}
+                  userName={metadata.userName}
                   isGuest={Boolean(metadata.isGuest)}
                   isPrivacyMode={isPrivacyMode}
+                  isZenMode={isZenMode}
+                  launchNonce={pipSurgeonLaunchNonce}
                   onOpenAuthModal={handleOpenAuthModal}
                 />
               )}

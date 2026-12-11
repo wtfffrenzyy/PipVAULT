@@ -10,6 +10,7 @@ interface QuickNoteFabProps {
   journals?: JournalEntry[];
   onSaveNote: (entry: JournalEntry) => void;
   onDeleteNote?: (id: string) => void;
+  inlineInStack?: boolean;
 }
 
 const NOTE_TAGS = ['Observation', 'Trade Idea', 'Market Bias', 'Lesson'] as const;
@@ -19,6 +20,7 @@ export const QuickNoteFab: React.FC<QuickNoteFabProps> = ({
   journals = [],
   onSaveNote,
   onDeleteNote,
+  inlineInStack = false,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [noteText, setNoteText] = useState('');
@@ -77,10 +79,16 @@ export const QuickNoteFab: React.FC<QuickNoteFabProps> = ({
     setTimeout(() => setJustSaved(false), 1800);
   };
 
-  if (typeof document === 'undefined') return null;
+  if (!inlineInStack && typeof document === 'undefined') return null;
 
-  return createPortal(
-    <div className="fixed bottom-20 md:bottom-6 right-4 sm:right-6 lg:right-[88px] z-40 flex flex-col items-end font-sans pointer-events-none">
+  const content = (
+    <div
+      className={
+        inlineInStack
+          ? 'flex flex-col items-end font-sans pointer-events-none'
+          : 'fixed bottom-[92px] md:bottom-6 right-4 md:right-6 lg:right-[88px] z-30 flex flex-col items-end font-sans pointer-events-none'
+      }
+    >
       {/* Expandable Floating Quick Note Composer */}
       <AnimatePresence>
         {isOpen && (
@@ -261,7 +269,8 @@ export const QuickNoteFab: React.FC<QuickNoteFabProps> = ({
           </>
         )}
       </motion.button>
-    </div>,
-    document.body
+    </div>
   );
+
+  return inlineInStack ? content : createPortal(content, document.body);
 };

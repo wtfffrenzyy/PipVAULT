@@ -14,11 +14,11 @@ import {
   Info,
   X,
   Rewind,
-  Sparkles,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ActiveView } from '../types';
 import { PipVaultLogo } from './PipVaultLogo';
+import { PipSurgeonSpark } from './PipSurgeonSpark';
 import { SPRING_SNAPPY, EASE_OBSIDIAN } from '../utils/motionVariants';
 
 export interface CommandNavItem {
@@ -32,7 +32,7 @@ export const PRIMARY_TOP_NAV: CommandNavItem[] = [
   { id: 'trades', label: 'Trades Log', icon: ReceiptText },
   { id: 'analytics', label: 'Analytics', icon: BarChart2 },
   { id: 'calendar', label: 'Calendar', icon: CalendarIcon },
-  { id: 'ai-coach', label: 'AI Coach', icon: Sparkles },
+  { id: 'ai-coach', label: 'PipSurgeon', icon: PipSurgeonSpark },
 ];
 
 export const LEFT_RAIL_ITEMS: CommandNavItem[] = [

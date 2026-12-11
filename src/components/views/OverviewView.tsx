@@ -35,6 +35,7 @@ import { CountUpText } from '../CountUpText';
 import { AnimatedCounter } from '../AnimatedCounter';
 import { SpotlightCard } from '../SpotlightCard';
 import { QuickNoteFab } from '../QuickNoteFab';
+import { PipSurgeonSpark } from '../PipSurgeonSpark';
 import { OnDemandScreenshot } from '../OnDemandScreenshot';
 import {
   containerVariants,
@@ -76,6 +77,7 @@ interface OverviewViewProps {
   onSelectTrade: (trade: Trade) => void;
   onNavigateAddTrade: () => void;
   onNavigateTrades: () => void;
+  onNavigatePipSurgeon?: () => void;
   isPrivacyMode?: boolean;
   onTogglePrivacyMode?: () => void;
   initialTab?: 'overview' | 'screenshots';
@@ -547,6 +549,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
   onSelectTrade,
   onNavigateAddTrade,
   onNavigateTrades,
+  onNavigatePipSurgeon,
   isPrivacyMode = false,
   onTogglePrivacyMode,
   initialTab = 'overview',
@@ -759,7 +762,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
       variants={containerVariants}
       initial="hidden"
       animate="show"
-      className="py-4 sm:py-6 lg:py-7 space-y-5 sm:space-y-6 w-full min-w-0 font-sans text-[#f8fafc]"
+      className="pt-4 sm:pt-6 lg:pt-7 pb-36 md:pb-24 space-y-5 sm:space-y-6 w-full min-w-0 font-sans text-[#f8fafc]"
     >
       {/* Top Control Ribbon: View Tabs + Timeframe / Filter */}
       <motion.div
@@ -1620,14 +1623,56 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
           document.body
         )}
 
-      {/* Floating Quick Note Action — strictly visible ONLY on Overview tab */}
-      {onAddQuickNote && activeTab === 'overview' && !hideFloatingActions && (
-        <QuickNoteFab
-          journals={journals}
-          onSaveNote={onAddQuickNote}
-          onDeleteNote={onDeleteQuickNote}
-        />
-      )}
+      {/* Floating Overview Action Stack — PipSurgeon Quick Access + Quick Note (Zero Overlap, 12px vertical stack) */}
+      {typeof document !== 'undefined' &&
+        !hideFloatingActions &&
+        !selectedImageModal &&
+        ((onAddQuickNote && activeTab === 'overview') || onNavigatePipSurgeon) &&
+        createPortal(
+          <div className="fixed bottom-[92px] right-4 md:bottom-6 md:right-6 lg:right-[88px] z-30 flex flex-col items-end gap-3 font-sans pointer-events-none">
+            {onAddQuickNote && activeTab === 'overview' && (
+              <QuickNoteFab
+                inlineInStack
+                journals={journals}
+                onSaveNote={onAddQuickNote}
+                onDeleteNote={onDeleteQuickNote}
+              />
+            )}
+
+            {onNavigatePipSurgeon && (
+              <motion.button
+                type="button"
+                onClick={onNavigatePipSurgeon}
+                whileHover={{ y: -2, scale: 1.025 }}
+                whileTap={{ scale: 0.96 }}
+                transition={SPRING_SNAPPY}
+                aria-label="Open PipSurgeon"
+                className="pointer-events-auto group relative p-[1.5px] rounded-full shadow-[0_12px_32px_-8px_rgba(16,185,129,0.4)] hover:shadow-[0_16px_40px_-6px_rgba(6,182,212,0.55)] transition-shadow cursor-pointer"
+              >
+                {/* Gentle Breathing Emerald-Cyan Outer Glow */}
+                <span
+                  aria-hidden="true"
+                  className="ps-fab-breath pointer-events-none absolute -inset-1 rounded-full bg-gradient-to-r from-emerald-400/45 via-cyan-400/40 to-blue-500/40 blur-md"
+                />
+                {/* Animated Emerald-Cyan-Blue Border Rim */}
+                <span
+                  aria-hidden="true"
+                  className="pipsurgeon-fab-rim absolute inset-0 rounded-full opacity-85 group-hover:opacity-100 transition-opacity"
+                />
+                <span className="relative overflow-hidden flex items-center gap-2 h-10 px-4 rounded-full backdrop-blur-xl bg-white/92 dark:bg-[#0B1017]/92 text-slate-900 dark:text-white text-xs font-semibold tracking-tight whitespace-nowrap">
+                  {/* Subtle Slow-Sweeping Glass Sheen */}
+                  <span
+                    aria-hidden="true"
+                    className="ps-fab-sheen pointer-events-none absolute inset-y-0 left-0 w-10 bg-gradient-to-r from-transparent via-white/55 dark:via-white/25 to-transparent"
+                  />
+                  <PipSurgeonSpark className="w-4 h-4 relative z-10" glow />
+                  <span className="relative z-10">PipSurgeon</span>
+                </span>
+              </motion.button>
+            )}
+          </div>,
+          document.body
+        )}
     </motion.div>
   );
 });
