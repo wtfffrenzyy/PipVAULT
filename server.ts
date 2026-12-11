@@ -3,6 +3,7 @@ import path from 'path';
 import dns from 'dns';
 import { createServer as createViteServer } from 'vite';
 import dotenv from 'dotenv';
+import coachHandler from './api/coach';
 
 dotenv.config();
 
@@ -59,6 +60,11 @@ async function startServer() {
     } catch (err: any) {
       res.status(500).json({ success: false, error: err?.message || 'Failed to fetch headlines' });
     }
+  });
+
+  // PipVault AI Coach (Text-Only Groq Proxy + Firebase Auth + Daily UTC Quota)
+  app.all('/api/coach', async (req: Request, res: Response) => {
+    await coachHandler(req, res);
   });
 
   // Standard JSON error handling middleware

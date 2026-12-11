@@ -40,6 +40,7 @@ import { AccountsView } from './components/views/AccountsView';
 import { GoalsView } from './components/views/GoalsView';
 import { SettingsView } from './components/views/SettingsView';
 import { BacktestView } from './components/views/BacktestView';
+import { AiCoachView } from './components/views/AiCoachView';
 import { LiquidGlassBackground } from './components/LiquidGlassBackground';
 
 import { repository, AccountPurgeState, LoginStatusBanner } from './services/repository';
@@ -65,6 +66,7 @@ const VALID_VIEWS: ActiveView[] = [
   'goals',
   'settings',
   'backtest',
+  'ai-coach',
 ];
 
 function getPublicLegalRoute(pathname: string): LegalPageType | null {
@@ -1366,6 +1368,17 @@ function PipVaultWorkspace({
               )}
 
               {activeView === 'backtest' && <BacktestView />}
+
+              {activeView === 'ai-coach' && (
+                <AiCoachView
+                  trades={activeAccountTrades}
+                  activeAccount={activeAccount}
+                  userUid={repository.getCurrentUid()}
+                  isGuest={Boolean(metadata.isGuest)}
+                  isPrivacyMode={isPrivacyMode}
+                  onOpenAuthModal={handleOpenAuthModal}
+                />
+              )}
             </motion.div>
           </AnimatePresence>
         </div>

@@ -206,6 +206,7 @@ export type ActiveView =
   | 'accounts'
   | 'goals'
   | 'settings'
-  | 'backtest';
+  | 'backtest'
+  | 'ai-coach';
 
 

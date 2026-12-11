@@ -14,6 +14,7 @@ import {
   Info,
   X,
   Rewind,
+  Sparkles,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ActiveView } from '../types';
@@ -31,6 +32,7 @@ export const PRIMARY_TOP_NAV: CommandNavItem[] = [
   { id: 'trades', label: 'Trades Log', icon: ReceiptText },
   { id: 'analytics', label: 'Analytics', icon: BarChart2 },
   { id: 'calendar', label: 'Calendar', icon: CalendarIcon },
+  { id: 'ai-coach', label: 'AI Coach', icon: Sparkles },
 ];
 
 export const LEFT_RAIL_ITEMS: CommandNavItem[] = [
