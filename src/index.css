@@ -2417,3 +2417,35 @@ html:not(.dark) .pv-comm-card--inline,
     scroll-behavior: auto !important;
   }
 }
+
+@keyframes coming-soon-shimmer {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 200% 50%;
+  }
+}
+
+.coming-soon-gradient-text {
+  background-image: linear-gradient(
+    90deg,
+    #0f172a 0%,
+    #059669 32%,
+    #64748b 66%,
+    #0f172a 100%
+  );
+  background-size: 250% auto;
+  animation: coming-soon-shimmer 4s linear infinite;
+}
+
+.dark .coming-soon-gradient-text {
+  background-image: linear-gradient(
+    90deg,
+    #ffffff 0%,
+    #34d399 32%,
+    #d4d4d8 66%,
+    #ffffff 100%
+  );
+}
+

@@ -3,7 +3,8 @@ export type TradeDirection = 'BUY' | 'SELL';
 export type TradeResult = 'WIN' | 'LOSS' | 'BE';
 export type SessionName = 'Asia' | 'London' | 'New York' | 'Overlap';
 export type TimeFrame = '1M' | '5M' | '15M' | '1H' | '4H' | 'D';
-export type AccountType = 'Funded' | 'Evaluation' | 'Personal';
+export type AccountType = 'Funded' | 'Evaluation' | 'Personal' | 'Backtest';
+export type AccountCategory = 'live' | 'prop' | 'backtest';
 export type SyncStatus = 'synced' | 'pending' | 'syncing' | 'error' | 'offline';
 
 export interface ScreenshotMeta {
@@ -69,10 +70,26 @@ export interface Trade {
   syncStatus: SyncStatus;
 }
 
+export interface BacktestBrokerConfig {
+  brokerPreset?: string; // e.g., 'Raw ECN' | 'FTMO' | 'Funding Pips' | 'FundedNext' | 'Topstep' | 'Custom'
+  contractSizeOverride?: number; // Custom contract size / multiplier per 1.00 lot
+  spreadValue?: number; // Simulated spread in pips (Forex) or points (Metals/Indices/Crypto)
+  commissionPerLot?: number; // Round-turn commission in USD per 1.00 lot
+  slippage?: number; // Simulated slippage in pips (Forex) or points (Metals/Indices/Crypto)
+  defaultSymbol?: string; // Optional preferred instrument symbol
+  propFirmMode?: boolean; // Enables Prop Firm rules (disables Rewind)
+  profitTargetPercent?: number; // Default 8%
+  maxDailyLossPercent?: number; // Default 5%
+  maxTotalLossPercent?: number; // Default 10%
+  initialStartTime?: number; // Initial replay start timestamp (UTC seconds)
+  randomizeStart?: boolean; // Randomize start candle on initial history load
+}
+
 export interface Account {
   id: string;
   name: string;
   type: AccountType;
+  accountType?: AccountCategory;
   currency: string;
   initialBalance: number;
   currentBalance: number;
@@ -82,6 +99,7 @@ export interface Account {
   overallDrawdownLimit?: number; // Dollar amount or %
   minTradingDays?: number;
   riskLimitPerTradePercent?: number; // e.g. 1.0%
+  backtestConfig?: BacktestBrokerConfig;
   active: boolean;
   createdAt: string;
   updatedAt?: string;
@@ -187,6 +205,7 @@ export type ActiveView =
   | 'prop-firm'
   | 'accounts'
   | 'goals'
-  | 'settings';
+  | 'settings'
+  | 'backtest';
 
 

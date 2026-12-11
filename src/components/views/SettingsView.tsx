@@ -16,6 +16,7 @@ import {
   Trash2,
   AlertTriangle,
   Loader2,
+  RotateCcw,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { AppMetadata, Trade, Account } from '../../types';
@@ -35,6 +36,7 @@ interface SettingsViewProps {
   onImportData?: (jsonStr: string) => boolean;
   onResetData?: () => void;
   onTriggerSync?: () => Promise<{ success: boolean; message: string }> | void;
+  onForceFreshSync?: () => Promise<{ success: boolean; message: string } | void> | void;
   onOpenAuthModal?: () => void;
   onScheduleAccountDeletion?: () => Promise<{ success: boolean; message?: string }>;
   onNavigateLegal?: (path: '/privacy' | '/terms') => void;
@@ -65,6 +67,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onExportTradesCsv,
   onImportData,
   onTriggerSync,
+  onForceFreshSync,
   onOpenAuthModal,
   onScheduleAccountDeletion,
   onNavigateLegal,
@@ -76,6 +79,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [isSaved, setIsSaved] = useState(false);
 
   const [isSyncing, setIsSyncing] = useState(false);
+  const [isFreshSyncing, setIsFreshSyncing] = useState(false);
   const [syncFeedback, setSyncFeedback] = useState<{ success: boolean; message: string } | null>(null);
   const [isCsvExporting, setIsCsvExporting] = useState(false);
   const [isDeleteAccountModalOpen, setIsDeleteAccountModalOpen] = useState(false);
@@ -138,6 +142,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       setSyncFeedback({ success: false, message: err?.message || 'Sync failed.' });
     } finally {
       setIsSyncing(false);
+    }
+  };
+
+  const handleForceFreshSyncClick = async () => {
+    if (!isCloudSignedIn && onOpenAuthModal) {
+      onOpenAuthModal();
+      return;
+    }
+    setIsFreshSyncing(true);
+    setSyncFeedback(null);
+    try {
+      const res = onForceFreshSync ? await onForceFreshSync() : await repository.forceFreshSync();
+      if (res) {
+        setSyncFeedback(res);
+      }
+    } catch (e: unknown) {
+      const err = e as { message?: string };
+      setSyncFeedback({ success: false, message: err?.message || 'Fresh sync failed.' });
+    } finally {
+      setIsFreshSyncing(false);
     }
   };
 
@@ -324,11 +348,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
 
           <div className="space-y-1 sm:border-l sm:border-white/[0.07] sm:pl-6">
-            <div className="flex items-center justify-between text-xs text-[#94a3b8]">
+            <div className="flex items-center justify-between gap-2 text-xs text-[#94a3b8]">
               <span className="font-medium inline-flex items-center gap-1.5 text-white">
                 <HardDrive className="w-3.5 h-3.5 text-emerald-400" /> Local Cache
               </span>
-              <span className="font-mono text-[11px] text-emerald-400">Active</span>
+              {isCloudSignedIn ? (
+                <button
+                  type="button"
+                  onClick={handleForceFreshSyncClick}
+                  disabled={isFreshSyncing || isSyncing}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] hover:border-emerald-500/30 text-[11px] font-semibold text-[#F8FAFC] transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <RotateCcw className={`w-3 h-3 text-emerald-400 ${isFreshSyncing ? 'animate-spin' : ''}`} />
+                  <span>{isFreshSyncing ? 'Refreshing...' : 'Force Fresh Sync'}</span>
+                </button>
+              ) : (
+                <span className="font-mono text-[11px] text-emerald-400">Active</span>
+              )}
             </div>
             <p className="text-xs text-[#94a3b8]">
               Instant local writes with background cloud reconciliation.

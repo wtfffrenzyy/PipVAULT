@@ -39,6 +39,7 @@ import { PropFirmView } from './components/views/PropFirmView';
 import { AccountsView } from './components/views/AccountsView';
 import { GoalsView } from './components/views/GoalsView';
 import { SettingsView } from './components/views/SettingsView';
+import { BacktestView } from './components/views/BacktestView';
 import { LiquidGlassBackground } from './components/LiquidGlassBackground';
 
 import { repository, AccountPurgeState, LoginStatusBanner } from './services/repository';
@@ -63,6 +64,7 @@ const VALID_VIEWS: ActiveView[] = [
   'accounts',
   'goals',
   'settings',
+  'backtest',
 ];
 
 function getPublicLegalRoute(pathname: string): LegalPageType | null {
@@ -167,10 +169,11 @@ function PipVaultWorkspace({
       setCalendarResetTick((t) => t + 1);
     }
 
+    const nextUrl = newView === 'backtest' ? '/backtest' : `/#${newView}`;
     if (replace) {
-      window.history.replaceState({ view: newView }, '', `#${newView}`);
+      window.history.replaceState({ view: newView }, '', nextUrl);
     } else {
-      window.history.pushState({ view: newView }, '', `#${newView}`);
+      window.history.pushState({ view: newView }, '', nextUrl);
     }
     setActiveView(newView);
   }, []);
@@ -244,12 +247,22 @@ function PipVaultWorkspace({
     }
   }, [handleNavigateView]);
 
-  // Set up popstate and initial hash router
+  // Set up popstate and initial hash/pathname router (supporting direct /backtest URL)
   useEffect(() => {
+    const normalizedPath = window.location.pathname.replace(/\/+$/, '').toLowerCase();
     const rawHash = window.location.hash.replace('#', '').split('?')[0] as ActiveView;
-    const initialView = VALID_VIEWS.includes(rawHash) ? rawHash : 'overview';
+    const initialView: ActiveView =
+      normalizedPath === '/backtest'
+        ? 'backtest'
+        : VALID_VIEWS.includes(rawHash)
+        ? rawHash
+        : 'overview';
     setActiveView(initialView);
-    window.history.replaceState({ view: initialView, isRoot: true }, '', `#${initialView}`);
+    window.history.replaceState(
+      { view: initialView, isRoot: true },
+      '',
+      initialView === 'backtest' ? '/backtest' : `#${initialView}`
+    );
 
     const handlePopState = (e: PopStateEvent) => {
       if (getPublicLegalRoute(window.location.pathname)) {
@@ -278,10 +291,13 @@ function PipVaultWorkspace({
         return;
       }
 
-      // Priority 2: Restore view from state or URL hash
+      // Priority 2: Restore view from state, pathname (/backtest), or URL hash
       const state = e.state;
+      const popPath = window.location.pathname.replace(/\/+$/, '').toLowerCase();
       if (state && state.view && VALID_VIEWS.includes(state.view)) {
         setActiveView(state.view);
+      } else if (popPath === '/backtest') {
+        setActiveView('backtest');
       } else {
         const hash = window.location.hash.replace('#', '').split('?')[0] as ActiveView;
         if (VALID_VIEWS.includes(hash)) {
@@ -877,6 +893,32 @@ function PipVaultWorkspace({
     return res;
   };
 
+  const handleForceFreshSync = async () => {
+    if (!metadata.isLoggedIn || metadata.isGuest) {
+      handleOpenAuthModal();
+      return;
+    }
+
+    setToast({
+      type: 'info',
+      message: 'Clearing stale cache and syncing from cloud...',
+    });
+
+    const res = await repository.forceFreshSync();
+    if (res.success) {
+      setToast({
+        type: 'success',
+        message: 'Synced clean data from cloud',
+      });
+    } else {
+      setToast({
+        type: 'error',
+        message: res.message || 'Fresh cloud sync encountered an issue. Please try again.',
+      });
+    }
+    return res;
+  };
+
   const handleScheduleAccountDeletion = useCallback(async () => {
     const res = await repository.scheduleAccountDeletion();
     if (res.success) {
@@ -1018,6 +1060,7 @@ function PipVaultWorkspace({
         onConnectGoogle={handleConnectGoogle}
         onLogoutGoogle={handleLogoutGoogle}
         onTriggerSync={handleTriggerSync}
+        onForceFreshSync={handleForceFreshSync}
       />
 
       {/* Symmetrical Fixed Left & Right Vertical Navigation Rails + Mobile Drawer */}
@@ -1037,9 +1080,7 @@ function PipVaultWorkspace({
           isZenMode ? 'md:px-4 lg:px-6' : 'md:pl-[74px] lg:pl-[88px] lg:pr-[88px]'
         }`}
       >
-        <div
-          className="w-full max-w-[1440px] mx-auto px-3 sm:px-5 lg:px-8 min-w-0"
-        >
+        <div className="w-full max-w-[1440px] mx-auto px-3 sm:px-5 lg:px-8 min-w-0">
           <AnimatePresence mode="wait">
             <motion.div
               key={activeView}
@@ -1315,6 +1356,7 @@ function PipVaultWorkspace({
                   onImportData={(json) => repository.importData(json)}
                   onResetData={() => repository.resetToSampleData()}
                   onTriggerSync={() => repository.syncNow()}
+                  onForceFreshSync={handleForceFreshSync}
                   onOpenAuthModal={() => setIsAuthModalOpen(true)}
                   onScheduleAccountDeletion={handleScheduleAccountDeletion}
                   onNavigateLegal={onNavigateLegal}
@@ -1322,6 +1364,8 @@ function PipVaultWorkspace({
                   setTheme={setTheme}
                 />
               )}
+
+              {activeView === 'backtest' && <BacktestView />}
             </motion.div>
           </AnimatePresence>
         </div>
@@ -1498,7 +1542,15 @@ function PipVaultWorkspace({
       {/* Editorial 16:9 Trade Certificate (Share Card) Generator Modal */}
       <TradeCertificateModal
         trade={certificateTrade}
-        accountBalance={activeAccount?.currentBalance}
+        accountBalance={
+          (certificateTrade
+            ? accounts.find((a) => a.id === certificateTrade.accountId)?.currentBalance
+            : undefined) ?? activeAccount?.currentBalance
+        }
+        isBacktestSession={Boolean(
+          certificateTrade &&
+            accounts.find((a) => a.id === certificateTrade.accountId)?.type === 'Backtest'
+        )}
         userName={metadata.userName}
         userEmail={metadata.userEmail}
         userAvatar={metadata.userAvatar}

@@ -39,6 +39,7 @@ import {
   writeBatch,
   query,
   where,
+  limit,
   serverTimestamp,
   Timestamp,
   getDocFromServer,
@@ -54,6 +55,7 @@ import {
   getDownloadURL,
 } from 'firebase/storage';
 import provisionedFirebaseConfig from '../../firebase-applet-config.json';
+import { filterOutTombstoned } from '../utils/firebaseCache';
 
 const readEnv = (key: string): string | undefined => {
   const val = (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.[key];
@@ -335,6 +337,7 @@ export interface UserProfile {
   photoURL: string | null;
   createdAt: string;
   lastLoginAt: string;
+  initialized?: boolean;
   accountStatus?: AccountLifecycleStatus;
   deletionRequestedAt?: unknown;
   permanentDeleteAt?: Timestamp | { seconds: number; nanoseconds?: number } | string | number | null;
@@ -450,19 +453,27 @@ export async function saveUserWorkspaceToFirestore(
   const path = `users/${uid}/data/workspace`;
   try {
     const workspaceRef = doc(db, 'users', uid, 'data', 'workspace');
-    let tradesToPersist = (workspaceData.trades || []).filter((t: any) => t && !t.deleted);
+    let tradesToPersist = filterOutTombstoned(
+      uid,
+      (workspaceData.trades || []).filter((t: any) => t && !t.deleted)
+    );
+    const accountsToPersist = filterOutTombstoned(uid, workspaceData.accounts || []);
+    const setupsToPersist = filterOutTombstoned(uid, workspaceData.setups || []);
+    const goalsToPersist = filterOutTombstoned(uid, workspaceData.goals || []);
+    const psychLogsToPersist = filterOutTombstoned(uid, workspaceData.psychLogs || []);
+    const journalsToPersist = filterOutTombstoned(uid, workspaceData.journals || []);
     const writeIso = options?.updatedAt || new Date().toISOString();
 
     const buildPayload = (tradesList: any[]): UserWorkspaceData =>
       sanitizeForFirestore({
         uid,
         trades: tradesList,
-        accounts: workspaceData.accounts || [],
-        setups: workspaceData.setups || [],
+        accounts: accountsToPersist,
+        setups: setupsToPersist,
         plan: workspaceData.plan || {},
-        goals: workspaceData.goals || [],
-        psychLogs: workspaceData.psychLogs || [],
-        journals: workspaceData.journals || [],
+        goals: goalsToPersist,
+        psychLogs: psychLogsToPersist,
+        journals: journalsToPersist,
         metadata: workspaceData.metadata || {},
         initialized: workspaceData.initialized ?? true,
         updatedAt: writeIso,
@@ -524,8 +535,9 @@ export async function saveUserWorkspaceToFirestore(
 }
 
 /**
- * Persists reconciled trade Risk/R updates back to Firestore in a single lightweight
- * atomic `writeBatch` commit (touching ONLY when trades actually changed).
+ * Persists reconciled trade Risk/R updates back to Firestore using `updateDoc` ONLY
+ * (never `setDoc(..., { merge: true })`), filtering out any tombstoned trade IDs and
+ * silently ignoring `not-found` so background reconciliation can never resurrect deleted data.
  */
 export async function persistReconciledTradesBatchToFirestore(
   uid: string,
@@ -536,22 +548,25 @@ export async function persistReconciledTradesBatchToFirestore(
   const path = `users/${uid}/data/workspace`;
   try {
     const workspaceRef = doc(db, 'users', uid, 'data', 'workspace');
-    const cleanTrades = sanitizeForFirestore(trades.filter((t: any) => t && !t.deleted));
-    const writeIso = updatedAtIso || new Date().toISOString();
-    const batch = writeBatch(db);
-    batch.set(
-      workspaceRef,
-      {
+    const cleanTrades = sanitizeForFirestore(
+      filterOutTombstoned(
         uid,
-        trades: cleanTrades,
-        updatedAt: writeIso,
-        updatedAtMs: Date.now(),
-      },
-      { merge: true }
+        trades.filter((t: any) => t && !t.deleted)
+      )
     );
-    await batch.commit();
+    const writeIso = updatedAtIso || new Date().toISOString();
+    await updateDoc(workspaceRef, {
+      trades: cleanTrades,
+      updatedAt: writeIso,
+      updatedAtMs: Date.now(),
+    });
     return true;
-  } catch (error) {
+  } catch (error: any) {
+    const code = String(error?.code || '');
+    const msg = String(error?.message || '').toLowerCase();
+    if (code === 'not-found' || msg.includes('no document to update')) {
+      return false;
+    }
     if (isFirestoreOfflineError(error)) {
       console.warn(`[Firestore] Reconciled trades batch deferred while offline (${path}).`);
       return false;
@@ -563,7 +578,8 @@ export async function persistReconciledTradesBatchToFirestore(
 
 /**
  * Atomically persists workspace trades & accounts updates alongside any newly uploaded
- * lazy screenshot docs using Firestore `writeBatch` (chunked at 450 ops).
+ * lazy screenshot docs using Firestore `writeBatch` (chunked at 450 ops) with `batch.update`
+ * (never `{ merge: true }`), filtering out any tombstoned IDs before writing.
  * Reused screenshot references on copied trades are NEVER re-uploaded or duplicated.
  */
 export async function persistWorkspaceAndScreenshotsBatchToFirestore(
@@ -583,28 +599,31 @@ export async function persistWorkspaceAndScreenshotsBatchToFirestore(
     const workspaceRef = doc(db, 'users', uid, 'data', 'workspace');
     const writeIso = options?.updatedAt || new Date().toISOString();
     const nowMs = Date.now();
-    const tradesToPersist = (workspaceData.trades || []).filter((t: any) => t && !t.deleted);
+    const tradesToPersist = filterOutTombstoned(
+      uid,
+      (workspaceData.trades || []).filter((t: any) => t && !t.deleted)
+    );
 
     const payload: UserWorkspaceData = sanitizeForFirestore({
       uid,
       trades: tradesToPersist,
-      accounts: workspaceData.accounts || [],
-      setups: workspaceData.setups || [],
+      accounts: filterOutTombstoned(uid, workspaceData.accounts || []),
+      setups: filterOutTombstoned(uid, workspaceData.setups || []),
       plan: workspaceData.plan || {},
-      goals: workspaceData.goals || [],
-      psychLogs: workspaceData.psychLogs || [],
-      journals: workspaceData.journals || [],
+      goals: filterOutTombstoned(uid, workspaceData.goals || []),
+      psychLogs: filterOutTombstoned(uid, workspaceData.psychLogs || []),
+      journals: filterOutTombstoned(uid, workspaceData.journals || []),
       metadata: workspaceData.metadata || {},
       initialized: workspaceData.initialized ?? true,
       updatedAt: writeIso,
       updatedAtMs: workspaceData.updatedAtMs ?? nowMs,
     });
 
-    const ops: Array<(batch: WriteBatch) => void> = [];
+    const screenshotOps: Array<(batch: WriteBatch) => void> = [];
 
     for (const item of newScreenshotDocs) {
       if (!item || !item.id || !item.dataUrl) continue;
-      ops.push((batch: WriteBatch) => {
+      screenshotOps.push((batch: WriteBatch) => {
         const ref = doc(db, 'users', uid, 'screenshots', item.id);
         const docPayload: LazyScreenshotDoc = sanitizeForFirestore({
           id: item.id,
@@ -619,11 +638,31 @@ export async function persistWorkspaceAndScreenshotsBatchToFirestore(
       });
     }
 
-    ops.push((batch: WriteBatch) => {
-      batch.set(workspaceRef, payload, { merge: true });
-    });
+    const updateOps: Array<(batch: WriteBatch) => void> = [
+      ...screenshotOps,
+      (batch: WriteBatch) => {
+        batch.update(workspaceRef, payload as unknown as Record<string, any>);
+      },
+    ];
 
-    await commitChunkedBatchOps(ops);
+    try {
+      await commitChunkedBatchOps(updateOps);
+    } catch (updateErr: any) {
+      const code = String(updateErr?.code || '');
+      const msg = String(updateErr?.message || '').toLowerCase();
+      if (code === 'not-found' || msg.includes('no document to update')) {
+        // First-time workspace document creation (full overwrite without merge)
+        const createOps: Array<(batch: WriteBatch) => void> = [
+          ...screenshotOps,
+          (batch: WriteBatch) => {
+            batch.set(workspaceRef, payload);
+          },
+        ];
+        await commitChunkedBatchOps(createOps);
+      } else {
+        throw updateErr;
+      }
+    }
     return writeIso;
   } catch (error) {
     if (isFirestoreOfflineError(error)) {
@@ -803,7 +842,9 @@ export async function fetchSubcollectionDeltaSince<T = Record<string, unknown>>(
 }
 
 /**
- * Hard-deletes subcollection documents by ID in chunked batches of 450.
+ * Hard-deletes subcollection documents by direct doc ID AND by querying `where('id', 'in', ...)`
+ * so any orphan copy stored under a separate auto-generated Firestore doc ID is also deleted.
+ * Commits all deletes in chunked batches of 450 ops.
  */
 export async function hardDeleteSubcollectionDocs(
   uid: string,
@@ -818,18 +859,44 @@ export async function hardDeleteSubcollectionDocs(
   docIds: string[]
 ): Promise<void> {
   if (!isFirebaseConfigured || !uid || !Array.isArray(docIds) || docIds.length === 0) return;
-  const uniqueIds = Array.from(new Set(docIds.filter((id) => typeof id === 'string' && id.trim().length > 0)));
+  const uniqueIds = Array.from(
+    new Set(docIds.filter((id) => typeof id === 'string' && id.trim().length > 0).map((id) => id.trim()))
+  );
   if (uniqueIds.length === 0) return;
 
   try {
-    for (let i = 0; i < uniqueIds.length; i += FIRESTORE_BATCH_CHUNK_LIMIT) {
-      const chunk = uniqueIds.slice(i, i + FIRESTORE_BATCH_CHUNK_LIMIT);
-      const batch = writeBatch(db);
-      for (const id of chunk) {
-        batch.delete(doc(db, 'users', uid, subcollectionName, id));
-      }
-      await batch.commit();
+    const refsByPath = new Map<string, DocumentReference>();
+
+    // 1. Direct document references (`users/{uid}/{subcol}/{id}`)
+    for (const id of uniqueIds) {
+      const ref = doc(db, 'users', uid, subcollectionName, id);
+      refsByPath.set(ref.path, ref);
     }
+
+    // 2. Query matching `where('id', 'in', chunk)` (up to 30 IDs per query) to catch custom/auto doc IDs
+    const IN_QUERY_LIMIT = 30;
+    const colRef = collection(db, 'users', uid, subcollectionName);
+    for (let i = 0; i < uniqueIds.length; i += IN_QUERY_LIMIT) {
+      const idChunk = uniqueIds.slice(i, i + IN_QUERY_LIMIT);
+      try {
+        const snap = await getDocs(query(colRef, where('id', 'in', idChunk)));
+        for (const matchedDoc of snap.docs) {
+          refsByPath.set(matchedDoc.ref.path, matchedDoc.ref);
+        }
+      } catch (queryErr) {
+        if (!isFirestoreOfflineError(queryErr)) {
+          console.warn(
+            `[Firestore] Subcollection id-lookup notice (${subcollectionName}):`,
+            queryErr
+          );
+        }
+      }
+    }
+
+    const ops = Array.from(refsByPath.values()).map((ref) => (batch: WriteBatch) => {
+      batch.delete(ref);
+    });
+    await commitChunkedBatchOps(ops);
   } catch (err) {
     if (!isFirestoreOfflineError(err)) {
       console.warn(`[Firestore] Subcollection cleanup notice (${subcollectionName}):`, err);
@@ -838,45 +905,225 @@ export async function hardDeleteSubcollectionDocs(
 }
 
 /**
- * Hard-deletes a trading account document under users/{uid}/accounts/{accountId}
- * and batch-deletes any trade/mindsetLogs/screenshots subcollection docs matching accountId.
+ * Hard-deletes a trading account document under `users/{uid}/accounts` (by direct ID,
+ * optional extra `_docId`/`docId`, and `where('id', '==', accountId)`) AND cascade-deletes
+ * every document matching `where('accountId', '==', accountId)` across `trades`, `notes`,
+ * `playbooks`, `mindsetLogs`, and `goals` in chunked 450-op batches.
+ * Shared screenshots are ref-count checked separately via `deleteScreenshotsBatchFromFirestore`.
  */
 export async function hardDeleteAccountSubcollectionDocs(
   uid: string,
-  accountId: string
+  accountId: string,
+  extraAccountDocIds: string[] = []
 ): Promise<void> {
   if (!isFirebaseConfigured || !uid || !accountId) return;
 
+  const refsByPath = new Map<string, DocumentReference>();
+
+  // 1. Account document direct ref(s) + `where('id', '==', accountId)`
+  const directAccountIds = Array.from(
+    new Set([accountId, ...extraAccountDocIds].filter((id) => typeof id === 'string' && id.trim().length > 0))
+  );
+  for (const id of directAccountIds) {
+    const ref = doc(db, 'users', uid, 'accounts', id);
+    refsByPath.set(ref.path, ref);
+  }
   try {
-    await deleteDoc(doc(db, 'users', uid, 'accounts', accountId));
+    const accSnap = await getDocs(
+      query(collection(db, 'users', uid, 'accounts'), where('id', '==', accountId))
+    );
+    for (const matchedDoc of accSnap.docs) {
+      refsByPath.set(matchedDoc.ref.path, matchedDoc.ref);
+    }
   } catch (err) {
     if (!isFirestoreOfflineError(err)) {
-      console.warn(`[Firestore] Legacy account doc delete notice (accounts/${accountId}):`, err);
+      console.warn(`[Firestore] Account id-lookup notice (accounts/${accountId}):`, err);
     }
   }
 
-  // Only delete account-owned trades & mindsetLogs here; shared screenshots are ref-count checked
-  // and cleaned up via deleteScreenshotsBatchFromFirestore(uid, unreferencedIds) in repository.ts
-  for (const subcol of ['trades', 'mindsetLogs'] as const) {
+  // 2. Cascade across all account-owned subcollections (excluding shared screenshots)
+  for (const subcol of ['trades', 'notes', 'playbooks', 'mindsetLogs', 'goals'] as const) {
     try {
       const q = query(collection(db, 'users', uid, subcol), where('accountId', '==', accountId));
       const snap = await getDocs(q);
-      if (snap.empty) continue;
-
-      const refs = snap.docs.map((d) => d.ref);
-      for (let i = 0; i < refs.length; i += FIRESTORE_BATCH_CHUNK_LIMIT) {
-        const chunk = refs.slice(i, i + FIRESTORE_BATCH_CHUNK_LIMIT);
-        const batch = writeBatch(db);
-        for (const ref of chunk) {
-          batch.delete(ref);
-        }
-        await batch.commit();
+      for (const matchedDoc of snap.docs) {
+        refsByPath.set(matchedDoc.ref.path, matchedDoc.ref);
       }
     } catch (err) {
       if (!isFirestoreOfflineError(err)) {
-        console.warn(`[Firestore] Cascade delete notice (${subcol}) for account ${accountId}:`, err);
+        console.warn(`[Firestore] Cascade delete lookup notice (${subcol}) for account ${accountId}:`, err);
       }
     }
+  }
+
+  try {
+    const ops = Array.from(refsByPath.values()).map((ref) => (batch: WriteBatch) => {
+      batch.delete(ref);
+    });
+    await commitChunkedBatchOps(ops);
+  } catch (err) {
+    if (!isFirestoreOfflineError(err)) {
+      console.warn(`[Firestore] Account cascade batch delete notice (${accountId}):`, err);
+    }
+  }
+}
+
+function resolveDocTimestampMs(data: Record<string, unknown>): number {
+  const rawMs = data.updatedAtMs;
+  if (typeof rawMs === 'number' && Number.isFinite(rawMs)) {
+    return rawMs;
+  }
+  const updatedAt = data.updatedAt;
+  const fromUpdated = extractMillisFromTimestamp(updatedAt);
+  if (fromUpdated !== null) return fromUpdated;
+  const createdAt = data.createdAt;
+  const fromCreated = extractMillisFromTimestamp(createdAt);
+  if (fromCreated !== null) return fromCreated;
+  return 0;
+}
+
+/**
+ * Targeted Firestore subcollection cleanup sweep across `accounts`, `trades`, `notes`,
+ * `playbooks`, `mindsetLogs`, and `goals`:
+ * 1. Deletes any surviving documents matching `tombstonedIds` (direct doc ID or `data.id`).
+ * 2. Deduplicates ghost copies sharing the exact same `id` field, keeping ONLY the most
+ *    recent document (`updatedAtMs` / `updatedAt`) and deleting older duplicates.
+ * 3. Deletes any accidentally re-seeded demo documents passed in `demoIdsToPurge`.
+ * All deletions are committed together in chunked 450-op `writeBatch` calls (0 writes if clean).
+ */
+export async function sweepFirestoreSubcollections(
+  uid: string,
+  options: {
+    tombstonedIds?: string[];
+    demoIdsToPurge?: string[];
+    scanForDuplicates?: boolean;
+  }
+): Promise<{ deletedCount: number; duplicatesRemoved: number }> {
+  if (!isFirebaseConfigured || !uid) {
+    return { deletedCount: 0, duplicatesRemoved: 0 };
+  }
+
+  const tombstonedSet = new Set(
+    (options.tombstonedIds || [])
+      .filter((id) => typeof id === 'string' && id.trim().length > 0)
+      .map((id) => id.trim())
+  );
+  const demoPurgeSet = new Set(
+    (options.demoIdsToPurge || [])
+      .filter((id) => typeof id === 'string' && id.trim().length > 0)
+      .map((id) => id.trim())
+  );
+
+  const shouldScan = Boolean(options.scanForDuplicates);
+  if (!shouldScan && tombstonedSet.size === 0 && demoPurgeSet.size === 0) {
+    return { deletedCount: 0, duplicatesRemoved: 0 };
+  }
+
+  const refsToDelete = new Map<string, DocumentReference>();
+  let duplicatesRemoved = 0;
+
+  const targetSubcols = ['accounts', 'trades', 'notes', 'playbooks', 'mindsetLogs', 'goals'] as const;
+
+  if (shouldScan) {
+    // Bounded full scan per collection to catch both tombstoned survivors AND ghost duplicate IDs
+    for (const subcol of targetSubcols) {
+      try {
+        const snap = await getDocs(query(collection(db, 'users', uid, subcol), limit(1000)));
+        if (snap.empty) continue;
+
+        const byLogicalId = new Map<
+          string,
+          Array<{ ref: DocumentReference; docId: string; ts: number }>
+        >();
+
+        for (const docSnap of snap.docs) {
+          const data = (docSnap.data() || {}) as Record<string, unknown>;
+          const fieldId = typeof data.id === 'string' && data.id.trim() ? data.id.trim() : '';
+          const logicalId = fieldId || docSnap.id;
+
+          // 1. Tombstoned or flagged demo record -> delete
+          if (
+            tombstonedSet.has(docSnap.id) ||
+            (fieldId && tombstonedSet.has(fieldId)) ||
+            demoPurgeSet.has(docSnap.id) ||
+            (fieldId && demoPurgeSet.has(fieldId))
+          ) {
+            refsToDelete.set(docSnap.ref.path, docSnap.ref);
+            continue;
+          }
+
+          const group = byLogicalId.get(logicalId) || [];
+          group.push({
+            ref: docSnap.ref,
+            docId: docSnap.id,
+            ts: resolveDocTimestampMs(data),
+          });
+          byLogicalId.set(logicalId, group);
+        }
+
+        // 2. Deduplicate ghost copies sharing the same `id` field -> keep latest `updatedAt` only
+        for (const [logicalId, entries] of byLogicalId.entries()) {
+          if (entries.length <= 1) continue;
+          entries.sort((a, b) => {
+            if (b.ts !== a.ts) return b.ts - a.ts;
+            // Tie-breaker: prefer doc whose Firestore doc.id matches logicalId
+            const aCanonical = a.docId === logicalId ? 1 : 0;
+            const bCanonical = b.docId === logicalId ? 1 : 0;
+            return bCanonical - aCanonical;
+          });
+          for (let i = 1; i < entries.length; i += 1) {
+            refsToDelete.set(entries[i].ref.path, entries[i].ref);
+            duplicatesRemoved += 1;
+          }
+        }
+      } catch (err) {
+        if (!isFirestoreOfflineError(err)) {
+          console.warn(`[Firestore] Subcollection sweep notice (${subcol}):`, err);
+        }
+      }
+    }
+  } else {
+    // Fast targeted purge for explicit tombstoned / demo IDs only (zero full-collection scans)
+    const idsToPurge = Array.from(new Set([...tombstonedSet, ...demoPurgeSet]));
+    const IN_QUERY_LIMIT = 30;
+    for (const subcol of targetSubcols) {
+      const colRef = collection(db, 'users', uid, subcol);
+      for (let i = 0; i < idsToPurge.length; i += IN_QUERY_LIMIT) {
+        const chunk = idsToPurge.slice(i, i + IN_QUERY_LIMIT);
+        try {
+          const snap = await getDocs(query(colRef, where('id', 'in', chunk)));
+          for (const matchedDoc of snap.docs) {
+            refsToDelete.set(matchedDoc.ref.path, matchedDoc.ref);
+          }
+        } catch (err) {
+          if (!isFirestoreOfflineError(err)) {
+            console.warn(`[Firestore] Targeted tombstone sweep notice (${subcol}):`, err);
+          }
+        }
+      }
+      // Also queue direct doc refs for tombstoned/demo IDs in case doc has no `id` field
+      for (const id of idsToPurge) {
+        const ref = doc(db, 'users', uid, subcol, id);
+        refsToDelete.set(ref.path, ref);
+      }
+    }
+  }
+
+  if (refsToDelete.size === 0) {
+    return { deletedCount: 0, duplicatesRemoved: 0 };
+  }
+
+  try {
+    const ops = Array.from(refsToDelete.values()).map((ref) => (batch: WriteBatch) => {
+      batch.delete(ref);
+    });
+    await commitChunkedBatchOps(ops);
+    return { deletedCount: refsToDelete.size, duplicatesRemoved };
+  } catch (err) {
+    if (!isFirestoreOfflineError(err)) {
+      console.warn('[Firestore] Sweep batch delete notice:', err);
+    }
+    return { deletedCount: 0, duplicatesRemoved: 0 };
   }
 }
 

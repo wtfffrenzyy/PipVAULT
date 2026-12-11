@@ -130,6 +130,236 @@ export function clearUserCache(uid: string): void {
 }
 
 // ============================================================================
+// Persistent Client-Side Tombstone Guard (`pv_deleted_ids_v1_${uid}`)
+// ============================================================================
+
+export const TOMBSTONE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+
+const memoryTombstones = new Map<string, Record<string, number>>();
+
+export function getDeletedIdsKey(uid: string): string {
+  return `pv_deleted_ids_v1_${uid}`;
+}
+
+export function getInitializedFlagKey(uid: string): string {
+  return `pv_initialized_${uid}`;
+}
+
+export function extractEntityIds(
+  item: { id?: string; _docId?: string; docId?: string } | null | undefined
+): string[] {
+  if (!item || typeof item !== 'object') return [];
+  const raw = [item.id, item._docId, item.docId];
+  const unique = new Set<string>();
+  for (const val of raw) {
+    if (typeof val === 'string' && val.trim().length > 0) {
+      unique.add(val.trim());
+    }
+  }
+  return Array.from(unique);
+}
+
+function pruneTombstoneMap(
+  map: Record<string, number>,
+  nowMs: number = Date.now()
+): { pruned: Record<string, number>; changed: boolean } {
+  const cutoff = nowMs - TOMBSTONE_TTL_MS;
+  const pruned: Record<string, number> = {};
+  let changed = false;
+  for (const [id, deletedAt] of Object.entries(map)) {
+    if (
+      typeof id === 'string' &&
+      id.trim().length > 0 &&
+      typeof deletedAt === 'number' &&
+      Number.isFinite(deletedAt) &&
+      deletedAt >= cutoff
+    ) {
+      pruned[id] = deletedAt;
+    } else {
+      changed = true;
+    }
+  }
+  return { pruned, changed };
+}
+
+function persistTombstones(uid: string, map: Record<string, number>): void {
+  const key = getDeletedIdsKey(uid);
+  memoryTombstones.set(key, map);
+  if (typeof window === 'undefined') return;
+  try {
+    if (Object.keys(map).length === 0) {
+      window.localStorage.removeItem(key);
+    } else {
+      window.localStorage.setItem(key, JSON.stringify(map));
+    }
+  } catch {
+    // Gracefully keep in-memory guard active if localStorage quota is restricted
+  }
+}
+
+export function readTombstones(uid?: string | null): Record<string, number> {
+  if (!uid) return {};
+  const key = getDeletedIdsKey(uid);
+  const nowMs = Date.now();
+
+  const fromMemory = memoryTombstones.get(key);
+  if (fromMemory) {
+    const { pruned, changed } = pruneTombstoneMap(fromMemory, nowMs);
+    if (changed) {
+      persistTombstones(uid, pruned);
+    }
+    return pruned;
+  }
+
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) {
+      memoryTombstones.set(key, {});
+      return {};
+    }
+    const parsed = JSON.parse(raw) as Record<string, number> | null;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      memoryTombstones.set(key, {});
+      return {};
+    }
+    const { pruned, changed } = pruneTombstoneMap(parsed, nowMs);
+    memoryTombstones.set(key, pruned);
+    if (changed) {
+      persistTombstones(uid, pruned);
+    }
+    return pruned;
+  } catch {
+    return {};
+  }
+}
+
+export function recordDeletedIds(
+  uid: string | null | undefined,
+  ids: Array<string | undefined | null>
+): Record<string, number> {
+  if (!uid || !Array.isArray(ids) || ids.length === 0) {
+    return uid ? readTombstones(uid) : {};
+  }
+  const nowMs = Date.now();
+  const current = { ...readTombstones(uid) };
+  let added = false;
+  for (const rawId of ids) {
+    if (typeof rawId === 'string' && rawId.trim().length > 0) {
+      current[rawId.trim()] = nowMs;
+      added = true;
+    }
+  }
+  if (added) {
+    persistTombstones(uid, current);
+  }
+  return current;
+}
+
+export function isIdTombstoned(
+  uid: string | null | undefined,
+  id?: string | null,
+  docId?: string | null,
+  underscoreDocId?: string | null
+): boolean {
+  if (!uid) return false;
+  const tombstones = readTombstones(uid);
+  if (Object.keys(tombstones).length === 0) return false;
+  if (typeof id === 'string' && id && Boolean(tombstones[id])) return true;
+  if (typeof docId === 'string' && docId && Boolean(tombstones[docId])) return true;
+  if (typeof underscoreDocId === 'string' && underscoreDocId && Boolean(tombstones[underscoreDocId])) {
+    return true;
+  }
+  return false;
+}
+
+export function filterOutTombstoned<
+  T extends { id?: string; _docId?: string; docId?: string }
+>(uid: string | null | undefined, items: T[]): T[] {
+  if (!Array.isArray(items) || items.length === 0) return [];
+  if (!uid) return items;
+  const tombstones = readTombstones(uid);
+  if (Object.keys(tombstones).length === 0) return items;
+  return items.filter((item) => {
+    if (!item || typeof item !== 'object') return false;
+    if (typeof item.id === 'string' && item.id && tombstones[item.id]) return false;
+    if (typeof item._docId === 'string' && item._docId && tombstones[item._docId]) return false;
+    if (typeof item.docId === 'string' && item.docId && tombstones[item.docId]) return false;
+    return true;
+  });
+}
+
+export function clearTombstones(uid?: string | null): void {
+  if (!uid) return;
+  const key = getDeletedIdsKey(uid);
+  memoryTombstones.delete(key);
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(key);
+  } catch {
+    // Ignore storage cleanup errors
+  }
+}
+
+export function isUserWorkspaceInitializedFlag(uid?: string | null): boolean {
+  if (typeof window === 'undefined' || !uid) return false;
+  try {
+    return window.localStorage.getItem(getInitializedFlagKey(uid)) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function markUserWorkspaceInitializedFlag(uid?: string | null): void {
+  if (typeof window === 'undefined' || !uid) return;
+  try {
+    window.localStorage.setItem(getInitializedFlagKey(uid), '1');
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function clearUserWorkspaceInitializedFlag(uid?: string | null): void {
+  if (typeof window === 'undefined' || !uid) return;
+  try {
+    window.localStorage.removeItem(getInitializedFlagKey(uid));
+  } catch {
+    // Ignore storage cleanup errors
+  }
+}
+
+export function getDemoPurgedFlagKey(uid: string): string {
+  return `pv_demo_purged_v1_${uid}`;
+}
+
+export function isDemoPurgedFlagSet(uid?: string | null): boolean {
+  if (typeof window === 'undefined' || !uid) return false;
+  try {
+    return window.localStorage.getItem(getDemoPurgedFlagKey(uid)) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function markDemoPurgedFlag(uid?: string | null): void {
+  if (typeof window === 'undefined' || !uid) return;
+  try {
+    window.localStorage.setItem(getDemoPurgedFlagKey(uid), '1');
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function clearDemoPurgedFlag(uid?: string | null): void {
+  if (typeof window === 'undefined' || !uid) return;
+  try {
+    window.localStorage.removeItem(getDemoPurgedFlagKey(uid));
+  } catch {
+    // Ignore storage cleanup errors
+  }
+}
+
+// ============================================================================
 // Unsaved Add Trade Form Draft Persistence (User-Scoped localStorage + Memory)
 // ============================================================================
 

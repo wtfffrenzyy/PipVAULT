@@ -44,6 +44,7 @@ import {
   deleteFirebaseStorageUrls,
   hardDeleteSubcollectionDocs,
   hardDeleteAccountSubcollectionDocs,
+  sweepFirestoreSubcollections,
   persistReconciledTradesBatchToFirestore,
   persistWorkspaceAndScreenshotsBatchToFirestore,
   UserWorkspaceData,
@@ -51,15 +52,28 @@ import {
 import { exportTradesToCSV } from '../utils/csvExport';
 import { getTradeScreenshots } from '../utils/screenshots';
 import { computeTradeRiskAndR } from '../utils/instruments';
+import { isBacktestAccount, MAX_BACKTEST_ACCOUNTS } from '../utils/accountHelpers';
 import { generateUUID } from '../utils/uuid';
 import {
   AUTOSAVE_DEBOUNCE_MS,
   FIREBASE_CACHE_TTL_MS,
   clearAllTradeDraftsForUser,
+  clearDemoPurgedFlag,
+  clearTombstones,
   clearUserCache,
+  clearUserWorkspaceInitializedFlag,
   computeWorkspacePayloadHash,
+  extractEntityIds,
+  filterOutTombstoned,
+  isDemoPurgedFlagSet,
+  isIdTombstoned,
   isUserCacheFresh,
+  isUserWorkspaceInitializedFlag,
+  markDemoPurgedFlag,
+  markUserWorkspaceInitializedFlag,
+  readTombstones,
   readUserCache,
+  recordDeletedIds,
   writeUserCache,
 } from '../utils/firebaseCache';
 import {
@@ -128,10 +142,307 @@ export class LocalRepository {
   private lastPersistedCloudHash: string | null = null;
   private isWorkspaceInitialized = false;
   private isPersistingHardMutation = false;
+  private needsTombstoneCloudHeal = false;
   private lastAuthError: { code?: string; message?: string } | null = null;
   private accountPurgeState: AccountPurgeState | null = null;
   private pendingRestoreNotice: string | null = null;
   private loginStatusBanner: LoginStatusBanner | null = null;
+
+  private getEffectiveScopeId(): string | null {
+    if (this.metadata.isGuest) return 'guest';
+    return this.currentUid;
+  }
+
+  private stripTombstonedEntities(scopeId: string | null) {
+    if (!scopeId) return;
+    this.trades = filterOutTombstoned(scopeId, this.trades);
+    this.accounts = filterOutTombstoned(scopeId, this.accounts);
+    this.setups = filterOutTombstoned(scopeId, this.setups);
+    this.goals = filterOutTombstoned(scopeId, this.goals);
+    this.psychLogs = filterOutTombstoned(scopeId, this.psychLogs);
+    this.journals = filterOutTombstoned(scopeId, this.journals);
+  }
+
+  private getEntityTimestampMs(item: {
+    updatedAtMs?: number;
+    updatedAt?: string;
+    createdAt?: string;
+  }): number {
+    if (typeof item.updatedAtMs === 'number' && Number.isFinite(item.updatedAtMs)) {
+      return item.updatedAtMs;
+    }
+    if (typeof item.updatedAt === 'string' && item.updatedAt) {
+      const parsed = Date.parse(item.updatedAt);
+      if (Number.isFinite(parsed)) return parsed;
+    }
+    if (typeof item.createdAt === 'string' && item.createdAt) {
+      const parsed = Date.parse(item.createdAt);
+      if (Number.isFinite(parsed)) return parsed;
+    }
+    return 0;
+  }
+
+  private deduplicateByIdKeepLatest<
+    T extends { id?: string; updatedAtMs?: number; updatedAt?: string; createdAt?: string }
+  >(items: T[]): { items: T[]; removedCount: number } {
+    if (!Array.isArray(items) || items.length <= 1) {
+      return { items: Array.isArray(items) ? items : [], removedCount: 0 };
+    }
+    const byId = new Map<string, { item: T; ts: number; order: number }>();
+    let removedCount = 0;
+    for (let i = 0; i < items.length; i += 1) {
+      const entry = items[i];
+      if (!entry || !entry.id) continue;
+      const ts = this.getEntityTimestampMs(entry);
+      const existing = byId.get(entry.id);
+      if (!existing) {
+        byId.set(entry.id, { item: entry, ts, order: i });
+      } else {
+        removedCount += 1;
+        if (ts >= existing.ts) {
+          byId.set(entry.id, { item: entry, ts, order: existing.order });
+        }
+      }
+    }
+    if (removedCount === 0) {
+      return { items, removedCount: 0 };
+    }
+    const deduped = Array.from(byId.values())
+      .sort((a, b) => a.order - b.order)
+      .map((entry) => entry.item);
+    return { items: deduped, removedCount };
+  }
+
+  private deduplicateWorkspaceCollections(): number {
+    const accRes = this.deduplicateByIdKeepLatest(this.accounts);
+    const tradeRes = this.deduplicateByIdKeepLatest(this.trades);
+    const setupRes = this.deduplicateByIdKeepLatest(this.setups);
+    const journalRes = this.deduplicateByIdKeepLatest(this.journals);
+    const goalRes = this.deduplicateByIdKeepLatest(this.goals);
+    const psychRes = this.deduplicateByIdKeepLatest(this.psychLogs);
+
+    this.accounts = accRes.items;
+    this.trades = tradeRes.items;
+    this.setups = setupRes.items;
+    this.journals = journalRes.items;
+    this.goals = goalRes.items;
+    this.psychLogs = psychRes.items;
+
+    return (
+      accRes.removedCount +
+      tradeRes.removedCount +
+      setupRes.removedCount +
+      journalRes.removedCount +
+      goalRes.removedCount +
+      psychRes.removedCount
+    );
+  }
+
+  /**
+   * One-time purge of accidentally re-seeded hardcoded demo records when real user data
+   * exists or `pv_initialized_${uid}` is already set. Guarded by `pv_demo_purged_v1_${uid}`.
+   */
+  private stripAccidentalDemoRecordsIfNeeded(uid: string): {
+    removedIds: string[];
+    changed: boolean;
+  } {
+    if (!uid || this.metadata.isGuest || isDemoPurgedFlagSet(uid)) {
+      return { removedIds: [], changed: false };
+    }
+
+    const isDemoTrade = (t: Trade) =>
+      typeof t.id === 'string' && (t.id.startsWith('guest_trade_') || t.id.startsWith('sample_'));
+    const isGuestDemoAccount = (a: Account) =>
+      a.id === 'guest_acc_primary' || a.name === 'Demo Trading Account';
+    const isUntouchedDefaultPrimaryAccount = (a: Account) =>
+      a.id === 'acc_primary' &&
+      a.name === 'Primary Account' &&
+      a.type === 'Personal' &&
+      a.initialBalance === 10000 &&
+      a.currentBalance === 10000 &&
+      a.profitTarget === 2000 &&
+      a.dailyDrawdownLimit === 300 &&
+      a.overallDrawdownLimit === 1000 &&
+      !a.balanceAdjustment;
+
+    const realAccounts = this.accounts.filter(
+      (a) => !isGuestDemoAccount(a) && !isUntouchedDefaultPrimaryAccount(a)
+    );
+    const realTrades = this.trades.filter((t) => !isDemoTrade(t));
+    const hasRealUserData = realAccounts.length > 0 || realTrades.length > 0;
+    const isInitialized = isUserWorkspaceInitializedFlag(uid) || this.isWorkspaceInitialized;
+
+    if (!hasRealUserData && !isInitialized) {
+      return { removedIds: [], changed: false };
+    }
+
+    const removedIds: string[] = [];
+    const tradesOnPrimaryAcc = this.trades.some(
+      (t) => !isDemoTrade(t) && (!t.accountId || t.accountId === 'acc_primary')
+    );
+
+    const nextAccounts = this.accounts.filter((a) => {
+      if (isGuestDemoAccount(a)) {
+        removedIds.push(...extractEntityIds(a as Account & { _docId?: string; docId?: string }));
+        return false;
+      }
+      // Strip untouched re-seeded `acc_primary` ONLY when the user already has other real accounts
+      // and zero real trades attached to `acc_primary`
+      if (isUntouchedDefaultPrimaryAccount(a) && realAccounts.length > 0 && !tradesOnPrimaryAcc) {
+        removedIds.push(...extractEntityIds(a as Account & { _docId?: string; docId?: string }));
+        return false;
+      }
+      return true;
+    });
+
+    const nextTrades = this.trades.filter((t) => {
+      if (isDemoTrade(t)) {
+        removedIds.push(...extractEntityIds(t as Trade & { _docId?: string; docId?: string }));
+        return false;
+      }
+      return true;
+    });
+
+    const nextGoals = this.goals.filter((g) => {
+      if (typeof g.id === 'string' && g.id.startsWith('guest_goal_')) {
+        removedIds.push(...extractEntityIds(g as Goal & { _docId?: string; docId?: string }));
+        return false;
+      }
+      return true;
+    });
+
+    const nextPsychLogs = this.psychLogs.filter((p) => {
+      if (typeof p.id === 'string' && p.id.startsWith('guest_psych_')) {
+        removedIds.push(
+          ...extractEntityIds(p as PsychologyLog & { _docId?: string; docId?: string })
+        );
+        return false;
+      }
+      return true;
+    });
+
+    const nextJournals = this.journals.filter((j) => {
+      if (typeof j.id === 'string' && j.id.startsWith('guest_journal_')) {
+        removedIds.push(
+          ...extractEntityIds(j as JournalEntry & { _docId?: string; docId?: string })
+        );
+        return false;
+      }
+      return true;
+    });
+
+    const changed = removedIds.length > 0;
+    if (changed) {
+      this.accounts = nextAccounts;
+      if (this.accounts.length > 0 && !this.accounts.some((a) => a.active)) {
+        this.accounts[0] = { ...this.accounts[0], active: true };
+      }
+      this.trades = nextTrades;
+      this.goals = nextGoals;
+      this.psychLogs = nextPsychLogs;
+      this.journals = nextJournals;
+      recordDeletedIds(uid, removedIds);
+    }
+
+    // Mark one-time purge completed for this user so it never repeats unnecessarily
+    markDemoPurgedFlag(uid);
+    return { removedIds: Array.from(new Set(removedIds)), changed };
+  }
+
+  /**
+   * Automatic startup & refresh cleanup sweep:
+   * 1. Strips any surviving tombstoned IDs (`pv_deleted_ids_v1_${uid}`) from state/cache and Firestore.
+   * 2. Deduplicates ghost copies sharing the same `id` (keeping latest `updatedAt`).
+   * 3. Strips accidentally re-seeded demo records once (`pv_demo_purged_v1_${uid}`).
+   */
+  private async runStartupCleanupSweep(
+    uid: string,
+    options?: {
+      hadCloudTombstones?: boolean;
+      forceSubcollectionScan?: boolean;
+      awaitCloud?: boolean;
+      offline?: boolean;
+    }
+  ): Promise<void> {
+    if (!uid || this.metadata.isGuest) return;
+
+    const beforeCounts =
+      this.accounts.length +
+      this.trades.length +
+      this.setups.length +
+      this.journals.length +
+      this.goals.length +
+      this.psychLogs.length;
+
+    // 1. Strip any surviving tombstoned items from memory
+    this.stripTombstonedEntities(uid);
+
+    // 2. Deduplicate ghost copies across all collections (keep latest updatedAt)
+    const dupesRemoved = this.deduplicateWorkspaceCollections();
+
+    // 3. One-time purge of re-seeded demo records when real user data exists
+    const demoPurge = this.stripAccidentalDemoRecordsIfNeeded(uid);
+
+    const afterCounts =
+      this.accounts.length +
+      this.trades.length +
+      this.setups.length +
+      this.journals.length +
+      this.goals.length +
+      this.psychLogs.length;
+
+    const localChanged = beforeCounts !== afterCounts || dupesRemoved > 0 || demoPurge.changed;
+    if (localChanged) {
+      this.recalculateAccountBalances();
+      this.saveToLocalOnly();
+      this.notify();
+    }
+
+    if (!isFirebaseConfigured || options?.offline) return;
+
+    const tombstonedIds = Object.keys(readTombstones(uid));
+    const shouldHealWorkspace =
+      localChanged || Boolean(options?.hadCloudTombstones) || this.needsTombstoneCloudHeal;
+    const shouldSweepSubcollections =
+      Boolean(options?.forceSubcollectionScan) ||
+      dupesRemoved > 0 ||
+      demoPurge.removedIds.length > 0 ||
+      Boolean(options?.hadCloudTombstones) ||
+      this.needsTombstoneCloudHeal;
+
+    if (!shouldHealWorkspace && !shouldSweepSubcollections) return;
+
+    const cloudWork = async () => {
+      try {
+        if (shouldHealWorkspace) {
+          await this.flushWorkspaceToFirestoreImmediate({ force: true });
+        }
+        if (shouldSweepSubcollections) {
+          await sweepFirestoreSubcollections(uid, {
+            tombstonedIds,
+            demoIdsToPurge: demoPurge.removedIds,
+            scanForDuplicates: Boolean(
+              options?.forceSubcollectionScan || dupesRemoved > 0 || demoPurge.changed
+            ),
+          });
+        }
+        if (localChanged && this.currentUid === uid && !this.metadata.isGuest) {
+          this.saveToLocalOnly({ markSyncedNow: true });
+          this.notify();
+        }
+      } catch (sweepErr) {
+        if (!isFirestoreOfflineError(sweepErr)) {
+          console.warn('[Firestore] Background cleanup sweep notice:', sweepErr);
+        }
+      }
+    };
+
+    if (options?.awaitCloud) {
+      await cloudWork();
+    } else {
+      void cloudWork();
+    }
+  }
 
   constructor() {
     this.restoreLoginBannerFromSession();
@@ -190,6 +501,9 @@ export class LocalRepository {
 
   private clearAllLocalStorageForUser(uid: string) {
     clearUserCache(uid);
+    clearTombstones(uid);
+    clearUserWorkspaceInitializedFlag(uid);
+    clearDemoPurgedFlag(uid);
     clearAllTradeDraftsForUser(uid);
     void clearMediaCacheOnSignOut(true);
     if (typeof window === 'undefined') return;
@@ -275,9 +589,10 @@ export class LocalRepository {
     });
 
     const previousActiveId = this.accounts.find((a) => a.active)?.id;
-    const incomingAccounts: Account[] = Array.isArray(cloudData.accounts)
+    const rawIncomingAccounts: Account[] = Array.isArray(cloudData.accounts)
       ? cloudData.accounts.filter((a): a is Account => Boolean(a && a.id))
       : [];
+    const incomingAccounts: Account[] = filterOutTombstoned(uid, rawIncomingAccounts);
 
     if (incomingAccounts.length > 0) {
       const hasPrevActive =
@@ -295,21 +610,41 @@ export class LocalRepository {
       this.accounts = [];
     }
 
-    this.trades = Array.isArray(cloudData.trades)
+    const rawIncomingTrades = Array.isArray(cloudData.trades)
       ? cloudData.trades.filter((t): t is Trade => Boolean(t && t.id && !t.deleted))
       : [];
-    this.setups = Array.isArray(cloudData.setups)
+    const rawIncomingSetups = Array.isArray(cloudData.setups)
       ? cloudData.setups.filter((s): s is Setup => Boolean(s && s.id))
       : [];
-    this.goals = Array.isArray(cloudData.goals)
+    const rawIncomingGoals = Array.isArray(cloudData.goals)
       ? cloudData.goals.filter((g): g is Goal => Boolean(g && g.id))
       : [];
-    this.psychLogs = Array.isArray(cloudData.psychLogs)
+    const rawIncomingPsychLogs = Array.isArray(cloudData.psychLogs)
       ? cloudData.psychLogs.filter((p): p is PsychologyLog => Boolean(p && p.id))
       : [];
-    this.journals = Array.isArray(cloudData.journals)
+    const rawIncomingJournals = Array.isArray(cloudData.journals)
       ? cloudData.journals.filter((j): j is JournalEntry => Boolean(j && j.id))
       : [];
+
+    this.trades = filterOutTombstoned(uid, rawIncomingTrades);
+    this.setups = filterOutTombstoned(uid, rawIncomingSetups);
+    this.goals = filterOutTombstoned(uid, rawIncomingGoals);
+    this.psychLogs = filterOutTombstoned(uid, rawIncomingPsychLogs);
+    this.journals = filterOutTombstoned(uid, rawIncomingJournals);
+
+    // If Firestore returned any item that is locally tombstoned (e.g., user refreshed mid-delete),
+    // flag a clean authoritative cloud heal write so Firestore converges permanently.
+    const hadTombstonedCloudItems =
+      incomingAccounts.length !== rawIncomingAccounts.length ||
+      this.trades.length !== rawIncomingTrades.length ||
+      this.setups.length !== rawIncomingSetups.length ||
+      this.goals.length !== rawIncomingGoals.length ||
+      this.psychLogs.length !== rawIncomingPsychLogs.length ||
+      this.journals.length !== rawIncomingJournals.length;
+    if (hadTombstonedCloudItems) {
+      this.needsTombstoneCloudHeal = true;
+    }
+
     if (cloudData.plan && typeof cloudData.plan === 'object') {
       this.plan = {
         ...sampleTradingPlan,
@@ -325,6 +660,9 @@ export class LocalRepository {
     }
 
     this.isWorkspaceInitialized = true;
+    if (uid) {
+      markUserWorkspaceInitializedFlag(uid);
+    }
 
     if (typeof cloudData.metadata?.privacyMode === 'boolean') {
       this.metadata.privacyMode = cloudData.metadata.privacyMode;
@@ -491,6 +829,9 @@ export class LocalRepository {
       this.firestoreSyncDebounceTimer = null;
     }
 
+    // Defensively strip any tombstoned IDs right before hashing & writing to Firestore
+    this.stripTombstonedEntities(this.currentUid);
+
     // Offload any inline base64 screenshots to dedicated lazy docs before hashing & writing
     await this.offloadAllInlineScreenshotsToLazyDocs(this.currentUid);
 
@@ -526,7 +867,9 @@ export class LocalRepository {
 
     this.lastPersistedCloudHash = nextHash;
     this.isWorkspaceInitialized = true;
+    markUserWorkspaceInitializedFlag(this.currentUid);
     this.hasPendingUnsyncedChanges = false;
+    this.needsTombstoneCloudHeal = false;
     this.metadata.lastSyncedAt = syncedAt;
     this.syncState = 'synced';
     return true;
@@ -673,16 +1016,36 @@ export class LocalRepository {
       }
 
       this.currentUid = cachedUid;
-      this.isWorkspaceInitialized = Boolean(localUserData?.initialized || localUserData);
-      this.trades = Array.isArray(localUserData?.trades)
-        ? localUserData.trades.filter((t: Trade) => t && !t.deleted)
-        : [];
-      this.accounts = Array.isArray(localUserData?.accounts) ? localUserData.accounts : [];
-      this.setups = Array.isArray(localUserData?.setups) ? localUserData.setups : [];
+      this.isWorkspaceInitialized = Boolean(
+        localUserData?.initialized || isUserWorkspaceInitializedFlag(cachedUid) || localUserData
+      );
+      this.trades = filterOutTombstoned(
+        cachedUid,
+        Array.isArray(localUserData?.trades)
+          ? localUserData.trades.filter((t: Trade) => t && !t.deleted)
+          : []
+      );
+      this.accounts = filterOutTombstoned(
+        cachedUid,
+        Array.isArray(localUserData?.accounts) ? localUserData.accounts : []
+      );
+      this.setups = filterOutTombstoned(
+        cachedUid,
+        Array.isArray(localUserData?.setups) ? localUserData.setups : []
+      );
       this.plan = localUserData?.plan || { ...sampleTradingPlan };
-      this.goals = Array.isArray(localUserData?.goals) ? localUserData.goals : [];
-      this.psychLogs = Array.isArray(localUserData?.psychLogs) ? localUserData.psychLogs : [];
-      this.journals = Array.isArray(localUserData?.journals) ? localUserData.journals : [];
+      this.goals = filterOutTombstoned(
+        cachedUid,
+        Array.isArray(localUserData?.goals) ? localUserData.goals : []
+      );
+      this.psychLogs = filterOutTombstoned(
+        cachedUid,
+        Array.isArray(localUserData?.psychLogs) ? localUserData.psychLogs : []
+      );
+      this.journals = filterOutTombstoned(
+        cachedUid,
+        Array.isArray(localUserData?.journals) ? localUserData.journals : []
+      );
       this.reconcileAllTradesRiskAndR({ persistToFirestore: false });
       this.recalculateAccountBalances();
 
@@ -704,6 +1067,18 @@ export class LocalRepository {
     }
   }
 
+  private removeLegacyLocalWorkspaceKeys(uid: string) {
+    if (typeof window === 'undefined' || !uid) return;
+    try {
+      localStorage.removeItem(getUserWorkspaceKey(uid));
+      for (const legacyPrefix of LEGACY_USER_PREFIXES) {
+        localStorage.removeItem(`${legacyPrefix}${uid}`);
+      }
+    } catch {
+      // ignore storage cleanup errors
+    }
+  }
+
   private readLocalUserWorkspace(uid: string): any | null {
     if (typeof window === 'undefined') return null;
     try {
@@ -716,10 +1091,19 @@ export class LocalRepository {
         if (v1Record.payloadHash) {
           this.lastPersistedCloudHash = v1Record.payloadHash;
         }
-        return v1Record.workspace;
+        const ws = v1Record.workspace;
+        return {
+          ...ws,
+          trades: filterOutTombstoned(uid, Array.isArray(ws.trades) ? ws.trades : []),
+          accounts: filterOutTombstoned(uid, Array.isArray(ws.accounts) ? ws.accounts : []),
+          setups: filterOutTombstoned(uid, Array.isArray(ws.setups) ? ws.setups : []),
+          goals: filterOutTombstoned(uid, Array.isArray(ws.goals) ? ws.goals : []),
+          psychLogs: filterOutTombstoned(uid, Array.isArray(ws.psychLogs) ? ws.psychLogs : []),
+          journals: filterOutTombstoned(uid, Array.isArray(ws.journals) ? ws.journals : []),
+        };
       }
 
-      // 2. Fallback to legacy workspace key and seamlessly migrate into `pv_cache_v1_${uid}`
+      // 2. Fallback to legacy workspace key, migrate once into `pv_cache_v1_${uid}`, and remove legacy keys
       const primaryKey = getUserWorkspaceKey(uid);
       let raw = localStorage.getItem(primaryKey);
       if (!raw) {
@@ -733,8 +1117,18 @@ export class LocalRepository {
       }
       if (!raw) return null;
       const parsed = JSON.parse(raw);
-      writeUserCache(uid, parsed, { lastSyncedAt: 0 });
-      return parsed;
+      const filtered = {
+        ...parsed,
+        trades: filterOutTombstoned(uid, Array.isArray(parsed?.trades) ? parsed.trades : []),
+        accounts: filterOutTombstoned(uid, Array.isArray(parsed?.accounts) ? parsed.accounts : []),
+        setups: filterOutTombstoned(uid, Array.isArray(parsed?.setups) ? parsed.setups : []),
+        goals: filterOutTombstoned(uid, Array.isArray(parsed?.goals) ? parsed.goals : []),
+        psychLogs: filterOutTombstoned(uid, Array.isArray(parsed?.psychLogs) ? parsed.psychLogs : []),
+        journals: filterOutTombstoned(uid, Array.isArray(parsed?.journals) ? parsed.journals : []),
+      };
+      writeUserCache(uid, filtered, { lastSyncedAt: 0 });
+      this.removeLegacyLocalWorkspaceKeys(uid);
+      return filtered;
     } catch (e) {
       console.warn('Error reading cached user data:', e);
       return null;
@@ -743,6 +1137,7 @@ export class LocalRepository {
 
   private loadGuestDemoData() {
     let loaded = false;
+    const guestAlreadyInitialized = isUserWorkspaceInitializedFlag('guest');
     try {
       let raw = localStorage.getItem(GUEST_STORAGE_KEY);
       if (!raw) {
@@ -757,17 +1152,32 @@ export class LocalRepository {
 
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed.accounts) && parsed.accounts.length > 0 && Array.isArray(parsed.trades) && parsed.trades.length > 0) {
-          this.trades = parsed.trades;
-          this.accounts = parsed.accounts;
-          this.setups =
-            Array.isArray(parsed.setups) && parsed.setups.length > 0
-              ? parsed.setups
-              : createStarterSetups();
+        const hasValidArrays = Array.isArray(parsed?.accounts) && Array.isArray(parsed?.trades);
+        const shouldUseParsed =
+          hasValidArrays &&
+          (guestAlreadyInitialized ||
+            Boolean(parsed?.initialized) ||
+            (parsed.accounts.length > 0 && parsed.trades.length > 0));
+        if (shouldUseParsed) {
+          this.trades = filterOutTombstoned('guest', parsed.trades);
+          this.accounts = filterOutTombstoned('guest', parsed.accounts);
+          this.setups = filterOutTombstoned(
+            'guest',
+            Array.isArray(parsed.setups) ? parsed.setups : []
+          );
           this.plan = parsed.plan || { ...sampleTradingPlan };
-          this.goals = Array.isArray(parsed.goals) ? parsed.goals : [];
-          this.psychLogs = Array.isArray(parsed.psychLogs) ? parsed.psychLogs : [];
-          this.journals = Array.isArray(parsed.journals) ? parsed.journals : [];
+          this.goals = filterOutTombstoned(
+            'guest',
+            Array.isArray(parsed.goals) ? parsed.goals : []
+          );
+          this.psychLogs = filterOutTombstoned(
+            'guest',
+            Array.isArray(parsed.psychLogs) ? parsed.psychLogs : []
+          );
+          this.journals = filterOutTombstoned(
+            'guest',
+            Array.isArray(parsed.journals) ? parsed.journals : []
+          );
           loaded = true;
         }
       }
@@ -775,7 +1185,7 @@ export class LocalRepository {
       console.warn('Guest data parse error:', e);
     }
 
-    if (!loaded) {
+    if (!loaded && !guestAlreadyInitialized) {
       const demo = createGuestDemoWorkspace();
       this.accounts = demo.accounts;
       this.trades = demo.trades;
@@ -784,7 +1194,18 @@ export class LocalRepository {
       this.goals = demo.goals;
       this.psychLogs = demo.psychLogs;
       this.journals = demo.journals;
+    } else if (!loaded && guestAlreadyInitialized) {
+      this.accounts = [];
+      this.trades = [];
+      this.setups = [];
+      this.plan = { ...sampleTradingPlan };
+      this.goals = [];
+      this.psychLogs = [];
+      this.journals = [];
     }
+
+    this.isWorkspaceInitialized = true;
+    markUserWorkspaceInitializedFlag('guest');
 
     let guestPrivacy = false;
     try {
@@ -1022,16 +1443,37 @@ export class LocalRepository {
       if (cacheIsFresh) {
         this.setLoginStatusBanner(null);
         this.setCachedActiveUid(uid);
-        this.isWorkspaceInitialized = Boolean(localUserData.initialized || true);
-        this.trades = Array.isArray(localUserData.trades)
-          ? localUserData.trades.filter((t: Trade) => t && !t.deleted)
-          : [];
-        this.accounts = Array.isArray(localUserData.accounts) ? localUserData.accounts : [];
-        this.setups = Array.isArray(localUserData.setups) ? localUserData.setups : [];
+        this.isWorkspaceInitialized = Boolean(
+          localUserData.initialized || isUserWorkspaceInitializedFlag(uid) || true
+        );
+        markUserWorkspaceInitializedFlag(uid);
+        this.trades = filterOutTombstoned(
+          uid,
+          Array.isArray(localUserData.trades)
+            ? localUserData.trades.filter((t: Trade) => t && !t.deleted)
+            : []
+        );
+        this.accounts = filterOutTombstoned(
+          uid,
+          Array.isArray(localUserData.accounts) ? localUserData.accounts : []
+        );
+        this.setups = filterOutTombstoned(
+          uid,
+          Array.isArray(localUserData.setups) ? localUserData.setups : []
+        );
         this.plan = localUserData.plan || { ...sampleTradingPlan };
-        this.goals = Array.isArray(localUserData.goals) ? localUserData.goals : [];
-        this.psychLogs = Array.isArray(localUserData.psychLogs) ? localUserData.psychLogs : [];
-        this.journals = Array.isArray(localUserData.journals) ? localUserData.journals : [];
+        this.goals = filterOutTombstoned(
+          uid,
+          Array.isArray(localUserData.goals) ? localUserData.goals : []
+        );
+        this.psychLogs = filterOutTombstoned(
+          uid,
+          Array.isArray(localUserData.psychLogs) ? localUserData.psychLogs : []
+        );
+        this.journals = filterOutTombstoned(
+          uid,
+          Array.isArray(localUserData.journals) ? localUserData.journals : []
+        );
         this.metadata = {
           uid,
           isLoggedIn: true,
@@ -1044,12 +1486,18 @@ export class LocalRepository {
           lastSyncedAt: localUserData?.metadata?.lastSyncedAt,
           privacyMode: userPrivacy,
         };
-        this.reconcileAllTradesRiskAndR({ persistToFirestore: true });
+        // Strictly in-memory on cache-fresh fast path; run targeted cleanup sweep if needed
+        const hadUnpurgedDemoCheck = !isDemoPurgedFlagSet(uid);
+        this.reconcileAllTradesRiskAndR({ persistToFirestore: false });
         this.recalculateAccountBalances();
         this.lastPersistedCloudHash = this.computeCurrentWorkspaceSyncHash();
         this.hasHydratedFromAuth = true;
         this.syncState = isFirebaseConfigured ? 'synced' : 'offline';
         this.notify();
+        void this.runStartupCleanupSweep(uid, {
+          forceSubcollectionScan: hadUnpurgedDemoCheck,
+          awaitCloud: false,
+        });
         return;
       }
 
@@ -1095,19 +1543,42 @@ export class LocalRepository {
       };
       this.hasHydratedFromAuth = true;
 
+      const permanentlyInitialized =
+        isUserWorkspaceInitializedFlag(uid) ||
+        Boolean(existingCloudProfile?.initialized) ||
+        Boolean(localUserData?.initialized);
+
       if (hasLocalSnapshot) {
-        this.isWorkspaceInitialized = Boolean(localUserData.initialized || true);
-        this.trades = Array.isArray(localUserData.trades)
-          ? localUserData.trades.filter((t: Trade) => t && !t.deleted)
-          : [];
-        this.accounts = Array.isArray(localUserData.accounts) ? localUserData.accounts : [];
-        this.setups = Array.isArray(localUserData.setups) ? localUserData.setups : [];
+        this.isWorkspaceInitialized = Boolean(localUserData.initialized || permanentlyInitialized || true);
+        this.trades = filterOutTombstoned(
+          uid,
+          Array.isArray(localUserData.trades)
+            ? localUserData.trades.filter((t: Trade) => t && !t.deleted)
+            : []
+        );
+        this.accounts = filterOutTombstoned(
+          uid,
+          Array.isArray(localUserData.accounts) ? localUserData.accounts : []
+        );
+        this.setups = filterOutTombstoned(
+          uid,
+          Array.isArray(localUserData.setups) ? localUserData.setups : []
+        );
         this.plan = localUserData.plan || { ...sampleTradingPlan };
-        this.goals = Array.isArray(localUserData.goals) ? localUserData.goals : [];
-        this.psychLogs = Array.isArray(localUserData.psychLogs) ? localUserData.psychLogs : [];
-        this.journals = Array.isArray(localUserData.journals) ? localUserData.journals : [];
+        this.goals = filterOutTombstoned(
+          uid,
+          Array.isArray(localUserData.goals) ? localUserData.goals : []
+        );
+        this.psychLogs = filterOutTombstoned(
+          uid,
+          Array.isArray(localUserData.psychLogs) ? localUserData.psychLogs : []
+        );
+        this.journals = filterOutTombstoned(
+          uid,
+          Array.isArray(localUserData.journals) ? localUserData.journals : []
+        );
       } else {
-        this.isWorkspaceInitialized = false;
+        this.isWorkspaceInitialized = permanentlyInitialized;
         this.trades = [];
         this.accounts = [];
         this.setups = [];
@@ -1131,6 +1602,7 @@ export class LocalRepository {
         const profileChanged =
           !existingCloudProfile ||
           Boolean(options?.forceRemote) ||
+          !existingCloudProfile.initialized ||
           (existingCloudProfile.email || '') !== email ||
           (existingCloudProfile.displayName || '') !== displayName ||
           (existingCloudProfile.photoURL || '') !== (photoURL || '');
@@ -1140,6 +1612,7 @@ export class LocalRepository {
             email,
             displayName,
             photoURL: photoURL || null,
+            ...(permanentlyInitialized ? { initialized: true } : {}),
           }).catch((e) => console.warn('[Firestore] Profile save deferred:', e));
         }
 
@@ -1148,8 +1621,22 @@ export class LocalRepository {
           cloudHydrationOffline = offline;
           if (cloudData) {
             cloudDocExists = true;
-            // Authoritatively replace local cache with Firestore data so deleted records never resurrect
+            const hadUnpurgedDemoCheck = !isDemoPurgedFlagSet(uid);
+            // Authoritatively replace local cache with Firestore data (filtered through tombstones)
             this.applyAuthoritativeCloudWorkspace(cloudData, uid);
+            if (!existingCloudProfile?.initialized) {
+              saveUserProfileToFirestore(uid, { initialized: true }).catch(() => {
+                // non-blocking profile flag stamp
+              });
+            }
+            // Automatic startup cleanup sweep: purges surviving tombstoned docs, deduplicates
+            // ghost copies, and strips accidentally re-seeded demo records once (`pv_demo_purged_v1_${uid}`)
+            await this.runStartupCleanupSweep(uid, {
+              hadCloudTombstones: this.needsTombstoneCloudHeal,
+              forceSubcollectionScan: hadUnpurgedDemoCheck || this.needsTombstoneCloudHeal,
+              awaitCloud: true,
+              offline: cloudHydrationOffline,
+            });
             this.reconcileAllTradesRiskAndR({ persistToFirestore: !cloudHydrationOffline });
             this.hasPendingUnsyncedChanges = false;
             this.lastPersistedCloudHash = this.computeCurrentWorkspaceSyncHash();
@@ -1162,13 +1649,27 @@ export class LocalRepository {
         }
       }
 
-      // Seed starter account + setups ONLY ONCE for a brand-new user with NO Firestore workspace document yet
-      if (!cloudDocExists && !cloudHydrationOffline && !this.isWorkspaceInitialized) {
+      // Seed starter account + setups STRICTLY ONCE for a brand-new user with NO prior initialization
+      if (
+        !cloudDocExists &&
+        !cloudHydrationOffline &&
+        !this.isWorkspaceInitialized &&
+        !permanentlyInitialized
+      ) {
         this.accounts = [createDefaultPrimaryAccount()];
         this.setups = createStarterSetups();
         this.plan = { ...sampleTradingPlan, updatedAt: new Date().toISOString() };
         this.isWorkspaceInitialized = true;
+        markUserWorkspaceInitializedFlag(uid);
         initializedBrandNewUser = true;
+        if (isFirebaseConfigured) {
+          saveUserProfileToFirestore(uid, { initialized: true }).catch(() => {
+            // non-blocking profile flag stamp
+          });
+        }
+      } else if (permanentlyInitialized || cloudDocExists) {
+        this.isWorkspaceInitialized = true;
+        markUserWorkspaceInitializedFlag(uid);
       }
 
       this.recalculateAccountBalances();
@@ -1212,6 +1713,7 @@ export class LocalRepository {
     this.hasPendingUnsyncedChanges = false;
     this.isWorkspaceInitialized = false;
     this.isPersistingHardMutation = false;
+    this.needsTombstoneCloudHeal = false;
     this.lastLocalWriteIso = '';
     this.lastPersistedCloudHash = null;
     this.trades = [];
@@ -1237,6 +1739,11 @@ export class LocalRepository {
   }
 
   private saveToLocalOnly(options?: { markSyncedNow?: boolean }) {
+    const scopeId = this.getEffectiveScopeId();
+    if (scopeId) {
+      this.stripTombstonedEntities(scopeId);
+    }
+
     const payload = {
       trades: this.trades,
       accounts: this.accounts,
@@ -1258,6 +1765,7 @@ export class LocalRepository {
           lastLocalWriteIso: this.lastLocalWriteIso || undefined,
           payloadHash: this.lastPersistedCloudHash || undefined,
         });
+        this.removeLegacyLocalWorkspaceKeys(this.currentUid);
       } else if (this.metadata.isGuest) {
         localStorage.setItem(GUEST_STORAGE_KEY, JSON.stringify(payload));
       }
@@ -1523,19 +2031,13 @@ export class LocalRepository {
     this.setCachedActiveUid(null);
     this.setCachedFirstName(null);
     clearAllTradeDraftsForUser(wasGuest ? 'guest' : signingOutUid || 'guest');
-    if (!wasGuest && signingOutUid) {
+    if (wasGuest) {
+      clearTombstones('guest');
+    } else if (signingOutUid) {
       clearUserCache(signingOutUid);
+      clearTombstones(signingOutUid);
       void clearMediaCacheOnSignOut(false);
-      if (typeof window !== 'undefined') {
-        try {
-          localStorage.removeItem(getUserWorkspaceKey(signingOutUid));
-          for (const legacyPrefix of LEGACY_USER_PREFIXES) {
-            localStorage.removeItem(`${legacyPrefix}${signingOutUid}`);
-          }
-        } catch {
-          // ignore storage cleanup errors
-        }
-      }
+      this.removeLegacyLocalWorkspaceKeys(signingOutUid);
     }
 
     if (!wasGuest && isFirebaseConfigured) {
@@ -1844,14 +2346,13 @@ export class LocalRepository {
         };
       }
 
-      // If no pending local mutations and cloud is newer, adopt authoritative cloud snapshot cleanly (never union-merge deleted items back)
-      if (
-        !this.hasPendingUnsyncedChanges &&
-        cloudData &&
-        cloudData.updatedAt &&
-        (!this.lastLocalWriteIso || cloudData.updatedAt > this.lastLocalWriteIso)
-      ) {
+      // Authoritative reconciliation: when there are no pending local mutations, replace local collections
+      // authoritatively with the Firestore snapshot (filtered through tombstones) so deleted docs never linger.
+      if (!this.hasPendingUnsyncedChanges && cloudData) {
         this.applyAuthoritativeCloudWorkspace(cloudData, this.currentUid);
+        if (this.needsTombstoneCloudHeal) {
+          await this.flushWorkspaceToFirestoreImmediate({ force: true });
+        }
         this.lastPersistedCloudHash = this.computeCurrentWorkspaceSyncHash();
         this.metadata.lastSyncedAt = new Date().toLocaleTimeString([], {
           hour: '2-digit',
@@ -1866,23 +2367,7 @@ export class LocalRepository {
         };
       }
 
-      // If no local changes exist and cloud already matches local state, avoid an unnecessary write!
-      if (!this.hasPendingUnsyncedChanges && cloudData) {
-        this.lastPersistedCloudHash = this.computeCurrentWorkspaceSyncHash();
-        this.metadata.lastSyncedAt = new Date().toLocaleTimeString([], {
-          hour: '2-digit',
-          minute: '2-digit',
-        });
-        this.syncState = 'synced';
-        this.saveToLocalOnly({ markSyncedNow: true });
-        this.notify();
-        return {
-          success: true,
-          message: `Up to date with Cloud Firestore (${this.accounts.length} account${this.accounts.length === 1 ? '' : 's'}, ${this.trades.length} trade${this.trades.length === 1 ? '' : 's'}).`,
-        };
-      }
-
-      await this.flushWorkspaceToFirestoreImmediate();
+      await this.flushWorkspaceToFirestoreImmediate({ force: true });
       this.saveToLocalOnly({ markSyncedNow: true });
       this.notify();
 
@@ -1911,14 +2396,114 @@ export class LocalRepository {
   }
 
   /**
+   * 1-tap "Force Fresh Sync":
+   * Clears `pv_cache_v1_${uid}` (strictly preserving `pv_deleted_ids_v1_${uid}` tombstones and
+   * `pv_initialized_${uid}`), performs an authoritative read from Cloud Firestore, runs the
+   * tombstone/dedupe/demo cleanup sweep, and rebuilds a clean `pv_cache_v1_${uid}`.
+   */
+  public async forceFreshSync(): Promise<{ success: boolean; message: string }> {
+    if (!this.metadata.isLoggedIn || this.metadata.isGuest || !this.currentUid) {
+      return {
+        success: false,
+        message: 'Sign in with your PipVault account to run a fresh cloud sync.',
+      };
+    }
+
+    const uid = this.currentUid;
+    if (this.firestoreSyncDebounceTimer) {
+      clearTimeout(this.firestoreSyncDebounceTimer);
+      this.firestoreSyncDebounceTimer = null;
+    }
+
+    this.syncState = 'syncing';
+    this.notify();
+
+    try {
+      // 1. Clear ONLY stale workspace cache (`pv_cache_v1_${uid}` + legacy keys);
+      //    strictly preserve `pv_deleted_ids_v1_${uid}` tombstones and `pv_initialized_${uid}`!
+      clearUserCache(uid);
+      this.removeLegacyLocalWorkspaceKeys(uid);
+      this.lastPersistedCloudHash = null;
+      this.hasPendingUnsyncedChanges = false;
+
+      // 2. Immediate authoritative read from Cloud Firestore
+      const { data: cloudData, offline } = await loadUserWorkspaceWithStatus(uid);
+      if (offline) {
+        this.syncState = 'offline';
+        this.saveToLocalOnly();
+        this.notify();
+        return {
+          success: false,
+          message: 'Currently offline. Reconnect to sync clean data from cloud.',
+        };
+      }
+
+      if (cloudData) {
+        this.applyAuthoritativeCloudWorkspace(cloudData, uid);
+      } else {
+        // No cloud workspace doc exists -> ensure tombstones & init flag remain respected
+        this.stripTombstonedEntities(uid);
+        this.isWorkspaceInitialized = true;
+        markUserWorkspaceInitializedFlag(uid);
+      }
+
+      // 3. Purge surviving tombstoned docs, deduplicate ghost copies, and remove leaked demo data
+      await this.runStartupCleanupSweep(uid, {
+        hadCloudTombstones: this.needsTombstoneCloudHeal,
+        forceSubcollectionScan: true,
+        awaitCloud: true,
+        offline: false,
+      });
+
+      this.reconcileAllTradesRiskAndR({ persistToFirestore: false });
+      this.recalculateAccountBalances();
+      this.lastPersistedCloudHash = this.computeCurrentWorkspaceSyncHash();
+      this.hasPendingUnsyncedChanges = false;
+      this.metadata.lastSyncedAt = new Date().toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      this.syncState = 'synced';
+
+      // 4. Rebuild a clean `pv_cache_v1_${uid}`
+      this.saveToLocalOnly({ markSyncedNow: true });
+      this.notify();
+
+      return {
+        success: true,
+        message: 'Synced clean data from cloud',
+      };
+    } catch (err: any) {
+      if (isFirestoreOfflineError(err)) {
+        this.syncState = 'offline';
+        this.saveToLocalOnly();
+        this.notify();
+        return {
+          success: false,
+          message: 'Currently offline. Reconnect to sync clean data from cloud.',
+        };
+      }
+      console.error('[Firestore] Force fresh sync failed:', err);
+      this.syncState = 'error';
+      this.saveToLocalOnly();
+      this.notify();
+      return {
+        success: false,
+        message: err?.message || 'Fresh cloud sync failed. Please try again.',
+      };
+    }
+  }
+
+  /**
    * Executes a permanent mutation (delete or removal) by cancelling any pending debounce timer,
-   * syncing local cache immediately, and awaiting the authoritative Firestore `updateDoc` write
-   * (+ optional subcollection, lazy screenshot & Firebase Storage cleanup). Rolls back and returns an
-   * explicit error if Firestore rejects the write so errors are never silently swallowed.
+   * recording tombstones (for deletes) BEFORE awaiting Firestore, stripping deleted items from
+   * React state and `pv_cache_v1_${uid}` synchronously, and awaiting the authoritative Firestore
+   * `updateDoc` write (+ optional subcollection, lazy screenshot & Firebase Storage cleanup).
    */
   private async commitHardMutation(
     applyLocalMutation: () => void,
-    afterCloudWrite?: (uid: string) => Promise<void>
+    afterCloudWrite?: (uid: string) => Promise<void>,
+    options?: { deletedIds?: string[] }
   ): Promise<{ success: boolean; error?: string }> {
     const prevTrades = [...this.trades];
     const prevAccounts = [...this.accounts];
@@ -1928,6 +2513,9 @@ export class LocalRepository {
     const prevJournals = [...this.journals];
     const prevPlan = { ...this.plan };
 
+    const isDeleteMutation = Boolean(options?.deletedIds && options.deletedIds.length > 0);
+    const scopeId = this.getEffectiveScopeId();
+
     if (this.firestoreSyncDebounceTimer) {
       clearTimeout(this.firestoreSyncDebounceTimer);
       this.firestoreSyncDebounceTimer = null;
@@ -1935,7 +2523,18 @@ export class LocalRepository {
 
     this.isPersistingHardMutation = true;
     try {
+      // 1. Optimistically BEFORE awaiting Firestore: record tombstones & permanent init flag
+      if (isDeleteMutation && scopeId) {
+        recordDeletedIds(scopeId, options!.deletedIds!);
+        markUserWorkspaceInitializedFlag(scopeId);
+      }
+
+      // 2. Immediately remove from React state and rewrite `pv_cache_v1_${uid}` in localStorage
       applyLocalMutation();
+      if (scopeId) {
+        this.stripTombstonedEntities(scopeId);
+      }
+      this.isWorkspaceInitialized = true;
       this.recalculateAccountBalances();
       this.saveToLocalOnly();
       this.notify();
@@ -1945,7 +2544,7 @@ export class LocalRepository {
         this.syncState = 'syncing';
         this.notify();
 
-        await this.flushWorkspaceToFirestoreImmediate();
+        await this.flushWorkspaceToFirestoreImmediate({ force: isDeleteMutation });
         if (afterCloudWrite) {
           await afterCloudWrite(uid);
         }
@@ -1959,7 +2558,22 @@ export class LocalRepository {
       const errorObj = err as { message?: string; code?: string };
       console.error('[Firestore] Permanent delete/update failed:', err);
 
-      // Roll back optimistic state so UI stays truthful with Firestore
+      if (isDeleteMutation) {
+        // Keep tombstones + optimistic removal intact so deleted items NEVER resurrect on refresh;
+        // mark pending sync so Firestore converges automatically once reconnected/retried.
+        this.hasPendingUnsyncedChanges = true;
+        this.needsTombstoneCloudHeal = true;
+        this.saveToLocalOnly();
+        this.syncState = isFirestoreOfflineError(err) ? 'offline' : 'error';
+        this.notify();
+
+        const message = isFirestoreOfflineError(err)
+          ? 'You are currently offline. Deletion was saved locally and will sync to Firestore once reconnected.'
+          : errorObj?.message || 'Failed to sync deletion to Cloud Firestore. It will retry on next sync.';
+        return { success: false, error: message };
+      }
+
+      // Non-delete hard edit: roll back optimistic state so UI stays truthful with Firestore
       this.trades = prevTrades;
       this.accounts = prevAccounts;
       this.setups = prevSetups;
@@ -1973,8 +2587,8 @@ export class LocalRepository {
       this.notify();
 
       const message = isFirestoreOfflineError(err)
-        ? 'You are currently offline. Could not delete from Firestore — please reconnect and try again.'
-        : errorObj?.message || 'Failed to delete from Cloud Firestore. Please try again.';
+        ? 'You are currently offline. Could not save to Firestore — please reconnect and try again.'
+        : errorObj?.message || 'Failed to save to Cloud Firestore. Please try again.';
       return { success: false, error: message };
     } finally {
       this.isPersistingHardMutation = false;
@@ -2014,8 +2628,74 @@ export class LocalRepository {
     }
 
     this.trades.unshift(stampedTrade);
+
+    // Firebase Spark quota protection: retain screenshots only for the most recent 50 trades
+    // per Backtest account while keeping 100% of trade metrics, PnL, R-multiple, and notes intact.
+    const targetAcc = this.accounts.find((a) => a.id === resolvedAccountId);
+    if (isBacktestAccount(targetAcc)) {
+      this.pruneOldBacktestScreenshots(resolvedAccountId, 50);
+    }
+
     this.recalculateAccountBalances();
     this.persistUserData(true);
+  }
+
+  /**
+   * Retains screenshots for the most recent `maxRetained` (50) trades of a Backtest account
+   * and prunes older screenshot references + lazy Firestore screenshot docs while preserving
+   * all trade metrics, PnL, R-multiple, tags, and notes.
+   */
+  private pruneOldBacktestScreenshots(accountId: string, maxRetained = 50): void {
+    const accountTrades = this.trades
+      .filter((t) => !t.deleted && t.accountId === accountId)
+      .sort((a, b) => {
+        const tA = a.updatedAtMs || Date.parse(a.createdAt || '') || 0;
+        const tB = b.updatedAtMs || Date.parse(b.createdAt || '') || 0;
+        return tB - tA;
+      });
+
+    if (accountTrades.length <= maxRetained) return;
+
+    const tradesToPruneIds = new Set<string>();
+    const candidateUrls: string[] = [];
+
+    for (let i = maxRetained; i < accountTrades.length; i++) {
+      const tr = accountTrades[i];
+      const shots = getTradeScreenshots(tr);
+      const hasShotIds = Array.isArray(tr.screenshotIds) && tr.screenshotIds.length > 0;
+      if (shots.length > 0 || hasShotIds) {
+        tradesToPruneIds.add(tr.id);
+        candidateUrls.push(...shots);
+      }
+    }
+
+    if (tradesToPruneIds.size === 0) return;
+
+    const nowIso = new Date().toISOString();
+    const nowMs = Date.now();
+    this.trades = this.trades.map((t) =>
+      tradesToPruneIds.has(t.id)
+        ? { ...t, screenshots: [], screenshotIds: [], updatedAt: nowIso, updatedAtMs: nowMs }
+        : t
+    );
+
+    const { unreferencedUrls, unreferencedIds } = this.filterUnreferencedScreenshots(
+      candidateUrls,
+      this.trades
+    );
+
+    const uid = this.currentUid;
+    if (uid && !this.metadata.isGuest) {
+      if (unreferencedIds.length > 0 && isFirebaseConfigured) {
+        deleteScreenshotsBatchFromFirestore(uid, unreferencedIds).catch((err) => {
+          console.warn('[Firestore] Backtest screenshot prune notice:', err);
+        });
+      }
+      if (unreferencedUrls.length > 0) {
+        deleteFirebaseStorageUrls(unreferencedUrls).catch(() => {});
+        evictMediaFromCache(unreferencedUrls, uid).catch(() => {});
+      }
+    }
   }
 
   /**
@@ -2476,6 +3156,11 @@ export class LocalRepository {
   }
 
   public async updateTrade(updated: Trade): Promise<{ success: boolean; error?: string }> {
+    const scopeId = this.getEffectiveScopeId();
+    const updatedWithMeta = updated as Trade & { _docId?: string; docId?: string };
+    if (isIdTombstoned(scopeId, updated.id, updatedWithMeta.docId, updatedWithMeta._docId)) {
+      return { success: true };
+    }
     const index = this.trades.findIndex((t) => t.id === updated.id);
     if (index === -1) return { success: true };
 
@@ -2568,7 +3253,16 @@ export class LocalRepository {
 
   public async deleteTrade(id: string): Promise<{ success: boolean; error?: string }> {
     const existing = this.trades.find((t) => t.id === id);
-    if (!existing) return { success: true };
+    if (!existing) {
+      const scopeId = this.getEffectiveScopeId();
+      if (scopeId && id) {
+        recordDeletedIds(scopeId, [id]);
+      }
+      return { success: true };
+    }
+    const deletedIds = Array.from(
+      new Set([id, ...extractEntityIds(existing as Trade & { _docId?: string; docId?: string })])
+    );
     const candidateUrls = getTradeScreenshots(existing);
     const remainingTrades = this.trades.filter((t) => t.id !== id);
     const { unreferencedUrls, unreferencedIds } = this.filterUnreferencedScreenshots(
@@ -2582,21 +3276,29 @@ export class LocalRepository {
       },
       async (uid) => {
         await Promise.all([
-          hardDeleteSubcollectionDocs(uid, 'trades', [id]),
+          hardDeleteSubcollectionDocs(uid, 'trades', deletedIds),
           deleteScreenshotsBatchFromFirestore(uid, unreferencedIds),
           deleteFirebaseStorageUrls(unreferencedUrls),
           evictMediaFromCache(unreferencedUrls, uid),
         ]);
-      }
+      },
+      { deletedIds }
     );
   }
 
   public async bulkDeleteTrades(ids: string[]): Promise<{ success: boolean; error?: string }> {
     if (!Array.isArray(ids) || ids.length === 0) return { success: true };
     const idSet = new Set(ids);
-    const candidateUrls = this.trades
-      .filter((t) => idSet.has(t.id))
-      .flatMap((t) => getTradeScreenshots(t));
+    const matchedTrades = this.trades.filter((t) => idSet.has(t.id));
+    const deletedIds = Array.from(
+      new Set([
+        ...ids,
+        ...matchedTrades.flatMap((t) =>
+          extractEntityIds(t as Trade & { _docId?: string; docId?: string })
+        ),
+      ])
+    );
+    const candidateUrls = matchedTrades.flatMap((t) => getTradeScreenshots(t));
     const remainingTrades = this.trades.filter((t) => !idSet.has(t.id));
     const { unreferencedUrls, unreferencedIds } = this.filterUnreferencedScreenshots(
       candidateUrls,
@@ -2609,23 +3311,87 @@ export class LocalRepository {
       },
       async (uid) => {
         await Promise.all([
-          hardDeleteSubcollectionDocs(uid, 'trades', ids),
+          hardDeleteSubcollectionDocs(uid, 'trades', deletedIds),
           deleteScreenshotsBatchFromFirestore(uid, unreferencedIds),
           deleteFirebaseStorageUrls(unreferencedUrls),
           evictMediaFromCache(unreferencedUrls, uid),
         ]);
-      }
+      },
+      { deletedIds }
     );
   }
 
   public async deleteAccount(id: string): Promise<{ success: boolean; error?: string }> {
+    const targetAccount = this.accounts.find((a) => a.id === id);
     const primaryAccountId = this.accounts[0]?.id;
     const isDeletingPrimary = primaryAccountId === id;
     const tradesToDelete = this.trades.filter(
       (t) => t.accountId === id || (isDeletingPrimary && !t.accountId)
     );
-    const deletedTradeIds = tradesToDelete.map((t) => t.id);
-    const deletedPsychIds = this.psychLogs.filter((p) => p.accountId === id).map((p) => p.id);
+    const psychToDelete = this.psychLogs.filter((p) => p.accountId === id);
+    const journalsToDelete = this.journals.filter(
+      (j) => (j as JournalEntry & { accountId?: string }).accountId === id
+    );
+    const setupsToDelete = this.setups.filter(
+      (s) => (s as Setup & { accountId?: string }).accountId === id
+    );
+    const goalsToDelete = this.goals.filter(
+      (g) => (g as Goal & { accountId?: string }).accountId === id
+    );
+
+    const accountDocIds = Array.from(
+      new Set([
+        id,
+        ...extractEntityIds(targetAccount as (Account & { _docId?: string; docId?: string }) | undefined),
+      ])
+    );
+    const deletedTradeIds = Array.from(
+      new Set(
+        tradesToDelete.flatMap((t) =>
+          extractEntityIds(t as Trade & { _docId?: string; docId?: string })
+        )
+      )
+    );
+    const deletedPsychIds = Array.from(
+      new Set(
+        psychToDelete.flatMap((p) =>
+          extractEntityIds(p as PsychologyLog & { _docId?: string; docId?: string })
+        )
+      )
+    );
+    const deletedJournalIds = Array.from(
+      new Set(
+        journalsToDelete.flatMap((j) =>
+          extractEntityIds(j as JournalEntry & { _docId?: string; docId?: string })
+        )
+      )
+    );
+    const deletedSetupIds = Array.from(
+      new Set(
+        setupsToDelete.flatMap((s) =>
+          extractEntityIds(s as Setup & { _docId?: string; docId?: string })
+        )
+      )
+    );
+    const deletedGoalIds = Array.from(
+      new Set(
+        goalsToDelete.flatMap((g) =>
+          extractEntityIds(g as Goal & { _docId?: string; docId?: string })
+        )
+      )
+    );
+
+    const allDeletedIds = Array.from(
+      new Set([
+        ...accountDocIds,
+        ...deletedTradeIds,
+        ...deletedPsychIds,
+        ...deletedJournalIds,
+        ...deletedSetupIds,
+        ...deletedGoalIds,
+      ])
+    );
+
     const candidateUrls = tradesToDelete.flatMap((t) => getTradeScreenshots(t));
     const remainingAccountIds = new Set(
       this.accounts.filter((a) => a.id !== id).map((a) => a.id)
@@ -2654,6 +3420,18 @@ export class LocalRepository {
         this.psychLogs = this.psychLogs.filter(
           (p) => p.accountId !== id && (!p.accountId || validAccountIds.has(p.accountId))
         );
+        this.journals = this.journals.filter((j) => {
+          const accId = (j as JournalEntry & { accountId?: string }).accountId;
+          return accId !== id && (!accId || validAccountIds.has(accId));
+        });
+        this.setups = this.setups.filter((s) => {
+          const accId = (s as Setup & { accountId?: string }).accountId;
+          return accId !== id && (!accId || validAccountIds.has(accId));
+        });
+        this.goals = this.goals.filter((g) => {
+          const accId = (g as Goal & { accountId?: string }).accountId;
+          return accId !== id && (!accId || validAccountIds.has(accId));
+        });
 
         if (this.accounts.length > 0 && isDeletingActive && !this.accounts.some((a) => a.active)) {
           this.accounts[0] = { ...this.accounts[0], active: true };
@@ -2661,19 +3439,29 @@ export class LocalRepository {
       },
       async (uid) => {
         await Promise.all([
-          hardDeleteAccountSubcollectionDocs(uid, id),
+          hardDeleteAccountSubcollectionDocs(uid, id, accountDocIds),
           hardDeleteSubcollectionDocs(uid, 'trades', deletedTradeIds),
           hardDeleteSubcollectionDocs(uid, 'mindsetLogs', deletedPsychIds),
+          hardDeleteSubcollectionDocs(uid, 'notes', deletedJournalIds),
+          hardDeleteSubcollectionDocs(uid, 'playbooks', deletedSetupIds),
+          hardDeleteSubcollectionDocs(uid, 'goals', deletedGoalIds),
           deleteScreenshotsBatchFromFirestore(uid, unreferencedIds),
           deleteFirebaseStorageUrls(unreferencedUrls),
           evictMediaFromCache(unreferencedUrls, uid),
         ]);
-      }
+      },
+      { deletedIds: allDeletedIds }
     );
   }
 
   public async deleteSetup(id: string): Promise<{ success: boolean; error?: string }> {
     const existingSetup = this.setups.find((s) => s.id === id);
+    const deletedIds = Array.from(
+      new Set([
+        id,
+        ...extractEntityIds(existingSetup as (Setup & { _docId?: string; docId?: string }) | undefined),
+      ])
+    );
 
     return this.commitHardMutation(
       () => {
@@ -2688,19 +3476,29 @@ export class LocalRepository {
         }
       },
       async (uid) => {
-        await hardDeleteSubcollectionDocs(uid, 'playbooks', [id]);
-      }
+        await hardDeleteSubcollectionDocs(uid, 'playbooks', deletedIds);
+      },
+      { deletedIds }
     );
   }
 
   public async deleteGoal(id: string): Promise<{ success: boolean; error?: string }> {
+    const existingGoal = this.goals.find((g) => g.id === id);
+    const deletedIds = Array.from(
+      new Set([
+        id,
+        ...extractEntityIds(existingGoal as (Goal & { _docId?: string; docId?: string }) | undefined),
+      ])
+    );
+
     return this.commitHardMutation(
       () => {
         this.goals = this.goals.filter((g) => g.id !== id);
       },
       async (uid) => {
-        await hardDeleteSubcollectionDocs(uid, 'goals', [id]);
-      }
+        await hardDeleteSubcollectionDocs(uid, 'goals', deletedIds);
+      },
+      { deletedIds }
     );
   }
 
@@ -2720,7 +3518,11 @@ export class LocalRepository {
     this.notify();
   }
 
-  public addAccount(account: Account) {
+  public getCurrentUid(): string | null {
+    return this.currentUid || auth.currentUser?.uid || null;
+  }
+
+  public addAccount(account: Account): { success: boolean; error?: string } {
     const nowIso = new Date().toISOString();
     const nowMs = Date.now();
     const stampedAccount: Account = {
@@ -2735,6 +3537,17 @@ export class LocalRepository {
         ...stampedAccount,
       };
     } else {
+      // Multi-user Spark quota guardrail: max 3 active Backtest accounts per user
+      if (isBacktestAccount(stampedAccount)) {
+        const activeBacktestCount = this.accounts.filter((a) => isBacktestAccount(a)).length;
+        if (activeBacktestCount >= MAX_BACKTEST_ACCOUNTS) {
+          return {
+            success: false,
+            error: `Maximum of ${MAX_BACKTEST_ACCOUNTS} active Backtest accounts reached. Reset or delete an existing Backtest account first.`,
+          };
+        }
+      }
+
       let uniqueName = stampedAccount.name.trim();
       const isDuplicateName = this.accounts.some(
         (a) => a.name.trim().toLowerCase() === uniqueName.toLowerCase()
@@ -2755,9 +3568,79 @@ export class LocalRepository {
     }
     this.recalculateAccountBalances();
     this.persistUserData(true);
+    return { success: true };
+  }
+
+  /**
+   * Resets a Backtest account back to its starting capital (`initialBalance`) and
+   * batch-deletes all simulated trades + associated screenshots under `users/{uid}`.
+   */
+  public async resetBacktestAccountSession(
+    accountId: string
+  ): Promise<{ success: boolean; deletedTradesCount: number; error?: string }> {
+    const targetAccount = this.accounts.find((a) => a.id === accountId);
+    if (!targetAccount || !isBacktestAccount(targetAccount)) {
+      return {
+        success: false,
+        deletedTradesCount: 0,
+        error: 'Only Backtest accounts can be reset.',
+      };
+    }
+
+    const tradesToDelete = this.trades.filter((t) => t.accountId === accountId);
+    const deletedTradeIds = Array.from(
+      new Set(
+        tradesToDelete.flatMap((t) =>
+          extractEntityIds(t as Trade & { _docId?: string; docId?: string })
+        )
+      )
+    );
+    const candidateUrls = tradesToDelete.flatMap((t) => getTradeScreenshots(t));
+    const remainingTrades = this.trades.filter((t) => t.accountId !== accountId);
+    const { unreferencedUrls, unreferencedIds } = this.filterUnreferencedScreenshots(
+      candidateUrls,
+      remainingTrades
+    );
+
+    const res = await this.commitHardMutation(
+      () => {
+        this.trades = this.trades.filter((t) => t.accountId !== accountId);
+        this.accounts = this.accounts.map((a) =>
+          a.id === accountId
+            ? {
+                ...a,
+                currentBalance: a.initialBalance,
+                balanceAdjustment: 0,
+                updatedAt: new Date().toISOString(),
+                updatedAtMs: Date.now(),
+              }
+            : a
+        );
+      },
+      async (uid) => {
+        await Promise.all([
+          hardDeleteSubcollectionDocs(uid, 'trades', deletedTradeIds),
+          deleteScreenshotsBatchFromFirestore(uid, unreferencedIds),
+          deleteFirebaseStorageUrls(unreferencedUrls),
+          evictMediaFromCache(unreferencedUrls, uid),
+        ]);
+      },
+      { deletedIds: deletedTradeIds }
+    );
+
+    return {
+      success: res.success,
+      deletedTradesCount: tradesToDelete.length,
+      error: res.error,
+    };
   }
 
   public updateAccount(updated: Account) {
+    const scopeId = this.getEffectiveScopeId();
+    const updatedWithMeta = updated as Account & { _docId?: string; docId?: string };
+    if (isIdTombstoned(scopeId, updated.id, updatedWithMeta.docId, updatedWithMeta._docId)) {
+      return;
+    }
     const index = this.accounts.findIndex((a) => a.id === updated.id);
     if (index === -1) return;
 
@@ -2815,6 +3698,11 @@ export class LocalRepository {
   }
 
   public updateSetup(updatedSetup: Setup) {
+    const scopeId = this.getEffectiveScopeId();
+    const updatedWithMeta = updatedSetup as Setup & { _docId?: string; docId?: string };
+    if (isIdTombstoned(scopeId, updatedSetup.id, updatedWithMeta.docId, updatedWithMeta._docId)) {
+      return;
+    }
     const index = this.setups.findIndex((s) => s.id === updatedSetup.id);
     if (index !== -1) {
       const oldName = this.setups[index].name;
@@ -2858,6 +3746,8 @@ export class LocalRepository {
   }
 
   public toggleGoal(id: string) {
+    const scopeId = this.getEffectiveScopeId();
+    if (isIdTombstoned(scopeId, id)) return;
     this.goals = this.goals.map((g) =>
       g.id === id
         ? { ...g, completed: !g.completed, updatedAt: new Date().toISOString(), updatedAtMs: Date.now() }
@@ -2876,13 +3766,24 @@ export class LocalRepository {
   }
 
   public async deletePsychologyLog(id: string): Promise<{ success: boolean; error?: string }> {
+    const existingLog = this.psychLogs.find((p) => p.id === id);
+    const deletedIds = Array.from(
+      new Set([
+        id,
+        ...extractEntityIds(
+          existingLog as (PsychologyLog & { _docId?: string; docId?: string }) | undefined
+        ),
+      ])
+    );
+
     return this.commitHardMutation(
       () => {
         this.psychLogs = this.psychLogs.filter((p) => p.id !== id);
       },
       async (uid) => {
-        await hardDeleteSubcollectionDocs(uid, 'mindsetLogs', [id]);
-      }
+        await hardDeleteSubcollectionDocs(uid, 'mindsetLogs', deletedIds);
+      },
+      { deletedIds }
     );
   }
 
@@ -2896,6 +3797,11 @@ export class LocalRepository {
   }
 
   public updateJournalEntry(updated: JournalEntry) {
+    const scopeId = this.getEffectiveScopeId();
+    const updatedWithMeta = updated as JournalEntry & { _docId?: string; docId?: string };
+    if (isIdTombstoned(scopeId, updated.id, updatedWithMeta.docId, updatedWithMeta._docId)) {
+      return;
+    }
     const index = this.journals.findIndex((j) => j.id === updated.id);
     if (index !== -1) {
       this.journals[index] = {
@@ -2910,17 +3816,32 @@ export class LocalRepository {
   }
 
   public async deleteJournalEntry(id: string): Promise<{ success: boolean; error?: string }> {
+    const existingJournal = this.journals.find((j) => j.id === id);
+    const deletedIds = Array.from(
+      new Set([
+        id,
+        ...extractEntityIds(
+          existingJournal as (JournalEntry & { _docId?: string; docId?: string }) | undefined
+        ),
+      ])
+    );
+
     return this.commitHardMutation(
       () => {
         this.journals = this.journals.filter((j) => j.id !== id);
       },
       async (uid) => {
-        await hardDeleteSubcollectionDocs(uid, 'notes', [id]);
-      }
+        await hardDeleteSubcollectionDocs(uid, 'notes', deletedIds);
+      },
+      { deletedIds }
     );
   }
 
   public resetToSampleData() {
+    const scopeId = this.getEffectiveScopeId();
+    if (scopeId) {
+      clearTombstones(scopeId);
+    }
     if (this.metadata.isGuest) {
       const demo = createGuestDemoWorkspace();
       this.trades = demo.trades;
@@ -2940,17 +3861,66 @@ export class LocalRepository {
       this.journals = [];
     }
     this.isWorkspaceInitialized = true;
+    if (scopeId) {
+      markUserWorkspaceInitializedFlag(scopeId);
+    }
     this.recalculateAccountBalances();
     this.persistUserData(true);
   }
 
   public async clearAllData(): Promise<{ success: boolean; error?: string }> {
-    const allTradeIds = this.trades.map((t) => t.id);
-    const allAccountIds = this.accounts.map((a) => a.id);
-    const allSetupIds = this.setups.map((s) => s.id);
-    const allGoalIds = this.goals.map((g) => g.id);
-    const allPsychIds = this.psychLogs.map((p) => p.id);
-    const allJournalIds = this.journals.map((j) => j.id);
+    const allTradeIds = Array.from(
+      new Set(
+        this.trades.flatMap((t) =>
+          extractEntityIds(t as Trade & { _docId?: string; docId?: string })
+        )
+      )
+    );
+    const allAccountIds = Array.from(
+      new Set(
+        this.accounts.flatMap((a) =>
+          extractEntityIds(a as Account & { _docId?: string; docId?: string })
+        )
+      )
+    );
+    const allSetupIds = Array.from(
+      new Set(
+        this.setups.flatMap((s) =>
+          extractEntityIds(s as Setup & { _docId?: string; docId?: string })
+        )
+      )
+    );
+    const allGoalIds = Array.from(
+      new Set(
+        this.goals.flatMap((g) =>
+          extractEntityIds(g as Goal & { _docId?: string; docId?: string })
+        )
+      )
+    );
+    const allPsychIds = Array.from(
+      new Set(
+        this.psychLogs.flatMap((p) =>
+          extractEntityIds(p as PsychologyLog & { _docId?: string; docId?: string })
+        )
+      )
+    );
+    const allJournalIds = Array.from(
+      new Set(
+        this.journals.flatMap((j) =>
+          extractEntityIds(j as JournalEntry & { _docId?: string; docId?: string })
+        )
+      )
+    );
+    const allDeletedIds = Array.from(
+      new Set([
+        ...allTradeIds,
+        ...allAccountIds,
+        ...allSetupIds,
+        ...allGoalIds,
+        ...allPsychIds,
+        ...allJournalIds,
+      ])
+    );
     const allScreenshots = this.trades.flatMap((t) => getTradeScreenshots(t));
     const allScreenshotIds = extractLazyScreenshotIds(allScreenshots);
 
@@ -2976,7 +3946,8 @@ export class LocalRepository {
           deleteFirebaseStorageUrls(allScreenshots),
           evictMediaFromCache(allScreenshots, uid),
         ]);
-      }
+      },
+      { deletedIds: allDeletedIds }
     );
   }
 
@@ -3038,13 +4009,15 @@ export class LocalRepository {
    */
   private reconcileAllTradesRiskAndR(options?: { persistToFirestore?: boolean }): boolean {
     if (!Array.isArray(this.trades) || this.trades.length === 0) return false;
+    const scopeId = this.getEffectiveScopeId();
 
     const primaryAccountId = this.accounts[0]?.id;
     const nowIso = new Date().toISOString();
     const nowMs = Date.now();
     let changedCount = 0;
 
-    const nextTrades = this.trades.map((trade) => {
+    const activeTrades = filterOutTombstoned(scopeId, this.trades);
+    const nextTrades = activeTrades.map((trade) => {
       if (!trade || trade.deleted) return trade;
       const matchedAccount =
         this.accounts.find(
@@ -3089,14 +4062,15 @@ export class LocalRepository {
     const uid = this.currentUid;
     if (
       options?.persistToFirestore &&
+      !this.isPersistingHardMutation &&
       isFirebaseConfigured &&
       uid &&
       this.metadata.isLoggedIn &&
       !this.metadata.isGuest
     ) {
-      const snapshotTrades = [...this.trades];
+      const snapshotTrades = filterOutTombstoned(uid, [...this.trades]);
       void persistReconciledTradesBatchToFirestore(uid, snapshotTrades, nowIso).then((ok) => {
-        if (ok && this.currentUid === uid && !this.metadata.isGuest) {
+        if (ok && this.currentUid === uid && !this.metadata.isGuest && !this.isPersistingHardMutation) {
           this.lastPersistedCloudHash = this.computeCurrentWorkspaceSyncHash();
           this.saveToLocalOnly({ markSyncedNow: true });
         }

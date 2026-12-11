@@ -15,6 +15,14 @@
     {
       "source": "/terms/",
       "destination": "/index.html"
+    },
+    {
+      "source": "/backtest",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/backtest/",
+      "destination": "/index.html"
     }
   ]
 }

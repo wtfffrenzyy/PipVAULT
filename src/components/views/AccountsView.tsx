@@ -4,6 +4,7 @@ import { Plus, Trash2, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { Account, AccountType } from '../../types';
 import { generateUUID } from '../../utils/uuid';
 import { formatCurrency } from '../../utils/calculations';
+import { mapAccountTypeToCategory } from '../../utils/accountHelpers';
 import { ConfirmDeleteModal } from '../ConfirmDeleteModal';
 import { AnimatedGlassNumber } from '../AnimatedGlassNumber';
 import { SpotlightCard } from '../SpotlightCard';
@@ -54,6 +55,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
       id: `acc_${generateUUID()}`,
       name: trimmedName,
       type,
+      accountType: mapAccountTypeToCategory(type),
       currency: 'USD',
       initialBalance: balanceNum,
       currentBalance: balanceNum,

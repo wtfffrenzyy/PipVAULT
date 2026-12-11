@@ -54,6 +54,7 @@ interface TradeCertificateModalProps {
   userName?: string;
   userEmail?: string;
   userAvatar?: string;
+  isBacktestSession?: boolean;
   onClose: () => void;
   onNotify?: (message: string, type: 'success' | 'info' | 'error') => void;
 }
@@ -82,6 +83,7 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
   userName,
   userEmail,
   userAvatar,
+  isBacktestSession = false,
   onClose,
   onNotify,
 }) => {
@@ -94,6 +96,11 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
     () => CERTIFICATE_PRESET_DEFAULTS[readStoredCertificatePreset()].dimness
   );
   const [hideDollarPnL, setHideDollarPnL] = useState<boolean>(false);
+  const isTradeBacktest = Boolean(
+    isBacktestSession ||
+      trade?.tags?.some((t) => t.toLowerCase() === '#backtest')
+  );
+  const [showBacktestBadge, setShowBacktestBadge] = useState<boolean>(isTradeBacktest);
   const [isDraggingFile, setIsDraggingFile] = useState<boolean>(false);
   const [avatarFailed, setAvatarFailed] = useState<boolean>(false);
   const [failedPresets, setFailedPresets] = useState<Record<string, boolean>>({});
@@ -135,6 +142,10 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
   useEffect(() => {
     setAvatarFailed(false);
   }, [userAvatar]);
+
+  useEffect(() => {
+    setShowBacktestBadge(isTradeBacktest);
+  }, [trade?.id, isTradeBacktest]);
 
   // Revoke object URLs & abort export on unmount
   useEffect(() => {
@@ -327,6 +338,7 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
       imageYOffset,
       overlayDimness,
       hideDollarPnL,
+      showBacktestBadge,
       videoElement: isVerstappenVideoPreset ? previewVideoRef.current : null,
     });
     const blob = await canvasToPngBlob(canvas);
@@ -1177,6 +1189,19 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
                         >
                           {formatCertificateDate(trade.date)}
                         </span>
+
+                        {showBacktestBadge && (
+                          <span
+                            className="px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full text-[9px] sm:text-[11px] font-bold uppercase tracking-wider"
+                            style={{
+                              background: 'rgba(16, 185, 129, 0.16)',
+                              color: '#6EE7B7',
+                              border: '1px solid rgba(52, 211, 153, 0.34)',
+                            }}
+                          >
+                            BACKTEST SESSION
+                          </span>
+                        )}
                       </div>
 
                       <div className="my-auto py-1 space-y-3 sm:space-y-6">
@@ -1406,20 +1431,37 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
                   )}
                 </div>
 
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={hideDollarPnL}
-                  onClick={() => setHideDollarPnL((prev) => !prev)}
-                  className={`h-8 px-3 rounded-full border text-[11px] font-medium inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
-                    hideDollarPnL
-                      ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300'
-                      : 'bg-white/[0.03] hover:bg-white/[0.06] border-white/[0.08] text-[#8B989E] hover:text-[#F8FAFC]'
-                  }`}
-                >
-                  <EyeOff className="w-3 h-3" />
-                  <span>Hide $ P&amp;L</span>
-                </button>
+                <div className="flex items-center gap-2 flex-wrap">
+                  {isTradeBacktest && (
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={showBacktestBadge}
+                      onClick={() => setShowBacktestBadge((prev) => !prev)}
+                      className={`h-8 px-3 rounded-full border text-[11px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                        showBacktestBadge
+                          ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300'
+                          : 'bg-white/[0.03] hover:bg-white/[0.06] border-white/[0.08] text-[#8B989E] hover:text-[#F8FAFC]'
+                      }`}
+                    >
+                      <span>Backtest Badge</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={hideDollarPnL}
+                    onClick={() => setHideDollarPnL((prev) => !prev)}
+                    className={`h-8 px-3 rounded-full border text-[11px] font-medium inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+                      hideDollarPnL
+                        ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300'
+                        : 'bg-white/[0.03] hover:bg-white/[0.06] border-white/[0.08] text-[#8B989E] hover:text-[#F8FAFC]'
+                    }`}
+                  >
+                    <EyeOff className="w-3 h-3" />
+                    <span>Hide $ P&amp;L</span>
+                  </button>
+                </div>
               </div>
 
               {/* Optional Framing Sliders for Custom/Image Presets */}

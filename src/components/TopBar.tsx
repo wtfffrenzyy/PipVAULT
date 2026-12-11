@@ -13,12 +13,14 @@ import {
   Maximize2,
   Minimize2,
   RefreshCw,
+  RotateCcw,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ActiveView, Account, SyncStatus, AppMetadata } from '../types';
 import { PipVaultLogo } from './PipVaultLogo';
 import { PRIMARY_TOP_NAV } from './CommandRails';
 import { EASE_OBSIDIAN, SPRING_SNAPPY } from '../utils/motionVariants';
+import { isBacktestAccount } from '../utils/accountHelpers';
 
 interface TopBarProps {
   activeView: ActiveView;
@@ -39,6 +41,7 @@ interface TopBarProps {
   onConnectGoogle?: () => Promise<boolean>;
   onLogoutGoogle?: () => Promise<void>;
   onTriggerSync?: () => void;
+  onForceFreshSync?: () => Promise<{ success: boolean; message: string } | void> | void;
 }
 
 function getUserInitials(name?: string, email?: string): string {
@@ -69,6 +72,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onConnectGoogle,
   onLogoutGoogle,
   onTriggerSync,
+  onForceFreshSync,
 }) => {
   const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
@@ -225,6 +229,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                   <div className="max-h-60 overflow-y-auto py-1">
                     {accounts.map((acc) => {
                       const isSelected = acc.id === activeAccount?.id;
+                      const isBt = isBacktestAccount(acc);
                       return (
                         <button
                           key={acc.id}
@@ -240,7 +245,14 @@ export const TopBar: React.FC<TopBarProps> = ({
                           }`}
                         >
                           <div className="min-w-0">
-                            <div className="truncate text-[#f5f7fa]">{acc.name}</div>
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="truncate text-[#f5f7fa]">{acc.name}</span>
+                              {isBt && (
+                                <span className="px-1.5 py-0.5 rounded text-[9px] font-mono uppercase tracking-wider bg-sky-500/15 text-sky-300 border border-sky-400/25 shrink-0">
+                                  Backtest
+                                </span>
+                              )}
+                            </div>
                             <div className="text-[11px] text-[#94a3b8] font-mono tabular-nums mt-0.5">
                               {acc.type} · {acc.currency} {acc.initialBalance.toLocaleString()}
                             </div>
@@ -507,31 +519,51 @@ export const TopBar: React.FC<TopBarProps> = ({
                       <span>{isSigningInFromMenu ? 'Opening Google...' : 'Sign in with Google'}</span>
                     </button>
                   ) : (
-                    onTriggerSync && (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setIsProfileMenuOpen(false);
-                          onTriggerSync();
-                        }}
-                        className="w-full px-3 py-2 rounded-xl hover:bg-white/[0.04] text-[#F8FAFC] text-xs font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer"
-                      >
-                        <span className="flex items-center gap-2.5">
-                          <RefreshCw
-                            className={`w-3.5 h-3.5 text-emerald-400 shrink-0 ${
-                              syncStatus === 'syncing' ? 'animate-spin' : ''
-                            }`}
-                          />
-                          <span>Sync Now</span>
-                        </span>
-                        {metadata.lastSyncedAt && (
-                          <span className="text-[10px] font-mono tabular-nums text-[#8B989E]">
-                            {metadata.lastSyncedAt}
+                    <>
+                      {onTriggerSync && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setIsProfileMenuOpen(false);
+                            onTriggerSync();
+                          }}
+                          className="w-full px-3 py-2 rounded-xl hover:bg-white/[0.04] text-[#F8FAFC] text-xs font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                        >
+                          <span className="flex items-center gap-2.5">
+                            <RefreshCw
+                              className={`w-3.5 h-3.5 text-emerald-400 shrink-0 ${
+                                syncStatus === 'syncing' ? 'animate-spin' : ''
+                              }`}
+                            />
+                            <span>Sync Now</span>
                           </span>
-                        )}
-                      </button>
-                    )
+                          {metadata.lastSyncedAt && (
+                            <span className="text-[10px] font-mono tabular-nums text-[#8B989E]">
+                              {metadata.lastSyncedAt}
+                            </span>
+                          )}
+                        </button>
+                      )}
+                      {onForceFreshSync && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          disabled={syncStatus === 'syncing'}
+                          onClick={() => {
+                            setIsProfileMenuOpen(false);
+                            void onForceFreshSync();
+                          }}
+                          className="w-full px-3 py-2 rounded-xl hover:bg-white/[0.04] text-[#F8FAFC] text-xs font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          <span className="flex items-center gap-2.5">
+                            <RotateCcw className="w-3.5 h-3.5 text-[#8B989E] shrink-0" />
+                            <span>Force Fresh Sync</span>
+                          </span>
+                          <span className="text-[10px] text-[#8B989E]">Clear cache</span>
+                        </button>
+                      )}
+                    </>
                   )}
 
                   {onLogoutGoogle && (

@@ -123,6 +123,7 @@ export interface CertificateRenderOptions {
   imageYOffset: number; // 0 to 100
   overlayDimness: number; // 20 to 85
   hideDollarPnL: boolean;
+  showBacktestBadge?: boolean;
   videoElement?: HTMLVideoElement | null;
 }
 
@@ -418,6 +419,7 @@ export async function renderTradeCertificateCanvas(
     imageYOffset,
     overlayDimness,
     hideDollarPnL,
+    showBacktestBadge = false,
   } = options;
 
   const fontSans = '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
@@ -644,6 +646,23 @@ export async function renderTradeCertificateCanvas(
 
   ctx.fillStyle = 'rgba(241, 245, 249, 0.82)';
   ctx.fillText(dateLabel, cursorX + 16, headerCenterY + 1);
+  cursorX += datePillW + 14;
+
+  if (showBacktestBadge) {
+    const btLabel = 'BACKTEST SESSION';
+    ctx.font = `700 17px ${fontSans}`;
+    const btTextW = measureTrackedText(ctx, btLabel, 1.3);
+    const btPillW = btTextW + 30;
+    drawRoundedRectPath(ctx, cursorX, pillY, btPillW, pillH, pillH / 2);
+    ctx.fillStyle = 'rgba(16, 185, 129, 0.16)';
+    ctx.fill();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(52, 211, 153, 0.34)';
+    ctx.stroke();
+    ctx.fillStyle = '#6EE7B7';
+    ctx.textBaseline = 'middle';
+    drawTrackedText(ctx, btLabel, cursorX + 15, headerCenterY + 1, 1.3);
+  }
 
   // 4. Hero Net P&L Block (Left-Aligned)
   const returnInfo = getCertificateReturnInfo(trade, accountBalance);

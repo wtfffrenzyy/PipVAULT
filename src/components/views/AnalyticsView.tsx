@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
 import { Download, Loader2, Calendar, AlertTriangle, TrendingUp, Sparkles, Layers } from 'lucide-react';
 import { Trade, Account } from '../../types';
+import { isBacktestAccount } from '../../utils/accountHelpers';
 import {
   calculateMetrics,
   buildEquityCurve,
@@ -76,25 +77,37 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   const [timeframe, setTimeframe] = useState<TimeframeOption>('1M');
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
 
+  // Separate live/prop accounts cleanly so Combined excludes any legacy backtest records
+  const liveAndPropAccounts = useMemo(
+    () => accounts.filter((a) => !isBacktestAccount(a)),
+    [accounts]
+  );
+
   const combinedTrades = useMemo(() => {
     const source = allTrades ?? trades;
-    const validAccountIds = new Set(accounts.map((a) => a.id));
+    const livePropIds = new Set(liveAndPropAccounts.map((a) => a.id));
+    const backtestIds = new Set(accounts.filter((a) => isBacktestAccount(a)).map((a) => a.id));
+    const primaryIsBacktest = accounts[0] ? isBacktestAccount(accounts[0]) : false;
+
     return source
-      .filter(
-        (t) =>
-          !t.deleted &&
-          (!t.accountId || validAccountIds.size === 0 || validAccountIds.has(t.accountId))
-      )
+      .filter((t) => {
+        if (t.deleted) return false;
+        if (t.accountId && backtestIds.has(t.accountId)) return false;
+        if (!t.accountId) return !primaryIsBacktest;
+        return livePropIds.size === 0 ? !isBacktestAccount(account) : livePropIds.has(t.accountId);
+      })
       .sort((a, b) => {
         const timeA = new Date(`${a.date || '1970-01-01'}T${a.time || '00:00'}`).getTime();
         const timeB = new Date(`${b.date || '1970-01-01'}T${b.time || '00:00'}`).getTime();
         return timeA - timeB;
       });
-  }, [allTrades, trades, accounts]);
+  }, [allTrades, trades, liveAndPropAccounts, accounts, account]);
 
   const totalStartingBalance = useMemo(() => {
-    if (accounts.length === 0) return account.initialBalance || 0;
-    return accounts.reduce(
+    if (liveAndPropAccounts.length === 0) {
+      return isBacktestAccount(account) ? 0 : account.initialBalance || 0;
+    }
+    return liveAndPropAccounts.reduce(
       (sum, acc) =>
         sum +
         (typeof acc.initialBalance === 'number' && !isNaN(acc.initialBalance)
@@ -102,25 +115,28 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
           : 0),
       0
     );
-  }, [accounts, account.initialBalance]);
+  }, [liveAndPropAccounts, account]);
 
   const scopedTrades = analyticsScope === 'combined' ? combinedTrades : trades;
+
   const effectiveStartingBalance =
     analyticsScope === 'combined' ? totalStartingBalance : account.initialBalance;
 
   const effectiveAccount = useMemo<Account>(() => {
-    if (analyticsScope !== 'combined') return account;
-    const combinedAllTimePnL = combinedTrades.reduce(
-      (sum, t) => sum + (typeof t.netPnL === 'number' && !isNaN(t.netPnL) ? t.netPnL : 0),
-      0
-    );
-    return {
-      ...account,
-      id: 'combined_all_accounts',
-      name: 'All Accounts',
-      initialBalance: totalStartingBalance,
-      currentBalance: Number((totalStartingBalance + combinedAllTimePnL).toFixed(2)),
-    };
+    if (analyticsScope === 'combined') {
+      const combinedAllTimePnL = combinedTrades.reduce(
+        (sum, t) => sum + (typeof t.netPnL === 'number' && !isNaN(t.netPnL) ? t.netPnL : 0),
+        0
+      );
+      return {
+        ...account,
+        id: 'combined_all_accounts',
+        name: 'All Accounts Combined',
+        initialBalance: totalStartingBalance,
+        currentBalance: Number((totalStartingBalance + combinedAllTimePnL).toFixed(2)),
+      };
+    }
+    return account;
   }, [analyticsScope, account, combinedTrades, totalStartingBalance]);
 
   const filteredTrades = useMemo(() => {
@@ -174,7 +190,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   );
 
   const countReplayKey = `${subTab}-${analyticsScope}-${account.id}-${timeframe}`;
-  const accountCount = accounts.length > 0 ? accounts.length : 1;
+  const livePropCount = liveAndPropAccounts.length > 0 ? liveAndPropAccounts.length : isBacktestAccount(account) ? 0 : 1;
 
   const handleDownloadPdf = async () => {
     if (isGeneratingPdf) return;
@@ -223,7 +239,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
       >
         {analyticsScope === 'combined' && (
           <span className="text-xs font-mono text-[#8B989E] tracking-tight text-center sm:text-left sm:mr-auto">
-            All {accountCount} {accountCount === 1 ? 'account' : 'accounts'} combined
+            {livePropCount} {livePropCount === 1 ? 'account' : 'accounts'} combined
           </span>
         )}
 

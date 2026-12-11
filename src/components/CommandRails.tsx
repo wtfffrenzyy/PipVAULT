@@ -13,6 +13,7 @@ import {
   Settings as SettingsIcon,
   Info,
   X,
+  Rewind,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ActiveView } from '../types';
@@ -33,6 +34,7 @@ export const PRIMARY_TOP_NAV: CommandNavItem[] = [
 ];
 
 export const LEFT_RAIL_ITEMS: CommandNavItem[] = [
+  { id: 'backtest', label: 'Backtest', icon: Rewind },
   { id: 'mindset-logs', label: 'Daily Mindset', icon: HeartPulse },
   { id: 'setups', label: 'Playbook Setups', icon: Layers },
   { id: 'trading-plan', label: 'Trading Plan', icon: CheckSquare },
