@@ -37,6 +37,7 @@ interface SettingsViewProps {
   onTriggerSync?: () => Promise<{ success: boolean; message: string }> | void;
   onOpenAuthModal?: () => void;
   onScheduleAccountDeletion?: () => Promise<{ success: boolean; message?: string }>;
+  onNavigateLegal?: (path: '/privacy' | '/terms') => void;
   theme?: 'dark' | 'light';
   setTheme?: (theme: 'dark' | 'light') => void;
 }
@@ -66,6 +67,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onTriggerSync,
   onOpenAuthModal,
   onScheduleAccountDeletion,
+  onNavigateLegal,
   theme = 'dark',
   setTheme,
 }) => {
@@ -553,6 +555,48 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           return result;
         }}
       />
+
+      {/* Legal & Compliance Footer */}
+      <motion.footer
+        variants={itemVariants}
+        className="pt-2 pb-4 border-t border-white/[0.07] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-[#8B989E]"
+      >
+        <div className="flex items-center gap-2">
+          <span className="font-semibold text-[#CBD5E1]">PipVault</span>
+          <span className="opacity-40" aria-hidden="true">·</span>
+          <span className="font-mono text-[11px]">pipvault.com</span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-4">
+          <a
+            href="/privacy"
+            onClick={(e) => {
+              if (!onNavigateLegal || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+                return;
+              }
+              e.preventDefault();
+              onNavigateLegal('/privacy');
+            }}
+            className="hover:text-emerald-400 transition-colors"
+          >
+            Privacy Policy
+          </a>
+          <span className="opacity-35" aria-hidden="true">·</span>
+          <a
+            href="/terms"
+            onClick={(e) => {
+              if (!onNavigateLegal || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+                return;
+              }
+              e.preventDefault();
+              onNavigateLegal('/terms');
+            }}
+            className="hover:text-emerald-400 transition-colors"
+          >
+            Terms &amp; Conditions
+          </a>
+        </div>
+      </motion.footer>
     </motion.div>
   );
 };

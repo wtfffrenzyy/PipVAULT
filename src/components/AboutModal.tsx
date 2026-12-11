@@ -7,9 +7,14 @@ import { PipVaultCommunityCard } from './PipVaultCommunityCard';
 interface AboutModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onNavigateLegal?: (path: '/privacy' | '/terms') => void;
 }
 
-export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose }) => {
+export const AboutModal: React.FC<AboutModalProps> = ({
+  isOpen,
+  onClose,
+  onNavigateLegal,
+}) => {
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -84,9 +89,40 @@ export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose }) => {
               />
             </div>
 
-            {/* Locked Version Footer */}
-            <div className="relative z-[1] shrink-0 px-5 py-3 border-t border-[rgba(15,23,42,0.08)] dark:border-white/[0.08] text-center text-[11px] font-mono text-[#64748B]">
-              PipVault Pro v3.0 · Performance Journal
+            {/* Locked Version & Legal Footer */}
+            <div className="relative z-[1] shrink-0 px-5 py-3 border-t border-[rgba(15,23,42,0.08)] dark:border-white/[0.08] flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-[#64748B]">
+              <span className="font-mono">PipVault Pro v3.0 · Performance Journal</span>
+              <div className="flex items-center gap-3 font-sans">
+                <a
+                  href="/privacy"
+                  onClick={(e) => {
+                    if (!onNavigateLegal || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+                      return;
+                    }
+                    e.preventDefault();
+                    onClose();
+                    onNavigateLegal('/privacy');
+                  }}
+                  className="hover:text-emerald-500 dark:hover:text-emerald-400 transition-colors"
+                >
+                  Privacy Policy
+                </a>
+                <span className="opacity-40" aria-hidden="true">·</span>
+                <a
+                  href="/terms"
+                  onClick={(e) => {
+                    if (!onNavigateLegal || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+                      return;
+                    }
+                    e.preventDefault();
+                    onClose();
+                    onNavigateLegal('/terms');
+                  }}
+                  className="hover:text-emerald-500 dark:hover:text-emerald-400 transition-colors"
+                >
+                  Terms &amp; Conditions
+                </a>
+              </div>
             </div>
           </motion.div>
         </motion.div>

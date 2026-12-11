@@ -6,6 +6,7 @@ import { TradeDetailModal } from './components/TradeDetailModal';
 import { AuthModal } from './components/AuthModal';
 import { AboutModal } from './components/AboutModal';
 import { LoginGate } from './components/LoginGate';
+import { LegalDocumentPage, LegalPageType } from './components/LegalDocumentPage';
 import { WelcomeSplash } from './components/WelcomeSplash';
 import { ConfirmationModal } from './components/ConfirmationModal';
 import { QuickLogTradeModal } from './components/QuickLogTradeModal';
@@ -64,7 +65,22 @@ const VALID_VIEWS: ActiveView[] = [
   'settings',
 ];
 
-export default function App() {
+function getPublicLegalRoute(pathname: string): LegalPageType | null {
+  const normalized = pathname.replace(/\/+$/, '').toLowerCase();
+  if (normalized === '/privacy') return 'privacy';
+  if (normalized === '/terms') return 'terms';
+  return null;
+}
+
+interface PipVaultWorkspaceProps {
+  onNavigateLegal: (path: '/privacy' | '/terms') => void;
+  skipWelcomeSplash?: boolean;
+}
+
+function PipVaultWorkspace({
+  onNavigateLegal,
+  skipWelcomeSplash = false,
+}: PipVaultWorkspaceProps) {
   const [activeView, setActiveView] = useState<ActiveView>('overview');
   const [selectedTrade, setSelectedTrade] = useState<Trade | null>(null);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
@@ -87,8 +103,12 @@ export default function App() {
       ? 'guest'
       : initialMetadata.uid || initialMetadata.userEmail || 'authenticated'
     : null;
-  const [showWelcomeSplash, setShowWelcomeSplash] = useState<boolean>(() => Boolean(initialSessionKey));
-  const [isWelcomeHolding, setIsWelcomeHolding] = useState<boolean>(() => Boolean(initialSessionKey));
+  const [showWelcomeSplash, setShowWelcomeSplash] = useState<boolean>(
+    () => Boolean(initialSessionKey) && !skipWelcomeSplash
+  );
+  const [isWelcomeHolding, setIsWelcomeHolding] = useState<boolean>(
+    () => Boolean(initialSessionKey) && !skipWelcomeSplash
+  );
   const lastWelcomedSessionRef = useRef<string | null>(initialSessionKey);
 
   // Synchronization refs for popstate and back-button history navigation
@@ -232,6 +252,10 @@ export default function App() {
     window.history.replaceState({ view: initialView, isRoot: true }, '', `#${initialView}`);
 
     const handlePopState = (e: PopStateEvent) => {
+      if (getPublicLegalRoute(window.location.pathname)) {
+        return;
+      }
+
       // Priority 1: If any overlay / modal / drawer is open, close it on back
       if (selectedTradeRef.current) {
         setSelectedTrade(null);
@@ -895,6 +919,7 @@ export default function App() {
         onResetPassword={handleResetPassword}
         statusBanner={loginStatusBanner}
         onDismissBanner={() => repository.clearLoginStatusBanner()}
+        onNavigateLegal={onNavigateLegal}
       />
     );
   }
@@ -1292,6 +1317,7 @@ export default function App() {
                   onTriggerSync={() => repository.syncNow()}
                   onOpenAuthModal={() => setIsAuthModalOpen(true)}
                   onScheduleAccountDeletion={handleScheduleAccountDeletion}
+                  onNavigateLegal={onNavigateLegal}
                   theme={theme}
                   setTheme={setTheme}
                 />
@@ -1394,6 +1420,7 @@ export default function App() {
       <AboutModal
         isOpen={isAboutModalOpen}
         onClose={() => setIsAboutModalOpen(false)}
+        onNavigateLegal={onNavigateLegal}
       />
 
       {/* Quick-Log Trade Floating Overlay */}
@@ -1527,5 +1554,69 @@ export default function App() {
       />
       </div>
     </div>
+  );
+}
+
+const DEFAULT_DOCUMENT_TITLE = 'PipVault. — Precision Trading Journal';
+
+export default function App() {
+  const [publicLegalRoute, setPublicLegalRoute] = useState<LegalPageType | null>(() =>
+    getPublicLegalRoute(window.location.pathname)
+  );
+  const skipWelcomeOnReturnRef = useRef(false);
+
+  useEffect(() => {
+    const syncRouteFromLocation = () => {
+      setPublicLegalRoute(getPublicLegalRoute(window.location.pathname));
+    };
+
+    window.addEventListener('popstate', syncRouteFromLocation);
+    return () => window.removeEventListener('popstate', syncRouteFromLocation);
+  }, []);
+
+  useEffect(() => {
+    if (publicLegalRoute === 'privacy') {
+      document.title = 'Privacy Policy — PipVault.';
+    } else if (publicLegalRoute === 'terms') {
+      document.title = 'Terms & Conditions — PipVault.';
+    } else {
+      document.title = DEFAULT_DOCUMENT_TITLE;
+    }
+  }, [publicLegalRoute]);
+
+  const handleNavigatePath = useCallback((path: '/' | '/privacy' | '/terms') => {
+    if (path === '/') {
+      if (window.location.pathname !== '/') {
+        window.history.pushState({ publicLegalRoute: null }, '', '/');
+      }
+      setPublicLegalRoute(null);
+      return;
+    }
+
+    skipWelcomeOnReturnRef.current = true;
+    const nextRoute: LegalPageType = path === '/privacy' ? 'privacy' : 'terms';
+    if (window.location.pathname !== path) {
+      window.history.pushState({ publicLegalRoute: nextRoute }, '', path);
+    }
+    setPublicLegalRoute(nextRoute);
+  }, []);
+
+  const handleNavigateLegal = useCallback(
+    (path: '/privacy' | '/terms') => {
+      handleNavigatePath(path);
+    },
+    [handleNavigatePath]
+  );
+
+  // Public unauthenticated legal pages: render directly without login wall or redirect
+  if (publicLegalRoute) {
+    return <LegalDocumentPage page={publicLegalRoute} onNavigate={handleNavigatePath} />;
+  }
+
+  return (
+    <PipVaultWorkspace
+      onNavigateLegal={handleNavigateLegal}
+      skipWelcomeSplash={skipWelcomeOnReturnRef.current}
+    />
   );
 }

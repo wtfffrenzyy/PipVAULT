@@ -36,6 +36,7 @@ interface LoginGateProps {
   onDismissBanner?: () => void;
   theme?: 'dark' | 'light';
   onToggleTheme?: () => void;
+  onNavigateLegal?: (path: '/privacy' | '/terms') => void;
 }
 
 export const LoginGate: React.FC<LoginGateProps> = ({
@@ -47,6 +48,7 @@ export const LoginGate: React.FC<LoginGateProps> = ({
   onDismissBanner,
   theme = 'dark',
   onToggleTheme,
+  onNavigateLegal,
 }) => {
   const [accessCode, setAccessCode] = useState('');
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
@@ -672,6 +674,41 @@ export const LoginGate: React.FC<LoginGateProps> = ({
             </form>
           </div>
         </div>
+
+        {/* Subtle Legal Links Footer */}
+        <footer className="mt-5 flex items-center justify-center gap-3 text-[11px] font-medium text-[#8B989E]">
+          <a
+            href="/privacy"
+            onClick={(e) => {
+              if (!onNavigateLegal || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+                return;
+              }
+              e.preventDefault();
+              onNavigateLegal('/privacy');
+            }}
+            className={`transition-colors ${
+              isDark ? 'hover:text-emerald-400' : 'hover:text-emerald-600'
+            }`}
+          >
+            Privacy Policy
+          </a>
+          <span className="opacity-40" aria-hidden="true">·</span>
+          <a
+            href="/terms"
+            onClick={(e) => {
+              if (!onNavigateLegal || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+                return;
+              }
+              e.preventDefault();
+              onNavigateLegal('/terms');
+            }}
+            className={`transition-colors ${
+              isDark ? 'hover:text-emerald-400' : 'hover:text-emerald-600'
+            }`}
+          >
+            Terms &amp; Conditions
+          </a>
+        </footer>
       </motion.main>
     </div>
   );
