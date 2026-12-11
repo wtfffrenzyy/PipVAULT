@@ -1,7 +1,8 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { cert, getApp, getApps, initializeApp, type App } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
-import provisionedFirebaseConfig from '../firebase-applet-config.json';
 
 const DAILY_LIMIT = 10;
 const GROQ_ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions';
@@ -69,6 +70,42 @@ const FORBIDDEN_CONTEXT_KEY_RE =
   /image|screenshot|photo|avatar|base64|dataurl|blob|media|attachment|file/i;
 const IMAGE_URL_EXT_RE = /\.(png|jpe?g|webp|gif|bmp|svg|heic|avif)(\?.*)?$/i;
 
+interface FallbackFirebaseConfig {
+  projectId?: string;
+  firestoreDatabaseId?: string;
+}
+
+let cachedFallbackConfig: FallbackFirebaseConfig | null = null;
+
+function loadFallbackFirebaseConfig(): FallbackFirebaseConfig {
+  if (cachedFallbackConfig) return cachedFallbackConfig;
+  const candidatePaths = [
+    path.resolve(process.cwd(), 'firebase-applet-config.json'),
+    path.resolve(process.cwd(), '..', 'firebase-applet-config.json'),
+  ];
+  for (const filePath of candidatePaths) {
+    try {
+      if (!fs.existsSync(filePath)) continue;
+      const raw = fs.readFileSync(filePath, 'utf8');
+      const parsed = JSON.parse(raw) as FallbackFirebaseConfig;
+      if (parsed && typeof parsed === 'object') {
+        cachedFallbackConfig = {
+          projectId: typeof parsed.projectId === 'string' ? parsed.projectId.trim() : undefined,
+          firestoreDatabaseId:
+            typeof parsed.firestoreDatabaseId === 'string'
+              ? parsed.firestoreDatabaseId.trim()
+              : undefined,
+        };
+        return cachedFallbackConfig;
+      }
+    } catch {
+      // Ignore missing or unreadable fallback config cleanly
+    }
+  }
+  cachedFallbackConfig = {};
+  return cachedFallbackConfig;
+}
+
 function getAdminApp(): App {
   if (getApps().length > 0) {
     return getApp();
@@ -77,7 +114,7 @@ function getAdminApp(): App {
   const projectId =
     process.env.FIREBASE_PROJECT_ID?.trim() ||
     process.env.VITE_FIREBASE_PROJECT_ID?.trim() ||
-    provisionedFirebaseConfig.projectId;
+    loadFallbackFirebaseConfig().projectId;
 
   const clientEmail = process.env.FIREBASE_CLIENT_EMAIL?.trim();
   const rawPrivateKey = process.env.FIREBASE_PRIVATE_KEY;
@@ -89,19 +126,19 @@ function getAdminApp(): App {
         clientEmail,
         privateKey: rawPrivateKey.replace(/\\n/g, '\n'),
       }),
-      projectId,
+      ...(projectId ? { projectId } : {}),
     });
   }
 
   // Uses Application Default Credentials in GCP / Cloud Run / AI Studio preview
-  return initializeApp({ projectId });
+  return initializeApp(projectId ? { projectId } : undefined);
 }
 
 function getAdminDb(app: App): Firestore {
   const databaseId =
     process.env.FIREBASE_DATABASE_ID?.trim() ||
     process.env.VITE_FIREBASE_DATABASE_ID?.trim() ||
-    provisionedFirebaseConfig.firestoreDatabaseId;
+    loadFallbackFirebaseConfig().firestoreDatabaseId;
 
   if (databaseId && databaseId !== '(default)') {
     return getFirestore(app, databaseId);
