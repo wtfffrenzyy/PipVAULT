@@ -159,8 +159,17 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
           Authorization: `Bearer ${token}`,
         },
       });
-      if (!response.ok) return;
-      const data = (await response.json()) as { remaining?: number; limit?: number };
+      const data = (await response.json().catch(() => ({}))) as {
+        remaining?: number;
+        limit?: number;
+        error?: string;
+      };
+      if (!response.ok) {
+        if (typeof data.error === 'string' && data.error.trim()) {
+          setErrorMessage(data.error);
+        }
+        return;
+      }
       if (typeof data.remaining === 'number' && Number.isFinite(data.remaining)) {
         setRemaining(Math.max(0, data.remaining));
       }
@@ -255,7 +264,9 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
 
         if (!response.ok || !data.reply) {
           setErrorMessage(
-            data.error || 'AI Coach could not respond right now. Please try again.'
+            typeof data.error === 'string' && data.error.trim()
+              ? data.error
+              : `Request failed (HTTP ${response.status}).`
           );
           return;
         }
@@ -313,7 +324,7 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
           : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25';
 
   return (
-    <div className="py-4 sm:py-6 w-full max-w-4xl mx-auto flex flex-col min-h-[calc(100dvh-7.5rem)] gap-4">
+    <div className="pt-4 sm:pt-6 pb-28 md:pb-6 w-full max-w-4xl mx-auto flex flex-col min-h-[calc(100dvh-7.5rem)] gap-4">
       {/* Top Bar Inside AI Coach */}
       <section className={`${GLASS_SURFACE} px-4 py-3 sm:px-5 sm:py-3.5`}>
         <div className="flex flex-wrap items-center justify-between gap-3">

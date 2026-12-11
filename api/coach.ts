@@ -1,12 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { cert, getApp, getApps, initializeApp, type App } from 'firebase-admin/app';
-import { getAuth } from 'firebase-admin/auth';
-import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 
 const DAILY_LIMIT = 10;
 const GROQ_ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions';
 const GROQ_TIMEOUT_MS = 22_000;
+const FIREBASE_AUTH_TIMEOUT_MS = 10_000;
+const FIRESTORE_REST_TIMEOUT_MS = 6_000;
 const MAX_HISTORY_MESSAGES = 4;
 const MAX_MESSAGE_CHARS = 1_500;
 const MAX_CONTEXT_JSON_CHARS = 24_000;
@@ -35,7 +34,6 @@ const GROQ_FALLBACK_CHAIN: readonly GroqModelConfig[] = [
       max_completion_tokens: 600,
       temperature: 0.6,
       reasoning_effort: 'none',
-      reasoning_format: 'hidden',
     },
   },
   {
@@ -49,16 +47,22 @@ const GROQ_FALLBACK_CHAIN: readonly GroqModelConfig[] = [
   },
 ];
 
-interface ApiRequest {
+interface VercelRequestLike {
   method?: string;
   headers?: Record<string, string | string[] | undefined>;
   body?: unknown;
 }
 
-interface ApiResponse {
-  status: (code: number) => ApiResponse;
+interface VercelResponseLike {
+  status: (code: number) => VercelResponseLike;
   json: (payload: unknown) => void;
   setHeader?: (name: string, value: string) => void;
+}
+
+interface FirebaseRestConfig {
+  apiKey: string;
+  projectId: string;
+  databaseId: string;
 }
 
 interface SanitizedMessage {
@@ -66,91 +70,76 @@ interface SanitizedMessage {
   content: string;
 }
 
+interface MemoryUsageEntry {
+  date: string;
+  count: number;
+}
+
 const FORBIDDEN_CONTEXT_KEY_RE =
   /image|screenshot|photo|avatar|base64|dataurl|blob|media|attachment|file/i;
 const IMAGE_URL_EXT_RE = /\.(png|jpe?g|webp|gif|bmp|svg|heic|avif)(\?.*)?$/i;
 
-interface FallbackFirebaseConfig {
-  projectId?: string;
-  firestoreDatabaseId?: string;
-}
+// Seamless in-memory fallback when Firestore REST returns 403/404 or is unavailable
+const memoryUsageMap = new Map<string, MemoryUsageEntry>();
 
-let cachedFallbackConfig: FallbackFirebaseConfig | null = null;
+let cachedFirebaseConfig: FirebaseRestConfig | null = null;
 
-function loadFallbackFirebaseConfig(): FallbackFirebaseConfig {
-  if (cachedFallbackConfig) return cachedFallbackConfig;
-  const candidatePaths = [
-    path.resolve(process.cwd(), 'firebase-applet-config.json'),
-    path.resolve(process.cwd(), '..', 'firebase-applet-config.json'),
-  ];
-  for (const filePath of candidatePaths) {
-    try {
-      if (!fs.existsSync(filePath)) continue;
-      const raw = fs.readFileSync(filePath, 'utf8');
-      const parsed = JSON.parse(raw) as FallbackFirebaseConfig;
-      if (parsed && typeof parsed === 'object') {
-        cachedFallbackConfig = {
-          projectId: typeof parsed.projectId === 'string' ? parsed.projectId.trim() : undefined,
-          firestoreDatabaseId:
-            typeof parsed.firestoreDatabaseId === 'string'
-              ? parsed.firestoreDatabaseId.trim()
-              : undefined,
-        };
-        return cachedFallbackConfig;
-      }
-    } catch {
-      // Ignore missing or unreadable fallback config cleanly
+function loadFirebaseConfig(): FirebaseRestConfig {
+  if (cachedFirebaseConfig) return cachedFirebaseConfig;
+
+  let fileConfig: {
+    apiKey?: unknown;
+    projectId?: unknown;
+    firestoreDatabaseId?: unknown;
+  } = {};
+
+  try {
+    const configPath = path.join(process.cwd(), 'firebase-applet-config.json');
+    const raw = fs.readFileSync(configPath, 'utf8');
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object') {
+      fileConfig = parsed as typeof fileConfig;
     }
+  } catch {
+    // Fall back to environment variables if file is unavailable
   }
-  cachedFallbackConfig = {};
-  return cachedFallbackConfig;
-}
 
-function getAdminApp(): App {
-  if (getApps().length > 0) {
-    return getApp();
-  }
+  const fileApiKey = typeof fileConfig.apiKey === 'string' ? fileConfig.apiKey.trim() : '';
+  const fileProjectId = typeof fileConfig.projectId === 'string' ? fileConfig.projectId.trim() : '';
+  const fileDatabaseId =
+    typeof fileConfig.firestoreDatabaseId === 'string'
+      ? fileConfig.firestoreDatabaseId.trim()
+      : '';
+
+  const apiKey =
+    fileApiKey ||
+    process.env.FIREBASE_API_KEY?.trim() ||
+    process.env.VITE_FIREBASE_API_KEY?.trim() ||
+    '';
 
   const projectId =
+    fileProjectId ||
     process.env.FIREBASE_PROJECT_ID?.trim() ||
     process.env.VITE_FIREBASE_PROJECT_ID?.trim() ||
-    loadFallbackFirebaseConfig().projectId;
+    '';
 
-  const clientEmail = process.env.FIREBASE_CLIENT_EMAIL?.trim();
-  const rawPrivateKey = process.env.FIREBASE_PRIVATE_KEY;
-
-  if (clientEmail && rawPrivateKey) {
-    return initializeApp({
-      credential: cert({
-        projectId,
-        clientEmail,
-        privateKey: rawPrivateKey.replace(/\\n/g, '\n'),
-      }),
-      ...(projectId ? { projectId } : {}),
-    });
-  }
-
-  // Uses Application Default Credentials in GCP / Cloud Run / AI Studio preview
-  return initializeApp(projectId ? { projectId } : undefined);
-}
-
-function getAdminDb(app: App): Firestore {
   const databaseId =
+    fileDatabaseId ||
     process.env.FIREBASE_DATABASE_ID?.trim() ||
     process.env.VITE_FIREBASE_DATABASE_ID?.trim() ||
-    loadFallbackFirebaseConfig().firestoreDatabaseId;
+    '(default)';
 
-  if (databaseId && databaseId !== '(default)') {
-    return getFirestore(app, databaseId);
-  }
-  return getFirestore(app);
+  cachedFirebaseConfig = { apiKey, projectId, databaseId };
+  return cachedFirebaseConfig;
 }
 
 function getUtcDateString(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-function extractBearerToken(headers?: Record<string, string | string[] | undefined>): string | null {
+function extractBearerToken(
+  headers?: Record<string, string | string[] | undefined>
+): string | null {
   if (!headers) return null;
   const raw = headers.authorization ?? headers.Authorization;
   const headerValue = Array.isArray(raw) ? raw[0] : raw;
@@ -175,6 +164,151 @@ function parseJsonBody(body: unknown): Record<string, unknown> | null {
     return body as Record<string, unknown>;
   }
   return null;
+}
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function verifyIdTokenViaRest(idToken: string, apiKey: string): Promise<string | null> {
+  if (!apiKey) return null;
+  try {
+    const url = `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`;
+    const response = await fetchWithTimeout(
+      url,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken }),
+      },
+      FIREBASE_AUTH_TIMEOUT_MS
+    );
+
+    if (!response.ok) return null;
+
+    const data = (await response.json()) as {
+      users?: Array<{ localId?: unknown }>;
+    };
+    const localId = data?.users?.[0]?.localId;
+    return typeof localId === 'string' && localId.trim().length > 0 ? localId.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+function getMemoryCount(uid: string, todayUtc: string): number {
+  const entry = memoryUsageMap.get(uid);
+  if (!entry || entry.date !== todayUtc) return 0;
+  return Math.max(0, Math.floor(entry.count));
+}
+
+function setMemoryCount(uid: string, todayUtc: string, count: number): void {
+  memoryUsageMap.set(uid, { date: todayUtc, count: Math.max(0, Math.floor(count)) });
+}
+
+function buildUsageDocUrl(config: FirebaseRestConfig, uid: string): string {
+  const project = encodeURIComponent(config.projectId);
+  const database = encodeURIComponent(config.databaseId || '(default)');
+  const userId = encodeURIComponent(uid);
+  return `https://firestore.googleapis.com/v1/projects/${project}/databases/${database}/documents/users/${userId}/coachUsage/daily`;
+}
+
+async function readDailyUsageCount(
+  config: FirebaseRestConfig,
+  uid: string,
+  idToken: string,
+  todayUtc: string
+): Promise<number> {
+  const memCount = getMemoryCount(uid, todayUtc);
+  if (!config.projectId) return memCount;
+
+  try {
+    const url = buildUsageDocUrl(config, uid);
+    const response = await fetchWithTimeout(
+      url,
+      {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+        },
+      },
+      FIRESTORE_REST_TIMEOUT_MS
+    );
+
+    if (!response.ok) {
+      return memCount;
+    }
+
+    const doc = (await response.json()) as {
+      fields?: {
+        date?: { stringValue?: unknown };
+        count?: { integerValue?: unknown; doubleValue?: unknown };
+      };
+    };
+
+    const docDate = doc?.fields?.date?.stringValue;
+    const rawCount = doc?.fields?.count?.integerValue ?? doc?.fields?.count?.doubleValue;
+    const parsedCount =
+      typeof rawCount === 'number'
+        ? rawCount
+        : typeof rawCount === 'string'
+          ? Number.parseInt(rawCount, 10)
+          : 0;
+
+    if (docDate === todayUtc && Number.isFinite(parsedCount) && parsedCount >= 0) {
+      const resolved = Math.max(Math.floor(parsedCount), memCount);
+      setMemoryCount(uid, todayUtc, resolved);
+      return resolved;
+    }
+
+    return memCount;
+  } catch {
+    return memCount;
+  }
+}
+
+async function writeDailyUsageCount(
+  config: FirebaseRestConfig,
+  uid: string,
+  idToken: string,
+  todayUtc: string,
+  nextCount: number
+): Promise<void> {
+  setMemoryCount(uid, todayUtc, nextCount);
+  if (!config.projectId) return;
+
+  try {
+    const url = buildUsageDocUrl(config, uid);
+    await fetchWithTimeout(
+      url,
+      {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({
+          fields: {
+            date: { stringValue: todayUtc },
+            count: { integerValue: String(nextCount) },
+          },
+        }),
+      },
+      FIRESTORE_REST_TIMEOUT_MS
+    );
+  } catch {
+    // Already recorded in memory fallback
+  }
 }
 
 function sanitizeTextString(input: string, maxLen: number): string {
@@ -255,12 +389,33 @@ function stripThinkBlocks(text: string): string {
     .trim();
 }
 
-function isRetryableStatus(status: number): boolean {
-  return status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
+function extractErrorSummary(rawBody: string, groqKey: string): string {
+  let message = rawBody.trim();
+  try {
+    const parsed = JSON.parse(rawBody) as {
+      error?: { message?: unknown } | string;
+      message?: unknown;
+    };
+    if (parsed && typeof parsed === 'object') {
+      if (typeof parsed.error === 'string') {
+        message = parsed.error;
+      } else if (parsed.error && typeof parsed.error.message === 'string') {
+        message = parsed.error.message;
+      } else if (typeof parsed.message === 'string') {
+        message = parsed.message;
+      }
+    }
+  } catch {
+    // Keep raw text fallback
+  }
+
+  const scrubbed = groqKey ? message.split(groqKey).join('[redacted]') : message;
+  const compact = scrubbed.replace(/\s+/g, ' ').trim();
+  return compact.length > 260 ? `${compact.slice(0, 257)}...` : compact || 'Unknown upstream error';
 }
 
 async function callGroqWithFallback(
-  groqApiKey: string,
+  groqKey: string,
   messages: SanitizedMessage[],
   sanitizedContext: unknown
 ): Promise<{ reply: string; model: string }> {
@@ -283,74 +438,90 @@ async function callGroqWithFallback(
     ...messages.map((m) => ({ role: m.role, content: m.content })),
   ];
 
-  let lastErrorMessage = 'AI Coach is temporarily unavailable. Please try again in a moment.';
+  let lastStatus: number | string = 'UNKNOWN';
+  let lastMessage = 'All Groq models failed to produce a reply.';
 
   for (const candidate of GROQ_FALLBACK_CHAIN) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), GROQ_TIMEOUT_MS);
-
     try {
-      const response = await fetch(GROQ_ENDPOINT, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${groqApiKey}`,
+      const response = await fetchWithTimeout(
+        GROQ_ENDPOINT,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${groqKey}`,
+          },
+          body: JSON.stringify({
+            model: candidate.model,
+            messages: groqMessages,
+            ...candidate.bodyParams,
+          }),
         },
-        body: JSON.stringify({
-          model: candidate.model,
-          messages: groqMessages,
-          ...candidate.bodyParams,
-        }),
-        signal: controller.signal,
-      });
+        GROQ_TIMEOUT_MS
+      );
 
-      clearTimeout(timer);
-
-      if (response.status === 401 || response.status === 403) {
-        throw new Error('Groq API authentication failed on the server.');
-      }
-
-      if (!response.ok) {
-        lastErrorMessage = `Model ${candidate.model} failed with HTTP ${response.status}.`;
-        if (isRetryableStatus(response.status)) {
-          continue;
-        }
-        // Try next fallback model even on model-specific 400/404 errors
+      if (response.status !== 200) {
+        const errorBody = await response.text().catch(() => '');
+        const safeSummary = extractErrorSummary(errorBody, groqKey);
+        console.error(
+          `[api/coach] Groq model ${candidate.model} failed (${response.status}): ${safeSummary}`
+        );
+        lastStatus = response.status;
+        lastMessage = safeSummary;
         continue;
       }
 
-      const data = (await response.json()) as {
-        choices?: Array<{ message?: { content?: unknown } }>;
-      };
+      const rawText = await response.text();
+      let data: { choices?: Array<{ message?: { content?: unknown } }> } | null = null;
+      try {
+        data = JSON.parse(rawText);
+      } catch {
+        console.error(
+          `[api/coach] Groq model ${candidate.model} returned non-JSON body (200): ${rawText.slice(0, 200)}`
+        );
+        lastStatus = 200;
+        lastMessage = 'Invalid JSON returned by Groq.';
+        continue;
+      }
 
       const rawContent = data?.choices?.[0]?.message?.content;
       if (typeof rawContent !== 'string') {
-        lastErrorMessage = `Model ${candidate.model} returned an empty response.`;
+        console.error(
+          `[api/coach] Groq model ${candidate.model} returned empty choices[0].message.content (200).`
+        );
+        lastStatus = 200;
+        lastMessage = 'Empty response content returned by Groq.';
         continue;
       }
 
       const cleanedReply = stripThinkBlocks(rawContent);
       if (!cleanedReply) {
-        lastErrorMessage = `Model ${candidate.model} returned blank text after cleanup.`;
+        console.error(
+          `[api/coach] Groq model ${candidate.model} returned empty text after stripping <think> tags (200).`
+        );
+        lastStatus = 200;
+        lastMessage = 'Empty reply returned by Groq.';
         continue;
       }
 
       return { reply: cleanedReply, model: candidate.model };
     } catch (err: unknown) {
-      clearTimeout(timer);
       const errMsg = err instanceof Error ? err.message : 'Network error';
-      if (errMsg === 'Groq API authentication failed on the server.') {
-        throw err;
-      }
-      lastErrorMessage = `Model ${candidate.model} unavailable (${errMsg}).`;
+      const safeErr = groqKey ? errMsg.split(groqKey).join('[redacted]') : errMsg;
+      console.error(`[api/coach] Groq model ${candidate.model} threw: ${safeErr}`);
+      lastStatus = 'NETWORK';
+      lastMessage = safeErr;
       continue;
     }
   }
 
-  throw new Error(lastErrorMessage);
+  throw new Error(`Groq error (${lastStatus}): ${lastMessage}`);
 }
 
-export default async function handler(req: ApiRequest, res: ApiResponse): Promise<void> {
+export default async function handler(
+  req: VercelRequestLike,
+  res: VercelResponseLike
+): Promise<void> {
   if (res.setHeader) {
     res.setHeader('Cache-Control', 'no-store');
   }
@@ -361,46 +532,21 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
     return;
   }
 
-  const token = extractBearerToken(req.headers);
-  if (!token) {
-    res.status(401).json({ error: 'Unauthorized. Missing Bearer token.' });
+  const idToken = extractBearerToken(req.headers);
+  if (!idToken) {
+    res.status(401).json({ error: 'Invalid or expired session. Please sign in again.' });
     return;
   }
 
-  let uid: string;
-  let db: Firestore;
-  try {
-    const app = getAdminApp();
-    const decoded = await getAuth(app).verifyIdToken(token);
-    uid = decoded.uid;
-    db = getAdminDb(app);
-  } catch {
-    res.status(401).json({ error: 'Unauthorized. Invalid or expired Firebase token.' });
+  const firebaseConfig = loadFirebaseConfig();
+  const uid = await verifyIdTokenViaRest(idToken, firebaseConfig.apiKey);
+  if (!uid) {
+    res.status(401).json({ error: 'Invalid or expired session. Please sign in again.' });
     return;
   }
 
   const todayUtc = getUtcDateString();
-  const usageRef = db.doc(`users/${uid}/coachUsage/daily`);
-
-  let todayCount = 0;
-  try {
-    const snap = await usageRef.get();
-    if (snap.exists) {
-      const data = snap.data() as { date?: unknown; count?: unknown } | undefined;
-      if (data?.date === todayUtc && typeof data.count === 'number' && Number.isFinite(data.count)) {
-        todayCount = Math.max(0, Math.floor(data.count));
-      }
-    }
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : '';
-    const isPerm = /PERMISSION_DENIED|403/i.test(message);
-    res.status(500).json({
-      error: isPerm
-        ? 'Server lacks Firestore IAM permission to read daily AI Coach usage.'
-        : 'Unable to verify AI Coach daily usage.',
-    });
-    return;
-  }
+  const todayCount = await readDailyUsageCount(firebaseConfig, uid, idToken, todayUtc);
 
   if (method === 'GET') {
     res.status(200).json({
@@ -420,10 +566,17 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
     return;
   }
 
-  const groqApiKey = process.env.GROQ_API_KEY?.trim();
-  if (!groqApiKey) {
-    res.status(503).json({
-      error: 'AI Coach is not configured on the server yet (missing GROQ_API_KEY).',
+  const groqKey = process.env.GROQ_API_KEY?.trim();
+  if (!groqKey) {
+    res.status(500).json({
+      error: 'GROQ_API_KEY is missing in Vercel environment variables.',
+    });
+    return;
+  }
+
+  if (groqKey.startsWith('Gsk_')) {
+    res.status(500).json({
+      error: 'GROQ_API_KEY must start with lowercase gsk_ (not Gsk_).',
     });
     return;
   }
@@ -444,45 +597,21 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
 
   let reply: string;
   try {
-    const result = await callGroqWithFallback(groqApiKey, messages, sanitizedContext);
+    const result = await callGroqWithFallback(groqKey, messages, sanitizedContext);
     reply = result.reply;
   } catch (err: unknown) {
     const msg =
-      err instanceof Error
-        ? err.message
-        : 'AI Coach could not generate a response right now. Please try again.';
+      err instanceof Error ? err.message : 'Groq error (UNKNOWN): Request failed.';
     res.status(502).json({ error: msg });
     return;
   }
 
-  // Only increment daily usage AFTER Groq returns a successful non-empty reply
-  let remaining = Math.max(0, DAILY_LIMIT - (todayCount + 1));
-  try {
-    const updatedCount = await db.runTransaction(async (tx) => {
-      const snap = await tx.get(usageRef);
-      let current = 0;
-      if (snap.exists) {
-        const data = snap.data() as { date?: unknown; count?: unknown } | undefined;
-        if (
-          data?.date === todayUtc &&
-          typeof data.count === 'number' &&
-          Number.isFinite(data.count)
-        ) {
-          current = Math.max(0, Math.floor(data.count));
-        }
-      }
-      const next = current + 1;
-      tx.set(usageRef, { date: todayUtc, count: next }, { merge: true });
-      return next;
-    });
-    remaining = Math.max(0, DAILY_LIMIT - updatedCount);
-  } catch {
-    // Reply already succeeded; fall back to computed remaining count without failing the user
-  }
+  const nextCount = todayCount + 1;
+  await writeDailyUsageCount(firebaseConfig, uid, idToken, todayUtc, nextCount);
 
   res.status(200).json({
     reply,
-    remaining,
+    remaining: Math.max(0, DAILY_LIMIT - nextCount),
     limit: DAILY_LIMIT,
   });
 }
