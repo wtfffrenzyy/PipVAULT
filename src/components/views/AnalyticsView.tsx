@@ -388,15 +388,13 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                 >
                   <CountUpText
                     value={metrics.totalPnL}
-                    duration={1150}
+                    tier="hero"
                     decimals={2}
                     replayKey={countReplayKey}
-                    delay={70}
-                    maxBlurPx={2.2}
                     format={(v) =>
-                      metrics.totalPnL >= 0
-                        ? `+$${formatUsd2(Math.abs(v))}`
-                        : `-$${formatUsd2(Math.abs(v))}`
+                      v < 0
+                        ? `-$${formatUsd2(Math.abs(v))}`
+                        : `+$${formatUsd2(Math.abs(v))}`
                     }
                   />
                 </div>
@@ -407,12 +405,9 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                 <div className="relative z-10 text-lg sm:text-2xl font-bold font-mono tabular-nums text-emerald-400 mt-1.5 truncate">
                   <CountUpText
                     value={metrics.winRate}
-                    duration={1050}
                     decimals={1}
                     replayKey={countReplayKey}
-                    delay={90}
-                    maxBlurPx={1.9}
-                    format={(v) => `${v}%`}
+                    format={(v) => `${v.toFixed(1)}%`}
                   />
                 </div>
               </SpotlightCard>
@@ -422,11 +417,8 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                 <div className="relative z-10 text-lg sm:text-2xl font-bold font-mono tabular-nums text-[#F8FAFC] mt-1.5 truncate">
                   <CountUpText
                     value={metrics.profitFactor}
-                    duration={1050}
                     decimals={2}
                     replayKey={countReplayKey}
-                    delay={100}
-                    maxBlurPx={1.9}
                   />
                 </div>
               </SpotlightCard>
@@ -440,12 +432,13 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                 >
                   <CountUpText
                     value={metrics.avgR}
-                    duration={1050}
                     decimals={2}
                     replayKey={countReplayKey}
-                    delay={110}
-                    maxBlurPx={1.9}
-                    format={(v) => `${metrics.avgR >= 0 ? '+' : ''}${v}R`}
+                    format={(v) =>
+                      v < 0
+                        ? `-${Math.abs(v).toFixed(2)}R`
+                        : `${v > 0 ? '+' : metrics.avgR >= 0 ? '+' : ''}${Math.abs(v).toFixed(2)}R`
+                    }
                   />
                 </div>
               </SpotlightCard>

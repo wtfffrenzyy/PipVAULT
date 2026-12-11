@@ -239,8 +239,8 @@ export const LegalDocumentPage: React.FC<LegalDocumentPageProps> = ({
 
           <p className="mt-4 max-w-[66ch] text-sm sm:text-[15px] leading-relaxed text-[#94A3B8]">
             {isPrivacy
-              ? 'How PipVault (pipvault.com) collects, stores, safeguards, and deletes the account details and trading journal records you entrust to our platform.'
-              : 'The rules, responsibilities, intellectual property terms, and financial disclaimers governing access to and use of PipVault (pipvault.com).'}
+              ? 'How PipVault collects, stores, safeguards, and deletes the account details and trading journal records you entrust to our platform.'
+              : 'The rules, responsibilities, intellectual property terms, and financial disclaimers governing access to and use of PipVault.'}
           </p>
 
           {/* Mobile Document Switcher */}
@@ -369,20 +369,20 @@ export const LegalDocumentPage: React.FC<LegalDocumentPageProps> = ({
               <dl className="space-y-1.5 pt-1 text-xs">
                 <div className="flex items-center justify-between gap-2">
                   <dt className="text-[#64748B]">Service</dt>
-                  <dd className="font-mono text-[#E2E8F0]">pipvault.com</dd>
+                  <dd className="font-mono text-[#E2E8F0]">PipVault</dd>
                 </div>
                 <div className="flex items-center justify-between gap-2">
                   <dt className="text-[#64748B]">Effective</dt>
                   <dd className="font-mono text-[#E2E8F0]">Dec 11, 2026</dd>
                 </div>
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-col gap-0.5 pt-1">
                   <dt className="text-[#64748B]">Support</dt>
                   <dd>
                     <a
-                      href="mailto:support@pipvault.com"
-                      className="font-mono text-emerald-400 hover:text-emerald-300 transition-colors"
+                      href="mailto:pipvaultreal@gmail.com"
+                      className="font-mono text-[11px] text-emerald-400 hover:text-emerald-300 transition-colors break-all"
                     >
-                      support@pipvault.com
+                      pipvaultreal@gmail.com
                     </a>
                   </dd>
                 </div>
@@ -410,8 +410,6 @@ export const LegalDocumentPage: React.FC<LegalDocumentPageProps> = ({
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="font-semibold text-[#E2E8F0]">PipVault</span>
             <span className="text-white/20" aria-hidden="true">·</span>
-            <span className="font-mono text-[11px]">pipvault.com</span>
-            <span className="text-white/20" aria-hidden="true">·</span>
             <span>Effective {EFFECTIVE_DATE}</span>
           </div>
 
@@ -435,10 +433,10 @@ export const LegalDocumentPage: React.FC<LegalDocumentPageProps> = ({
               Terms &amp; Conditions
             </a>
             <a
-              href="mailto:support@pipvault.com"
+              href="mailto:pipvaultreal@gmail.com"
               className="hover:text-emerald-400 transition-colors font-mono text-[11px]"
             >
-              support@pipvault.com
+              pipvaultreal@gmail.com
             </a>
           </div>
         </footer>
@@ -462,7 +460,7 @@ const PrivacyPolicyContent: React.FC = () => {
         </div>
 
         <p>
-          PipVault (<span className="font-mono text-xs text-[#E2E8F0]">pipvault.com</span>) collects only the information necessary to provide a secure, multi-device trading journal and performance analytics workspace. Depending on how you use PipVault, we collect the following categories of information:
+          PipVault collects only the information necessary to provide a secure, multi-device trading journal and performance analytics workspace. Depending on how you use PipVault, we collect the following categories of information:
         </p>
 
         <div className="space-y-3 pt-1">
@@ -555,7 +553,7 @@ const PrivacyPolicyContent: React.FC = () => {
             <strong className="text-white font-semibold">Google Firebase:</strong> Provides secure user authentication (Google OAuth and Email/Password) and Cloud Firestore database storage governed by strict per-user access control rules.
           </li>
           <li>
-            <strong className="text-white font-semibold">Vercel:</strong> Provides global web hosting and HTTPS edge delivery for the PipVault application at <span className="font-mono text-xs text-[#E2E8F0]">pipvault.com</span>.
+            <strong className="text-white font-semibold">Vercel:</strong> Provides global web hosting and HTTPS edge delivery for the PipVault web application.
           </li>
         </ul>
 
@@ -617,11 +615,11 @@ const PrivacyPolicyContent: React.FC = () => {
             </p>
           </div>
           <a
-            href="mailto:support@pipvault.com"
+            href="mailto:pipvaultreal@gmail.com"
             className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.11] border border-white/[0.10] text-xs font-mono font-medium text-emerald-400 transition-colors whitespace-nowrap shrink-0"
           >
             <Mail className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>support@pipvault.com</span>
+            <span>pipvaultreal@gmail.com</span>
           </a>
         </div>
       </section>
@@ -648,8 +646,7 @@ const TermsConditionsContent: React.FC<TermsConditionsContentProps> = ({ onNavig
         </div>
 
         <p>
-          These Terms &amp; Conditions (&ldquo;Terms&rdquo;) govern your access to and use of the PipVault web application and website located at{' '}
-          <span className="font-mono text-xs text-[#E2E8F0]">pipvault.com</span> (collectively, the &ldquo;Service&rdquo;). By accessing, creating an account on, or using PipVault, you confirm that you are legally capable of entering into a binding agreement and that you agree to comply with these Terms and our{' '}
+          These Terms &amp; Conditions (&ldquo;Terms&rdquo;) govern your access to and use of the PipVault web application and website (collectively, the &ldquo;Service&rdquo;). By accessing, creating an account on, or using PipVault, you confirm that you are legally capable of entering into a binding agreement and that you agree to comply with these Terms and our{' '}
           <a
             href="/privacy"
             onClick={(e) => handleSpaLinkClick(e, '/privacy', onNavigate)}
@@ -803,11 +800,11 @@ const TermsConditionsContent: React.FC<TermsConditionsContentProps> = ({ onNavig
             </p>
           </div>
           <a
-            href="mailto:support@pipvault.com"
+            href="mailto:pipvaultreal@gmail.com"
             className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.11] border border-white/[0.10] text-xs font-mono font-medium text-emerald-400 transition-colors whitespace-nowrap shrink-0"
           >
             <Mail className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>support@pipvault.com</span>
+            <span>pipvaultreal@gmail.com</span>
           </a>
         </div>
       </section>

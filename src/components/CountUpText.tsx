@@ -1,8 +1,9 @@
-import React from 'react';
-import { useCountUp } from '../utils/useCountUp';
+import React, { useRef, useCallback } from 'react';
+import { useDirectCountUp, CountUpTier } from '../utils/useCountUp';
 
 export interface CountUpTextProps {
   value: number;
+  tier?: CountUpTier;
   duration?: number;
   decimals?: number;
   prefix?: string;
@@ -11,19 +12,18 @@ export interface CountUpTextProps {
   startFromZero?: boolean;
   replayKey?: string | number;
   delay?: number;
-  motionBlur?: boolean;
-  maxBlurPx?: number;
   format?: (animatedValue: number) => string;
 }
 
 /**
- * Isolated memoized leaf component for smooth 60fps count-up animations without
- * per-frame CSS filter blur repaints inside frosted-glass cards.
+ * Isolated memoized leaf component rendering a single crisp span at opacity 1
+ * with tabular-nums and two-tier liquid deceleration (zero blur, zero ghost layers).
  */
 export const CountUpText: React.FC<CountUpTextProps> = React.memo(
   ({
     value,
-    duration = 420,
+    tier = 'secondary',
+    duration,
     decimals = 2,
     prefix = '',
     suffix = '',
@@ -33,24 +33,35 @@ export const CountUpText: React.FC<CountUpTextProps> = React.memo(
     delay = 0,
     format,
   }) => {
-    const animatedValue = useCountUp(
-      value,
+    const spanRef = useRef<HTMLSpanElement>(null);
+
+    const formatNumber = useCallback(
+      (animatedValue: number) => {
+        if (format) return format(animatedValue);
+        return `${prefix}${animatedValue.toLocaleString('en-US', {
+          minimumFractionDigits: decimals,
+          maximumFractionDigits: decimals,
+        })}${suffix}`;
+      },
+      [format, prefix, decimals, suffix]
+    );
+
+    const renderedText = useDirectCountUp(spanRef, {
+      target: value,
+      tier,
       duration,
       decimals,
       startFromZero,
       replayKey,
-      delay
-    );
-
-    const renderedText = format
-      ? format(animatedValue)
-      : `${prefix}${Number(animatedValue).toLocaleString('en-US', {
-          minimumFractionDigits: decimals,
-          maximumFractionDigits: decimals,
-        })}${suffix}`;
+      delay,
+      format: formatNumber,
+    });
 
     return (
-      <span className={`inline-block align-baseline tabular-nums ${className}`}>
+      <span
+        ref={spanRef}
+        className={`inline-block align-baseline tabular-nums whitespace-nowrap ${className}`}
+      >
         {renderedText}
       </span>
     );

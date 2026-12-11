@@ -1,68 +1,308 @@
 import { useEffect, useState, useRef } from 'react';
+import type { RefObject } from 'react';
+
+export type CountUpTier = 'hero' | 'secondary';
+
+/** Two-tier count-up durations from 0 to target (ms). */
+export const HERO_COUNT_UP_DURATION_MS = 4200;
+export const SECONDARY_COUNT_UP_DURATION_MS = 1800;
+
+/** Two-tier transition durations between two non-zero values (ms). */
+export const HERO_TRANSITION_DURATION_MS = 1600;
+export const SECONDARY_TRANSITION_DURATION_MS = 1000;
 
 /**
- * Smooth count-up animation hook for numeric values (balance, win rate, P&L).
- * Starts from 0 on initial mount so numbers smoothly animate to their current
- * value whenever a page opens, and smoothly interpolates on subsequent updates.
+ * Liquid ease-out curve: fast initial sweep (~47% by t = 0.13) followed by a
+ * long, silky single-digit deceleration tail into the final target value.
+ */
+export function easeLiquid(t: number): number {
+  const clamped = Math.min(Math.max(t, 0), 1);
+  return 1 - Math.pow(1 - clamped, 4.5);
+}
+
+/** Round cleanly to fixed decimal places and eliminate negative zero or float noise. */
+export function normalizeCountValue(value: number, decimals: number): number {
+  if (!Number.isFinite(value)) return 0;
+  const clampedDecimals = Math.max(0, Math.min(decimals, 10));
+  if (clampedDecimals === 0) {
+    const roundedInt = Math.round(value);
+    return Object.is(roundedInt, -0) ? 0 : roundedInt;
+  }
+  const factor = Math.pow(10, clampedDecimals);
+  const rounded = Math.round((value + Number.EPSILON) * factor) / factor;
+  if (Object.is(rounded, -0) || Math.abs(rounded) === 0) return 0;
+  return rounded;
+}
+
+/** Resolve two-tier duration based on tier and whether transition is non-zero -> non-zero. */
+export function resolveCountUpDuration(
+  start: number,
+  target: number,
+  tier: CountUpTier = 'secondary',
+  customDurationMs?: number
+): number {
+  if (
+    typeof customDurationMs === 'number' &&
+    Number.isFinite(customDurationMs) &&
+    customDurationMs > 0
+  ) {
+    return customDurationMs;
+  }
+
+  const isNonZeroTransition = start !== 0 && target !== 0;
+  if (tier === 'hero') {
+    return isNonZeroTransition
+      ? HERO_TRANSITION_DURATION_MS
+      : HERO_COUNT_UP_DURATION_MS;
+  }
+  return isNonZeroTransition
+    ? SECONDARY_TRANSITION_DURATION_MS
+    : SECONDARY_COUNT_UP_DURATION_MS;
+}
+
+export function prefersReducedMotionNow(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+  );
+}
+
+export interface DirectCountUpOptions {
+  target: number;
+  tier?: CountUpTier;
+  duration?: number;
+  decimals?: number;
+  startFromZero?: boolean;
+  replayKey?: string | number;
+  delay?: number;
+  format: (value: number, target: number) => string;
+}
+
+/**
+ * Pure, crisp DOM-direct count-up driver for isolated single-span leaf counters.
+ * Writes directly to `spanRef.current.textContent` inside a `requestAnimationFrame`
+ * loop driven by `performance.now()` with zero blur filters, zero ghost layers,
+ * and zero per-frame React re-renders.
+ */
+export function useDirectCountUp(
+  spanRef: RefObject<HTMLElement | null>,
+  {
+    target,
+    tier = 'secondary',
+    duration,
+    decimals = 2,
+    startFromZero = true,
+    replayKey,
+    delay = 0,
+    format,
+  }: DirectCountUpOptions
+): string {
+  const safeTarget = Number.isFinite(target) ? target : 0;
+  const normalizedTarget = normalizeCountValue(safeTarget, decimals);
+  const reducedOnInit = prefersReducedMotionNow();
+  const initialNumeric = startFromZero && !reducedOnInit ? 0 : safeTarget;
+
+  const currentValueRef = useRef<number>(initialNumeric);
+  const hasMountedRef = useRef<boolean>(false);
+  const prevReplayKeyRef = useRef<string | number | undefined>(replayKey);
+  const formatRef = useRef(format);
+  formatRef.current = format;
+
+  const initialText = format(
+    normalizeCountValue(initialNumeric, decimals),
+    safeTarget
+  );
+  const renderedTextRef = useRef<string>(initialText);
+
+  useEffect(() => {
+    const el = spanRef.current;
+    const writeText = (nextText: string) => {
+      renderedTextRef.current = nextText;
+      if (el && el.textContent !== nextText) {
+        el.textContent = nextText;
+      }
+    };
+
+    const reducedMotion = prefersReducedMotionNow();
+    const isInitialMount = !hasMountedRef.current;
+    hasMountedRef.current = true;
+
+    const replayChanged = replayKey !== prevReplayKeyRef.current;
+    prevReplayKeyRef.current = replayKey;
+
+    if (reducedMotion) {
+      currentValueRef.current = safeTarget;
+      writeText(formatRef.current(normalizedTarget, safeTarget));
+      return;
+    }
+
+    const prevValue = currentValueRef.current;
+    const canSmoothlyTransition =
+      !isInitialMount &&
+      prevValue !== 0 &&
+      safeTarget !== 0 &&
+      prevValue !== safeTarget;
+
+    const start = isInitialMount
+      ? startFromZero
+        ? 0
+        : safeTarget
+      : canSmoothlyTransition
+      ? prevValue
+      : replayChanged && startFromZero
+      ? 0
+      : prevValue;
+
+    if (start === safeTarget) {
+      currentValueRef.current = safeTarget;
+      writeText(formatRef.current(normalizedTarget, safeTarget));
+      return;
+    }
+
+    if (start === 0) {
+      currentValueRef.current = 0;
+      writeText(formatRef.current(0, safeTarget));
+    }
+
+    const effectiveDuration = resolveCountUpDuration(
+      start,
+      safeTarget,
+      tier,
+      duration
+    );
+    let animationFrameId: number | null = null;
+    let timeoutId: number | null = null;
+
+    const beginAnimation = () => {
+      const startTime = performance.now();
+
+      const tick = (now: number) => {
+        const rawProgress = (now - startTime) / effectiveDuration;
+        const progress = Math.min(Math.max(rawProgress, 0), 1);
+
+        if (progress < 1) {
+          const eased = easeLiquid(progress);
+          const current = start + (safeTarget - start) * eased;
+          currentValueRef.current = current;
+
+          const normalized = normalizeCountValue(current, decimals);
+          writeText(formatRef.current(normalized, safeTarget));
+          animationFrameId = requestAnimationFrame(tick);
+        } else {
+          // Snap cleanly to the exact target string on the final frame
+          currentValueRef.current = safeTarget;
+          writeText(formatRef.current(normalizedTarget, safeTarget));
+          animationFrameId = null;
+        }
+      };
+
+      animationFrameId = requestAnimationFrame(tick);
+    };
+
+    const effectiveDelay = start === 0 && delay > 0 ? delay : 0;
+    if (effectiveDelay > 0) {
+      timeoutId = window.setTimeout(beginAnimation, effectiveDelay);
+    } else {
+      beginAnimation();
+    }
+
+    return () => {
+      if (timeoutId !== null) window.clearTimeout(timeoutId);
+      if (animationFrameId !== null) cancelAnimationFrame(animationFrameId);
+    };
+  }, [
+    spanRef,
+    safeTarget,
+    normalizedTarget,
+    tier,
+    duration,
+    decimals,
+    startFromZero,
+    replayKey,
+    delay,
+  ]);
+
+  return renderedTextRef.current;
+}
+
+/**
+ * Crisp liquid ease-out count-up hook for numeric values.
  */
 export function useCountUp(
   target: number,
-  duration: number = 1200,
+  duration?: number,
   decimals: number = 2,
   startFromZero: boolean = true,
   replayKey?: string | number,
-  delay: number = 70,
-  onFrame?: (progress: number, isAnimating: boolean) => void
+  delay: number = 0,
+  onFrame?: (progress: number, isAnimating: boolean) => void,
+  tier: CountUpTier = 'secondary'
 ): number {
-  const prefersReducedMotion =
-    typeof window !== 'undefined' &&
-    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const prefersReducedMotion = prefersReducedMotionNow();
+  const safeTarget = Number.isFinite(target) ? target : 0;
+  const initialValue = startFromZero && !prefersReducedMotion ? 0 : safeTarget;
 
-  const initialValue = startFromZero && !prefersReducedMotion ? 0 : target;
-  const safeInitial = Number.isFinite(initialValue) ? initialValue : 0;
-
-  const [count, setCount] = useState<number>(safeInitial);
-  const currentValueRef = useRef<number>(safeInitial);
+  const [count, setCount] = useState<number>(() =>
+    normalizeCountValue(initialValue, decimals)
+  );
+  const currentValueRef = useRef<number>(initialValue);
+  const hasMountedRef = useRef<boolean>(false);
   const prevReplayKeyRef = useRef<string | number | undefined>(replayKey);
   const onFrameRef = useRef(onFrame);
   onFrameRef.current = onFrame;
 
   useEffect(() => {
-    if (!Number.isFinite(target)) {
-      currentValueRef.current = 0;
-      setCount((prev) => (prev === 0 ? prev : 0));
-      onFrameRef.current?.(1, false);
-      return;
-    }
+    const reducedMotion = prefersReducedMotionNow();
+    const isInitialMount = !hasMountedRef.current;
+    hasMountedRef.current = true;
 
-    const reducedMotion =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-
-    if (reducedMotion) {
-      currentValueRef.current = target;
-      setCount((prev) => (prev === target ? prev : target));
-      onFrameRef.current?.(1, false);
-      return;
-    }
-
-    const replayTriggered = replayKey !== prevReplayKeyRef.current;
+    const replayChanged = replayKey !== prevReplayKeyRef.current;
     prevReplayKeyRef.current = replayKey;
 
-    const start = replayTriggered && startFromZero ? 0 : currentValueRef.current;
-
-    if (start === target) {
-      currentValueRef.current = target;
-      setCount((prev) => (prev === target ? prev : target));
+    if (reducedMotion) {
+      const snapped = normalizeCountValue(safeTarget, decimals);
+      currentValueRef.current = safeTarget;
+      setCount((prev) => (prev === snapped ? prev : snapped));
       onFrameRef.current?.(1, false);
       return;
     }
 
-    if (replayTriggered && startFromZero) {
+    const prevValue = currentValueRef.current;
+    const canSmoothlyTransition =
+      !isInitialMount &&
+      prevValue !== 0 &&
+      safeTarget !== 0 &&
+      prevValue !== safeTarget;
+
+    const start = isInitialMount
+      ? startFromZero
+        ? 0
+        : safeTarget
+      : canSmoothlyTransition
+      ? prevValue
+      : replayChanged && startFromZero
+      ? 0
+      : prevValue;
+
+    if (start === safeTarget) {
+      const snapped = normalizeCountValue(safeTarget, decimals);
+      currentValueRef.current = safeTarget;
+      setCount((prev) => (prev === snapped ? prev : snapped));
+      onFrameRef.current?.(1, false);
+      return;
+    }
+
+    if (start === 0) {
       currentValueRef.current = 0;
       setCount((prev) => (prev === 0 ? prev : 0));
     }
 
+    const effectiveDuration = resolveCountUpDuration(
+      start,
+      safeTarget,
+      tier,
+      duration
+    );
     let animationFrameId: number | null = null;
     let timeoutId: number | null = null;
 
@@ -70,24 +310,24 @@ export function useCountUp(
       const startTime = performance.now();
 
       const update = (now: number) => {
-        const elapsed = now - startTime;
-        const progress = Math.min(elapsed / duration, 1);
-        // Energetic yet silky easeOutCubic deceleration
-        const ease = 1 - Math.pow(1 - progress, 3);
-        const current = start + (target - start) * ease;
-        currentValueRef.current = current;
-
-        const rounded = Number(current.toFixed(decimals));
-        const normalized = Object.is(rounded, -0) ? 0 : rounded;
-        setCount((prev) => (prev === normalized ? prev : normalized));
-        onFrameRef.current?.(progress, progress < 1);
+        const rawProgress = (now - startTime) / effectiveDuration;
+        const progress = Math.min(Math.max(rawProgress, 0), 1);
 
         if (progress < 1) {
+          const eased = easeLiquid(progress);
+          const current = start + (safeTarget - start) * eased;
+          currentValueRef.current = current;
+
+          const normalized = normalizeCountValue(current, decimals);
+          setCount((prev) => (prev === normalized ? prev : normalized));
+          onFrameRef.current?.(progress, true);
           animationFrameId = requestAnimationFrame(update);
         } else {
-          currentValueRef.current = target;
-          setCount((prev) => (prev === target ? prev : target));
+          const finalNormalized = normalizeCountValue(safeTarget, decimals);
+          currentValueRef.current = safeTarget;
+          setCount((prev) => (prev === finalNormalized ? prev : finalNormalized));
           onFrameRef.current?.(1, false);
+          animationFrameId = null;
         }
       };
 
@@ -106,7 +346,7 @@ export function useCountUp(
       if (animationFrameId !== null) cancelAnimationFrame(animationFrameId);
       onFrameRef.current?.(1, false);
     };
-  }, [target, duration, decimals, startFromZero, replayKey, delay]);
+  }, [safeTarget, tier, duration, decimals, startFromZero, replayKey, delay]);
 
   return count;
 }

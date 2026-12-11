@@ -1,8 +1,9 @@
-import React from 'react';
-import { useCountUp } from '../utils/useCountUp';
+import React, { useRef, useMemo, useCallback } from 'react';
+import { useDirectCountUp, CountUpTier } from '../utils/useCountUp';
 
 interface AnimatedGlassNumberProps {
   value: number;
+  tier?: CountUpTier;
   formatOptions?: Intl.NumberFormatOptions;
   prefix?: string;
   suffix?: string;
@@ -11,37 +12,59 @@ interface AnimatedGlassNumberProps {
   duration?: number;
 }
 
-export const AnimatedGlassNumber: React.FC<AnimatedGlassNumberProps> = ({
-  value,
-  formatOptions = { minimumFractionDigits: 2, maximumFractionDigits: 2 },
-  prefix = '',
-  suffix = '',
-  glow = 'neutral',
-  className = '',
-  duration = 750,
-}) => {
-  const animatedValue = useCountUp(
-    value,
-    duration,
-    formatOptions.maximumFractionDigits ?? 2
-  );
-
-  const formatted = new Intl.NumberFormat('en-US', formatOptions).format(
-    animatedValue
-  );
-
-  const glowStyles =
-    glow === 'green'
-      ? 'text-emerald-400 drop-shadow-[0_0_12px_rgba(52,211,153,0.35)]'
-      : glow === 'red'
-      ? 'text-rose-400 drop-shadow-[0_0_12px_rgba(251,113,133,0.35)]'
-      : 'text-white';
-
-  return (
-    <span className={`inline-block tabular-nums font-mono ${glowStyles} ${className}`}>
-      {prefix}
-      {formatted}
-      {suffix}
-    </span>
-  );
+const DEFAULT_FORMAT_OPTIONS: Intl.NumberFormatOptions = {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
 };
+
+export const AnimatedGlassNumber: React.FC<AnimatedGlassNumberProps> = React.memo(
+  ({
+    value,
+    tier = 'hero',
+    formatOptions = DEFAULT_FORMAT_OPTIONS,
+    prefix = '',
+    suffix = '',
+    glow = 'neutral',
+    className = '',
+    duration,
+  }) => {
+    const spanRef = useRef<HTMLSpanElement>(null);
+    const decimals = formatOptions.maximumFractionDigits ?? 2;
+
+    const numberFormatter = useMemo(
+      () => new Intl.NumberFormat('en-US', formatOptions),
+      [formatOptions]
+    );
+
+    const formatNumber = useCallback(
+      (animatedValue: number) =>
+        `${prefix}${numberFormatter.format(animatedValue)}${suffix}`,
+      [prefix, numberFormatter, suffix]
+    );
+
+    const renderedText = useDirectCountUp(spanRef, {
+      target: value,
+      tier,
+      duration,
+      decimals,
+      startFromZero: true,
+      format: formatNumber,
+    });
+
+    const glowStyles =
+      glow === 'green'
+        ? 'text-emerald-400 drop-shadow-[0_0_12px_rgba(52,211,153,0.35)]'
+        : glow === 'red'
+        ? 'text-rose-400 drop-shadow-[0_0_12px_rgba(251,113,133,0.35)]'
+        : 'text-white';
+
+    return (
+      <span
+        ref={spanRef}
+        className={`inline-block align-baseline tabular-nums whitespace-nowrap font-mono ${glowStyles} ${className}`}
+      >
+        {renderedText}
+      </span>
+    );
+  }
+);

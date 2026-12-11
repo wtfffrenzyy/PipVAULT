@@ -224,7 +224,7 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({ account, trades, onU
               $
               <CountUpText
                 value={liveCurrentBalance}
-                duration={900}
+                tier="hero"
                 decimals={2}
                 replayKey={account.id}
                 format={(v) =>

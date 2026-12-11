@@ -332,7 +332,6 @@ const OverviewKpiGrid = React.memo<OverviewKpiGridProps>(
               value={winRate}
               type="percentage"
               decimals={1}
-              duration={0.45}
               replayKey={countReplayKey}
             />
           ),
@@ -344,7 +343,6 @@ const OverviewKpiGrid = React.memo<OverviewKpiGridProps>(
           value: (
             <CountUpText
               value={profitFactor}
-              duration={420}
               decimals={2}
               replayKey={countReplayKey}
             />
@@ -357,10 +355,13 @@ const OverviewKpiGrid = React.memo<OverviewKpiGridProps>(
           value: (
             <CountUpText
               value={avgR}
-              duration={420}
               decimals={2}
               replayKey={countReplayKey}
-              format={(v) => `${avgR >= 0 ? '+' : ''}${v}R`}
+              format={(v) =>
+                v < 0
+                  ? `-${Math.abs(v).toFixed(2)}R`
+                  : `${v > 0 ? '+' : avgR >= 0 ? '+' : ''}${Math.abs(v).toFixed(2)}R`
+              }
             />
           ),
           sub: 'Per execution',
@@ -371,10 +372,9 @@ const OverviewKpiGrid = React.memo<OverviewKpiGridProps>(
           value: (
             <CountUpText
               value={maxDrawdown}
-              duration={420}
               decimals={1}
               replayKey={countReplayKey}
-              format={(v) => `${v}%`}
+              format={(v) => `${v.toFixed(1)}%`}
             />
           ),
           sub: isPrivacyMode
@@ -391,10 +391,13 @@ const OverviewKpiGrid = React.memo<OverviewKpiGridProps>(
           ) : (
             <CountUpText
               value={expectancy}
-              duration={400}
               decimals={2}
               replayKey={countReplayKey}
-              format={(v) => `${expectancy >= 0 ? '+' : '-'}$${Math.abs(v)}`}
+              format={(v) =>
+                v < 0
+                  ? `-$${Math.abs(v).toFixed(2)}`
+                  : `+$${Math.abs(v).toFixed(2)}`
+              }
             />
           ),
           sub: 'Avg per trade',
@@ -406,7 +409,6 @@ const OverviewKpiGrid = React.memo<OverviewKpiGridProps>(
             <AnimatedCounter
               value={totalTrades}
               type="integer"
-              duration={0.4}
               replayKey={countReplayKey}
             />
           ),
@@ -718,7 +720,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
     [allScreenshots, screenshotFilter]
   );
 
-  // Replay key for 400ms rolling KPI count-ups on mount, account switch, or timeframe filter change
+  // Replay key for smooth rolling KPI count-ups on mount, account switch, or timeframe filter change
   const countReplayKey = `${activeTab}-${account.id}-${timeframe}`;
 
   // Daily drawdown guardrail metrics (uses configured account dailyDrawdownLimit or 3% default)
@@ -926,7 +928,6 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                       <AnimatedCounter
                         value={periodTrades.length}
                         type="integer"
-                        duration={0.4}
                         replayKey={countReplayKey}
                       />{' '}
                       trade{periodTrades.length === 1 ? '' : 's'}
@@ -943,11 +944,10 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                           $
                           <CountUpText
                             value={account.currentBalance}
-                            duration={400}
+                            tier="hero"
                             decimals={2}
                             replayKey={countReplayKey}
                             delay={0}
-                            maxBlurPx={1.4}
                             format={formatUsd2}
                           />
                         </>
@@ -995,10 +995,10 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                         ) : (
                           <AnimatedCounter
                             value={periodGainDollar}
+                            tier="hero"
                             type="currency"
                             decimals={2}
                             showSign
-                            duration={0.4}
                             replayKey={countReplayKey}
                           />
                         )}
@@ -1015,7 +1015,6 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                         type="percentage"
                         decimals={2}
                         showSign
-                        duration={0.4}
                         replayKey={countReplayKey}
                       />
                     </span>
@@ -1051,7 +1050,6 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                             type="currency"
                             decimals={2}
                             showSign
-                            duration={0.4}
                             replayKey={countReplayKey}
                           />
                         ) : (
@@ -1073,7 +1071,6 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                           type="percentage"
                           decimals={2}
                           showSign
-                          duration={0.4}
                           replayKey={countReplayKey}
                         />
                       </span>
@@ -1091,15 +1088,13 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                       >
                         <CountUpText
                           value={todayTotalR}
-                          duration={400}
                           decimals={2}
                           replayKey={countReplayKey}
                           delay={0}
-                          maxBlurPx={1.2}
                           format={(v) =>
-                            todayTotalR >= 0
-                              ? `+${Number(Math.abs(v).toFixed(2))}R`
-                              : `-${Number(Math.abs(v).toFixed(2))}R`
+                            v < 0
+                              ? `-${Math.abs(v).toFixed(2)}R`
+                              : `+${Math.abs(v).toFixed(2)}R`
                           }
                         />
                       </span>
@@ -1198,15 +1193,14 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                       ) : (
                         <CountUpText
                           value={todayPnL}
-                          duration={400}
+                          tier="hero"
                           decimals={2}
                           replayKey={countReplayKey}
                           delay={0}
-                          maxBlurPx={1.4}
                           format={(v) =>
-                            todayPnL >= 0
-                              ? `+$${formatUsd2(Math.abs(v))}`
-                              : `-$${formatUsd2(Math.abs(v))}`
+                            v < 0
+                              ? `-$${formatUsd2(Math.abs(v))}`
+                              : `+$${formatUsd2(Math.abs(v))}`
                           }
                         />
                       )}
