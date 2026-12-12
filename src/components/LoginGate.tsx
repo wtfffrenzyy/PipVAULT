@@ -322,7 +322,27 @@ export const LoginGate: React.FC<LoginGateProps> = ({
           {/* 1. PipVault. Logo & Concise Subtitle */}
           <div className="text-center space-y-1.5">
             <div className="flex justify-center">
-              <PipVaultLogo size="2xl" />
+              <a
+                href="/"
+                onClick={(e) => {
+                  if (
+                    !onNavigateHome ||
+                    e.metaKey ||
+                    e.ctrlKey ||
+                    e.shiftKey ||
+                    e.altKey ||
+                    e.button !== 0
+                  ) {
+                    return;
+                  }
+                  e.preventDefault();
+                  onNavigateHome();
+                }}
+                aria-label="Go to PipVault home page"
+                className="group inline-flex items-center justify-center rounded-xl px-2.5 py-1 cursor-pointer transition-all duration-200 hover:opacity-85 hover:scale-[1.02] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
+              >
+                <PipVaultLogo size="2xl" />
+              </a>
             </div>
             <p className="text-xs font-medium tracking-wide text-[#8B989E]">
               Private Trading Terminal

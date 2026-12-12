@@ -15,6 +15,8 @@ export interface PrismWarmupState {
 }
 
 interface HeroVaultCanvasProps {
+  /** Active landing page theme mode for adaptive lighting & fog contrast */
+  isDark?: boolean;
   /** Normalized cursor coordinates (-1..1) driven from the hero section */
   pointerRef: React.MutableRefObject<{ x: number; y: number }>;
   /** Optional pulse boost when hovering primary CTA */
@@ -65,13 +67,21 @@ function createInnerCoreGeometry(): THREE.BufferGeometry {
 }
 
 export function HeroVaultCanvas({
+  isDark = true,
   pointerRef,
   boostRef,
   introActiveRef,
   prismWarmupRef,
 }: HeroVaultCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const isDarkRef = useRef(isDark);
+  const applyThemeRef = useRef<((dark: boolean) => void) | null>(null);
   const [webglFailed, setWebglFailed] = useState(false);
+
+  useEffect(() => {
+    isDarkRef.current = isDark;
+    applyThemeRef.current?.(isDark);
+  }, [isDark]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -327,6 +337,49 @@ export function HeroVaultCanvas({
     shadowPlane.position.y = -2.28;
     scene.add(shadowPlane);
 
+    const applySceneTheme = (dark: boolean) => {
+      if (dark) {
+        scene.fog = new THREE.FogExp2(0x070909, 0.042);
+        hemiLight.color.setHex(0x5eead4);
+        hemiLight.groundColor.setHex(0x050909);
+        hemiLight.intensity = 0.85;
+        keyLight.intensity = 2.35;
+        emeraldRim.color.setHex(0x34d399);
+        emeraldRim.intensity = 2.8;
+        outerCrystalMat.color.setHex(0x0b1d19);
+        outerCrystalMat.emissive.setHex(0x042f24);
+        outerCrystalMat.emissiveIntensity = 0.42;
+        edgeMat.color.setHex(0x34d399);
+        edgeMat.opacity = 0.68;
+        degreeRingMat.color.setHex(0x94a3b8);
+        degreeRingMat.emissiveIntensity = 0.4;
+        outerRingMat.color.setHex(0x34d399);
+        outerRingMat.opacity = 0.65;
+        shadowPlaneMat.opacity = 0.45;
+      } else {
+        scene.fog = new THREE.FogExp2(0xf8fafc, 0.016);
+        hemiLight.color.setHex(0xd1fae5);
+        hemiLight.groundColor.setHex(0x94a3b8);
+        hemiLight.intensity = 1.25;
+        keyLight.intensity = 2.6;
+        emeraldRim.color.setHex(0x059669);
+        emeraldRim.intensity = 2.5;
+        outerCrystalMat.color.setHex(0x064e3b);
+        outerCrystalMat.emissive.setHex(0x065f46);
+        outerCrystalMat.emissiveIntensity = 0.34;
+        edgeMat.color.setHex(0x059669);
+        edgeMat.opacity = 0.82;
+        degreeRingMat.color.setHex(0x334155);
+        degreeRingMat.emissiveIntensity = 0.25;
+        outerRingMat.color.setHex(0x059669);
+        outerRingMat.opacity = 0.72;
+        shadowPlaneMat.opacity = 0.2;
+      }
+    };
+
+    applyThemeRef.current = applySceneTheme;
+    applySceneTheme(isDarkRef.current);
+
     // Pre-compile all shaders and material programs upfront before Frame 0
     try {
       renderer.compile(scene, camera);
@@ -512,6 +565,7 @@ export function HeroVaultCanvas({
       glowTex.dispose();
       envTexture.dispose();
       renderer.dispose();
+      applyThemeRef.current = null;
       if (container.contains(canvasEl)) {
         container.removeChild(canvasEl);
       }
@@ -521,7 +575,7 @@ export function HeroVaultCanvas({
   if (webglFailed) {
     return (
       <div className="w-full h-full flex items-center justify-center">
-        <div className="w-40 h-56 rounded-2xl border border-emerald-400/25 bg-gradient-to-b from-emerald-500/15 via-teal-500/5 to-transparent rotate-12" />
+        <div className="w-40 h-56 rounded-2xl border border-emerald-600/30 dark:border-emerald-400/25 bg-gradient-to-b from-emerald-500/20 via-teal-500/10 to-transparent rotate-12" />
       </div>
     );
   }

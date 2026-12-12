@@ -151,20 +151,7 @@ export const LiquidGlassBackground: React.FC<LiquidGlassBackgroundProps> = ({
         </svg>
       </div>
 
-      {/* Precision 28px x 28px Terminal Dot Matrix with Elliptical Radial Mask */}
-      <div
-        className="absolute inset-0"
-        style={{
-          backgroundImage: `radial-gradient(circle, ${
-            isDark ? 'rgba(255, 255, 255, 0.045)' : 'rgba(15, 23, 42, 0.045)'
-          } 1px, transparent 1px)`,
-          backgroundSize: '28px 28px',
-          maskImage: 'radial-gradient(ellipse at center, black 45%, transparent 85%)',
-          WebkitMaskImage: 'radial-gradient(ellipse at center, black 45%, transparent 85%)',
-        }}
-      />
-
-      {/* Lightweight Cursor Spotlight (450px soft emerald glow behind grid via CSS vars) */}
+      {/* Lightweight Cursor Spotlight (450px soft emerald glow via CSS vars) */}
       {isDark && !shouldReduceMotion && (
         <div
           ref={spotlightRef}

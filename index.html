@@ -13,6 +13,22 @@
       href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..600&family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
+    <script>
+      (function () {
+        try {
+          var saved =
+            localStorage.getItem('surgex_theme') ||
+            localStorage.getItem('frenzy_journal_theme') ||
+            localStorage.getItem('pipvault_theme');
+          var isLight = saved === 'light';
+          var root = document.documentElement;
+          root.classList.toggle('dark', !isLight);
+          root.classList.toggle('light', isLight);
+          root.setAttribute('data-theme', isLight ? 'light' : 'dark');
+          root.style.colorScheme = isLight ? 'light' : 'dark';
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

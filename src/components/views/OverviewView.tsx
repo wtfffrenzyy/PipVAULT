@@ -1657,18 +1657,18 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                   aria-label="Open PipSurgeon"
                   className="relative w-14 h-14 rounded-full flex items-center justify-center p-[1.5px] transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:scale-105 active:scale-95 cursor-pointer"
                 >
-                  {/* Ambient Breathing Emerald-Cyan Outer Halo (Brightens on Hover) */}
+                  {/* Ambient Breathing Accent Outer Halo (Brightens on Hover) */}
                   <span
                     aria-hidden="true"
-                    className="ps-fab-breath pointer-events-none absolute -inset-1.5 rounded-full bg-gradient-to-tr from-emerald-400/45 via-cyan-400/35 to-blue-500/35 blur-md opacity-70 group-hover:opacity-100 transition-opacity duration-200"
+                    className="ps-fab-breath pipsurgeon-fab-halo pointer-events-none absolute -inset-1.5 rounded-full blur-md opacity-70 group-hover:opacity-100 transition-opacity duration-200"
                   />
                   {/* Subtle Animated Rim Highlight */}
                   <span
                     aria-hidden="true"
                     className="pipsurgeon-fab-rim pointer-events-none absolute inset-0 rounded-full opacity-80 group-hover:opacity-100 transition-opacity duration-200"
                   />
-                  {/* Circular Frosted Glass Surface */}
-                  <span className="relative overflow-hidden w-full h-full rounded-full flex items-center justify-center backdrop-blur-xl bg-white/90 dark:bg-[#0B0F17]/85 border border-emerald-500/30 dark:border-emerald-500/35 shadow-lg shadow-emerald-500/15 dark:shadow-[0_12px_34px_-6px_rgba(16,185,129,0.42)]">
+                  {/* Circular Liquid Frosted Glass Surface */}
+                  <span className="pipsurgeon-fab-surface relative overflow-hidden w-full h-full rounded-full flex items-center justify-center">
                     <span
                       aria-hidden="true"
                       className="ps-fab-sheen pointer-events-none absolute inset-y-0 left-0 w-9 bg-gradient-to-r from-transparent via-white/55 dark:via-white/20 to-transparent"

@@ -312,7 +312,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                 )}
                 <Icon
                   className={`w-3.5 h-3.5 shrink-0 transition-colors ${
-                    isActive ? 'text-emerald-400' : 'text-[#7c8aa0]'
+                    isActive ? 'text-[var(--acc)]' : 'text-[#7c8aa0]'
                   }`}
                 />
                 <span>{item.label}</span>

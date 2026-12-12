@@ -57,7 +57,6 @@ export const RIGHT_RAIL_ITEMS: CommandNavItem[] = [
 interface CommandRailsProps {
   activeView: ActiveView;
   isAboutModalOpen?: boolean;
-  isSettingsOpen?: boolean;
   isZenMode?: boolean;
   onNavigate: (view: ActiveView) => void;
   onOpenAboutModal: () => void;
@@ -72,7 +71,6 @@ interface VerticalRailProps {
   items: CommandNavItem[];
   activeView: ActiveView;
   isAboutModalOpen?: boolean;
-  isSettingsOpen?: boolean;
   isZenMode?: boolean;
   onSelect: (id: ActiveView | 'about') => void;
 }
@@ -84,7 +82,6 @@ const VerticalRail: React.FC<VerticalRailProps> = ({
   items,
   activeView,
   isAboutModalOpen,
-  isSettingsOpen,
   isZenMode = false,
   onSelect,
 }) => {
@@ -114,8 +111,6 @@ const VerticalRail: React.FC<VerticalRailProps> = ({
           const isActive =
             item.id === 'about'
               ? Boolean(isAboutModalOpen)
-              : item.id === 'settings'
-              ? Boolean(isSettingsOpen)
               : activeView === item.id;
 
           return (
@@ -146,7 +141,7 @@ const VerticalRail: React.FC<VerticalRailProps> = ({
                       layoutId={`rail-active-bar-${side}`}
                       className={`absolute ${
                         isLeft ? 'left-0' : 'right-0'
-                      } top-2.5 bottom-2.5 w-[2.5px] rounded-full bg-emerald-400`}
+                      } top-2.5 bottom-2.5 w-[2.5px] rounded-full bg-[var(--acc)]`}
                       transition={SPRING_SNAPPY}
                     />
                   </>
@@ -154,7 +149,7 @@ const VerticalRail: React.FC<VerticalRailProps> = ({
                 <Icon
                   className={`w-[18px] h-[18px] relative z-10 transition-colors duration-150 ${
                     isActive
-                      ? 'text-emerald-400'
+                      ? 'text-[var(--acc)]'
                       : 'text-[#7c8aa0] group-hover:text-white'
                   }`}
                 />
@@ -173,7 +168,7 @@ const VerticalRail: React.FC<VerticalRailProps> = ({
                 <div className="command-tooltip px-3 py-1.5 rounded-xl whitespace-nowrap flex items-center gap-2">
                   <span
                     className={`text-xs font-semibold ${
-                      isActive ? 'text-emerald-400' : 'text-white'
+                      isActive ? 'text-[var(--acc)]' : 'text-white'
                     }`}
                   >
                     {item.label}
@@ -192,7 +187,6 @@ const VerticalRail: React.FC<VerticalRailProps> = ({
 export const CommandRails: React.FC<CommandRailsProps> = ({
   activeView,
   isAboutModalOpen,
-  isSettingsOpen,
   isZenMode = false,
   onNavigate,
   onOpenAboutModal,
@@ -234,8 +228,6 @@ export const CommandRails: React.FC<CommandRailsProps> = ({
             const isActive =
               item.id === 'about'
                 ? Boolean(isAboutModalOpen)
-                : item.id === 'settings'
-                ? Boolean(isSettingsOpen)
                 : activeView === item.id;
             const showDivider = idx === PRIMARY_TOP_NAV.length;
 
@@ -267,7 +259,7 @@ export const CommandRails: React.FC<CommandRailsProps> = ({
                         />
                         <motion.span
                           layoutId="tablet-rail-active-bar"
-                          className="absolute left-0 top-2 bottom-2 w-[2.5px] rounded-full bg-emerald-400"
+                          className="absolute left-0 top-2 bottom-2 w-[2.5px] rounded-full bg-[var(--acc)]"
                           transition={SPRING_SNAPPY}
                         />
                       </>
@@ -275,7 +267,7 @@ export const CommandRails: React.FC<CommandRailsProps> = ({
                     <Icon
                       className={`w-[17px] h-[17px] relative z-10 transition-colors duration-150 ${
                         isActive
-                          ? 'text-emerald-400'
+                          ? 'text-[var(--acc)]'
                           : 'text-[#7c8aa0] group-hover:text-white'
                       }`}
                     />
@@ -288,7 +280,7 @@ export const CommandRails: React.FC<CommandRailsProps> = ({
                     <div className="command-tooltip px-3 py-1.5 rounded-xl whitespace-nowrap">
                       <span
                         className={`text-xs font-semibold ${
-                          isActive ? 'text-emerald-400' : 'text-white'
+                          isActive ? 'text-[var(--acc)]' : 'text-white'
                         }`}
                       >
                         {item.label}
@@ -302,7 +294,7 @@ export const CommandRails: React.FC<CommandRailsProps> = ({
         </div>
       </motion.aside>
 
-      {/* Left Symmetrical Vertical Rail: Edge & Discipline (3 Items) */}
+      {/* Left Symmetrical Vertical Rail: Edge & Discipline */}
       <VerticalRail
         side="left"
         ariaLabel="Edge and Discipline Navigation"
@@ -310,12 +302,11 @@ export const CommandRails: React.FC<CommandRailsProps> = ({
         items={LEFT_RAIL_ITEMS}
         activeView={activeView}
         isAboutModalOpen={isAboutModalOpen}
-        isSettingsOpen={isSettingsOpen}
         isZenMode={isZenMode}
         onSelect={handleSelect}
       />
 
-      {/* Right Symmetrical Vertical Rail: Workspace (5 Items) */}
+      {/* Right Symmetrical Vertical Rail: Workspace */}
       <VerticalRail
         side="right"
         ariaLabel="Workspace Navigation"
@@ -323,7 +314,6 @@ export const CommandRails: React.FC<CommandRailsProps> = ({
         items={RIGHT_RAIL_ITEMS}
         activeView={activeView}
         isAboutModalOpen={isAboutModalOpen}
-        isSettingsOpen={isSettingsOpen}
         isZenMode={isZenMode}
         onSelect={handleSelect}
       />
@@ -348,9 +338,9 @@ export const CommandRails: React.FC<CommandRailsProps> = ({
               initial={{ x: '-100%' }}
               animate={{ x: 0 }}
               exit={{ x: '-100%' }}
-              transition={{ duration: 0.2, ease: EASE_OBSIDIAN }}
+              transition={{ duration: 0.22, ease: EASE_OBSIDIAN }}
               style={{ willChange: 'transform' }}
-              className="fixed top-0 bottom-0 left-0 w-[280px] max-w-[85vw] glass-sidebar z-50 lg:hidden flex flex-col shadow-2xl pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
+              className="fixed top-0 bottom-0 left-0 w-[280px] max-w-[85vw] glass-sidebar z-50 flex lg:hidden flex-col shadow-2xl pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
             >
               <div className="h-16 px-4 border-b border-white/[0.07] flex items-center justify-between shrink-0">
                 <button
@@ -385,8 +375,6 @@ export const CommandRails: React.FC<CommandRailsProps> = ({
                       const isActive =
                         item.id === 'about'
                           ? Boolean(isAboutModalOpen)
-                          : item.id === 'settings'
-                          ? Boolean(isSettingsOpen)
                           : activeView === item.id;
                       return (
                         <button
@@ -401,7 +389,7 @@ export const CommandRails: React.FC<CommandRailsProps> = ({
                         >
                           <Icon
                             className={`w-4 h-4 shrink-0 ${
-                              isActive ? 'text-emerald-400' : 'text-[#7c8aa0]'
+                              isActive ? 'text-[var(--acc)]' : 'text-[#7c8aa0]'
                             }`}
                           />
                           <span className="truncate">{item.label}</span>

@@ -28,6 +28,10 @@ export interface AiCoachViewProps {
   isPrivacyMode?: boolean;
   isZenMode?: boolean;
   launchNonce?: number;
+  theme?: 'dark' | 'light';
+  initialPrompt?: { text: string; id: number } | null;
+  onConsumeInitialPrompt?: () => void;
+  onQuotaChange?: (remaining: number, limit: number) => void;
   onOpenAuthModal?: () => void;
 }
 
@@ -108,6 +112,10 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
   isGuest = false,
   isZenMode = false,
   launchNonce = 0,
+  theme = 'dark',
+  initialPrompt = null,
+  onConsumeInitialPrompt,
+  onQuotaChange,
   onOpenAuthModal,
 }) => {
   const accountContext = useMemo(
@@ -140,11 +148,20 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const consumedPromptIdRef = useRef<number | null>(null);
+  const onQuotaChangeRef = useRef(onQuotaChange);
+  onQuotaChangeRef.current = onQuotaChange;
 
-  // Trigger cinematic intro whenever user launches PipSurgeon
+  // Trigger cinematic intro whenever user launches PipSurgeon (sidebar, bottom nav, Overview button, or mobile Settings hero card)
   useEffect(() => {
     setShowIntro(true);
   }, [launchNonce]);
+
+  useEffect(() => {
+    if (remaining !== null) {
+      onQuotaChangeRef.current?.(remaining, limit);
+    }
+  }, [remaining, limit]);
 
   const handleIntroComplete = useCallback(() => {
     setShowIntro(false);
@@ -343,6 +360,14 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
     ]
   );
 
+  // Fire prompt handed off from mobile Settings PipSurgeon hero card while intro plays
+  useEffect(() => {
+    if (!initialPrompt || initialPrompt.id === consumedPromptIdRef.current) return;
+    consumedPromptIdRef.current = initialPrompt.id;
+    onConsumeInitialPrompt?.();
+    void sendPrompt(initialPrompt.text);
+  }, [initialPrompt, onConsumeInitialPrompt, sendPrompt]);
+
   const handleFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     void sendPrompt(inputValue);
@@ -398,7 +423,14 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
 
   return (
     <>
-      <PipSurgeonIntro visible={showIntro} onComplete={handleIntroComplete} />
+      <PipSurgeonIntro
+        visible={showIntro}
+        onComplete={handleIntroComplete}
+        userName={firstName}
+        trades={trades}
+        theme={theme}
+        launchNonce={launchNonce}
+      />
 
       {/* Live Subtle Ambient Canvas Behind Chat View */}
       <div

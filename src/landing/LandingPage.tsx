@@ -233,7 +233,7 @@ export function LandingPage({
   return (
     <div
       data-intro-active={introDone ? 'false' : 'true'}
-      className="pv-landing-scope relative isolate min-h-screen text-[#F8FAFC] selection:bg-emerald-500/30 selection:text-emerald-100"
+      className="pv-landing-scope pv-dark-isolated dark relative isolate min-h-screen bg-[#070909] text-[#F8FAFC] selection:bg-emerald-500/30 selection:text-emerald-100"
     >
       <AmbientBackdrop />
 

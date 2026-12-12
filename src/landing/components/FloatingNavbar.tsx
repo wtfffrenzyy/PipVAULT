@@ -23,8 +23,8 @@ interface FloatingNavbarProps {
 }
 
 /**
- * Minimal centered floating glass pill header:
- * Left: PipVault. | Center: Workspace, Precision, Philosophy | Right: auth-aware client-side /app CTA
+ * Minimal centered floating glass pill header (obsidian dark mode):
+ * Left: PipVault. | Center: Workspace, Precision, Philosophy | Right: auth-aware /app CTA
  */
 export function FloatingNavbar({
   activeSection,
@@ -65,7 +65,7 @@ export function FloatingNavbar({
           introDone ? 'pointer-events-auto' : 'pointer-events-none'
         }`}
       >
-        <div className="pv-nav-glass rounded-full px-5 sm:px-6 h-14 flex items-center justify-between gap-8">
+        <div className="pv-nav-glass rounded-full px-4 sm:px-6 h-14 flex items-center justify-between gap-3 sm:gap-6 md:gap-8">
           {/* Zone 1: Clean Brand Wordmark */}
           <a
             href="#hero"
@@ -73,9 +73,9 @@ export function FloatingNavbar({
               e.preventDefault();
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
-            className="font-display font-bold text-[18px] tracking-[-0.025em] text-[#F8FAFC] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 rounded-full px-1"
+            className="font-display font-bold text-[18px] tracking-[-0.025em] text-[#0F172A] dark:text-[#F8FAFC] whitespace-nowrap shrink-0 transition-colors duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/70 rounded-full px-1"
           >
-            PipVault<span className="text-[#10B981]">.</span>
+            PipVault<span className="text-[#059669] dark:text-[#10B981]">.</span>
           </a>
 
           {/* Zone 2: 3 Clean Single-Line Navigation Links */}
@@ -93,10 +93,10 @@ export function FloatingNavbar({
                     e.preventDefault();
                     handleNavClick(item.id);
                   }}
-                  className={`text-[13.5px] font-medium whitespace-nowrap shrink-0 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 rounded-md px-1 py-0.5 ${
+                  className={`text-[13.5px] font-medium whitespace-nowrap shrink-0 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/70 rounded-md px-1 py-0.5 ${
                     isActive
-                      ? 'text-[#F8FAFC]'
-                      : 'text-[#8B989E] hover:text-[#F8FAFC]'
+                      ? 'text-[#0F172A] dark:text-[#F8FAFC]'
+                      : 'text-[#475569] hover:text-[#0F172A] dark:text-[#94A3B8] dark:hover:text-[#F8FAFC]'
                   }`}
                 >
                   {item.label}
@@ -105,17 +105,18 @@ export function FloatingNavbar({
             })}
           </nav>
 
-          {/* Zone 3: Auth-Aware Crisp Solid White Primary Pill Link (Client-Side /app Navigation) */}
+          {/* Zone 3: Auth-Aware Primary CTA */}
           <div className="flex items-center gap-2 shrink-0">
+
             <a
               href="/app"
               onClick={handleAppLinkClick}
               data-testid="nav-open-journal-cta"
-              className="group inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-[13px] font-semibold text-[#070909] bg-[#FFFFFF] hover:bg-emerald-50 transition-[transform,opacity,background-color,border-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+              className="group inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-full text-[13px] font-semibold bg-[#0F172A] text-white preserve-white hover:bg-[#1E293B] shadow-sm dark:bg-[#FFFFFF] dark:text-[#070909] dark:hover:bg-emerald-50 dark:shadow-none transition-colors duration-300 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
-              <span>{primaryCtaLabel}</span>
+              <span className="preserve-white dark:text-[#070909]">{primaryCtaLabel}</span>
               <ArrowRight
-                className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-0.5"
+                className="w-3.5 h-3.5 preserve-white dark:text-[#070909] transition-transform duration-200 group-hover:translate-x-0.5"
                 aria-hidden="true"
               />
             </a>
@@ -125,7 +126,7 @@ export function FloatingNavbar({
               aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
               aria-expanded={mobileOpen}
               onClick={() => setMobileOpen((prev) => !prev)}
-              className="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-full text-[#CBD5E1] hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
+              className="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-full text-[#334155] hover:text-[#0F172A] hover:bg-slate-900/[0.06] dark:text-[#CBD5E1] dark:hover:text-[#F8FAFC] dark:hover:bg-white/[0.08] transition-colors duration-200 cursor-pointer shrink-0"
             >
               {mobileOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
             </button>
@@ -134,7 +135,7 @@ export function FloatingNavbar({
 
         {/* Clean Mobile Drawer */}
         {mobileOpen && (
-          <div className="md:hidden mt-2.5 pv-glass-elevated rounded-2xl p-3 flex flex-col gap-1">
+          <div className="md:hidden mt-2.5 pv-glass-elevated rounded-2xl p-3 flex flex-col gap-1 transition-colors duration-300">
             {NAV_ITEMS.map((item) => (
               <button
                 key={item.id}
@@ -142,23 +143,24 @@ export function FloatingNavbar({
                 onClick={() => handleNavClick(item.id)}
                 className={`w-full text-left px-4 py-2.5 rounded-xl text-[14px] font-medium transition-colors cursor-pointer ${
                   activeSection === item.id
-                    ? 'bg-white/[0.07] text-[#F8FAFC]'
-                    : 'text-[#8B989E] hover:text-[#F8FAFC] hover:bg-white/[0.04]'
+                    ? 'bg-slate-900/[0.07] text-[#0F172A] dark:bg-white/[0.09] dark:text-[#F8FAFC]'
+                    : 'text-[#475569] hover:text-[#0F172A] hover:bg-slate-900/[0.04] dark:text-[#94A3B8] dark:hover:text-[#F8FAFC] dark:hover:bg-white/[0.05]'
                 }`}
               >
                 {item.label}
               </button>
             ))}
-            <div className="pt-1.5 mt-1 border-t border-white/[0.06]">
+
+            <div className="pt-2 mt-1 border-t border-slate-900/10 dark:border-white/[0.08]">
               <a
                 href="/app"
                 data-testid="mobile-open-journal-cta"
                 onClick={handleAppLinkClick}
-                className="group w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-[13.5px] font-semibold text-[#070909] bg-[#FFFFFF] hover:bg-emerald-50 transition-colors cursor-pointer"
+                className="group w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-[13.5px] font-semibold bg-[#0F172A] text-white preserve-white hover:bg-[#1E293B] dark:bg-[#FFFFFF] dark:text-[#070909] dark:hover:bg-emerald-50 transition-colors cursor-pointer"
               >
-                <span>{primaryCtaLabel}</span>
+                <span className="preserve-white dark:text-[#070909]">{primaryCtaLabel}</span>
                 <ArrowRight
-                  className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-0.5"
+                  className="w-3.5 h-3.5 preserve-white dark:text-[#070909] transition-transform duration-200 group-hover:translate-x-0.5"
                   aria-hidden="true"
                 />
               </a>

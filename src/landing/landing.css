@@ -7,6 +7,7 @@
   --pv-font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --pv-font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
   --pv-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  color-scheme: dark;
   background-color: #070909;
   color: #f8fafc;
   font-family: var(--pv-font-sans);
@@ -39,34 +40,34 @@
 
 /* Minimal Floating Glass Bar (true backdrop-filter capped at 12px strictly on Navbar & primary focal shells) */
 .pv-landing-scope .pv-nav-glass {
-  background: rgba(12, 16, 17, 0.46);
+  background: rgba(11, 13, 18, 0.58);
   backdrop-filter: blur(12px) saturate(125%);
   -webkit-backdrop-filter: blur(12px) saturate(125%);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.06),
-    0 18px 44px -18px rgba(0, 0, 0, 0.6);
+    0 18px 44px -18px rgba(0, 0, 0, 0.65);
   transition: background-color 220ms ease, border-color 220ms ease;
 }
 
 .pv-landing-scope .pv-nav-scrolled .pv-nav-glass {
-  background: rgba(10, 14, 15, 0.72);
-  border-color: rgba(255, 255, 255, 0.09);
+  background: rgba(9, 12, 15, 0.8);
+  border-color: rgba(255, 255, 255, 0.12);
 }
 
 /* Obsidian Frosted Architectural Card Surface (zero backdrop-filter overdraw on scrolling grid cards) */
 .pv-landing-scope .pv-glass {
   background: linear-gradient(155deg, rgba(16, 24, 21, 0.88), rgba(8, 12, 11, 0.94));
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.1);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 /* Primary Focal Frosted Container (Command Center Shell & Closing CTA, capped at blur(12px)) */
 .pv-landing-scope .pv-glass-elevated {
-  background: rgba(12, 16, 17, 0.46);
+  background: rgba(11, 13, 18, 0.62);
   backdrop-filter: blur(12px) saturate(125%);
   -webkit-backdrop-filter: blur(12px) saturate(125%);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.06),
     0 24px 56px -24px rgba(0, 0, 0, 0.68);
@@ -75,8 +76,8 @@
 /* Clean Inset Panel Inside Glass Cards (zero nested backdrop-filter) */
 .pv-landing-scope .pv-inset {
   background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.055);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
 
 /* Zero-rerender cursor-following 1px emerald highlight for interactive precision cards */

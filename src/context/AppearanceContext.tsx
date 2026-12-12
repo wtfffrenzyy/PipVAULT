@@ -8,83 +8,30 @@ import React, {
   useState,
 } from 'react';
 
-export type BackgroundType = 'default' | 'preset' | 'custom';
-export type GlassIntensity = 'subtle' | 'balanced' | 'frosted';
+export type BackgroundType = 'default' | 'custom';
 
-export interface BackgroundPreset {
+export interface AccentOption {
   id: string;
   name: string;
-  subtitle: string;
-  previewStyle: string;
-  darkCanvasStyle: string;
-  lightCanvasStyle: string;
+  hex: string;
+  rgb: string;
+  darkText: boolean;
 }
 
-export const BACKGROUND_PRESETS: BackgroundPreset[] = [
-  {
-    id: 'obsidian-aurora',
-    name: 'Obsidian Aurora',
-    subtitle: 'Emerald & cyan mist',
-    previewStyle:
-      'radial-gradient(circle at 18% 22%, rgba(16, 185, 129, 0.58) 0%, transparent 54%), radial-gradient(circle at 82% 76%, rgba(6, 182, 212, 0.48) 0%, transparent 56%), linear-gradient(135deg, #05080b 0%, #091418 55%, #060a0f 100%)',
-    darkCanvasStyle:
-      'radial-gradient(ellipse 72% 58% at 16% 18%, rgba(16, 185, 129, 0.34) 0%, rgba(16, 185, 129, 0.08) 44%, transparent 74%), radial-gradient(ellipse 68% 60% at 84% 78%, rgba(6, 182, 212, 0.28) 0%, rgba(14, 165, 233, 0.08) 46%, transparent 74%), radial-gradient(ellipse 52% 44% at 52% 48%, rgba(15, 118, 110, 0.16) 0%, transparent 70%), linear-gradient(145deg, #04070a 0%, #081216 52%, #05080d 100%)',
-    lightCanvasStyle:
-      'radial-gradient(ellipse 72% 58% at 16% 18%, rgba(16, 185, 129, 0.28) 0%, rgba(16, 185, 129, 0.06) 46%, transparent 74%), radial-gradient(ellipse 68% 60% at 84% 78%, rgba(6, 182, 212, 0.24) 0%, rgba(56, 189, 248, 0.06) 48%, transparent 74%), linear-gradient(145deg, #edf6f4 0%, #e4f2f1 52%, #eef4f8 100%)',
-  },
-  {
-    id: 'emerald-prism',
-    name: 'Emerald Prism',
-    subtitle: 'Sculpted teal facets',
-    previewStyle:
-      'radial-gradient(circle at 78% 18%, rgba(52, 211, 153, 0.56) 0%, transparent 50%), radial-gradient(circle at 22% 84%, rgba(5, 150, 105, 0.52) 0%, transparent 55%), linear-gradient(150deg, #04120e 0%, #06251c 50%, #040c0a 100%)',
-    darkCanvasStyle:
-      'radial-gradient(ellipse 66% 54% at 78% 16%, rgba(52, 211, 153, 0.30) 0%, rgba(16, 185, 129, 0.09) 46%, transparent 74%), radial-gradient(ellipse 74% 62% at 20% 84%, rgba(5, 150, 105, 0.34) 0%, rgba(4, 120, 87, 0.1) 46%, transparent 74%), conic-gradient(from 215deg at 52% 48%, rgba(16, 185, 129, 0.12) 0deg, transparent 90deg, rgba(20, 184, 166, 0.14) 180deg, transparent 275deg, rgba(16, 185, 129, 0.12) 360deg), linear-gradient(155deg, #040d0b 0%, #071e17 50%, #040908 100%)',
-    lightCanvasStyle:
-      'radial-gradient(ellipse 66% 54% at 78% 16%, rgba(16, 185, 129, 0.28) 0%, rgba(52, 211, 153, 0.06) 46%, transparent 74%), radial-gradient(ellipse 74% 62% at 20% 84%, rgba(20, 184, 166, 0.24) 0%, transparent 74%), linear-gradient(155deg, #eaf6f1 0%, #ddf1e8 50%, #eef7f4 100%)',
-  },
-  {
-    id: 'midnight-carbon',
-    name: 'Midnight Carbon',
-    subtitle: 'Monolith slate depth',
-    previewStyle:
-      'radial-gradient(circle at 30% 24%, rgba(148, 163, 184, 0.34) 0%, transparent 50%), radial-gradient(circle at 76% 78%, rgba(51, 65, 85, 0.56) 0%, transparent 56%), linear-gradient(140deg, #06080c 0%, #11161f 52%, #07090d 100%)',
-    darkCanvasStyle:
-      'radial-gradient(ellipse 62% 50% at 24% 20%, rgba(148, 163, 184, 0.17) 0%, rgba(100, 116, 139, 0.05) 48%, transparent 74%), radial-gradient(ellipse 70% 58% at 78% 80%, rgba(71, 85, 105, 0.28) 0%, rgba(30, 41, 59, 0.08) 48%, transparent 74%), radial-gradient(ellipse 46% 36% at 54% 46%, rgba(16, 185, 129, 0.06) 0%, transparent 72%), linear-gradient(145deg, #05070a 0%, #0e131b 52%, #06080c 100%)',
-    lightCanvasStyle:
-      'radial-gradient(ellipse 62% 50% at 24% 20%, rgba(100, 116, 139, 0.22) 0%, transparent 70%), radial-gradient(ellipse 70% 58% at 78% 80%, rgba(148, 163, 184, 0.28) 0%, transparent 72%), linear-gradient(145deg, #eef2f6 0%, #dfe7ef 52%, #f1f5f9 100%)',
-  },
-  {
-    id: 'cobalt-nebula',
-    name: 'Cobalt Nebula',
-    subtitle: 'Indigo & electric cyan',
-    previewStyle:
-      'radial-gradient(circle at 24% 24%, rgba(59, 130, 246, 0.58) 0%, transparent 52%), radial-gradient(circle at 80% 74%, rgba(99, 102, 241, 0.52) 0%, transparent 54%), linear-gradient(135deg, #050816 0%, #0b1330 52%, #060a18 100%)',
-    darkCanvasStyle:
-      'radial-gradient(ellipse 68% 56% at 22% 20%, rgba(59, 130, 246, 0.34) 0%, rgba(37, 99, 235, 0.1) 46%, transparent 74%), radial-gradient(ellipse 66% 58% at 80% 78%, rgba(99, 102, 241, 0.30) 0%, rgba(79, 70, 229, 0.08) 46%, transparent 74%), radial-gradient(ellipse 48% 42% at 62% 28%, rgba(6, 182, 212, 0.18) 0%, transparent 70%), linear-gradient(145deg, #040714 0%, #0a122b 52%, #050814 100%)',
-    lightCanvasStyle:
-      'radial-gradient(ellipse 68% 56% at 22% 20%, rgba(59, 130, 246, 0.24) 0%, transparent 72%), radial-gradient(ellipse 66% 58% at 80% 78%, rgba(99, 102, 241, 0.22) 0%, transparent 72%), radial-gradient(ellipse 48% 42% at 62% 28%, rgba(6, 182, 212, 0.18) 0%, transparent 70%), linear-gradient(145deg, #edf2fc 0%, #e4ebfb 52%, #eef4fc 100%)',
-  },
-  {
-    id: 'frost-pearl',
-    name: 'Frost Pearl',
-    subtitle: 'Glacier silver sheen',
-    previewStyle:
-      'radial-gradient(circle at 22% 20%, rgba(226, 232, 240, 0.9) 0%, transparent 54%), radial-gradient(circle at 80% 78%, rgba(167, 243, 208, 0.72) 0%, transparent 56%), linear-gradient(140deg, #dbe6ec 0%, #eef5f7 52%, #d8e4ec 100%)',
-    darkCanvasStyle:
-      'radial-gradient(ellipse 70% 56% at 20% 18%, rgba(203, 213, 225, 0.22) 0%, rgba(148, 163, 184, 0.06) 46%, transparent 74%), radial-gradient(ellipse 66% 58% at 82% 80%, rgba(110, 231, 183, 0.18) 0%, rgba(56, 189, 248, 0.07) 48%, transparent 74%), linear-gradient(145deg, #0b1016 0%, #141d26 52%, #0c1218 100%)',
-    lightCanvasStyle:
-      'radial-gradient(ellipse 72% 58% at 20% 18%, rgba(255, 255, 255, 0.94) 0%, rgba(226, 232, 240, 0.45) 48%, transparent 76%), radial-gradient(ellipse 68% 58% at 82% 80%, rgba(167, 243, 208, 0.46) 0%, rgba(186, 230, 253, 0.24) 48%, transparent 76%), linear-gradient(145deg, #e7eff3 0%, #f3f8fa 52%, #e4eef2 100%)',
-  },
+export const ACCENT_OPTIONS: AccentOption[] = [
+  { id: 'emerald', name: 'Emerald', hex: '#2ee6a6', rgb: '46, 230, 166', darkText: true },
+  { id: 'cyan', name: 'Cyan', hex: '#4cc9f0', rgb: '76, 201, 240', darkText: true },
+  { id: 'violet', name: 'Violet', hex: '#a78bfa', rgb: '167, 139, 250', darkText: true },
+  { id: 'amber', name: 'Amber', hex: '#f5b74a', rgb: '245, 183, 74', darkText: true },
+  { id: 'rose', name: 'Rose', hex: '#ff6b8b', rgb: '255, 107, 139', darkText: false },
 ];
 
 interface PersistedAppearanceSettings {
   bgType: BackgroundType;
-  presetId: string;
+  accentColor: string;
   blur: number;
   overlayOpacity: number;
   greenShade: number;
-  glassIntensity: GlassIntensity;
 }
 
 const STORAGE_KEY = 'pipvault_appearance_v1';
@@ -96,11 +43,10 @@ const MAX_IMAGE_WIDTH = 1920;
 
 const DEFAULT_SETTINGS: PersistedAppearanceSettings = {
   bgType: 'default',
-  presetId: BACKGROUND_PRESETS[0].id,
+  accentColor: ACCENT_OPTIONS[0].hex,
   blur: 6,
   overlayOpacity: 55,
   greenShade: 65,
-  glassIntensity: 'balanced',
 };
 
 function clamp(value: number, min: number, max: number): number {
@@ -115,28 +61,20 @@ function readStoredSettings(): PersistedAppearanceSettings {
     if (!raw) return DEFAULT_SETTINGS;
     const parsed = JSON.parse(raw) as Partial<PersistedAppearanceSettings>;
     const validBgType: BackgroundType =
-      parsed.bgType === 'default' || parsed.bgType === 'preset' || parsed.bgType === 'custom'
-        ? parsed.bgType
-        : DEFAULT_SETTINGS.bgType;
-    const validPreset = BACKGROUND_PRESETS.some((p) => p.id === parsed.presetId)
-      ? (parsed.presetId as string)
-      : DEFAULT_SETTINGS.presetId;
-    const validGlass: GlassIntensity =
-      parsed.glassIntensity === 'subtle' ||
-      parsed.glassIntensity === 'balanced' ||
-      parsed.glassIntensity === 'frosted'
-        ? parsed.glassIntensity
-        : DEFAULT_SETTINGS.glassIntensity;
+      parsed.bgType === 'custom' ? 'custom' : 'default';
+    const validAccent = ACCENT_OPTIONS.some((a) => a.hex === parsed.accentColor)
+      ? (parsed.accentColor as string)
+      : DEFAULT_SETTINGS.accentColor;
 
     return {
       bgType: validBgType,
-      presetId: validPreset,
+      accentColor: validAccent,
       blur: clamp(typeof parsed.blur === 'number' ? parsed.blur : DEFAULT_SETTINGS.blur, 0, 24),
       overlayOpacity: clamp(
         typeof parsed.overlayOpacity === 'number'
           ? parsed.overlayOpacity
           : DEFAULT_SETTINGS.overlayOpacity,
-        15,
+        0,
         85
       ),
       greenShade: clamp(
@@ -146,7 +84,6 @@ function readStoredSettings(): PersistedAppearanceSettings {
         0,
         100
       ),
-      glassIntensity: validGlass,
     };
   } catch {
     return DEFAULT_SETTINGS;
@@ -327,23 +264,20 @@ async function compressImageFile(file: File): Promise<Blob> {
 
 export interface AppearanceContextValue {
   bgType: BackgroundType;
-  presetId: string;
-  activePreset: BackgroundPreset;
+  accentColor: string;
+  activeAccent: AccentOption;
   customImageUrl: string | null;
   blur: number;
   overlayOpacity: number;
   greenShade: number;
-  glassIntensity: GlassIntensity;
   isProcessingImage: boolean;
   uploadError: string | null;
   isCustomized: boolean;
   setBgType: (type: BackgroundType) => void;
-  setPresetId: (id: string) => void;
-  selectPreset: (id: string) => void;
+  setAccentColor: (hex: string) => void;
   setBlur: (blur: number) => void;
   setOverlayOpacity: (opacity: number) => void;
   setGreenShade: (shade: number) => void;
-  setGlassIntensity: (intensity: GlassIntensity) => void;
   uploadCustomBackground: (file: File) => Promise<boolean>;
   clearCustomBackground: () => Promise<void>;
   resetAppearance: () => Promise<void>;
@@ -402,30 +336,48 @@ export const AppearanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   }, [settings]);
 
   const effectiveBgType: BackgroundType =
-    settings.bgType === 'custom' && !customImageUrl ? 'default' : settings.bgType;
+    settings.bgType === 'custom' && Boolean(customImageUrl) ? 'custom' : 'default';
 
-  // Sync glass intensity & active background mode onto <html> so global CSS scales cleanly
+  const activeAccent = useMemo(
+    () => ACCENT_OPTIONS.find((opt) => opt.hex === settings.accentColor) ?? ACCENT_OPTIONS[0],
+    [settings.accentColor]
+  );
+
+  // Sync accent color always; apply custom background CSS variables ONLY when custom image is active
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const root = document.documentElement;
-    root.dataset.glassIntensity = settings.glassIntensity;
     root.dataset.bgType = effectiveBgType;
-  }, [settings.glassIntensity, effectiveBgType]);
+    delete root.dataset.glassIntensity;
+    root.style.setProperty('--acc', activeAccent.hex);
+    root.style.setProperty('--acc-rgb', activeAccent.rgb);
+    root.style.removeProperty('--blur');
+
+    if (effectiveBgType === 'custom') {
+      root.style.setProperty('--bgblur', `${settings.blur}px`);
+      root.style.setProperty('--dim', (settings.overlayOpacity / 100).toFixed(3));
+      root.style.setProperty('--emerald-shade', (settings.greenShade / 100).toFixed(3));
+    } else {
+      root.style.removeProperty('--bgblur');
+      root.style.removeProperty('--dim');
+      root.style.removeProperty('--emerald-shade');
+    }
+  }, [
+    settings.blur,
+    settings.overlayOpacity,
+    settings.greenShade,
+    effectiveBgType,
+    activeAccent,
+  ]);
 
   const setBgType = useCallback((bgType: BackgroundType) => {
     setUploadError(null);
     setSettings((prev) => ({ ...prev, bgType }));
   }, []);
 
-  const setPresetId = useCallback((presetId: string) => {
-    if (!BACKGROUND_PRESETS.some((p) => p.id === presetId)) return;
-    setSettings((prev) => ({ ...prev, presetId }));
-  }, []);
-
-  const selectPreset = useCallback((presetId: string) => {
-    if (!BACKGROUND_PRESETS.some((p) => p.id === presetId)) return;
-    setUploadError(null);
-    setSettings((prev) => ({ ...prev, bgType: 'preset', presetId }));
+  const setAccentColor = useCallback((hex: string) => {
+    if (!ACCENT_OPTIONS.some((a) => a.hex === hex)) return;
+    setSettings((prev) => ({ ...prev, accentColor: hex }));
   }, []);
 
   const setBlur = useCallback((blur: number) => {
@@ -435,7 +387,7 @@ export const AppearanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const setOverlayOpacity = useCallback((overlayOpacity: number) => {
     setSettings((prev) => ({
       ...prev,
-      overlayOpacity: clamp(Math.round(overlayOpacity), 15, 85),
+      overlayOpacity: clamp(Math.round(overlayOpacity), 0, 85),
     }));
   }, []);
 
@@ -444,10 +396,6 @@ export const AppearanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       ...prev,
       greenShade: clamp(Math.round(greenShade), 0, 100),
     }));
-  }, []);
-
-  const setGlassIntensity = useCallback((glassIntensity: GlassIntensity) => {
-    setSettings((prev) => ({ ...prev, glassIntensity }));
   }, []);
 
   const uploadCustomBackground = useCallback(
@@ -505,41 +453,31 @@ export const AppearanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     setUploadError(null);
   }, []);
 
-  const activePreset = useMemo(
-    () =>
-      BACKGROUND_PRESETS.find((preset) => preset.id === settings.presetId) ??
-      BACKGROUND_PRESETS[0],
-    [settings.presetId]
-  );
-
   const isCustomized =
     settings.bgType !== DEFAULT_SETTINGS.bgType ||
+    settings.accentColor !== DEFAULT_SETTINGS.accentColor ||
     settings.blur !== DEFAULT_SETTINGS.blur ||
     settings.overlayOpacity !== DEFAULT_SETTINGS.overlayOpacity ||
     settings.greenShade !== DEFAULT_SETTINGS.greenShade ||
-    settings.glassIntensity !== DEFAULT_SETTINGS.glassIntensity ||
     Boolean(customImageUrl);
 
   const value = useMemo<AppearanceContextValue>(
     () => ({
       bgType: settings.bgType,
-      presetId: settings.presetId,
-      activePreset,
+      accentColor: settings.accentColor,
+      activeAccent,
       customImageUrl,
       blur: settings.blur,
       overlayOpacity: settings.overlayOpacity,
       greenShade: settings.greenShade,
-      glassIntensity: settings.glassIntensity,
       isProcessingImage,
       uploadError,
       isCustomized,
       setBgType,
-      setPresetId,
-      selectPreset,
+      setAccentColor,
       setBlur,
       setOverlayOpacity,
       setGreenShade,
-      setGlassIntensity,
       uploadCustomBackground,
       clearCustomBackground,
       resetAppearance,
@@ -547,18 +485,16 @@ export const AppearanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }),
     [
       settings,
-      activePreset,
+      activeAccent,
       customImageUrl,
       isProcessingImage,
       uploadError,
       isCustomized,
       setBgType,
-      setPresetId,
-      selectPreset,
+      setAccentColor,
       setBlur,
       setOverlayOpacity,
       setGreenShade,
-      setGlassIntensity,
       uploadCustomBackground,
       clearCustomBackground,
       resetAppearance,

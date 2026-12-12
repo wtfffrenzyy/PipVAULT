@@ -10,6 +10,7 @@ export type IntroPhase =
   | 'complete';
 
 export interface IntroOverlayProps {
+  isDark?: boolean;
   heroPrismFlightRef: RefObject<HTMLDivElement | null>;
   heroCopyRef: RefObject<HTMLDivElement | null>;
   heroCtaRef: RefObject<HTMLDivElement | null>;
@@ -113,6 +114,7 @@ const PRISM_WARMUP_SAFETY_FALLBACK_MS = 1800;
 const EASE_SMOOTH = 'cubic-bezier(0.22, 1, 0.36, 1)';
 
 export function IntroOverlay({
+  isDark = true,
   heroPrismFlightRef,
   heroCopyRef,
   heroCtaRef,
@@ -567,7 +569,7 @@ export function IntroOverlay({
           <text
             x="60"
             y="150"
-            fill="#8A9A92"
+            fill={isDark ? '#8A9A92' : '#475569'}
             fontSize="16"
             fontWeight="500"
             letterSpacing="0.06em"
@@ -578,64 +580,80 @@ export function IntroOverlay({
 
           {/* 22 Choreographed Candlesticks */}
           <g data-testid="intro-candles">
-            {CANDLES.map((c) => (
-              <g
-                key={c.index}
-                data-candle={c.bullish ? 'bull' : 'bear'}
-                className="pv-intro-candle"
-                style={{ animationDelay: `${c.delaySec.toFixed(2)}s` }}
-              >
-                <line
-                  x1={c.cx}
-                  y1={c.wickTop}
-                  x2={c.cx}
-                  y2={c.wickBottom}
-                  stroke={c.color}
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                />
-                <rect
-                  x={c.cx - 12}
-                  y={c.bodyY}
-                  width="24"
-                  height={c.bodyHeight}
-                  rx="2"
-                  fill={c.color}
-                />
-              </g>
-            ))}
+            {CANDLES.map((c) => {
+              const candleColor = isDark
+                ? c.color
+                : c.bullish
+                  ? '#059669'
+                  : '#DC2626';
+              return (
+                <g
+                  key={c.index}
+                  data-candle={c.bullish ? 'bull' : 'bear'}
+                  className="pv-intro-candle"
+                  style={{ animationDelay: `${c.delaySec.toFixed(2)}s` }}
+                >
+                  <line
+                    x1={c.cx}
+                    y1={c.wickTop}
+                    x2={c.cx}
+                    y2={c.wickBottom}
+                    stroke={candleColor}
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                  />
+                  <rect
+                    x={c.cx - 12}
+                    y={c.bodyY}
+                    width="24"
+                    height={c.bodyHeight}
+                    rx="2"
+                    fill={candleColor}
+                  />
+                </g>
+              );
+            })}
           </g>
 
           {/* 3 Dashed Horizontal Level Lines + Right-Aligned Labels at x=975 */}
           <g data-testid="intro-levels">
-            {LEVEL_LINES.map((level) => (
-              <g key={level.id}>
-                <line
-                  x1="380"
-                  y1={level.y}
-                  x2="940"
-                  y2={level.y}
-                  stroke={level.color}
-                  strokeWidth="1.25"
-                  strokeDasharray="6 6"
-                  strokeOpacity={level.id === 'entry' ? '0.68' : '0.82'}
-                  className="pv-intro-level-line"
-                  style={{ animationDelay: `${level.delaySec}s` }}
-                />
-                <text
-                  x="975"
-                  y={level.y - 8}
-                  textAnchor="end"
-                  fill={level.color}
-                  fontSize="13"
-                  fontWeight="500"
-                  className="pv-intro-level-label tabular-nums"
-                  style={{ animationDelay: `${level.delaySec + 0.16}s` }}
-                >
-                  {level.label}
-                </text>
-              </g>
-            ))}
+            {LEVEL_LINES.map((level) => {
+              const levelColor = isDark
+                ? level.color
+                : level.id === 'entry'
+                  ? '#0F172A'
+                  : level.id === 'stop'
+                    ? '#DC2626'
+                    : '#059669';
+              return (
+                <g key={level.id}>
+                  <line
+                    x1="380"
+                    y1={level.y}
+                    x2="940"
+                    y2={level.y}
+                    stroke={levelColor}
+                    strokeWidth="1.25"
+                    strokeDasharray="6 6"
+                    strokeOpacity={level.id === 'entry' ? '0.68' : '0.82'}
+                    className="pv-intro-level-line"
+                    style={{ animationDelay: `${level.delaySec}s` }}
+                  />
+                  <text
+                    x="975"
+                    y={level.y - 8}
+                    textAnchor="end"
+                    fill={levelColor}
+                    fontSize="13"
+                    fontWeight="500"
+                    className="pv-intro-level-label tabular-nums"
+                    style={{ animationDelay: `${level.delaySec + 0.16}s` }}
+                  >
+                    {level.label}
+                  </text>
+                </g>
+              );
+            })}
           </g>
 
           {/* Buy Pill Badge (fades in at 1.3s) */}
@@ -646,13 +664,13 @@ export function IntroOverlay({
               width="76"
               height="26"
               rx="13"
-              fill="#2BE39A"
+              fill={isDark ? '#2BE39A' : '#059669'}
             />
             <text
               x="338"
               y="379.5"
               textAnchor="middle"
-              fill="#04110B"
+              fill={isDark ? '#04110B' : '#FFFFFF'}
               fontSize="13"
               fontWeight="700"
               letterSpacing="0.02em"
@@ -667,7 +685,7 @@ export function IntroOverlay({
             cy="236"
             r="14"
             fill="none"
-            stroke="#2BE39A"
+            stroke={isDark ? '#2BE39A' : '#059669'}
             strokeWidth="2"
             className="pv-intro-burst"
           />
@@ -679,11 +697,25 @@ export function IntroOverlay({
         data-testid="intro-pnl-card"
         className="pv-intro-pnl-anchor pointer-events-none absolute left-1/2 top-[22%] z-20 -translate-x-1/2"
       >
-        <div className="pv-intro-pnl-card rounded-2xl border border-[#1D3A2D] bg-[rgba(8,20,14,0.92)] px-6 py-3.5 text-center shadow-[0_24px_60px_-20px_rgba(0,0,0,0.75)]">
-          <div className="pv-intro-pnl-value tabular-nums text-[26px] sm:text-[30px] font-extrabold leading-tight tracking-[-0.02em] text-[#2BE39A]">
+        <div
+          className={`pv-intro-pnl-card rounded-2xl px-6 py-3.5 text-center ${
+            isDark
+              ? 'border border-[#1D3A2D] bg-[rgba(8,20,14,0.92)] shadow-[0_24px_60px_-20px_rgba(0,0,0,0.75)]'
+              : 'border border-emerald-600/20 bg-white/95 shadow-[0_20px_50px_-18px_rgba(15,23,42,0.18)]'
+          }`}
+        >
+          <div
+            className={`pv-intro-pnl-value tabular-nums text-[26px] sm:text-[30px] font-extrabold leading-tight tracking-[-0.02em] ${
+              isDark ? 'text-[#2BE39A]' : 'text-[#059669]'
+            }`}
+          >
             +$600.00
           </div>
-          <div className="pv-intro-pnl-sub mt-0.5 text-[13px] font-medium tracking-[0.01em] text-[#8A9A92]">
+          <div
+            className={`pv-intro-pnl-sub mt-0.5 text-[13px] font-medium tracking-[0.01em] ${
+              isDark ? 'text-[#8A9A92]' : 'text-[#475569]'
+            }`}
+          >
             +2.4R closed at target
           </div>
         </div>
@@ -701,8 +733,9 @@ export function IntroOverlay({
             data-testid="intro-forge-flash"
             className="pv-intro-forge-flash pointer-events-none absolute inset-[-18%] rounded-full"
             style={{
-              background:
-                'radial-gradient(circle, rgba(43, 227, 154, 0.55) 0%, transparent 70%)',
+              background: isDark
+                ? 'radial-gradient(circle, rgba(43, 227, 154, 0.55) 0%, transparent 70%)'
+                : 'radial-gradient(circle, rgba(16, 185, 129, 0.38) 0%, transparent 70%)',
             }}
           />
 
@@ -721,8 +754,12 @@ export function IntroOverlay({
                   key={shard.n}
                   data-shard={shard.n}
                   d={shard.d}
-                  fill={`rgba(180, 220, 200, ${shard.o})`}
-                  stroke="#BFFFE3"
+                  fill={
+                    isDark
+                      ? `rgba(180, 220, 200, ${shard.o})`
+                      : `rgba(16, 185, 129, ${Math.min(0.42, shard.o + 0.08)})`
+                  }
+                  stroke={isDark ? '#BFFFE3' : '#059669'}
                   strokeWidth="1.2"
                   strokeLinejoin="round"
                   className="pv-intro-shard"
@@ -747,14 +784,22 @@ export function IntroOverlay({
         >
           <div
             aria-label="PipVault."
-            className="pv-intro-wordmark flex items-baseline justify-center font-extrabold tracking-[-0.035em] text-[#F4F7F5]"
+            className={`pv-intro-wordmark flex items-baseline justify-center font-extrabold tracking-[-0.035em] ${
+              isDark ? 'text-[#F4F7F5]' : 'text-[#0F172A]'
+            }`}
           >
             {WORDMARK_CHARS.map((ch, idx) => (
               <span
                 key={`${ch}-${idx}`}
                 aria-hidden="true"
                 className={`pv-intro-char inline-block ${
-                  ch === '.' ? 'text-[#2BE39A]' : 'text-[#F4F7F5]'
+                  ch === '.'
+                    ? isDark
+                      ? 'text-[#2BE39A]'
+                      : 'text-[#059669]'
+                    : isDark
+                      ? 'text-[#F4F7F5]'
+                      : 'text-[#0F172A]'
                 }`}
                 style={{ animationDelay: `${(5.2 + idx * 0.045).toFixed(3)}s` }}
               >
@@ -763,9 +808,15 @@ export function IntroOverlay({
             ))}
           </div>
 
-          <p className="pv-intro-tagline mt-3.5 text-[16px] sm:text-[18px] font-medium leading-[1.45] tracking-[-0.01em] text-[#F4F7F5]">
+          <p
+            className={`pv-intro-tagline mt-3.5 text-[16px] sm:text-[18px] font-medium leading-[1.45] tracking-[-0.01em] ${
+              isDark ? 'text-[#F4F7F5]' : 'text-[#0F172A]'
+            }`}
+          >
             <span>Trade with stillness.</span>{' '}
-            <span className="text-[#8A9A92]">Track with precision.</span>
+            <span className={isDark ? 'text-[#8A9A92]' : 'text-[#475569]'}>
+              Track with precision.
+            </span>
           </p>
         </div>
       </div>
@@ -776,10 +827,16 @@ export function IntroOverlay({
         className="pv-intro-progress-exit pointer-events-none absolute bottom-8 inset-x-0 z-30 flex justify-center"
       >
         <div
-          className="pv-intro-progress-track h-[2px] overflow-hidden rounded-full bg-[#16231D]"
+          className={`pv-intro-progress-track h-[2px] overflow-hidden rounded-full ${
+            isDark ? 'bg-[#16231D]' : 'bg-slate-900/10'
+          }`}
           style={{ width: 'min(40vw, 160px)' }}
         >
-          <div className="pv-intro-progress-fill h-full w-full origin-left bg-[#2BE39A]" />
+          <div
+            className={`pv-intro-progress-fill h-full w-full origin-left ${
+              isDark ? 'bg-[#2BE39A]' : 'bg-[#059669]'
+            }`}
+          />
         </div>
       </div>
     </div>

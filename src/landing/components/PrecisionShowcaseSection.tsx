@@ -67,6 +67,7 @@ function ArchitecturalGlassCard({
 
 interface PrecisionShowcaseSectionProps {
   accountBalance: number;
+  isDark?: boolean;
   onLogTradeToWorkspace: (trade: Omit<WorkspaceTrade, 'id' | 'date'>) => void;
 }
 
@@ -80,6 +81,7 @@ const PLAYBOOK_OPTIONS: { key: PlaybookSetupKey; shortLabel: string }[] = [
 
 export function PrecisionShowcaseSection({
   accountBalance,
+  isDark = true,
   onLogTradeToWorkspace,
 }: PrecisionShowcaseSectionProps) {
   const [symbol, setSymbol] = useState<CalculatorSymbol>('XAUUSD');
@@ -154,26 +156,26 @@ export function PrecisionShowcaseSection({
   const guardrailColor =
     guardrail.status === 'critical'
       ? {
-          bar: 'from-rose-500 to-red-400',
-          text: 'text-rose-400',
-          accentHex: '#F87171',
+          bar: 'from-rose-600 to-red-500 dark:from-rose-500 dark:to-red-400',
+          text: 'text-[#DC2626] dark:text-rose-400',
         }
       : guardrail.status === 'caution'
         ? {
-            bar: 'from-amber-400 to-orange-400',
-            text: 'text-amber-300',
-            accentHex: '#FBBF24',
+            bar: 'from-amber-500 to-orange-500 dark:from-amber-400 dark:to-orange-400',
+            text: 'text-[#B45309] dark:text-amber-300',
           }
         : {
-            bar: 'from-[#0D9488] to-[#34D399]',
-            text: 'text-[#34D399]',
-            accentHex: '#34D399',
+            bar: 'from-[#059669] to-[#10B981] dark:from-[#0D9488] dark:to-[#34D399]',
+            text: 'text-[#059669] dark:text-[#34D399]',
           };
 
   const arcRadius = 58;
   const arcCircumference = 2 * Math.PI * arcRadius;
   const arcDashOffset = arcCircumference * (1 - playbook.winRate / 100);
   const cfg = INSTRUMENT_CONFIGS[symbol];
+
+  const inputClasses =
+    'w-full px-3.5 py-2.5 rounded-xl bg-white/90 border border-slate-900/10 text-[#0F172A] dark:bg-white/[0.035] dark:border-white/[0.08] dark:text-[#F8FAFC] font-mono text-[14px] tabular-nums focus:border-emerald-500/60 dark:focus:border-emerald-400/50 focus:outline-none transition-colors';
 
   return (
     <section
@@ -187,12 +189,12 @@ export function PrecisionShowcaseSection({
           className="pv-scroll-reveal max-w-xl mx-auto text-center mb-14 sm:mb-16"
         >
           <h2
-            className="font-display font-semibold text-[#F8FAFC] tracking-[-0.03em] text-[clamp(1.85rem,3.4vw,2.75rem)] leading-[1.12]"
+            className="font-display font-semibold text-[#0F172A] dark:text-[#F8FAFC] tracking-[-0.03em] text-[clamp(1.85rem,3.4vw,2.75rem)] leading-[1.12] transition-colors duration-300"
             style={{ textWrap: 'balance' }}
           >
             Precision math, zero friction.
           </h2>
-          <p className="mt-4 text-[15.5px] text-[#8B989E] leading-relaxed">
+          <p className="mt-4 text-[15.5px] text-[#475569] dark:text-[#94A3B8] leading-relaxed transition-colors duration-300">
             Three core instruments engineered to protect your capital and clarify your edge.
           </p>
         </div>
@@ -202,10 +204,10 @@ export function PrecisionShowcaseSection({
           <ArchitecturalGlassCard id="calculator" className="md:col-span-2 p-6 sm:p-8 lg:p-9">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-7">
               <div>
-                <h3 className="font-display font-semibold text-[20px] sm:text-[22px] tracking-[-0.02em] text-[#F8FAFC]">
+                <h3 className="font-display font-semibold text-[20px] sm:text-[22px] tracking-[-0.02em] text-[#0F172A] dark:text-[#F8FAFC]">
                   Zero-Friction Auto-P&amp;L Engine
                 </h3>
-                <p className="mt-1 text-[14px] text-[#8B989E]">
+                <p className="mt-1 text-[14px] text-[#475569] dark:text-[#94A3B8]">
                   Pick an instrument and adjust your execution parameters for instant net P&amp;L
                   and R-multiple math.
                 </p>
@@ -224,8 +226,8 @@ export function PrecisionShowcaseSection({
                     onClick={() => handleSelectSymbol(sym)}
                     className={`px-3.5 py-1.5 rounded-lg font-mono text-[12px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
                       symbol === sym
-                        ? 'bg-white/[0.1] text-[#F8FAFC]'
-                        : 'text-[#8B989E] hover:text-[#E2E8F0]'
+                        ? 'bg-white text-[#0F172A] shadow-xs border border-slate-900/10 dark:bg-white/[0.11] dark:text-[#F8FAFC] dark:border-transparent dark:shadow-none'
+                        : 'text-[#475569] hover:text-[#0F172A] dark:text-[#94A3B8] dark:hover:text-[#E2E8F0]'
                     }`}
                   >
                     {sym}
@@ -238,7 +240,7 @@ export function PrecisionShowcaseSection({
               <div className="lg:col-span-7 flex flex-col justify-between gap-4">
                 <div className="grid grid-cols-2 gap-3.5">
                   <div>
-                    <span className="block text-[11.5px] font-medium text-[#8B989E] mb-2">
+                    <span className="block text-[11.5px] font-medium text-[#64748B] dark:text-[#94A3B8] mb-2">
                       Direction
                     </span>
                     <div
@@ -255,9 +257,9 @@ export function PrecisionShowcaseSection({
                           className={`py-2 rounded-lg font-mono text-[12px] font-semibold transition-colors cursor-pointer ${
                             direction === dir
                               ? dir === 'BUY'
-                                ? 'bg-emerald-500/20 text-[#34D399]'
-                                : 'bg-rose-500/18 text-rose-300'
-                              : 'text-[#8B989E] hover:text-[#F8FAFC]'
+                                ? 'bg-emerald-600/15 text-[#047857] dark:bg-emerald-500/20 dark:text-[#34D399]'
+                                : 'bg-rose-600/15 text-[#BE123C] dark:bg-rose-500/18 dark:text-rose-300'
+                              : 'text-[#475569] hover:text-[#0F172A] dark:text-[#94A3B8] dark:hover:text-[#F8FAFC]'
                           }`}
                         >
                           {dir}
@@ -269,7 +271,7 @@ export function PrecisionShowcaseSection({
                   <div>
                     <label
                       htmlFor="pv-calc-lot"
-                      className="block text-[11.5px] font-medium text-[#8B989E] mb-2"
+                      className="block text-[11.5px] font-medium text-[#64748B] dark:text-[#94A3B8] mb-2"
                     >
                       Lot Size
                     </label>
@@ -280,7 +282,7 @@ export function PrecisionShowcaseSection({
                       step="0.1"
                       value={lotSize}
                       onChange={(e) => setLotSize(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl pv-inset font-mono text-[14px] text-[#F8FAFC] tabular-nums focus:border-emerald-400/50 focus:outline-none"
+                      className={inputClasses}
                     />
                   </div>
                 </div>
@@ -289,7 +291,7 @@ export function PrecisionShowcaseSection({
                   <div>
                     <label
                       htmlFor="pv-calc-entry"
-                      className="block text-[11.5px] font-medium text-[#8B989E] mb-2"
+                      className="block text-[11.5px] font-medium text-[#64748B] dark:text-[#94A3B8] mb-2"
                     >
                       Entry
                     </label>
@@ -299,13 +301,13 @@ export function PrecisionShowcaseSection({
                       step={cfg.step}
                       value={entry}
                       onChange={(e) => setEntry(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl pv-inset font-mono text-[14px] text-[#F8FAFC] tabular-nums focus:border-emerald-400/50 focus:outline-none"
+                      className={inputClasses}
                     />
                   </div>
                   <div>
                     <label
                       htmlFor="pv-calc-exit"
-                      className="block text-[11.5px] font-medium text-[#8B989E] mb-2"
+                      className="block text-[11.5px] font-medium text-[#64748B] dark:text-[#94A3B8] mb-2"
                     >
                       Exit
                     </label>
@@ -315,13 +317,13 @@ export function PrecisionShowcaseSection({
                       step={cfg.step}
                       value={exit}
                       onChange={(e) => setExit(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl pv-inset font-mono text-[14px] text-[#F8FAFC] tabular-nums focus:border-emerald-400/50 focus:outline-none"
+                      className={inputClasses}
                     />
                   </div>
                   <div>
                     <label
                       htmlFor="pv-calc-sl"
-                      className="block text-[11.5px] font-medium text-[#8B989E] mb-2"
+                      className="block text-[11.5px] font-medium text-[#64748B] dark:text-[#94A3B8] mb-2"
                     >
                       Stop Loss
                     </label>
@@ -331,7 +333,7 @@ export function PrecisionShowcaseSection({
                       step={cfg.step}
                       value={stopLoss}
                       onChange={(e) => setStopLoss(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl pv-inset font-mono text-[14px] text-[#F8FAFC] tabular-nums focus:border-emerald-400/50 focus:outline-none"
+                      className={inputClasses}
                     />
                   </div>
                 </div>
@@ -339,9 +341,9 @@ export function PrecisionShowcaseSection({
 
               <div className="lg:col-span-5 pv-inset rounded-2xl p-5 sm:p-6 flex flex-col justify-between">
                 <div>
-                  <div className="flex items-center justify-between text-[12px] text-[#8B989E]">
+                  <div className="flex items-center justify-between text-[12px] text-[#64748B] dark:text-[#94A3B8]">
                     <span>Net P&amp;L</span>
-                    <span className="font-mono text-[#CBD5E1]">{cfg.name}</span>
+                    <span className="font-mono text-[#334155] dark:text-[#CBD5E1]">{cfg.name}</span>
                   </div>
 
                   <div
@@ -349,9 +351,9 @@ export function PrecisionShowcaseSection({
                     className={`mt-2 font-display font-bold text-[34px] sm:text-[38px] leading-none tracking-[-0.03em] tabular-nums ${
                       calc.isValid
                         ? calc.isProfit
-                          ? 'text-[#34D399]'
-                          : 'text-rose-400'
-                        : 'text-[#8B989E]'
+                          ? 'text-[#059669] dark:text-[#34D399]'
+                          : 'text-[#DC2626] dark:text-rose-400'
+                        : 'text-[#64748B] dark:text-[#94A3B8]'
                     }`}
                   >
                     {calc.isValid
@@ -363,18 +365,20 @@ export function PrecisionShowcaseSection({
                   </div>
 
                   {calc.validationMessage && (
-                    <p className="mt-2 text-[12px] text-amber-300/90">
+                    <p className="mt-2 text-[12px] text-[#B45309] dark:text-amber-300/90">
                       {calc.validationMessage}
                     </p>
                   )}
 
-                  <div className="mt-5 pt-4 border-t border-white/[0.06] grid grid-cols-3 gap-3 text-[12px]">
+                  <div className="mt-5 pt-4 border-t border-slate-900/10 dark:border-white/[0.08] grid grid-cols-3 gap-3 text-[12px]">
                     <div>
-                      <span className="block text-[#8B989E]">R-Multiple</span>
+                      <span className="block text-[#64748B] dark:text-[#94A3B8]">R-Multiple</span>
                       <span
                         data-testid="calc-r-multiple"
                         className={`mt-1 block font-mono text-[15px] font-semibold tabular-nums ${
-                          calc.rMultiple >= 0 ? 'text-[#34D399]' : 'text-rose-400'
+                          calc.rMultiple >= 0
+                            ? 'text-[#059669] dark:text-[#34D399]'
+                            : 'text-[#DC2626] dark:text-rose-400'
                         }`}
                       >
                         {calc.isValid
@@ -383,14 +387,14 @@ export function PrecisionShowcaseSection({
                       </span>
                     </div>
                     <div>
-                      <span className="block text-[#8B989E]">1R Risk</span>
-                      <span className="mt-1 block font-mono text-[15px] font-semibold text-[#F8FAFC] tabular-nums">
+                      <span className="block text-[#64748B] dark:text-[#94A3B8]">1R Risk</span>
+                      <span className="mt-1 block font-mono text-[15px] font-semibold text-[#0F172A] dark:text-[#F8FAFC] tabular-nums">
                         {calc.isValid ? `$${calc.riskAmount.toLocaleString('en-US')}` : '—'}
                       </span>
                     </div>
                     <div>
-                      <span className="block text-[#8B989E]">Capture</span>
-                      <span className="mt-1 block font-mono text-[15px] font-semibold text-[#F8FAFC] tabular-nums">
+                      <span className="block text-[#64748B] dark:text-[#94A3B8]">Capture</span>
+                      <span className="mt-1 block font-mono text-[15px] font-semibold text-[#0F172A] dark:text-[#F8FAFC] tabular-nums">
                         {calc.isValid
                           ? `${calc.moveUnits >= 0 ? '+' : ''}${calc.moveUnits} ${cfg.unitLabel}`
                           : '—'}
@@ -403,17 +407,20 @@ export function PrecisionShowcaseSection({
                   type="button"
                   disabled={!calc.isValid}
                   onClick={handleLogTrade}
-                  className="mt-6 w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-[13px] font-semibold text-[#070909] bg-[#FFFFFF] hover:bg-emerald-50 disabled:opacity-40 transition-colors cursor-pointer"
+                  className="mt-6 w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-[13px] font-semibold bg-[#0F172A] text-white preserve-white hover:bg-[#1E293B] dark:bg-[#FFFFFF] dark:text-[#070909] dark:hover:bg-emerald-50 disabled:opacity-40 transition-colors cursor-pointer"
                 >
                   {loggedConfirm ? (
                     <>
-                      <Check className="w-4 h-4 text-emerald-700" aria-hidden="true" />
-                      <span>Synced to Workspace</span>
+                      <Check
+                        className="w-4 h-4 text-[#6EE7B7] dark:text-emerald-700"
+                        aria-hidden="true"
+                      />
+                      <span className="preserve-white dark:text-[#070909]">Synced to Workspace</span>
                     </>
                   ) : (
                     <>
-                      <Plus className="w-4 h-4" aria-hidden="true" />
-                      <span>Log to Workspace</span>
+                      <Plus className="w-4 h-4 preserve-white dark:text-[#070909]" aria-hidden="true" />
+                      <span className="preserve-white dark:text-[#070909]">Log to Workspace</span>
                     </>
                   )}
                 </button>
@@ -426,10 +433,10 @@ export function PrecisionShowcaseSection({
             <div>
               <div className="flex items-start justify-between gap-4">
                 <div>
-                  <h3 className="font-display font-semibold text-[20px] tracking-[-0.02em] text-[#F8FAFC]">
+                  <h3 className="font-display font-semibold text-[20px] tracking-[-0.02em] text-[#0F172A] dark:text-[#F8FAFC]">
                     Drawdown Guardrail
                   </h3>
-                  <p className="mt-1 text-[14px] text-[#8B989E] leading-relaxed">
+                  <p className="mt-1 text-[14px] text-[#475569] dark:text-[#94A3B8] leading-relaxed">
                     Daily loss limits that warn you long before overtrading breaches your desk.
                   </p>
                 </div>
@@ -450,8 +457,8 @@ export function PrecisionShowcaseSection({
                       }}
                       className={`px-2.5 py-1 rounded-lg font-mono text-[11.5px] font-medium transition-colors cursor-pointer tabular-nums ${
                         limitPct === cap
-                          ? 'bg-white/[0.1] text-[#F8FAFC]'
-                          : 'text-[#8B989E] hover:text-[#F8FAFC]'
+                          ? 'bg-white text-[#0F172A] shadow-xs border border-slate-900/10 dark:bg-white/[0.11] dark:text-[#F8FAFC] dark:border-transparent dark:shadow-none'
+                          : 'text-[#475569] hover:text-[#0F172A] dark:text-[#94A3B8] dark:hover:text-[#F8FAFC]'
                       }`}
                     >
                       {cap.toFixed(1)}%
@@ -468,12 +475,12 @@ export function PrecisionShowcaseSection({
                   >
                     -{guardrail.drawdownPct.toFixed(1)}%
                   </span>
-                  <span className="font-mono text-[12px] text-[#8B989E] tabular-nums">
+                  <span className="font-mono text-[12px] text-[#64748B] dark:text-[#94A3B8] tabular-nums">
                     of {limitPct.toFixed(1)}% daily cap
                   </span>
                 </div>
 
-                <div className="mt-4 h-2 rounded-full bg-white/[0.06] overflow-hidden">
+                <div className="mt-4 h-2 rounded-full bg-slate-900/10 dark:bg-white/[0.08] overflow-hidden">
                   <div
                     className={`h-full w-full rounded-full bg-gradient-to-r ${guardrailColor.bar} origin-left transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)]`}
                     style={{
@@ -489,14 +496,14 @@ export function PrecisionShowcaseSection({
                   >
                     {guardrail.statusLabel}
                   </span>
-                  <span className="font-mono text-[#8B989E] tabular-nums">
+                  <span className="font-mono text-[#64748B] dark:text-[#94A3B8] tabular-nums">
                     {guardrail.utilizationPct}% used
                   </span>
                 </div>
               </div>
             </div>
 
-            <div className="mt-8 pt-5 border-t border-white/[0.06]">
+            <div className="mt-8 pt-5 border-t border-slate-900/10 dark:border-white/[0.08]">
               <label htmlFor="pv-guardrail-slider" className="sr-only">
                 Simulate daily drawdown percentage
               </label>
@@ -510,9 +517,9 @@ export function PrecisionShowcaseSection({
                 onChange={(e) => setSimulatedLossPct(Number.parseFloat(e.target.value))}
                 className="pv-range w-full"
               />
-              <div className="mt-3 flex items-center justify-between font-mono text-[12px] text-[#8B989E] tabular-nums">
+              <div className="mt-3 flex items-center justify-between font-mono text-[12px] text-[#64748B] dark:text-[#94A3B8] tabular-nums">
                 <span>Used: ${guardrail.usedDollars.toLocaleString('en-US')}</span>
-                <span className="text-[#CBD5E1]">
+                <span className="text-[#334155] dark:text-[#CBD5E1] font-medium">
                   Buffer: ${guardrail.remainingDollars.toLocaleString('en-US')}
                 </span>
               </div>
@@ -523,10 +530,10 @@ export function PrecisionShowcaseSection({
           <ArchitecturalGlassCard className="p-6 sm:p-8 flex flex-col justify-between">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <h3 className="font-display font-semibold text-[20px] tracking-[-0.02em] text-[#F8FAFC]">
+                <h3 className="font-display font-semibold text-[20px] tracking-[-0.02em] text-[#0F172A] dark:text-[#F8FAFC]">
                   Edge Clarity
                 </h3>
-                <p className="mt-1 text-[14px] text-[#8B989E] leading-relaxed">
+                <p className="mt-1 text-[14px] text-[#475569] dark:text-[#94A3B8] leading-relaxed">
                   Isolate win rate and profit factor by playbook setup.
                 </p>
               </div>
@@ -545,7 +552,7 @@ export function PrecisionShowcaseSection({
                     cy="68"
                     r={arcRadius}
                     fill="none"
-                    stroke="rgba(255, 255, 255, 0.06)"
+                    stroke={isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(15, 23, 42, 0.10)'}
                     strokeWidth="2.5"
                   />
                   <circle
@@ -553,7 +560,7 @@ export function PrecisionShowcaseSection({
                     cy="68"
                     r={arcRadius}
                     fill="none"
-                    stroke="rgba(16, 185, 129, 0.22)"
+                    stroke={isDark ? 'rgba(16, 185, 129, 0.22)' : 'rgba(5, 150, 105, 0.18)'}
                     strokeWidth="8"
                     strokeLinecap="round"
                     strokeDasharray={arcCircumference}
@@ -567,7 +574,7 @@ export function PrecisionShowcaseSection({
                     cy="68"
                     r={arcRadius}
                     fill="none"
-                    stroke="#34D399"
+                    stroke={isDark ? '#34D399' : '#059669'}
                     strokeWidth="3"
                     strokeLinecap="round"
                     strokeDasharray={arcCircumference}
@@ -580,35 +587,39 @@ export function PrecisionShowcaseSection({
                 <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
                   <span
                     data-testid="edge-win-rate"
-                    className="font-display font-bold text-[26px] leading-none tracking-[-0.03em] text-[#F8FAFC] tabular-nums"
+                    className="font-display font-bold text-[26px] leading-none tracking-[-0.03em] text-[#0F172A] dark:text-[#F8FAFC] tabular-nums"
                   >
                     {playbook.winRate.toFixed(1)}%
                   </span>
-                  <span className="mt-1.5 text-[11px] text-[#8B989E]">Win Rate</span>
+                  <span className="mt-1.5 text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                    Win Rate
+                  </span>
                 </div>
               </div>
 
               <div className="flex-1 space-y-4">
                 <div>
-                  <span className="block text-[12px] text-[#8B989E]">Profit Factor</span>
+                  <span className="block text-[12px] text-[#64748B] dark:text-[#94A3B8]">
+                    Profit Factor
+                  </span>
                   <span
                     data-testid="edge-profit-factor"
-                    className="mt-1 block font-display font-bold text-[34px] leading-none tracking-[-0.03em] text-[#34D399] tabular-nums"
+                    className="mt-1 block font-display font-bold text-[34px] leading-none tracking-[-0.03em] text-[#059669] dark:text-[#34D399] tabular-nums"
                   >
                     {playbook.profitFactor.toFixed(2)}
                   </span>
                 </div>
 
-                <div className="pt-3 border-t border-white/[0.06] flex items-center gap-6 text-[12.5px]">
+                <div className="pt-3 border-t border-slate-900/10 dark:border-white/[0.08] flex items-center gap-6 text-[12.5px]">
                   <div>
-                    <span className="block text-[#8B989E]">Avg Edge</span>
-                    <span className="mt-0.5 block font-mono font-semibold text-[#F8FAFC] tabular-nums">
+                    <span className="block text-[#64748B] dark:text-[#94A3B8]">Avg Edge</span>
+                    <span className="mt-0.5 block font-mono font-semibold text-[#0F172A] dark:text-[#F8FAFC] tabular-nums">
                       +{playbook.avgR.toFixed(2)}R
                     </span>
                   </div>
                   <div>
-                    <span className="block text-[#8B989E]">Sample</span>
-                    <span className="mt-0.5 block font-mono font-semibold text-[#F8FAFC] tabular-nums">
+                    <span className="block text-[#64748B] dark:text-[#94A3B8]">Sample</span>
+                    <span className="mt-0.5 block font-mono font-semibold text-[#0F172A] dark:text-[#F8FAFC] tabular-nums">
                       {playbook.trades} trades
                     </span>
                   </div>
@@ -616,8 +627,8 @@ export function PrecisionShowcaseSection({
               </div>
             </div>
 
-            <div className="pt-5 border-t border-white/[0.06] flex items-center justify-between gap-3">
-              <span className="text-[12px] text-[#8B989E] shrink-0">Setup</span>
+            <div className="pt-5 border-t border-slate-900/10 dark:border-white/[0.08] flex items-center justify-between gap-3">
+              <span className="text-[12px] text-[#64748B] dark:text-[#94A3B8] shrink-0">Setup</span>
               <div
                 role="group"
                 aria-label="Filter playbook setup"
@@ -631,8 +642,8 @@ export function PrecisionShowcaseSection({
                     onClick={() => setSetupKey(opt.key)}
                     className={`px-3 py-1 rounded-lg text-[12px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
                       setupKey === opt.key
-                        ? 'bg-white/[0.1] text-[#F8FAFC]'
-                        : 'text-[#8B989E] hover:text-[#F8FAFC]'
+                        ? 'bg-white text-[#0F172A] shadow-xs border border-slate-900/10 dark:bg-white/[0.11] dark:text-[#F8FAFC] dark:border-transparent dark:shadow-none'
+                        : 'text-[#475569] hover:text-[#0F172A] dark:text-[#94A3B8] dark:hover:text-[#F8FAFC]'
                     }`}
                   >
                     {opt.shortLabel}

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -8,12 +8,10 @@ import {
   FileText,
   Mail,
   MessageSquare,
-  Moon,
   RotateCcw,
   Send,
   Shield,
   ShieldAlert,
-  Sun,
 } from 'lucide-react';
 import { LiquidGlassBackground } from './LiquidGlassBackground';
 import { PipVaultLogo } from './PipVaultLogo';
@@ -117,18 +115,6 @@ const PAGE_META: Record<
 
 const ALL_LEGAL_PAGES: LegalPageType[] = ['privacy', 'terms', 'refund-policy', 'contact'];
 
-function getSavedTheme(): 'dark' | 'light' {
-  try {
-    const saved =
-      localStorage.getItem('surgex_theme') ||
-      localStorage.getItem('frenzy_journal_theme') ||
-      localStorage.getItem('pipvault_theme');
-    return saved === 'light' ? 'light' : 'dark';
-  } catch {
-    return 'dark';
-  }
-}
-
 function handleSpaLinkClick(
   e: React.MouseEvent<HTMLAnchorElement>,
   path: AppNavigationPath,
@@ -145,27 +131,9 @@ export const LegalDocumentPage: React.FC<LegalDocumentPageProps> = ({
   page,
   onNavigate,
 }) => {
-  const [theme, setTheme] = useState<'dark' | 'light'>(getSavedTheme);
-  const isDark = theme === 'dark';
-
   const meta = PAGE_META[page];
   const toc = meta.toc;
   const [activeSectionId, setActiveSectionId] = useState<string>(toc[0].id);
-
-  // Sync theme with document root and localStorage for full light/dark parity
-  useEffect(() => {
-    const html = document.documentElement;
-    html.classList.toggle('dark', isDark);
-    html.classList.toggle('light', !isDark);
-    html.setAttribute('data-theme', isDark ? 'dark' : 'light');
-    html.style.colorScheme = isDark ? 'dark' : 'light';
-    try {
-      localStorage.setItem('surgex_theme', theme);
-      localStorage.setItem('pipvault_theme', theme);
-    } catch {
-      // ignore storage errors
-    }
-  }, [theme, isDark]);
 
   // Reset scroll position and active TOC marker when switching pages
   useEffect(() => {
@@ -210,26 +178,8 @@ export const LegalDocumentPage: React.FC<LegalDocumentPageProps> = ({
     target.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  const glassSurfaceStyle: React.CSSProperties = useMemo(
-    () =>
-      isDark
-        ? {
-            background: 'rgba(12, 16, 17, 0.48)',
-            backdropFilter: 'blur(20px) saturate(130%)',
-            WebkitBackdropFilter: 'blur(20px) saturate(130%)',
-            border: '1px solid rgba(255, 255, 255, 0.075)',
-            boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.06)',
-          }
-        : {
-            background: 'rgba(255, 255, 255, 0.78)',
-            backdropFilter: 'blur(20px) saturate(135%)',
-            WebkitBackdropFilter: 'blur(20px) saturate(135%)',
-            border: '1px solid rgba(15, 23, 42, 0.08)',
-            boxShadow:
-              'inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 18px 40px -24px rgba(15, 23, 42, 0.14)',
-          },
-    [isDark]
-  );
+  const glassPanelClass =
+    'bg-[#0B0D12]/80 backdrop-blur-xl border border-white/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_24px_56px_-24px_rgba(0,0,0,0.72)]';
 
   const pageIcon =
     page === 'privacy' ? (
@@ -246,50 +196,25 @@ export const LegalDocumentPage: React.FC<LegalDocumentPageProps> = ({
 
   return (
     <div
-      className={`min-h-screen w-full relative isolate font-sans selection:bg-emerald-500/30 ${
-        isDark
-          ? 'bg-[#070909] text-[#F8FAFC] dark selection:text-white'
-          : 'bg-[#F4F7F6] text-[#0F172A] light selection:text-slate-900'
-      }`}
+      className="pv-dark-isolated dark min-h-screen w-full relative isolate font-sans bg-[#05070A] text-[#F8FAFC] selection:bg-emerald-500/30 selection:text-white"
+      style={{ colorScheme: 'dark' }}
     >
-      <LiquidGlassBackground theme={theme} className="!-z-10" />
+      <LiquidGlassBackground theme="dark" className="!-z-10" />
 
-      {/* Top Sticky Glass Navigation Bar */}
-      <header
-        className={`sticky top-0 z-30 border-b ${
-          isDark ? 'border-white/[0.07]' : 'border-slate-900/[0.08]'
-        }`}
-        style={
-          isDark
-            ? {
-                background: 'rgba(7, 9, 9, 0.74)',
-                backdropFilter: 'blur(18px) saturate(130%)',
-                WebkitBackdropFilter: 'blur(18px) saturate(130%)',
-              }
-            : {
-                background: 'rgba(244, 247, 246, 0.80)',
-                backdropFilter: 'blur(18px) saturate(130%)',
-                WebkitBackdropFilter: 'blur(18px) saturate(130%)',
-              }
-        }
-      >
+      {/* Top Sticky Obsidian Glass Navigation Bar */}
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#05070A]/80 backdrop-blur-xl">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 sm:gap-5 min-w-0">
             <a
               href="/"
               onClick={(e) => handleSpaLinkClick(e, '/', onNavigate)}
-              className="shrink-0 rounded-lg focus-visible:outline-none"
+              className="shrink-0 rounded-lg cursor-pointer transition-opacity hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
               aria-label="PipVault Home"
             >
               <PipVaultLogo size="md" />
             </a>
 
-            <span
-              className={`hidden md:inline-block h-4 w-px ${
-                isDark ? 'bg-white/[0.10]' : 'bg-slate-900/[0.12]'
-              }`}
-              aria-hidden="true"
-            />
+            <span className="hidden md:inline-block h-4 w-px bg-white/10" aria-hidden="true" />
 
             <nav aria-label="Compliance documents" className="hidden md:flex items-center gap-1">
               {ALL_LEGAL_PAGES.map((itemKey) => {
@@ -303,12 +228,8 @@ export const LegalDocumentPage: React.FC<LegalDocumentPageProps> = ({
                     aria-current={active ? 'page' : undefined}
                     className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
                       active
-                        ? isDark
-                          ? 'bg-white/[0.08] text-white'
-                          : 'bg-slate-900/[0.07] text-slate-900'
-                        : isDark
-                        ? 'text-[#8B989E] hover:text-white hover:bg-white/[0.04]'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-900/[0.04]'
+                        ? 'bg-white/[0.09] text-[#F8FAFC]'
+                        : 'text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-white/[0.05]'
                     }`}
                   >
                     {item.shortLabel}
@@ -319,43 +240,22 @@ export const LegalDocumentPage: React.FC<LegalDocumentPageProps> = ({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
-              aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-              className={`w-9 h-9 rounded-xl flex items-center justify-center border transition-colors cursor-pointer ${
-                isDark
-                  ? 'bg-white/[0.04] hover:bg-white/[0.09] border-white/[0.08] text-[#94A3B8] hover:text-white'
-                  : 'bg-white/80 hover:bg-white border-slate-200 text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-            </button>
-
             <a
               href="/"
               onClick={(e) => handleSpaLinkClick(e, '/', onNavigate)}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border transition-colors whitespace-nowrap ${
-                isDark
-                  ? 'text-[#E2E8F0] bg-white/[0.04] hover:bg-white/[0.09] border-white/[0.09]'
-                  : 'text-slate-700 bg-white/80 hover:bg-white border-slate-200'
-              }`}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-[#CBD5E1] hover:text-[#F8FAFC] bg-white/[0.04] hover:bg-white/[0.09] border border-white/10 transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
             >
-              <ArrowLeft className="w-3.5 h-3.5 text-emerald-500" />
-              <span className="hidden sm:inline">Home</span>
+              <ArrowLeft className="w-3.5 h-3.5 text-emerald-400 shrink-0" aria-hidden="true" />
+              <span>Back to Home</span>
             </a>
 
             <a
               href="/app"
               onClick={(e) => handleSpaLinkClick(e, '/app', onNavigate)}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap ${
-                isDark
-                  ? 'bg-white text-[#070909] hover:bg-emerald-50'
-                  : 'bg-slate-900 text-white hover:bg-slate-800'
-              }`}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-white text-[#070909] hover:bg-emerald-50 transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
             >
               <span>Open Journal</span>
-              <ArrowRight className="w-3.5 h-3.5" />
+              <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             </a>
           </div>
         </div>
@@ -364,57 +264,28 @@ export const LegalDocumentPage: React.FC<LegalDocumentPageProps> = ({
       {/* Main Content Container */}
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 sm:pt-14 pb-20">
         {/* Document Hero Header */}
-        <section
-          className={`pb-8 sm:pb-10 border-b ${
-            isDark ? 'border-white/[0.08]' : 'border-slate-900/[0.08]'
-          }`}
-        >
-          <div className="flex flex-wrap items-center gap-3 mb-4">
-            <span
-              className={`inline-flex items-center gap-1.5 text-[11px] font-mono font-medium uppercase tracking-[0.14em] ${
-                isDark ? 'text-emerald-400' : 'text-emerald-700'
-              }`}
-            >
+        <section className="pb-8 sm:pb-10 border-b border-white/10">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 mb-4 text-xs font-mono text-[#94A3B8]">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.14em] text-emerald-400">
               {pageIcon}
               <span>PipVault Compliance</span>
             </span>
 
-            <span className={isDark ? 'text-white/20' : 'text-slate-300'} aria-hidden="true">
+            <span className="text-white/25" aria-hidden="true">
               ·
             </span>
 
-            <span
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono ${
-                isDark ? 'text-[#E2E8F0]' : 'text-emerald-900'
-              }`}
-              style={{
-                background: isDark ? 'rgba(16, 185, 129, 0.08)' : 'rgba(16, 185, 129, 0.12)',
-                border: isDark
-                  ? '1px solid rgba(16, 185, 129, 0.24)'
-                  : '1px solid rgba(16, 185, 129, 0.28)',
-              }}
-            >
-              <Calendar
-                className={`w-3 h-3 ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`}
-                aria-hidden="true"
-              />
+            <span className="inline-flex items-center gap-1.5 text-[11px] text-[#94A3B8]">
+              <Calendar className="w-3.5 h-3.5 text-emerald-400/90" aria-hidden="true" />
               <span>Effective Date: {EFFECTIVE_DATE}</span>
             </span>
           </div>
 
-          <h1
-            className={`font-display text-3xl sm:text-4xl lg:text-[44px] font-bold tracking-tight leading-[1.12] ${
-              isDark ? 'text-white' : 'text-slate-900'
-            }`}
-          >
+          <h1 className="font-display text-3xl sm:text-4xl lg:text-[44px] font-bold tracking-tight leading-[1.12] text-[#F8FAFC]">
             {meta.title}
           </h1>
 
-          <p
-            className={`mt-4 max-w-[66ch] text-sm sm:text-[15px] leading-relaxed ${
-              isDark ? 'text-[#94A3B8]' : 'text-slate-600'
-            }`}
-          >
+          <p className="mt-4 max-w-[66ch] text-sm sm:text-[15px] leading-relaxed text-[#94A3B8]">
             {meta.subtitle}
           </p>
 
@@ -431,12 +302,8 @@ export const LegalDocumentPage: React.FC<LegalDocumentPageProps> = ({
                   aria-current={active ? 'page' : undefined}
                   className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
                     active
-                      ? isDark
-                        ? 'bg-white/[0.08] border-white/[0.14] text-white'
-                        : 'bg-slate-900 text-white border-slate-900'
-                      : isDark
-                      ? 'bg-white/[0.02] border-white/[0.06] text-[#8B989E] hover:text-white'
-                      : 'bg-white/70 border-slate-200 text-slate-600 hover:text-slate-900'
+                      ? 'bg-white/[0.10] border-white/20 text-[#F8FAFC]'
+                      : 'bg-white/[0.03] border-white/10 text-[#94A3B8] hover:text-[#F8FAFC]'
                   }`}
                 >
                   {item.shortLabel}
@@ -449,14 +316,9 @@ export const LegalDocumentPage: React.FC<LegalDocumentPageProps> = ({
         {/* Mobile Table of Contents Jump Links */}
         <nav
           aria-label="Section jump links"
-          className="lg:hidden mt-6 rounded-2xl p-4"
-          style={glassSurfaceStyle}
+          className={`lg:hidden mt-6 rounded-2xl p-4 ${glassPanelClass}`}
         >
-          <p
-            className={`text-[11px] font-mono uppercase tracking-[0.14em] mb-3 ${
-              isDark ? 'text-[#8B989E]' : 'text-slate-500'
-            }`}
-          >
+          <p className="text-[11px] font-mono uppercase tracking-[0.14em] mb-3 text-[#94A3B8]">
             On this page
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
@@ -469,19 +331,11 @@ export const LegalDocumentPage: React.FC<LegalDocumentPageProps> = ({
                   onClick={() => scrollToSection(item.id)}
                   className={`flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left text-xs transition-colors cursor-pointer ${
                     active
-                      ? isDark
-                        ? 'bg-emerald-500/[0.10] text-white font-semibold'
-                        : 'bg-emerald-500/12 text-slate-900 font-semibold'
-                      : isDark
-                      ? 'text-[#94A3B8] hover:text-white hover:bg-white/[0.04]'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-900/[0.04]'
+                      ? 'bg-emerald-500/[0.12] text-[#F8FAFC] font-semibold'
+                      : 'text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-white/[0.05]'
                   }`}
                 >
-                  <span
-                    className={`font-mono text-[11px] shrink-0 ${
-                      isDark ? 'text-emerald-400/90' : 'text-emerald-600'
-                    }`}
-                  >
+                  <span className="font-mono text-[11px] shrink-0 text-emerald-400">
                     {item.number}
                   </span>
                   <span className="truncate">{item.label}</span>
@@ -497,19 +351,10 @@ export const LegalDocumentPage: React.FC<LegalDocumentPageProps> = ({
           <aside className="hidden lg:block w-64 shrink-0 sticky top-24 self-start space-y-4">
             <nav
               aria-label="Table of contents"
-              className="rounded-2xl p-4 space-y-3"
-              style={glassSurfaceStyle}
+              className={`rounded-2xl p-4 space-y-3 ${glassPanelClass}`}
             >
-              <div
-                className={`px-2 pb-2 border-b ${
-                  isDark ? 'border-white/[0.07]' : 'border-slate-900/[0.07]'
-                }`}
-              >
-                <p
-                  className={`text-[11px] font-mono uppercase tracking-[0.14em] ${
-                    isDark ? 'text-[#8B989E]' : 'text-slate-500'
-                  }`}
-                >
+              <div className="px-2 pb-2 border-b border-white/10">
+                <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-[#94A3B8]">
                   Contents
                 </p>
               </div>
@@ -524,23 +369,13 @@ export const LegalDocumentPage: React.FC<LegalDocumentPageProps> = ({
                         onClick={() => scrollToSection(item.id)}
                         className={`w-full flex items-start gap-2.5 px-2.5 py-2 rounded-xl text-left text-xs leading-snug transition-colors cursor-pointer ${
                           active
-                            ? isDark
-                              ? 'bg-emerald-500/[0.10] text-white font-semibold border border-emerald-400/20'
-                              : 'bg-emerald-500/12 text-slate-900 font-semibold border border-emerald-600/25'
-                            : isDark
-                            ? 'text-[#94A3B8] hover:text-white hover:bg-white/[0.04] border border-transparent'
-                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-900/[0.04] border border-transparent'
+                            ? 'bg-emerald-500/[0.12] text-[#F8FAFC] font-semibold border border-emerald-400/25'
+                            : 'text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-white/[0.05] border border-transparent'
                         }`}
                       >
                         <span
                           className={`font-mono text-[11px] shrink-0 mt-px ${
-                            active
-                              ? isDark
-                                ? 'text-emerald-400'
-                                : 'text-emerald-600'
-                              : isDark
-                              ? 'text-[#64748B]'
-                              : 'text-slate-400'
+                            active ? 'text-emerald-400' : 'text-[#64748B]'
                           }`}
                         >
                           {item.number}
@@ -552,11 +387,7 @@ export const LegalDocumentPage: React.FC<LegalDocumentPageProps> = ({
                 })}
               </ul>
 
-              <div
-                className={`pt-3 border-t space-y-1 ${
-                  isDark ? 'border-white/[0.07]' : 'border-slate-900/[0.07]'
-                }`}
-              >
+              <div className="pt-3 border-t border-white/10 space-y-1">
                 {otherPages.map((otherKey) => {
                   const other = PAGE_META[otherKey];
                   return (
@@ -564,51 +395,35 @@ export const LegalDocumentPage: React.FC<LegalDocumentPageProps> = ({
                       key={otherKey}
                       href={other.path}
                       onClick={(e) => handleSpaLinkClick(e, other.path, onNavigate)}
-                      className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-xs font-medium transition-colors ${
-                        isDark
-                          ? 'text-[#CBD5E1] hover:text-emerald-400 hover:bg-white/[0.04]'
-                          : 'text-slate-600 hover:text-emerald-700 hover:bg-slate-900/[0.04]'
-                      }`}
+                      className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-xs font-medium text-[#CBD5E1] hover:text-emerald-400 hover:bg-white/[0.05] transition-colors"
                     >
                       <span>{other.title}</span>
-                      <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                      <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                     </a>
                   );
                 })}
               </div>
             </nav>
 
-            <div className="rounded-2xl p-4 space-y-1.5 text-xs" style={glassSurfaceStyle}>
-              <p
-                className={`text-[11px] font-mono uppercase tracking-[0.14em] ${
-                  isDark ? 'text-[#8B989E]' : 'text-slate-500'
-                }`}
-              >
+            <div className={`rounded-2xl p-4 space-y-1.5 text-xs ${glassPanelClass}`}>
+              <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-[#94A3B8]">
                 Document Info
               </p>
               <dl className="space-y-1.5 pt-1 text-xs">
                 <div className="flex items-center justify-between gap-2">
-                  <dt className={isDark ? 'text-[#64748B]' : 'text-slate-500'}>Service</dt>
-                  <dd className={`font-mono ${isDark ? 'text-[#E2E8F0]' : 'text-slate-800'}`}>
-                    PipVault
-                  </dd>
+                  <dt className="text-[#94A3B8]">Service</dt>
+                  <dd className="font-mono text-[#F8FAFC]">PipVault</dd>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <dt className={isDark ? 'text-[#64748B]' : 'text-slate-500'}>Effective</dt>
-                  <dd className={`font-mono ${isDark ? 'text-[#E2E8F0]' : 'text-slate-800'}`}>
-                    Dec 11, 2026
-                  </dd>
+                  <dt className="text-[#94A3B8]">Effective</dt>
+                  <dd className="font-mono text-[#F8FAFC]">Dec 11, 2026</dd>
                 </div>
                 <div className="flex flex-col gap-0.5 pt-1">
-                  <dt className={isDark ? 'text-[#64748B]' : 'text-slate-500'}>Support</dt>
+                  <dt className="text-[#94A3B8]">Support</dt>
                   <dd>
                     <a
                       href="mailto:pipvaultreal@gmail.com"
-                      className={`font-mono text-[11px] transition-colors break-all ${
-                        isDark
-                          ? 'text-emerald-400 hover:text-emerald-300'
-                          : 'text-emerald-700 hover:text-emerald-800'
-                      }`}
+                      className="font-mono text-[11px] text-emerald-400 hover:text-emerald-300 transition-colors break-all"
                     >
                       pipvaultreal@gmail.com
                     </a>
@@ -620,32 +435,26 @@ export const LegalDocumentPage: React.FC<LegalDocumentPageProps> = ({
 
           {/* Main Legal Document Body */}
           <main className="flex-1 min-w-0 w-full">
-            <article className="rounded-3xl p-6 sm:p-8 lg:p-10" style={glassSurfaceStyle}>
-              {page === 'privacy' && <PrivacyPolicyContent isDark={isDark} />}
-              {page === 'terms' && (
-                <TermsConditionsContent isDark={isDark} onNavigate={onNavigate} />
-              )}
-              {page === 'refund-policy' && (
-                <RefundPolicyContent isDark={isDark} onNavigate={onNavigate} />
-              )}
-              {page === 'contact' && <ContactPageContent isDark={isDark} />}
+            <article className={`rounded-3xl p-6 sm:p-8 lg:p-10 ${glassPanelClass}`}>
+              {page === 'privacy' && <PrivacyPolicyContent />}
+              {page === 'terms' && <TermsConditionsContent onNavigate={onNavigate} />}
+              {page === 'refund-policy' && <RefundPolicyContent onNavigate={onNavigate} />}
+              {page === 'contact' && <ContactPageContent />}
             </article>
           </main>
         </div>
 
         {/* Clean Document Footer */}
-        <footer
-          className={`mt-12 pt-6 border-t flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs ${
-            isDark
-              ? 'border-white/[0.08] text-[#8B989E]'
-              : 'border-slate-900/[0.08] text-slate-500'
-          }`}
-        >
+        <footer className="mt-12 pt-6 border-t border-white/10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-[#94A3B8]">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className={`font-semibold ${isDark ? 'text-[#E2E8F0]' : 'text-slate-900'}`}>
-              PipVault
-            </span>
-            <span className={isDark ? 'text-white/20' : 'text-slate-300'} aria-hidden="true">
+            <a
+              href="/"
+              onClick={(e) => handleSpaLinkClick(e, '/', onNavigate)}
+              className="font-semibold text-[#F8FAFC] hover:text-emerald-400 transition-colors cursor-pointer"
+            >
+              PipVault<span className="text-emerald-400">.</span>
+            </a>
+            <span className="text-white/25" aria-hidden="true">
               ·
             </span>
             <span>Effective {EFFECTIVE_DATE}</span>
@@ -661,13 +470,7 @@ export const LegalDocumentPage: React.FC<LegalDocumentPageProps> = ({
                   href={item.path}
                   onClick={(e) => handleSpaLinkClick(e, item.path, onNavigate)}
                   className={`transition-colors ${
-                    active
-                      ? isDark
-                        ? 'text-white font-medium'
-                        : 'text-slate-900 font-semibold'
-                      : isDark
-                      ? 'hover:text-emerald-400'
-                      : 'hover:text-emerald-700'
+                    active ? 'text-[#F8FAFC] font-medium' : 'hover:text-emerald-400'
                   }`}
                 >
                   {item.shortLabel}
@@ -676,9 +479,7 @@ export const LegalDocumentPage: React.FC<LegalDocumentPageProps> = ({
             })}
             <a
               href="mailto:pipvaultreal@gmail.com"
-              className={`transition-colors font-mono text-[11px] ${
-                isDark ? 'hover:text-emerald-400' : 'hover:text-emerald-700'
-              }`}
+              className="transition-colors font-mono text-[11px] hover:text-emerald-400"
             >
               pipvaultreal@gmail.com
             </a>
@@ -689,39 +490,24 @@ export const LegalDocumentPage: React.FC<LegalDocumentPageProps> = ({
   );
 };
 
-interface ContentThemeProps {
-  isDark: boolean;
-}
+const TONE = {
+  body: 'text-[#CBD5E1]',
+  heading: 'text-[#F8FAFC]',
+  subtext: 'text-[#94A3B8]',
+  strong: 'text-[#F8FAFC] font-semibold',
+  sectionTag: 'text-emerald-400/90',
+  divider: 'border-white/10',
+  card: 'bg-white/[0.03] border border-white/10',
+  calloutEmerald: 'bg-emerald-500/[0.08] border border-emerald-400/25 text-[#D1FAE5]',
+  calloutAmber: 'bg-amber-500/[0.08] border border-amber-400/25 text-[#FEF3C7]',
+  mailBtn:
+    'bg-white/[0.06] hover:bg-white/[0.11] border border-white/10 text-emerald-400 hover:text-emerald-300',
+  link: 'text-emerald-400 hover:text-emerald-300 underline underline-offset-4 decoration-emerald-400/40',
+  bullet: 'marker:text-emerald-400/80',
+} as const;
 
-function getToneClasses(isDark: boolean) {
-  return {
-    body: isDark ? 'text-[#CBD5E1]' : 'text-slate-700',
-    heading: isDark ? 'text-white' : 'text-slate-900',
-    subtext: isDark ? 'text-[#94A3B8]' : 'text-slate-600',
-    strong: isDark ? 'text-white font-semibold' : 'text-slate-900 font-semibold',
-    sectionTag: isDark ? 'text-emerald-400/90' : 'text-emerald-700',
-    divider: isDark ? 'border-white/[0.07]' : 'border-slate-900/[0.08]',
-    card: isDark
-      ? 'bg-white/[0.025] border border-white/[0.06]'
-      : 'bg-slate-900/[0.025] border border-slate-900/[0.08]',
-    calloutEmerald: isDark
-      ? 'bg-emerald-500/[0.06] border border-emerald-400/20 text-[#D1FAE5]'
-      : 'bg-emerald-50 border border-emerald-200 text-emerald-950',
-    calloutAmber: isDark
-      ? 'bg-amber-500/[0.06] border border-amber-400/25 text-[#FEF3C7]/90'
-      : 'bg-amber-50 border border-amber-200 text-amber-950',
-    mailBtn: isDark
-      ? 'bg-white/[0.06] hover:bg-white/[0.11] border border-white/[0.10] text-emerald-400'
-      : 'bg-white hover:bg-slate-50 border border-slate-200 text-emerald-700 shadow-xs',
-    link: isDark
-      ? 'text-emerald-400 hover:text-emerald-300 underline underline-offset-4 decoration-emerald-400/40'
-      : 'text-emerald-700 hover:text-emerald-800 underline underline-offset-4 decoration-emerald-600/40',
-    bullet: isDark ? 'marker:text-emerald-400/75' : 'marker:text-emerald-600',
-  };
-}
-
-const PrivacyPolicyContent: React.FC<ContentThemeProps> = ({ isDark }) => {
-  const t = getToneClasses(isDark);
+const PrivacyPolicyContent: React.FC = () => {
+  const t = TONE;
   return (
     <div className={`max-w-[68ch] space-y-10 text-sm sm:text-[15px] leading-[1.75] ${t.body}`}>
       {/* Section 01 */}
@@ -891,12 +677,12 @@ const PrivacyPolicyContent: React.FC<ContentThemeProps> = ({ isDark }) => {
   );
 };
 
-interface TermsConditionsContentProps extends ContentThemeProps {
+interface TermsConditionsContentProps {
   onNavigate: (path: AppNavigationPath) => void;
 }
 
-const TermsConditionsContent: React.FC<TermsConditionsContentProps> = ({ isDark, onNavigate }) => {
-  const t = getToneClasses(isDark);
+const TermsConditionsContent: React.FC<TermsConditionsContentProps> = ({ onNavigate }) => {
+  const t = TONE;
   return (
     <div className={`max-w-[68ch] space-y-10 text-sm sm:text-[15px] leading-[1.75] ${t.body}`}>
       {/* Section 01 */}
@@ -946,7 +732,7 @@ const TermsConditionsContent: React.FC<TermsConditionsContentProps> = ({ isDark,
       {/* Section 03 */}
       <section id="no-financial-advice" className={`scroll-mt-24 pt-9 border-t space-y-4 ${t.divider}`}>
         <div className="space-y-1">
-          <span className="block font-mono text-[11px] uppercase tracking-[0.14em] text-amber-500">
+          <span className="block font-mono text-[11px] uppercase tracking-[0.14em] text-amber-400">
             Section 03 · Important Disclaimer
           </span>
           <h2 className={`font-display text-xl sm:text-2xl font-semibold tracking-tight ${t.heading}`}>
@@ -955,7 +741,7 @@ const TermsConditionsContent: React.FC<TermsConditionsContentProps> = ({ isDark,
         </div>
 
         <div className={`rounded-2xl p-5 space-y-3 ${t.calloutAmber}`}>
-          <div className="flex items-center gap-2 text-amber-500 text-xs font-semibold uppercase tracking-wider">
+          <div className="flex items-center gap-2 text-amber-400 text-xs font-semibold uppercase tracking-wider">
             <ShieldAlert className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>Software &amp; Analytics Tool Only</span>
           </div>
@@ -1062,12 +848,12 @@ const TermsConditionsContent: React.FC<TermsConditionsContentProps> = ({ isDark,
   );
 };
 
-interface RefundPolicyContentProps extends ContentThemeProps {
+interface RefundPolicyContentProps {
   onNavigate: (path: AppNavigationPath) => void;
 }
 
-const RefundPolicyContent: React.FC<RefundPolicyContentProps> = ({ isDark, onNavigate }) => {
-  const t = getToneClasses(isDark);
+const RefundPolicyContent: React.FC<RefundPolicyContentProps> = ({ onNavigate }) => {
+  const t = TONE;
   return (
     <div className={`max-w-[68ch] space-y-10 text-sm sm:text-[15px] leading-[1.75] ${t.body}`}>
       {/* Section 01 */}
@@ -1195,17 +981,16 @@ const RefundPolicyContent: React.FC<RefundPolicyContentProps> = ({ isDark, onNav
   );
 };
 
-const ContactPageContent: React.FC<ContentThemeProps> = ({ isDark }) => {
-  const t = getToneClasses(isDark);
+const ContactPageContent: React.FC = () => {
+  const t = TONE;
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [topic, setTopic] = useState<'Account & Access' | 'Billing & Refunds' | 'Bug Report' | 'General Inquiry'>('Account & Access');
   const [message, setMessage] = useState('');
   const [submitted, setSubmitted] = useState(false);
 
-  const inputClass = isDark
-    ? 'w-full px-3.5 py-2.5 rounded-xl text-sm text-white placeholder:text-[#64748B] bg-white/[0.03] border border-white/[0.08] focus:border-emerald-400/60 focus:outline-none transition-colors'
-    : 'w-full px-3.5 py-2.5 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 bg-white border border-slate-200 focus:border-emerald-500 focus:outline-none transition-colors';
+  const inputClass =
+    'w-full px-3.5 py-2.5 rounded-xl text-sm text-[#F8FAFC] placeholder:text-[#64748B] bg-[#0B0D12]/90 border border-white/10 focus:border-emerald-400/60 focus:outline-none transition-colors';
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -1345,16 +1130,24 @@ const ContactPageContent: React.FC<ContentThemeProps> = ({ isDark }) => {
                 }
                 className={inputClass}
               >
-                <option value="Account & Access">Account &amp; Access</option>
-                <option value="Billing & Refunds">Billing &amp; Refunds</option>
-                <option value="Bug Report">Technical Issue / Bug Report</option>
-                <option value="General Inquiry">General Inquiry</option>
+                <option value="Account & Access" className="bg-[#0B0D12] text-[#F8FAFC]">
+                  Account &amp; Access
+                </option>
+                <option value="Billing & Refunds" className="bg-[#0B0D12] text-[#F8FAFC]">
+                  Billing &amp; Refunds
+                </option>
+                <option value="Bug Report" className="bg-[#0B0D12] text-[#F8FAFC]">
+                  Technical Issue / Bug Report
+                </option>
+                <option value="General Inquiry" className="bg-[#0B0D12] text-[#F8FAFC]">
+                  General Inquiry
+                </option>
               </select>
             </div>
 
             <div className="space-y-1.5">
               <label htmlFor="contact-message" className={`block text-xs font-medium ${t.subtext}`}>
-                Message <span className="text-emerald-500">*</span>
+                Message <span className="text-emerald-400">*</span>
               </label>
               <textarea
                 id="contact-message"
@@ -1369,11 +1162,7 @@ const ContactPageContent: React.FC<ContentThemeProps> = ({ isDark }) => {
 
             <button
               type="submit"
-              className={`inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
-                isDark
-                  ? 'bg-white text-[#070909] hover:bg-emerald-50'
-                  : 'bg-slate-900 text-white hover:bg-slate-800'
-              }`}
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-white text-[#070909] hover:bg-emerald-50 transition-colors cursor-pointer"
             >
               <Send className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Send via Email</span>

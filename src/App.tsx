@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import { CommandRails } from './components/CommandRails';
 import { TopBar } from './components/TopBar';
 import { CommandPalette } from './components/CommandPalette';
@@ -43,7 +43,7 @@ import { JournalView } from './components/views/JournalView';
 import { PropFirmView } from './components/views/PropFirmView';
 import { AccountsView } from './components/views/AccountsView';
 import { GoalsView } from './components/views/GoalsView';
-import { SettingsSheetModal } from './components/SettingsSheetModal';
+import { SettingsView } from './components/views/SettingsView';
 import { BacktestView } from './components/views/BacktestView';
 import { AiCoachView } from './components/views/AiCoachView';
 import { GlobalBackgroundLayer } from './components/GlobalBackgroundLayer';
@@ -93,6 +93,7 @@ function isAppRoutePath(pathname: string): boolean {
   return (
     normalized === '/app' ||
     normalized.startsWith('/app/') ||
+    normalized === '/login' ||
     normalized === '/backtest'
   );
 }
@@ -132,7 +133,6 @@ function PipVaultWorkspace({
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isAboutModalOpen, setIsAboutModalOpen] = useState(false);
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isQuickLogOpen, setIsQuickLogOpen] = useState(false);
   const [isZenMode, setIsZenMode] = useState(false);
   const [isPrivacyMode, setIsPrivacyMode] = useState<boolean>(() => repository.getPrivacyMode());
@@ -160,6 +160,7 @@ function PipVaultWorkspace({
   // Synchronization refs for popstate and back-button history navigation
   const activeViewRef = useRef<ActiveView>(activeView);
   activeViewRef.current = activeView;
+  const previousViewRef = useRef<ActiveView>('overview');
 
   const selectedTradeRef = useRef<Trade | null>(selectedTrade);
   selectedTradeRef.current = selectedTrade;
@@ -173,9 +174,6 @@ function PipVaultWorkspace({
   const isAboutModalOpenRef = useRef(isAboutModalOpen);
   isAboutModalOpenRef.current = isAboutModalOpen;
 
-  const isSettingsOpenRef = useRef(isSettingsOpen);
-  isSettingsOpenRef.current = isSettingsOpen;
-
   const isMobileSidebarOpenRef = useRef(isMobileSidebarOpen);
   isMobileSidebarOpenRef.current = isMobileSidebarOpen;
 
@@ -185,22 +183,33 @@ function PipVaultWorkspace({
   const [overviewResetTick, setOverviewResetTick] = useState(0);
   const [calendarResetTick, setCalendarResetTick] = useState(0);
   const [pipSurgeonLaunchNonce, setPipSurgeonLaunchNonce] = useState(0);
+  const [pendingCoachPrompt, setPendingCoachPrompt] = useState<{ text: string; id: number } | null>(
+    null
+  );
+  const [coachQuota, setCoachQuota] = useState<{ remaining: number; limit: number } | null>(null);
+
+  const handleCoachQuotaChange = useCallback((remaining: number, limit: number) => {
+    setCoachQuota((prev) =>
+      prev && prev.remaining === remaining && prev.limit === limit
+        ? prev
+        : { remaining, limit }
+    );
+  }, []);
+
+  const handleConsumeInitialPrompt = useCallback(() => {
+    setPendingCoachPrompt(null);
+  }, []);
 
   // View navigation handler with browser history support
   const handleNavigateView = useCallback((newView: ActiveView, replace = false) => {
-    if (newView === 'settings') {
-      if (isCommandPaletteOpenRef.current) setIsCommandPaletteOpen(false);
-      if (isAboutModalOpenRef.current) setIsAboutModalOpen(false);
-      if (isMobileSidebarOpenRef.current) setIsMobileSidebarOpen(false);
-      setIsSettingsOpen(true);
-      return;
+    if (newView === 'settings' && activeViewRef.current !== 'settings') {
+      previousViewRef.current = activeViewRef.current;
     }
     if (newView === 'ai-coach') {
       setPipSurgeonLaunchNonce((n) => n + 1);
     }
     if (newView === 'overview' && activeViewRef.current === 'overview') {
       if (selectedTradeRef.current) setSelectedTrade(null);
-      if (isSettingsOpenRef.current) setIsSettingsOpen(false);
       if (typeof document !== 'undefined') {
         document.body.style.overflow = '';
       }
@@ -209,7 +218,6 @@ function PipVaultWorkspace({
     }
     if (newView === 'calendar' && activeViewRef.current === 'calendar') {
       if (selectedTradeRef.current) setSelectedTrade(null);
-      if (isSettingsOpenRef.current) setIsSettingsOpen(false);
       setCalendarResetTick((t) => t + 1);
       return;
     }
@@ -220,7 +228,6 @@ function PipVaultWorkspace({
     if (isCommandPaletteOpenRef.current) setIsCommandPaletteOpen(false);
     if (isAuthModalOpenRef.current) setIsAuthModalOpen(false);
     if (isAboutModalOpenRef.current) setIsAboutModalOpen(false);
-    if (isSettingsOpenRef.current) setIsSettingsOpen(false);
     if (isMobileSidebarOpenRef.current) setIsMobileSidebarOpen(false);
     if (typeof document !== 'undefined') {
       document.body.style.overflow = '';
@@ -238,6 +245,23 @@ function PipVaultWorkspace({
     }
     setActiveView(newView);
   }, []);
+
+  const handleAskPipSurgeonFromSettings = useCallback(
+    (prompt: string) => {
+      const trimmed = prompt.trim();
+      if (!trimmed) return;
+      setPendingCoachPrompt({ text: trimmed, id: Date.now() });
+      handleNavigateView('ai-coach');
+    },
+    [handleNavigateView]
+  );
+
+  const handleBackFromSettings = useCallback(() => {
+    const target = previousViewRef.current && previousViewRef.current !== 'settings'
+      ? previousViewRef.current
+      : 'overview';
+    handleNavigateView(target);
+  }, [handleNavigateView]);
 
   const handleSelectTrade = useCallback((trade: Trade | null) => {
     setSelectedTrade(trade);
@@ -312,18 +336,14 @@ function PipVaultWorkspace({
   useEffect(() => {
     const normalizedPath = window.location.pathname.replace(/\/+$/, '').toLowerCase();
     const rawHash = window.location.hash.replace('#', '').split('?')[0] as ActiveView;
-    const openedViaSettingsHash = rawHash === 'settings';
     const isBacktestPath = normalizedPath === '/backtest' || normalizedPath === '/app/backtest';
     const initialView: ActiveView =
       isBacktestPath
         ? 'backtest'
-        : VALID_VIEWS.includes(rawHash) && rawHash !== 'settings'
+        : VALID_VIEWS.includes(rawHash)
         ? rawHash
         : 'overview';
     setActiveView(initialView);
-    if (openedViaSettingsHash) {
-      setIsSettingsOpen(true);
-    }
     window.history.replaceState(
       { view: initialView, isRoot: true },
       '',
@@ -352,10 +372,6 @@ function PipVaultWorkspace({
         setIsAboutModalOpen(false);
         return;
       }
-      if (isSettingsOpenRef.current) {
-        setIsSettingsOpen(false);
-        return;
-      }
       if (isMobileSidebarOpenRef.current) {
         setIsMobileSidebarOpen(false);
         return;
@@ -364,13 +380,13 @@ function PipVaultWorkspace({
       // Priority 2: Restore view from state, pathname (/app/backtest), or URL hash
       const state = e.state;
       const popPath = window.location.pathname.replace(/\/+$/, '').toLowerCase();
-      if (state && state.view && VALID_VIEWS.includes(state.view) && state.view !== 'settings') {
+      if (state && state.view && VALID_VIEWS.includes(state.view)) {
         setActiveView(state.view);
       } else if (popPath === '/backtest' || popPath === '/app/backtest') {
         setActiveView('backtest');
       } else {
         const hash = window.location.hash.replace('#', '').split('?')[0] as ActiveView;
-        if (VALID_VIEWS.includes(hash) && hash !== 'settings') {
+        if (VALID_VIEWS.includes(hash)) {
           setActiveView(hash);
         } else {
           setActiveView('overview');
@@ -383,8 +399,10 @@ function PipVaultWorkspace({
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+  const [themePreference, setThemePreferenceState] = useState<'dark' | 'light' | 'auto'>(() => {
     try {
+      const mode = localStorage.getItem('pipvault_theme_mode');
+      if (mode === 'dark' || mode === 'light' || mode === 'auto') return mode;
       const saved =
         localStorage.getItem('surgex_theme') ||
         localStorage.getItem('frenzy_journal_theme') ||
@@ -395,9 +413,43 @@ function PipVaultWorkspace({
     }
   });
 
+  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() =>
+    typeof window !== 'undefined'
+      ? window.matchMedia('(prefers-color-scheme: dark)').matches
+      : true
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (e: MediaQueryListEvent) => setSystemPrefersDark(e.matches);
+    setSystemPrefersDark(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  const theme: 'dark' | 'light' =
+    themePreference === 'auto' ? (systemPrefersDark ? 'dark' : 'light') : themePreference;
+
+  const setThemePreference = useCallback((next: 'dark' | 'light' | 'auto') => {
+    setThemePreferenceState(next);
+  }, []);
+
+  const setTheme = useCallback(
+    (next: React.SetStateAction<'dark' | 'light'>) => {
+      setThemePreferenceState((prevPref) => {
+        const currentResolved: 'dark' | 'light' =
+          prevPref === 'auto' ? (systemPrefersDark ? 'dark' : 'light') : prevPref;
+        return typeof next === 'function' ? next(currentResolved) : next;
+      });
+    },
+    [systemPrefersDark]
+  );
+
   useEffect(() => {
     const isDark = theme === 'dark';
     try {
+      localStorage.setItem('pipvault_theme_mode', themePreference);
       localStorage.setItem('surgex_theme', theme);
       localStorage.setItem('pipvault_theme', theme);
     } catch {
@@ -407,7 +459,7 @@ function PipVaultWorkspace({
     document.documentElement.classList.toggle('light', !isDark);
     document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
     document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
-  }, [theme]);
+  }, [theme, themePreference]);
 
   const handleTogglePrivacyMode = useCallback(() => {
     setIsPrivacyMode((prev) => {
@@ -1038,17 +1090,19 @@ function PipVaultWorkspace({
   }
 
   return (
-    <div
-      className={`h-[100dvh] min-h-[100dvh] w-full max-w-[100vw] overflow-hidden overflow-x-clip flex flex-col relative isolate selection:bg-emerald-500/25 selection:text-slate-900 dark:selection:text-white font-sans ${
-        theme === 'dark' ? 'bg-transparent text-[#f5f7fa] dark' : 'bg-transparent text-[#0f172a] light'
-      }`}
-    >
-      {/* Global Full-UI Background Layer (Default Aurora, Curated Presets, or Custom Wallpaper) */}
+    <>
+      {/* Global Full-UI Background Layer (Outside UI shell so slider peek hides UI but never background) */}
       <GlobalBackgroundLayer
         theme={theme}
         isNegativePnL={isTodayPnLNegative}
-        className="!-z-10"
+        className="!z-0"
       />
+
+      <div
+        className={`h-[100dvh] min-h-[100dvh] w-full max-w-[100vw] overflow-hidden overflow-x-clip flex flex-col relative z-10 isolate selection:bg-emerald-500/25 selection:text-slate-900 dark:selection:text-white font-sans ${
+          theme === 'dark' ? 'bg-transparent text-[#f5f7fa] dark' : 'bg-transparent text-[#0f172a] light'
+        }`}
+      >
 
       {/* Minimalist Translucent Welcome Screen (5s Auto-Fade or Instant Single-Tap Fade-Out) */}
       {showWelcomeSplash && (
@@ -1126,7 +1180,7 @@ function PipVaultWorkspace({
         onToggleZenMode={() => setIsZenMode((prev) => !prev)}
         onOpenQuickLog={() => setIsQuickLogOpen(true)}
         onOpenCommandPalette={handleOpenCommandPalette}
-        onToggleMobileSidebar={() => setIsMobileSidebarOpen(!isMobileSidebarOpen)}
+        onToggleMobileSidebar={() => setIsMobileSidebarOpen((prev) => !prev)}
         onOpenAuthModal={handleOpenAuthModal}
         onConnectGoogle={handleConnectGoogle}
         onLogoutGoogle={handleLogoutGoogle}
@@ -1138,7 +1192,6 @@ function PipVaultWorkspace({
       <CommandRails
         activeView={activeView}
         isAboutModalOpen={isAboutModalOpen}
-        isSettingsOpen={isSettingsOpen}
         isZenMode={isZenMode}
         onNavigate={handleNavigateView}
         onOpenAboutModal={handleOpenAboutModal}
@@ -1148,7 +1201,11 @@ function PipVaultWorkspace({
 
       {/* Independently Scrollable Centered Main Workspace Area */}
       <main
-        className={`flex-1 min-w-0 overflow-y-auto overflow-x-clip pt-[calc(4rem+env(safe-area-inset-top))] pb-[calc(5.75rem+env(safe-area-inset-bottom))] md:pb-10 relative z-10 ${
+        className={`flex-1 min-w-0 overflow-y-auto overflow-x-clip pt-[calc(4rem+env(safe-area-inset-top))] ${
+          activeView === 'settings'
+            ? 'pb-[calc(2.5rem+env(safe-area-inset-bottom))]'
+            : 'pb-[calc(5.75rem+env(safe-area-inset-bottom))]'
+        } md:pb-10 relative z-10 ${
           isZenMode ? 'md:px-4 lg:px-6' : 'md:pl-[74px] lg:pl-[88px] lg:pr-[88px]'
         }`}
       >
@@ -1431,7 +1488,52 @@ function PipVaultWorkspace({
                   isPrivacyMode={isPrivacyMode}
                   isZenMode={isZenMode}
                   launchNonce={pipSurgeonLaunchNonce}
+                  theme={theme}
+                  initialPrompt={pendingCoachPrompt}
+                  onConsumeInitialPrompt={handleConsumeInitialPrompt}
+                  onQuotaChange={handleCoachQuotaChange}
                   onOpenAuthModal={handleOpenAuthModal}
+                />
+              )}
+
+              {activeView === 'settings' && (
+                <SettingsView
+                  metadata={metadata}
+                  trades={trades}
+                  activeAccountTrades={activeAccountTrades}
+                  accounts={accounts}
+                  activeAccount={activeAccount}
+                  setups={setups}
+                  plan={plan}
+                  isPrivacyMode={isPrivacyMode}
+                  onTogglePrivacyMode={handleTogglePrivacyMode}
+                  onBack={handleBackFromSettings}
+                  onAskPipSurgeon={handleAskPipSurgeonFromSettings}
+                  onUpdateProfile={(name, avatar) => repository.updateProfile(name, avatar)}
+                  onExportData={() => repository.exportData()}
+                  onExportTradesCsv={async () => {
+                    const res = await exportTradesToExcel({
+                      trades,
+                      account: activeAccount,
+                      traderName: metadata.userName,
+                    });
+                    setToast({
+                      type: 'success',
+                      message: `Exported ${res.count} trade${res.count === 1 ? '' : 's'} to Excel (${res.filename})`,
+                    });
+                  }}
+                  onImportData={(json) => repository.importData(json)}
+                  onTriggerSync={() => repository.syncNow()}
+                  onForceFreshSync={handleForceFreshSync}
+                  onOpenAuthModal={() => setIsAuthModalOpen(true)}
+                  onOpenAboutModal={() => setIsAboutModalOpen(true)}
+                  onLogoutGoogle={handleLogoutGoogle}
+                  onScheduleAccountDeletion={handleScheduleAccountDeletion}
+                  onNavigateLegal={onNavigateLegal}
+                  theme={theme}
+                  setTheme={setTheme}
+                  themePreference={themePreference}
+                  setThemePreference={setThemePreference}
                 />
               )}
             </motion.div>
@@ -1439,11 +1541,23 @@ function PipVaultWorkspace({
         </div>
       </main>
 
-      {/* Mobile Floating Obsidian Glass Dock */}
+      {/* Mobile Floating Obsidian Glass Dock (Smoothly slides down off-screen on Settings) */}
       {!showWelcomeSplash && (
       <nav
         aria-label="Mobile Navigation"
-        className="md:hidden fixed bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-3 right-3 h-14 glass-modal rounded-2xl px-2 z-40 flex items-center justify-around"
+        aria-hidden={activeView === 'settings'}
+        style={{
+          transform:
+            activeView === 'settings'
+              ? 'translate3d(0, calc(100% + 36px + env(safe-area-inset-bottom, 0px)), 0)'
+              : 'translate3d(0, 0, 0)',
+          opacity: activeView === 'settings' ? 0 : 1,
+          pointerEvents: activeView === 'settings' ? 'none' : 'auto',
+          transition:
+            'transform 340ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease-out',
+          willChange: 'transform, opacity',
+        }}
+        className="md:hidden fixed bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-3 right-3 h-14 liquid-bottom-dock rounded-2xl px-2 z-40 flex items-center justify-around"
       >
         {(
           [
@@ -1469,7 +1583,7 @@ function PipVaultWorkspace({
                   transition={SPRING_SNAPPY}
                 />
               )}
-              <Icon className={`w-4 h-4 ${isActive ? 'text-emerald-400' : ''}`} />
+              <Icon className={`w-4 h-4 ${isActive ? 'text-[var(--acc)]' : ''}`} />
               <span className="text-[10px]">{tab.label}</span>
             </button>
           );
@@ -1510,7 +1624,7 @@ function PipVaultWorkspace({
                   transition={SPRING_SNAPPY}
                 />
               )}
-              <Icon className={`w-4 h-4 ${isActive ? 'text-emerald-400' : ''}`} />
+              <Icon className={`w-4 h-4 ${isActive ? 'text-[var(--acc)]' : ''}`} />
               <span className="text-[10px]">{tab.label}</span>
             </button>
           );
@@ -1652,44 +1766,6 @@ function PipVaultWorkspace({
         }}
       />
 
-      {/* Floating Detached Bottom-Card Settings System */}
-      <SettingsSheetModal
-        isOpen={isSettingsOpen}
-        onClose={() => setIsSettingsOpen(false)}
-        metadata={metadata}
-        trades={trades}
-        accounts={accounts}
-        activeAccount={activeAccount}
-        onSelectAccount={handleSelectAccount}
-        onNavigateAccounts={() => handleNavigateView('accounts')}
-        isPrivacyMode={isPrivacyMode}
-        onTogglePrivacyMode={handleTogglePrivacyMode}
-        isZenMode={isZenMode}
-        onToggleZenMode={() => setIsZenMode((prev) => !prev)}
-        onUpdateProfile={(name, avatar) => repository.updateProfile(name, avatar)}
-        onExportData={() => repository.exportData()}
-        onExportTradesCsv={async () => {
-          const res = await exportTradesToExcel({
-            trades,
-            account: activeAccount,
-            traderName: metadata.userName,
-          });
-          setToast({
-            type: 'success',
-            message: `Exported ${res.count} trade${res.count === 1 ? '' : 's'} to Excel (${res.filename})`,
-          });
-        }}
-        onImportData={(json) => repository.importData(json)}
-        onTriggerSync={() => repository.syncNow()}
-        onForceFreshSync={handleForceFreshSync}
-        onOpenAuthModal={() => setIsAuthModalOpen(true)}
-        onLogoutGoogle={handleLogoutGoogle}
-        onScheduleAccountDeletion={handleScheduleAccountDeletion}
-        onNavigateLegal={onNavigateLegal}
-        theme={theme}
-        setTheme={setTheme}
-      />
-
       {/* Confirmation Modal for Trade Deletion */}
       <ConfirmationModal
         isOpen={!!tradePendingDelete}
@@ -1712,6 +1788,7 @@ function PipVaultWorkspace({
       />
       </div>
     </div>
+    </>
   );
 }
 
@@ -1746,6 +1823,18 @@ export default function App() {
       document.title = DEFAULT_DOCUMENT_TITLE;
     }
   }, [route]);
+
+  // Lock landing (/) and legal/policy routes to deep obsidian dark mode regardless of
+  // any saved light-mode preference in localStorage for the logged-in /app workspace.
+  useLayoutEffect(() => {
+    if (route.kind === 'landing' || route.kind === 'legal') {
+      const html = document.documentElement;
+      html.classList.add('dark');
+      html.classList.remove('light');
+      html.setAttribute('data-theme', 'dark');
+      html.style.colorScheme = 'dark';
+    }
+  }, [route.kind]);
 
   const handleNavigatePath = useCallback((path: AppNavigationPath) => {
     if (path === '/') {
