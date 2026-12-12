@@ -1,0 +1,700 @@
+/* ============================================================================
+ * Scoped PipVault Landing Page Styles (.pv-landing-scope)
+ * Strictly isolated from the main Trading Journal workspace CSS & variables.
+ * ============================================================================ */
+
+.pv-landing-scope {
+  --pv-font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --pv-font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
+  --pv-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  background-color: #070909;
+  color: #f8fafc;
+  font-family: var(--pv-font-sans);
+  overflow-x: clip;
+  min-height: 100vh;
+}
+
+.pv-landing-scope h1,
+.pv-landing-scope h2,
+.pv-landing-scope h3,
+.pv-landing-scope h4,
+.pv-landing-scope .font-display {
+  font-family: var(--pv-font-display);
+}
+
+.pv-landing-scope .font-mono {
+  font-family: var(--pv-font-mono);
+}
+
+.pv-landing-scope .tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Below-the-fold layout/paint isolation & virtualization for locked 60fps-120fps scrolling */
+.pv-landing-scope .pv-below-fold {
+  contain: layout style;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 680px;
+}
+
+/* Minimal Floating Glass Bar (true backdrop-filter capped at 12px strictly on Navbar & primary focal shells) */
+.pv-landing-scope .pv-nav-glass {
+  background: rgba(12, 16, 17, 0.46);
+  backdrop-filter: blur(12px) saturate(125%);
+  -webkit-backdrop-filter: blur(12px) saturate(125%);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 18px 44px -18px rgba(0, 0, 0, 0.6);
+  transition: background-color 220ms ease, border-color 220ms ease;
+}
+
+.pv-landing-scope .pv-nav-scrolled .pv-nav-glass {
+  background: rgba(10, 14, 15, 0.72);
+  border-color: rgba(255, 255, 255, 0.09);
+}
+
+/* Obsidian Frosted Architectural Card Surface (zero backdrop-filter overdraw on scrolling grid cards) */
+.pv-landing-scope .pv-glass {
+  background: linear-gradient(155deg, rgba(16, 24, 21, 0.88), rgba(8, 12, 11, 0.94));
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+/* Primary Focal Frosted Container (Command Center Shell & Closing CTA, capped at blur(12px)) */
+.pv-landing-scope .pv-glass-elevated {
+  background: rgba(12, 16, 17, 0.46);
+  backdrop-filter: blur(12px) saturate(125%);
+  -webkit-backdrop-filter: blur(12px) saturate(125%);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 24px 56px -24px rgba(0, 0, 0, 0.68);
+}
+
+/* Clean Inset Panel Inside Glass Cards (zero nested backdrop-filter) */
+.pv-landing-scope .pv-inset {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.055);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+}
+
+/* Zero-rerender cursor-following 1px emerald highlight for interactive precision cards */
+.pv-landing-scope .pv-card-glow-border {
+  opacity: 0;
+  padding: 1px;
+  background: radial-gradient(
+    320px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(52, 211, 153, 0.52),
+    rgba(16, 185, 129, 0.14) 42%,
+    transparent 72%
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+
+.pv-landing-scope .pv-card-glow-sheen {
+  opacity: 0;
+  background: radial-gradient(
+    420px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(16, 185, 129, 0.06),
+    transparent 65%
+  );
+}
+
+.pv-landing-scope .pv-card-interactive[data-hover="true"] .pv-card-glow-border,
+.pv-landing-scope .pv-card-interactive[data-hover="true"] .pv-card-glow-sheen {
+  opacity: 1;
+}
+
+/* Continuous Ambient Aurora Drift (GPU compositor-only transforms, zero live blur) */
+@keyframes pv-aurora-drift-1 {
+  0%, 100% {
+    transform: translate3d(0%, 0%, 0) scale(1);
+  }
+  33% {
+    transform: translate3d(7%, 5%, 0) scale(1.06);
+  }
+  66% {
+    transform: translate3d(-4%, 8%, 0) scale(0.95);
+  }
+}
+
+@keyframes pv-aurora-drift-2 {
+  0%, 100% {
+    transform: translate3d(0%, 0%, 0) scale(1);
+  }
+  40% {
+    transform: translate3d(-8%, -6%, 0) scale(1.08);
+  }
+  75% {
+    transform: translate3d(5%, -3%, 0) scale(0.94);
+  }
+}
+
+@keyframes pv-aurora-drift-3 {
+  0%, 100% {
+    transform: translate3d(0%, 0%, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(6%, -7%, 0) scale(1.07);
+  }
+}
+
+.pv-landing-scope .pv-animate-aurora-1 {
+  animation: pv-aurora-drift-1 26s ease-in-out infinite;
+}
+
+.pv-landing-scope .pv-animate-aurora-2 {
+  animation: pv-aurora-drift-2 30s ease-in-out infinite;
+}
+
+.pv-landing-scope .pv-animate-aurora-3 {
+  animation: pv-aurora-drift-3 24s ease-in-out infinite;
+}
+
+/* Ultra-Minimal Outer-Margin Candlestick Breathing (GPU transform only, zero live blur) */
+@keyframes pv-candle-breath-a {
+  0%, 100% {
+    transform: translate3d(0, 0px, 0) scaleY(1);
+  }
+  50% {
+    transform: translate3d(0, -6px, 0) scaleY(1.045);
+  }
+}
+
+@keyframes pv-candle-breath-b {
+  0%, 100% {
+    transform: translate3d(0, 0px, 0) scaleY(1);
+  }
+  50% {
+    transform: translate3d(0, 5px, 0) scaleY(0.96);
+  }
+}
+
+.pv-landing-scope .pv-animate-candle-a {
+  animation: pv-candle-breath-a 12s ease-in-out infinite;
+  transform-origin: center center;
+}
+
+.pv-landing-scope .pv-animate-candle-b {
+  animation: pv-candle-breath-b 14s ease-in-out infinite;
+  transform-origin: center center;
+}
+
+/* Freeze background animations, below-the-fold layout/paint, and heavy glass shaders strictly until 8.1s unmount */
+body.pv-intro-active .pv-landing-scope .pv-animate-aurora-1,
+body.pv-intro-active .pv-landing-scope .pv-animate-aurora-2,
+body.pv-intro-active .pv-landing-scope .pv-animate-aurora-3,
+body.pv-intro-active .pv-landing-scope .pv-animate-candle-a,
+body.pv-intro-active .pv-landing-scope .pv-animate-candle-b,
+body.pv-scrolling .pv-landing-scope .pv-animate-aurora-1,
+body.pv-scrolling .pv-landing-scope .pv-animate-aurora-2,
+body.pv-scrolling .pv-landing-scope .pv-animate-aurora-3,
+body.pv-scrolling .pv-landing-scope .pv-animate-candle-a,
+body.pv-scrolling .pv-landing-scope .pv-animate-candle-b {
+  animation-play-state: paused !important;
+}
+
+/* Pause any continuous CSS animations inside offscreen below-the-fold sections */
+.pv-landing-scope .pv-section-offscreen,
+.pv-landing-scope .pv-section-offscreen * {
+  animation-play-state: paused !important;
+}
+
+body.pv-intro-active .pv-landing-scope .pv-below-fold {
+  content-visibility: hidden !important;
+}
+
+body.pv-intro-active:not(.pv-intro-settling) .pv-landing-scope .pv-nav-glass,
+body.pv-intro-active .pv-landing-scope .pv-glass-elevated {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* One-shot IntersectionObserver scroll reveals (strictly opacity + translate3d, zero persistent will-change) */
+.pv-landing-scope .pv-scroll-reveal {
+  opacity: 0;
+  transform: translate3d(0, 18px, 0);
+  transition:
+    opacity 580ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 580ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pv-landing-scope .pv-scroll-reveal.revealed {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.pv-landing-scope .pv-stage-reveal {
+  opacity: 0.92;
+  transform-origin: center top;
+  transform: rotateX(7deg) translate3d(0, 16px, 0);
+  transition:
+    opacity 680ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 760ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pv-landing-scope .pv-stage-reveal.revealed {
+  opacity: 1;
+  transform: rotateX(0deg) translate3d(0, 0, 0);
+}
+
+/* Permanent GPU transitions for Hero Navbar, Headline/Subcopy, and CTAs (zero 1-frame pop-in) */
+.pv-landing-scope .pv-hero-reveal {
+  transition:
+    opacity 650ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 650ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pv-landing-scope .pv-hero-reveal[data-reveal-state="hidden"] {
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.pv-landing-scope .pv-hero-reveal-nav[data-reveal-state="hidden"] {
+  transform: translate3d(0, -10px, 0);
+}
+
+.pv-landing-scope .pv-hero-reveal-copy[data-reveal-state="hidden"] {
+  transform: translate3d(0, 18px, 0);
+}
+
+.pv-landing-scope .pv-hero-reveal-cta[data-reveal-state="hidden"] {
+  transform: translate3d(0, 14px, 0);
+}
+
+.pv-landing-scope .pv-hero-reveal[data-reveal-state="shown"] {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+/* ============================================================================
+ * Scoped IntroOverlay (.pv-intro-*): XAUUSD 15m -> Real Hero 3D Prism FLIP Glide
+ * Strictly scoped, pure GPU compositor (transform + opacity only, zero filters).
+ * ============================================================================ */
+
+.pv-landing-scope .pv-intro-root {
+  font-family: "Bricolage Grotesque", system-ui, -apple-system, sans-serif;
+  contain: layout style paint;
+}
+
+.pv-landing-scope .pv-intro-backdrop {
+  background-color: #040806;
+  opacity: 1;
+  will-change: opacity;
+}
+
+.pv-landing-scope .pv-intro-glow {
+  width: 90vmin;
+  height: 90vmin;
+  background: radial-gradient(closest-side, rgba(43, 227, 154, 0.18), transparent);
+  transform: translate3d(-50%, -50%, 0);
+  opacity: 0;
+  animation: pv-intro-fade-in 2s ease-out 0.2s forwards;
+  animation-play-state: paused;
+  will-change: opacity;
+}
+
+.pv-landing-scope .pv-intro-glow-exit {
+  will-change: opacity;
+}
+
+.pv-landing-scope .pv-intro-chart-wrap {
+  will-change: opacity;
+}
+
+.pv-landing-scope .pv-intro-chart {
+  animation: pv-intro-chart-dim 1s cubic-bezier(0.22, 1, 0.36, 1) 4.1s forwards;
+  animation-play-state: paused;
+  will-change: opacity;
+}
+
+.pv-landing-scope .pv-intro-pair-label {
+  opacity: 0;
+  animation: pv-intro-fade-in 0.45s ease-out 0.1s forwards;
+  animation-play-state: paused;
+}
+
+.pv-landing-scope .pv-intro-candle {
+  opacity: 0;
+  transform: scaleY(0);
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: pv-intro-candle-grow 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+  animation-play-state: paused;
+  will-change: transform, opacity;
+}
+
+.pv-landing-scope .pv-intro-level-line {
+  opacity: 0;
+  transform: scaleX(0);
+  transform-box: fill-box;
+  transform-origin: 0% 50%;
+  animation: pv-intro-level-draw 0.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation-play-state: paused;
+  will-change: transform, opacity;
+}
+
+.pv-landing-scope .pv-intro-level-label {
+  opacity: 0;
+  animation: pv-intro-fade-in 0.35s ease-out forwards;
+  animation-play-state: paused;
+}
+
+.pv-landing-scope .pv-intro-buy-pill {
+  opacity: 0;
+  transform: scale(0.88);
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: pv-intro-buy-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) 1.3s forwards;
+  animation-play-state: paused;
+  will-change: transform, opacity;
+}
+
+.pv-landing-scope .pv-intro-burst {
+  opacity: 0;
+  transform: scale(0.3);
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: pv-intro-ring-burst 1s ease-out 3.5s forwards;
+  animation-play-state: paused;
+  will-change: transform, opacity;
+}
+
+.pv-landing-scope .pv-intro-pnl-anchor {
+  will-change: opacity;
+}
+
+.pv-landing-scope .pv-intro-pnl-card {
+  opacity: 0;
+  transform: scale(0.85) translate3d(0, 8px, 0);
+  animation: pv-intro-pnl-pop 1.1s cubic-bezier(0.22, 1, 0.36, 1) 3.5s forwards;
+  animation-play-state: paused;
+  will-change: transform, opacity;
+}
+
+.pv-landing-scope .pv-intro-shards-exit {
+  will-change: opacity;
+}
+
+.pv-landing-scope .pv-intro-shards-wrap {
+  opacity: 1;
+  transition: opacity 320ms ease-out;
+  will-change: opacity;
+}
+
+/* Mobile-Chrome-safe 2D SVG transforms (no translate3d/scale3d on SVG <path>) */
+.pv-landing-scope .pv-intro-shard {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: translate(var(--x, 0px), var(--y, 0px)) rotate(var(--r, 0deg)) scale(0.35);
+  animation: pv-intro-shard-fly 0.75s cubic-bezier(0.22, 1, 0.36, 1) calc(4.2s + var(--n, 0) * 0.055s) both;
+  animation-play-state: paused;
+  will-change: transform, opacity;
+}
+
+.pv-landing-scope .pv-intro-forge-flash {
+  opacity: 0;
+  transform: scale(0.8);
+  animation: pv-intro-forge-snap 700ms cubic-bezier(0.22, 1, 0.36, 1) 5.15s forwards;
+  animation-play-state: paused;
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+}
+
+.pv-landing-scope .pv-intro-copy-exit {
+  opacity: 1;
+  will-change: opacity;
+}
+
+.pv-landing-scope .pv-intro-wordmark {
+  font-size: clamp(2.5rem, 6.4vw, 4.15rem);
+  line-height: 1.05;
+}
+
+.pv-landing-scope .pv-intro-char {
+  opacity: 0;
+  transform: translate3d(0, 28%, 0);
+  animation: pv-intro-char-in 0.7s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+  animation-play-state: paused;
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+}
+
+.pv-landing-scope .pv-intro-tagline {
+  opacity: 0;
+  transform: translate3d(0, 10px, 0);
+  animation: pv-intro-tagline-in 0.9s ease 5.9s forwards;
+  animation-play-state: paused;
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+}
+
+.pv-landing-scope .pv-intro-progress-exit {
+  opacity: 1;
+  will-change: opacity;
+}
+
+.pv-landing-scope .pv-intro-progress-fill {
+  transform: scaleX(0);
+  animation: pv-intro-progress 6.8s linear 0s forwards;
+  animation-play-state: paused;
+  will-change: transform;
+}
+
+/* Synchronize all keyframes to start on the exact pre-warmed first painted frame */
+.pv-landing-scope .pv-intro-root.play .pv-intro-glow,
+.pv-landing-scope .pv-intro-root.play .pv-intro-chart,
+.pv-landing-scope .pv-intro-root.play .pv-intro-pair-label,
+.pv-landing-scope .pv-intro-root.play .pv-intro-candle,
+.pv-landing-scope .pv-intro-root.play .pv-intro-level-line,
+.pv-landing-scope .pv-intro-root.play .pv-intro-level-label,
+.pv-landing-scope .pv-intro-root.play .pv-intro-buy-pill,
+.pv-landing-scope .pv-intro-root.play .pv-intro-burst,
+.pv-landing-scope .pv-intro-root.play .pv-intro-pnl-card,
+.pv-landing-scope .pv-intro-root.play .pv-intro-shard,
+.pv-landing-scope .pv-intro-root.play .pv-intro-forge-flash,
+.pv-landing-scope .pv-intro-root.play .pv-intro-char,
+.pv-landing-scope .pv-intro-root.play .pv-intro-tagline,
+.pv-landing-scope .pv-intro-root.play .pv-intro-progress-fill {
+  animation-play-state: running;
+}
+
+/* Phase 3 (6.8s -> 7.9s): Strictly opacity-only fades for intro stage and backdrop (650ms) */
+.pv-landing-scope [data-intro-exit="glide"] .pv-intro-copy-exit,
+.pv-landing-scope [data-intro-exit="glide"] .pv-intro-progress-exit,
+.pv-landing-scope [data-intro-exit="glide"] .pv-intro-chart-wrap,
+.pv-landing-scope [data-intro-exit="glide"] .pv-intro-glow-exit,
+.pv-landing-scope [data-intro-exit="glide"] .pv-intro-pnl-anchor,
+.pv-landing-scope [data-intro-exit="glide"] .pv-intro-shards-exit,
+.pv-landing-scope [data-intro-exit="glide"] .pv-intro-backdrop {
+  transition: opacity 650ms cubic-bezier(0.22, 1, 0.36, 1);
+  opacity: 0;
+}
+
+/* Early Skip (< 5.15s): Opacity-only fast fade out while Hero 3D prism glides smoothly home */
+.pv-landing-scope [data-intro-exit="fast-skip"] .pv-intro-copy-exit,
+.pv-landing-scope [data-intro-exit="fast-skip"] .pv-intro-progress-exit,
+.pv-landing-scope [data-intro-exit="fast-skip"] .pv-intro-chart-wrap,
+.pv-landing-scope [data-intro-exit="fast-skip"] .pv-intro-glow-exit,
+.pv-landing-scope [data-intro-exit="fast-skip"] .pv-intro-pnl-anchor,
+.pv-landing-scope [data-intro-exit="fast-skip"] .pv-intro-shards-exit,
+.pv-landing-scope [data-intro-exit="fast-skip"] .pv-intro-backdrop {
+  transition: opacity 420ms cubic-bezier(0.22, 1, 0.36, 1);
+  opacity: 0;
+}
+
+@keyframes pv-intro-fade-in {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes pv-intro-candle-grow {
+  0% {
+    opacity: 0;
+    transform: scaleY(0);
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+@keyframes pv-intro-level-draw {
+  0% {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+@keyframes pv-intro-buy-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.88);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes pv-intro-ring-burst {
+  0% {
+    opacity: 1;
+    transform: scale(0.3);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(6);
+  }
+}
+
+@keyframes pv-intro-pnl-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.85) translate3d(0, 8px, 0);
+  }
+  22% {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  76% {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.96) translate3d(0, -10px, 0);
+  }
+}
+
+@keyframes pv-intro-chart-dim {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.08;
+  }
+}
+
+@keyframes pv-intro-shard-fly {
+  0% {
+    opacity: 0;
+    transform: translate(var(--x, 0px), var(--y, 0px)) rotate(var(--r, 0deg)) scale(0.35);
+  }
+  24% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: translate(0px, 0px) rotate(0deg) scale(1);
+  }
+}
+
+@keyframes pv-intro-forge-snap {
+  0% {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  32% {
+    opacity: 0.7;
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.25);
+  }
+}
+
+@keyframes pv-intro-char-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 28%, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes pv-intro-tagline-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes pv-intro-progress {
+  0% {
+    transform: scaleX(0);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+/* Custom minimal range input styling for Drawdown Guardrail */
+.pv-landing-scope input[type="range"].pv-range {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+}
+
+.pv-landing-scope input[type="range"].pv-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: #f8fafc;
+  border: 2px solid #070909;
+  box-shadow: 0 0 12px rgba(16, 185, 129, 0.5);
+  cursor: pointer;
+  margin-top: -6px;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pv-landing-scope input[type="range"].pv-range::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+}
+
+.pv-landing-scope input[type="range"].pv-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.pv-landing-scope input[type="range"].pv-range::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: #f8fafc;
+  border: 2px solid #070909;
+  box-shadow: 0 0 12px rgba(16, 185, 129, 0.5);
+  cursor: pointer;
+}
+
+.pv-landing-scope input[type="range"].pv-range::-moz-range-track {
+  height: 4px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pv-landing-scope .pv-animate-aurora-1,
+  .pv-landing-scope .pv-animate-aurora-2,
+  .pv-landing-scope .pv-animate-aurora-3,
+  .pv-landing-scope .pv-animate-candle-a,
+  .pv-landing-scope .pv-animate-candle-b {
+    animation: none !important;
+  }
+
+  .pv-landing-scope .pv-scroll-reveal,
+  .pv-landing-scope .pv-stage-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+}

@@ -6,7 +6,12 @@ import { TradeDetailModal } from './components/TradeDetailModal';
 import { AuthModal } from './components/AuthModal';
 import { AboutModal } from './components/AboutModal';
 import { LoginGate } from './components/LoginGate';
-import { LegalDocumentPage, LegalPageType } from './components/LegalDocumentPage';
+import {
+  LegalDocumentPage,
+  LegalPageType,
+  AppNavigationPath,
+} from './components/LegalDocumentPage';
+import { LandingPage } from './landing/LandingPage';
 import { WelcomeSplash } from './components/WelcomeSplash';
 import { ConfirmationModal } from './components/ConfirmationModal';
 import { QuickLogTradeModal } from './components/QuickLogTradeModal';
@@ -38,10 +43,10 @@ import { JournalView } from './components/views/JournalView';
 import { PropFirmView } from './components/views/PropFirmView';
 import { AccountsView } from './components/views/AccountsView';
 import { GoalsView } from './components/views/GoalsView';
-import { SettingsView } from './components/views/SettingsView';
+import { SettingsSheetModal } from './components/SettingsSheetModal';
 import { BacktestView } from './components/views/BacktestView';
 import { AiCoachView } from './components/views/AiCoachView';
-import { LiquidGlassBackground } from './components/LiquidGlassBackground';
+import { GlobalBackgroundLayer } from './components/GlobalBackgroundLayer';
 
 import { repository, AccountPurgeState, LoginStatusBanner } from './services/repository';
 import { exportTradesToExcel } from './utils/excelExport';
@@ -69,20 +74,56 @@ const VALID_VIEWS: ActiveView[] = [
   'ai-coach',
 ];
 
+type RootRoute =
+  | { kind: 'landing' }
+  | { kind: 'legal'; page: LegalPageType }
+  | { kind: 'app' };
+
 function getPublicLegalRoute(pathname: string): LegalPageType | null {
   const normalized = pathname.replace(/\/+$/, '').toLowerCase();
   if (normalized === '/privacy') return 'privacy';
   if (normalized === '/terms') return 'terms';
+  if (normalized === '/refund-policy') return 'refund-policy';
+  if (normalized === '/contact') return 'contact';
   return null;
 }
 
+function isAppRoutePath(pathname: string): boolean {
+  const normalized = pathname.replace(/\/+$/, '').toLowerCase();
+  return (
+    normalized === '/app' ||
+    normalized.startsWith('/app/') ||
+    normalized === '/backtest'
+  );
+}
+
+function resolveRootRoute(pathname: string, hash: string): RootRoute {
+  const legal = getPublicLegalRoute(pathname);
+  if (legal) return { kind: 'legal', page: legal };
+
+  if (isAppRoutePath(pathname)) {
+    return { kind: 'app' };
+  }
+
+  // Backward-compatible support for legacy journal hash bookmarks (e.g. /#trades, /#analytics)
+  const normalized = pathname.replace(/\/+$/, '').toLowerCase();
+  const hashView = hash.replace('#', '').split('?')[0] as ActiveView;
+  if ((normalized === '' || normalized === '/') && VALID_VIEWS.includes(hashView)) {
+    return { kind: 'app' };
+  }
+
+  return { kind: 'landing' };
+}
+
 interface PipVaultWorkspaceProps {
-  onNavigateLegal: (path: '/privacy' | '/terms') => void;
+  onNavigateLegal: (path: '/privacy' | '/terms' | '/refund-policy' | '/contact') => void;
+  onNavigateHome: () => void;
   skipWelcomeSplash?: boolean;
 }
 
 function PipVaultWorkspace({
   onNavigateLegal,
+  onNavigateHome,
   skipWelcomeSplash = false,
 }: PipVaultWorkspaceProps) {
   const [activeView, setActiveView] = useState<ActiveView>('overview');
@@ -91,6 +132,7 @@ function PipVaultWorkspace({
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isAboutModalOpen, setIsAboutModalOpen] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isQuickLogOpen, setIsQuickLogOpen] = useState(false);
   const [isZenMode, setIsZenMode] = useState(false);
   const [isPrivacyMode, setIsPrivacyMode] = useState<boolean>(() => repository.getPrivacyMode());
@@ -131,6 +173,9 @@ function PipVaultWorkspace({
   const isAboutModalOpenRef = useRef(isAboutModalOpen);
   isAboutModalOpenRef.current = isAboutModalOpen;
 
+  const isSettingsOpenRef = useRef(isSettingsOpen);
+  isSettingsOpenRef.current = isSettingsOpen;
+
   const isMobileSidebarOpenRef = useRef(isMobileSidebarOpen);
   isMobileSidebarOpenRef.current = isMobileSidebarOpen;
 
@@ -143,11 +188,19 @@ function PipVaultWorkspace({
 
   // View navigation handler with browser history support
   const handleNavigateView = useCallback((newView: ActiveView, replace = false) => {
+    if (newView === 'settings') {
+      if (isCommandPaletteOpenRef.current) setIsCommandPaletteOpen(false);
+      if (isAboutModalOpenRef.current) setIsAboutModalOpen(false);
+      if (isMobileSidebarOpenRef.current) setIsMobileSidebarOpen(false);
+      setIsSettingsOpen(true);
+      return;
+    }
     if (newView === 'ai-coach') {
       setPipSurgeonLaunchNonce((n) => n + 1);
     }
     if (newView === 'overview' && activeViewRef.current === 'overview') {
       if (selectedTradeRef.current) setSelectedTrade(null);
+      if (isSettingsOpenRef.current) setIsSettingsOpen(false);
       if (typeof document !== 'undefined') {
         document.body.style.overflow = '';
       }
@@ -156,6 +209,7 @@ function PipVaultWorkspace({
     }
     if (newView === 'calendar' && activeViewRef.current === 'calendar') {
       if (selectedTradeRef.current) setSelectedTrade(null);
+      if (isSettingsOpenRef.current) setIsSettingsOpen(false);
       setCalendarResetTick((t) => t + 1);
       return;
     }
@@ -166,6 +220,7 @@ function PipVaultWorkspace({
     if (isCommandPaletteOpenRef.current) setIsCommandPaletteOpen(false);
     if (isAuthModalOpenRef.current) setIsAuthModalOpen(false);
     if (isAboutModalOpenRef.current) setIsAboutModalOpen(false);
+    if (isSettingsOpenRef.current) setIsSettingsOpen(false);
     if (isMobileSidebarOpenRef.current) setIsMobileSidebarOpen(false);
     if (typeof document !== 'undefined') {
       document.body.style.overflow = '';
@@ -175,7 +230,7 @@ function PipVaultWorkspace({
       setCalendarResetTick((t) => t + 1);
     }
 
-    const nextUrl = newView === 'backtest' ? '/backtest' : `/#${newView}`;
+    const nextUrl = newView === 'backtest' ? '/app/backtest' : `/app#${newView}`;
     if (replace) {
       window.history.replaceState({ view: newView }, '', nextUrl);
     } else {
@@ -253,25 +308,30 @@ function PipVaultWorkspace({
     }
   }, [handleNavigateView]);
 
-  // Set up popstate and initial hash/pathname router (supporting direct /backtest URL)
+  // Set up popstate and initial hash/pathname router (supporting /app, /app#view, /app/backtest, and /backtest)
   useEffect(() => {
     const normalizedPath = window.location.pathname.replace(/\/+$/, '').toLowerCase();
     const rawHash = window.location.hash.replace('#', '').split('?')[0] as ActiveView;
+    const openedViaSettingsHash = rawHash === 'settings';
+    const isBacktestPath = normalizedPath === '/backtest' || normalizedPath === '/app/backtest';
     const initialView: ActiveView =
-      normalizedPath === '/backtest'
+      isBacktestPath
         ? 'backtest'
-        : VALID_VIEWS.includes(rawHash)
+        : VALID_VIEWS.includes(rawHash) && rawHash !== 'settings'
         ? rawHash
         : 'overview';
     setActiveView(initialView);
+    if (openedViaSettingsHash) {
+      setIsSettingsOpen(true);
+    }
     window.history.replaceState(
       { view: initialView, isRoot: true },
       '',
-      initialView === 'backtest' ? '/backtest' : `#${initialView}`
+      initialView === 'backtest' ? '/app/backtest' : `/app#${initialView}`
     );
 
     const handlePopState = (e: PopStateEvent) => {
-      if (getPublicLegalRoute(window.location.pathname)) {
+      if (!isAppRoutePath(window.location.pathname)) {
         return;
       }
 
@@ -292,21 +352,25 @@ function PipVaultWorkspace({
         setIsAboutModalOpen(false);
         return;
       }
+      if (isSettingsOpenRef.current) {
+        setIsSettingsOpen(false);
+        return;
+      }
       if (isMobileSidebarOpenRef.current) {
         setIsMobileSidebarOpen(false);
         return;
       }
 
-      // Priority 2: Restore view from state, pathname (/backtest), or URL hash
+      // Priority 2: Restore view from state, pathname (/app/backtest), or URL hash
       const state = e.state;
       const popPath = window.location.pathname.replace(/\/+$/, '').toLowerCase();
-      if (state && state.view && VALID_VIEWS.includes(state.view)) {
+      if (state && state.view && VALID_VIEWS.includes(state.view) && state.view !== 'settings') {
         setActiveView(state.view);
-      } else if (popPath === '/backtest') {
+      } else if (popPath === '/backtest' || popPath === '/app/backtest') {
         setActiveView('backtest');
       } else {
         const hash = window.location.hash.replace('#', '').split('?')[0] as ActiveView;
-        if (VALID_VIEWS.includes(hash)) {
+        if (VALID_VIEWS.includes(hash) && hash !== 'settings') {
           setActiveView(hash);
         } else {
           setActiveView('overview');
@@ -968,6 +1032,7 @@ function PipVaultWorkspace({
         statusBanner={loginStatusBanner}
         onDismissBanner={() => repository.clearLoginStatusBanner()}
         onNavigateLegal={onNavigateLegal}
+        onNavigateHome={onNavigateHome}
       />
     );
   }
@@ -978,8 +1043,8 @@ function PipVaultWorkspace({
         theme === 'dark' ? 'bg-transparent text-[#f5f7fa] dark' : 'bg-transparent text-[#0f172a] light'
       }`}
     >
-      {/* Fixed Moving Emerald & Teal Aurora Background Layer (Always Rendered Behind Welcome Screen & Journal) */}
-      <LiquidGlassBackground
+      {/* Global Full-UI Background Layer (Default Aurora, Curated Presets, or Custom Wallpaper) */}
+      <GlobalBackgroundLayer
         theme={theme}
         isNegativePnL={isTodayPnLNegative}
         className="!-z-10"
@@ -1073,6 +1138,7 @@ function PipVaultWorkspace({
       <CommandRails
         activeView={activeView}
         isAboutModalOpen={isAboutModalOpen}
+        isSettingsOpen={isSettingsOpen}
         isZenMode={isZenMode}
         onNavigate={handleNavigateView}
         onOpenAboutModal={handleOpenAboutModal}
@@ -1353,36 +1419,6 @@ function PipVaultWorkspace({
                 />
               )}
 
-              {activeView === 'settings' && (
-                <SettingsView
-                  metadata={metadata}
-                  trades={trades}
-                  account={activeAccount}
-                  onUpdateProfile={(name, avatar) => repository.updateProfile(name, avatar)}
-                  onExportData={() => repository.exportData()}
-                  onExportTradesCsv={async () => {
-                    const res = await exportTradesToExcel({
-                      trades,
-                      account: activeAccount,
-                      traderName: metadata.userName,
-                    });
-                    setToast({
-                      type: 'success',
-                      message: `Exported ${res.count} trade${res.count === 1 ? '' : 's'} to Excel (${res.filename})`,
-                    });
-                  }}
-                  onImportData={(json) => repository.importData(json)}
-                  onResetData={() => repository.resetToSampleData()}
-                  onTriggerSync={() => repository.syncNow()}
-                  onForceFreshSync={handleForceFreshSync}
-                  onOpenAuthModal={() => setIsAuthModalOpen(true)}
-                  onScheduleAccountDeletion={handleScheduleAccountDeletion}
-                  onNavigateLegal={onNavigateLegal}
-                  theme={theme}
-                  setTheme={setTheme}
-                />
-              )}
-
               {activeView === 'backtest' && <BacktestView />}
 
               {activeView === 'ai-coach' && (
@@ -1616,6 +1652,44 @@ function PipVaultWorkspace({
         }}
       />
 
+      {/* Floating Detached Bottom-Card Settings System */}
+      <SettingsSheetModal
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+        metadata={metadata}
+        trades={trades}
+        accounts={accounts}
+        activeAccount={activeAccount}
+        onSelectAccount={handleSelectAccount}
+        onNavigateAccounts={() => handleNavigateView('accounts')}
+        isPrivacyMode={isPrivacyMode}
+        onTogglePrivacyMode={handleTogglePrivacyMode}
+        isZenMode={isZenMode}
+        onToggleZenMode={() => setIsZenMode((prev) => !prev)}
+        onUpdateProfile={(name, avatar) => repository.updateProfile(name, avatar)}
+        onExportData={() => repository.exportData()}
+        onExportTradesCsv={async () => {
+          const res = await exportTradesToExcel({
+            trades,
+            account: activeAccount,
+            traderName: metadata.userName,
+          });
+          setToast({
+            type: 'success',
+            message: `Exported ${res.count} trade${res.count === 1 ? '' : 's'} to Excel (${res.filename})`,
+          });
+        }}
+        onImportData={(json) => repository.importData(json)}
+        onTriggerSync={() => repository.syncNow()}
+        onForceFreshSync={handleForceFreshSync}
+        onOpenAuthModal={() => setIsAuthModalOpen(true)}
+        onLogoutGoogle={handleLogoutGoogle}
+        onScheduleAccountDeletion={handleScheduleAccountDeletion}
+        onNavigateLegal={onNavigateLegal}
+        theme={theme}
+        setTheme={setTheme}
+      />
+
       {/* Confirmation Modal for Trade Deletion */}
       <ConfirmationModal
         isOpen={!!tradePendingDelete}
@@ -1644,14 +1718,15 @@ function PipVaultWorkspace({
 const DEFAULT_DOCUMENT_TITLE = 'PipVault. — Precision Trading Journal';
 
 export default function App() {
-  const [publicLegalRoute, setPublicLegalRoute] = useState<LegalPageType | null>(() =>
-    getPublicLegalRoute(window.location.pathname)
+  const [route, setRoute] = useState<RootRoute>(() =>
+    resolveRootRoute(window.location.pathname, window.location.hash)
   );
   const skipWelcomeOnReturnRef = useRef(false);
+  const skipLandingIntroRef = useRef(false);
 
   useEffect(() => {
     const syncRouteFromLocation = () => {
-      setPublicLegalRoute(getPublicLegalRoute(window.location.pathname));
+      setRoute(resolveRootRoute(window.location.pathname, window.location.hash));
     };
 
     window.addEventListener('popstate', syncRouteFromLocation);
@@ -1659,47 +1734,80 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (publicLegalRoute === 'privacy') {
-      document.title = 'Privacy Policy — PipVault.';
-    } else if (publicLegalRoute === 'terms') {
-      document.title = 'Terms & Conditions — PipVault.';
+    if (route.kind === 'legal') {
+      const titles: Record<LegalPageType, string> = {
+        privacy: 'Privacy Policy — PipVault.',
+        terms: 'Terms & Conditions — PipVault.',
+        'refund-policy': 'Refund Policy — PipVault.',
+        contact: 'Contact & Support — PipVault.',
+      };
+      document.title = titles[route.page];
     } else {
       document.title = DEFAULT_DOCUMENT_TITLE;
     }
-  }, [publicLegalRoute]);
+  }, [route]);
 
-  const handleNavigatePath = useCallback((path: '/' | '/privacy' | '/terms') => {
+  const handleNavigatePath = useCallback((path: AppNavigationPath) => {
     if (path === '/') {
-      if (window.location.pathname !== '/') {
-        window.history.pushState({ publicLegalRoute: null }, '', '/');
+      skipLandingIntroRef.current = true;
+      if (window.location.pathname !== '/' || window.location.hash) {
+        window.history.pushState({ rootRoute: 'landing' }, '', '/');
       }
-      setPublicLegalRoute(null);
+      setRoute({ kind: 'landing' });
+      return;
+    }
+
+    if (path === '/app') {
+      if (!isAppRoutePath(window.location.pathname)) {
+        window.history.pushState({ rootRoute: 'app' }, '', '/app');
+      }
+      setRoute({ kind: 'app' });
       return;
     }
 
     skipWelcomeOnReturnRef.current = true;
-    const nextRoute: LegalPageType = path === '/privacy' ? 'privacy' : 'terms';
-    if (window.location.pathname !== path) {
-      window.history.pushState({ publicLegalRoute: nextRoute }, '', path);
+    const legalPage = getPublicLegalRoute(path);
+    if (legalPage) {
+      if (window.location.pathname !== path) {
+        window.history.pushState({ rootRoute: legalPage }, '', path);
+      }
+      setRoute({ kind: 'legal', page: legalPage });
     }
-    setPublicLegalRoute(nextRoute);
   }, []);
 
   const handleNavigateLegal = useCallback(
-    (path: '/privacy' | '/terms') => {
+    (path: '/privacy' | '/terms' | '/refund-policy' | '/contact') => {
       handleNavigatePath(path);
     },
     [handleNavigatePath]
   );
 
-  // Public unauthenticated legal pages: render directly without login wall or redirect
-  if (publicLegalRoute) {
-    return <LegalDocumentPage page={publicLegalRoute} onNavigate={handleNavigatePath} />;
+  const handleOpenApp = useCallback(() => {
+    handleNavigatePath('/app');
+  }, [handleNavigatePath]);
+
+  const handleNavigateHome = useCallback(() => {
+    handleNavigatePath('/');
+  }, [handleNavigatePath]);
+
+  if (route.kind === 'legal') {
+    return <LegalDocumentPage page={route.page} onNavigate={handleNavigatePath} />;
+  }
+
+  if (route.kind === 'landing') {
+    return (
+      <LandingPage
+        onOpenApp={handleOpenApp}
+        onNavigateLegal={handleNavigateLegal}
+        skipIntro={skipLandingIntroRef.current}
+      />
+    );
   }
 
   return (
     <PipVaultWorkspace
       onNavigateLegal={handleNavigateLegal}
+      onNavigateHome={handleNavigateHome}
       skipWelcomeSplash={skipWelcomeOnReturnRef.current}
     />
   );

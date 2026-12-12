@@ -57,6 +57,7 @@ export const RIGHT_RAIL_ITEMS: CommandNavItem[] = [
 interface CommandRailsProps {
   activeView: ActiveView;
   isAboutModalOpen?: boolean;
+  isSettingsOpen?: boolean;
   isZenMode?: boolean;
   onNavigate: (view: ActiveView) => void;
   onOpenAboutModal: () => void;
@@ -71,6 +72,7 @@ interface VerticalRailProps {
   items: CommandNavItem[];
   activeView: ActiveView;
   isAboutModalOpen?: boolean;
+  isSettingsOpen?: boolean;
   isZenMode?: boolean;
   onSelect: (id: ActiveView | 'about') => void;
 }
@@ -82,6 +84,7 @@ const VerticalRail: React.FC<VerticalRailProps> = ({
   items,
   activeView,
   isAboutModalOpen,
+  isSettingsOpen,
   isZenMode = false,
   onSelect,
 }) => {
@@ -109,7 +112,11 @@ const VerticalRail: React.FC<VerticalRailProps> = ({
         {items.map((item) => {
           const Icon = item.icon;
           const isActive =
-            item.id === 'about' ? Boolean(isAboutModalOpen) : activeView === item.id;
+            item.id === 'about'
+              ? Boolean(isAboutModalOpen)
+              : item.id === 'settings'
+              ? Boolean(isSettingsOpen)
+              : activeView === item.id;
 
           return (
             <div key={item.id} className="relative group flex items-center justify-center">
@@ -185,6 +192,7 @@ const VerticalRail: React.FC<VerticalRailProps> = ({
 export const CommandRails: React.FC<CommandRailsProps> = ({
   activeView,
   isAboutModalOpen,
+  isSettingsOpen,
   isZenMode = false,
   onNavigate,
   onOpenAboutModal,
@@ -224,7 +232,11 @@ export const CommandRails: React.FC<CommandRailsProps> = ({
           {tabletRailItems.map((item, idx) => {
             const Icon = item.icon;
             const isActive =
-              item.id === 'about' ? Boolean(isAboutModalOpen) : activeView === item.id;
+              item.id === 'about'
+                ? Boolean(isAboutModalOpen)
+                : item.id === 'settings'
+                ? Boolean(isSettingsOpen)
+                : activeView === item.id;
             const showDivider = idx === PRIMARY_TOP_NAV.length;
 
             return (
@@ -298,6 +310,7 @@ export const CommandRails: React.FC<CommandRailsProps> = ({
         items={LEFT_RAIL_ITEMS}
         activeView={activeView}
         isAboutModalOpen={isAboutModalOpen}
+        isSettingsOpen={isSettingsOpen}
         isZenMode={isZenMode}
         onSelect={handleSelect}
       />
@@ -310,6 +323,7 @@ export const CommandRails: React.FC<CommandRailsProps> = ({
         items={RIGHT_RAIL_ITEMS}
         activeView={activeView}
         isAboutModalOpen={isAboutModalOpen}
+        isSettingsOpen={isSettingsOpen}
         isZenMode={isZenMode}
         onSelect={handleSelect}
       />
@@ -371,6 +385,8 @@ export const CommandRails: React.FC<CommandRailsProps> = ({
                       const isActive =
                         item.id === 'about'
                           ? Boolean(isAboutModalOpen)
+                          : item.id === 'settings'
+                          ? Boolean(isSettingsOpen)
                           : activeView === item.id;
                       return (
                         <button

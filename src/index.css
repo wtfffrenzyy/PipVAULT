@@ -2866,6 +2866,249 @@ html:not(.dark),
   animation: psBotEyesScan 1.5s ease-in-out infinite;
 }
 
+/* =========================================================
+   GLOBAL APPEARANCE — GLASS INTENSITY SCALING & RANGE INPUTS
+   Applies seamlessly across Overview, Trades, Analytics,
+   Calendar, PipSurgeon, and Settings when custom bg is active.
+   ========================================================= */
+
+/* Emerald-kissed glassmorphic edges over shaded custom backgrounds */
+html[data-bg-type="custom"] .glass-card,
+html[data-bg-type="custom"] .command-rail,
+html[data-bg-type="custom"] .glass-modal,
+html[data-bg-type="custom"] .dark .ps-composer-shell {
+  border-color: rgba(16, 185, 129, 0.15);
+  box-shadow:
+    inset 0 1px 0 rgba(52, 211, 153, 0.08),
+    0 12px 32px -16px rgba(2, 14, 10, 0.65);
+}
+
+html[data-bg-type="custom"] .obsidian-topbar {
+  border-bottom-color: rgba(16, 185, 129, 0.15);
+}
+
+html[data-bg-type="custom"] .glass-sidebar {
+  border-right-color: rgba(16, 185, 129, 0.15);
+}
+
+html[data-bg-type="custom"] .light .glass-card,
+html[data-bg-type="custom"] .light .command-rail,
+html[data-bg-type="custom"] .light .glass-modal,
+html[data-bg-type="custom"] .light .ps-composer-shell {
+  border-color: rgba(5, 150, 105, 0.15);
+  box-shadow:
+    0 6px 24px -8px rgba(4, 52, 38, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.94);
+}
+
+html[data-bg-type="custom"] .light .obsidian-topbar {
+  border-bottom-color: rgba(5, 150, 105, 0.15);
+}
+
+html[data-bg-type="custom"] .light .glass-sidebar {
+  border-right-color: rgba(5, 150, 105, 0.15);
+}
+
+/* SUBTLE GLASS */
+html[data-bg-type="custom"][data-glass-intensity="subtle"] .glass-card {
+  background: rgba(10, 14, 18, 0.28);
+  backdrop-filter: blur(10px) saturate(125%);
+  -webkit-backdrop-filter: blur(10px) saturate(125%);
+}
+
+html[data-bg-type="custom"][data-glass-intensity="subtle"] .light .glass-card {
+  background: rgba(255, 255, 255, 0.58);
+  backdrop-filter: blur(10px) saturate(130%);
+  -webkit-backdrop-filter: blur(10px) saturate(130%);
+}
+
+html[data-bg-type="custom"][data-glass-intensity="subtle"] .obsidian-topbar,
+html[data-bg-type="custom"][data-glass-intensity="subtle"] .command-rail {
+  background: rgba(8, 11, 15, 0.36);
+  backdrop-filter: blur(12px) saturate(125%);
+  -webkit-backdrop-filter: blur(12px) saturate(125%);
+}
+
+html[data-bg-type="custom"][data-glass-intensity="subtle"] .light .obsidian-topbar,
+html[data-bg-type="custom"][data-glass-intensity="subtle"] .light .command-rail {
+  background: rgba(255, 255, 255, 0.62);
+  backdrop-filter: blur(12px) saturate(130%);
+  -webkit-backdrop-filter: blur(12px) saturate(130%);
+}
+
+html[data-bg-type="custom"][data-glass-intensity="subtle"] .glass-sidebar,
+html[data-bg-type="custom"][data-glass-intensity="subtle"] .glass-modal {
+  background: rgba(10, 14, 18, 0.66);
+  backdrop-filter: blur(14px) saturate(130%);
+  -webkit-backdrop-filter: blur(14px) saturate(130%);
+}
+
+html[data-bg-type="custom"][data-glass-intensity="subtle"] .light .glass-sidebar,
+html[data-bg-type="custom"][data-glass-intensity="subtle"] .light .glass-modal {
+  background: rgba(255, 255, 255, 0.74);
+  backdrop-filter: blur(14px) saturate(130%);
+  -webkit-backdrop-filter: blur(14px) saturate(130%);
+}
+
+html[data-bg-type="custom"][data-glass-intensity="subtle"] .ps-composer-shell {
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(12px) saturate(130%);
+  -webkit-backdrop-filter: blur(12px) saturate(130%);
+}
+
+html[data-bg-type="custom"][data-glass-intensity="subtle"] .dark .ps-composer-shell {
+  background: rgba(12, 17, 24, 0.66);
+  backdrop-filter: blur(12px) saturate(130%);
+  -webkit-backdrop-filter: blur(12px) saturate(130%);
+}
+
+/* BALANCED GLASS */
+html[data-bg-type="custom"][data-glass-intensity="balanced"] .glass-card {
+  background: rgba(11, 15, 19, 0.46);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+}
+
+html[data-bg-type="custom"][data-glass-intensity="balanced"] .light .glass-card {
+  background: rgba(255, 255, 255, 0.74);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+}
+
+html[data-bg-type="custom"][data-glass-intensity="balanced"] .obsidian-topbar,
+html[data-bg-type="custom"][data-glass-intensity="balanced"] .command-rail {
+  background: rgba(8, 11, 15, 0.54);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+}
+
+html[data-bg-type="custom"][data-glass-intensity="balanced"] .light .obsidian-topbar,
+html[data-bg-type="custom"][data-glass-intensity="balanced"] .light .command-rail {
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+}
+
+html[data-bg-type="custom"][data-glass-intensity="balanced"] .glass-sidebar,
+html[data-bg-type="custom"][data-glass-intensity="balanced"] .glass-modal {
+  background: rgba(10, 14, 18, 0.78);
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+}
+
+html[data-bg-type="custom"][data-glass-intensity="balanced"] .light .glass-sidebar,
+html[data-bg-type="custom"][data-glass-intensity="balanced"] .light .glass-modal {
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+}
+
+html[data-bg-type="custom"][data-glass-intensity="balanced"] .ps-composer-shell {
+  background: rgba(255, 255, 255, 0.84);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+}
+
+html[data-bg-type="custom"][data-glass-intensity="balanced"] .dark .ps-composer-shell {
+  background: rgba(12, 17, 24, 0.80);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+}
+
+/* FROSTED GLASS */
+html[data-bg-type="custom"][data-glass-intensity="frosted"] .glass-card {
+  background: rgba(10, 14, 18, 0.68);
+  backdrop-filter: blur(28px) saturate(160%);
+  -webkit-backdrop-filter: blur(28px) saturate(160%);
+}
+
+html[data-bg-type="custom"][data-glass-intensity="frosted"] .light .glass-card {
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(28px) saturate(155%);
+  -webkit-backdrop-filter: blur(28px) saturate(155%);
+}
+
+html[data-bg-type="custom"][data-glass-intensity="frosted"] .obsidian-topbar,
+html[data-bg-type="custom"][data-glass-intensity="frosted"] .command-rail {
+  background: rgba(8, 11, 15, 0.74);
+  backdrop-filter: blur(28px) saturate(160%);
+  -webkit-backdrop-filter: blur(28px) saturate(160%);
+}
+
+html[data-bg-type="custom"][data-glass-intensity="frosted"] .light .obsidian-topbar,
+html[data-bg-type="custom"][data-glass-intensity="frosted"] .light .command-rail {
+  background: rgba(255, 255, 255, 0.90);
+  backdrop-filter: blur(28px) saturate(155%);
+  -webkit-backdrop-filter: blur(28px) saturate(155%);
+}
+
+html[data-bg-type="custom"][data-glass-intensity="frosted"] .glass-sidebar,
+html[data-bg-type="custom"][data-glass-intensity="frosted"] .glass-modal {
+  background: rgba(10, 14, 18, 0.88);
+  backdrop-filter: blur(28px) saturate(160%);
+  -webkit-backdrop-filter: blur(28px) saturate(160%);
+}
+
+html[data-bg-type="custom"][data-glass-intensity="frosted"] .light .glass-sidebar,
+html[data-bg-type="custom"][data-glass-intensity="frosted"] .light .glass-modal {
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(28px) saturate(155%);
+  -webkit-backdrop-filter: blur(28px) saturate(155%);
+}
+
+html[data-bg-type="custom"][data-glass-intensity="frosted"] .ps-composer-shell {
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(26px) saturate(155%);
+  -webkit-backdrop-filter: blur(26px) saturate(155%);
+}
+
+html[data-bg-type="custom"][data-glass-intensity="frosted"] .dark .ps-composer-shell {
+  background: rgba(12, 17, 24, 0.90);
+  backdrop-filter: blur(26px) saturate(160%);
+  -webkit-backdrop-filter: blur(26px) saturate(160%);
+}
+
+/* Precision Appearance Range Slider */
+.appearance-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 9999px;
+  background: rgba(15, 23, 42, 0.14);
+  outline: none;
+  cursor: pointer;
+}
+
+.dark .appearance-range {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.appearance-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: #10b981;
+  border: 2px solid #ffffff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  transition: transform 140ms ease;
+}
+
+.appearance-range::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+}
+
+.appearance-range::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: #10b981;
+  border: 2px solid #ffffff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  transition: transform 140ms ease;
+}
+
 
 
 

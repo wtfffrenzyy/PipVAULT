@@ -1,27 +1,8 @@
 {
+  "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
     {
-      "source": "/privacy",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/privacy/",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/terms",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/terms/",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/backtest",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/backtest/",
+      "source": "/((?!api/).*)",
       "destination": "/index.html"
     }
   ]
