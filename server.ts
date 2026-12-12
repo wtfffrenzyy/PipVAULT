@@ -4,6 +4,7 @@ import dns from 'dns';
 import { createServer as createViteServer } from 'vite';
 import dotenv from 'dotenv';
 import coachHandler from './api/coach';
+import roboVoiceHandler from './api/robo-voice';
 
 dotenv.config();
 
@@ -65,6 +66,11 @@ async function startServer() {
   // PipVault AI Coach (Text-Only Groq Proxy + Firebase Auth + Daily UTC Quota)
   app.all('/api/coach', async (req: Request, res: Response) => {
     await coachHandler(req, res);
+  });
+
+  // PipVault Robot Studio Voice (Groq Orpheus TTS + Immutable Edge Cache)
+  app.get('/api/robo-voice', async (req: Request, res: Response) => {
+    await roboVoiceHandler(req, res);
   });
 
   // Standard JSON error handling middleware

@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
 import { motion, AnimatePresence } from 'motion/react';
@@ -21,7 +21,7 @@ import {
   EyeOff,
   Sparkles,
 } from 'lucide-react';
-import { Trade, Account, PsychologyLog, JournalEntry } from '../../types';
+import { Trade, Account, PsychologyLog } from '../../types';
 import {
   calculateMetrics,
   buildEquityCurve,
@@ -34,9 +34,27 @@ import { repository } from '../../services/repository';
 import { CountUpText } from '../CountUpText';
 import { AnimatedCounter } from '../AnimatedCounter';
 import { SpotlightCard } from '../SpotlightCard';
-import { QuickNoteFab } from '../QuickNoteFab';
-import { PipSurgeonBotIcon } from '../PipSurgeonBotIcon';
+import { PipSurgeonMascot } from '../PipSurgeonMascot';
 import { OnDemandScreenshot } from '../OnDemandScreenshot';
+import {
+  buildSmartAmbientRoasts,
+  getNewTradeReactionLine,
+  REACTIVE_ACCOUNT_SWITCH_LINES,
+  REACTIVE_IDLE_STARING_LINES,
+  REACTIVE_PRIVACY_ON_LINES,
+  REACTIVE_SCREENSHOTS_LINES,
+  REACTIVE_TAB_RETURN_LINES,
+  REACTIVE_TIMEFRAME_LINES,
+  RoboRoastLine,
+} from '../../utils/savageRoasts';
+import {
+  clearPendingRoboVoice,
+  ensureRoboAudioUnlock,
+  playRoboVoice,
+  prefetchRoboVoices,
+  RoboVoiceId,
+  stopRoboVoice,
+} from '../../utils/roboVoice';
 import {
   containerVariants,
   itemVariants,
@@ -69,9 +87,6 @@ interface OverviewViewProps {
   account: Account;
   primaryAccountId?: string;
   psychLogs?: PsychologyLog[];
-  journals?: JournalEntry[];
-  onAddQuickNote?: (entry: JournalEntry) => void;
-  onDeleteQuickNote?: (id: string) => void;
   onAddPsychLog?: (log: PsychologyLog) => void;
   onDeletePsychLog?: (id: string) => void;
   onSelectTrade: (trade: Trade) => void;
@@ -543,9 +558,6 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
   trades,
   account,
   primaryAccountId,
-  journals = [],
-  onAddQuickNote,
-  onDeleteQuickNote,
   onSelectTrade,
   onNavigateAddTrade,
   onNavigateTrades,
@@ -1623,64 +1635,492 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
           document.body
         )}
 
-      {/* Floating Overview Action Stack — PipSurgeon Quick Access + Quick Note (Zero Overlap, 12px vertical stack) */}
+      {/* Floating PipSurgeon Robot + Mind-Reading Speech Bubble (Overview Only) */}
       {typeof document !== 'undefined' &&
         !hideFloatingActions &&
         !selectedImageModal &&
-        ((onAddQuickNote && activeTab === 'overview') || onNavigatePipSurgeon) &&
+        onNavigatePipSurgeon &&
         createPortal(
-          <div className="fixed bottom-[92px] right-4 md:bottom-6 md:right-6 lg:right-[88px] z-30 flex flex-col items-end gap-3 font-sans pointer-events-none">
-            {onAddQuickNote && activeTab === 'overview' && (
-              <QuickNoteFab
-                inlineInStack
-                journals={journals}
-                onSaveNote={onAddQuickNote}
-                onDeleteNote={onDeleteQuickNote}
-              />
-            )}
-
-            {onNavigatePipSurgeon && (
-              <div className="pointer-events-auto relative group flex items-center">
-                {/* Minimal Desktop Hover Tooltip */}
-                <div
-                  role="tooltip"
-                  className="hidden md:flex pointer-events-none absolute right-full mr-3 top-1/2 -translate-y-1/2 translate-x-1.5 group-hover:translate-x-0 group-focus-within:translate-x-0 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] z-40"
-                >
-                  <div className="command-tooltip px-3 py-1.5 rounded-xl whitespace-nowrap text-xs font-semibold">
-                    PipSurgeon
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={onNavigatePipSurgeon}
-                  aria-label="Open PipSurgeon"
-                  className="relative w-14 h-14 rounded-full flex items-center justify-center p-[1.5px] transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:scale-105 active:scale-95 cursor-pointer"
-                >
-                  {/* Ambient Breathing Accent Outer Halo (Brightens on Hover) */}
-                  <span
-                    aria-hidden="true"
-                    className="ps-fab-breath pipsurgeon-fab-halo pointer-events-none absolute -inset-1.5 rounded-full blur-md opacity-70 group-hover:opacity-100 transition-opacity duration-200"
-                  />
-                  {/* Subtle Animated Rim Highlight */}
-                  <span
-                    aria-hidden="true"
-                    className="pipsurgeon-fab-rim pointer-events-none absolute inset-0 rounded-full opacity-80 group-hover:opacity-100 transition-opacity duration-200"
-                  />
-                  {/* Circular Liquid Frosted Glass Surface */}
-                  <span className="pipsurgeon-fab-surface relative overflow-hidden w-full h-full rounded-full flex items-center justify-center">
-                    <span
-                      aria-hidden="true"
-                      className="ps-fab-sheen pointer-events-none absolute inset-y-0 left-0 w-9 bg-gradient-to-r from-transparent via-white/55 dark:via-white/20 to-transparent"
-                    />
-                    <PipSurgeonBotIcon size={30} className="relative z-10" />
-                  </span>
-                </button>
-              </div>
-            )}
-          </div>,
+          <OverviewPipSurgeonBubbleFab
+            trades={accountTrades}
+            account={account}
+            isPrivacyMode={isPrivacyMode}
+            timeframe={timeframe}
+            activeTab={activeTab}
+            onOpenPipSurgeon={onNavigatePipSurgeon}
+          />,
           document.body
         )}
     </motion.div>
   );
 });
+
+let hasPlayedOverviewIntro = false;
+const MAX_AMBIENT_PER_STAY = 4;
+const IDLE_STARING_MS = 24000;
+const BUBBLE_DISPLAY_MS = 4800;
+const REACTIVE_COOLDOWN_MS = 12000;
+const FAST_REACTIVE_COOLDOWN_MS = 4000;
+const sessionTradeCountsByAccount = new Map<string, number>();
+
+const randomBetween = (minMs: number, maxMs: number): number =>
+  Math.floor(minMs + Math.random() * (maxMs - minMs));
+
+const pickNonRepeating = (
+  lines: readonly RoboRoastLine[],
+  lastLine: string | null
+): RoboRoastLine | null => {
+  if (lines.length === 0) return null;
+  const eligible = lines.filter((item) => item.text !== lastLine);
+  const pool = eligible.length > 0 ? eligible : lines;
+  return pool[Math.floor(Math.random() * pool.length)];
+};
+
+interface OverviewPipSurgeonBubbleFabProps {
+  trades: Trade[];
+  account: Account;
+  isPrivacyMode: boolean;
+  timeframe: '1W' | '1M' | '3M' | '6M' | 'ALL';
+  activeTab: 'overview' | 'screenshots';
+  onOpenPipSurgeon: () => void;
+}
+
+const OverviewPipSurgeonBubbleFab: React.FC<OverviewPipSurgeonBubbleFabProps> = ({
+  trades,
+  account,
+  isPrivacyMode,
+  timeframe,
+  activeTab,
+  onOpenPipSurgeon,
+}) => {
+  const latestDataRef = useRef({ trades, account, isPrivacyMode });
+  latestDataRef.current = { trades, account, isPrivacyMode };
+
+  const [bubbleText, setBubbleText] = useState<string>('');
+  const [isBubbleVisible, setIsBubbleVisible] = useState<boolean>(false);
+  const [jumpKey, setJumpKey] = useState<number>(0);
+  const [waveKey, setWaveKey] = useState<number>(0);
+  const [isTalking, setIsTalking] = useState<boolean>(false);
+
+  const isMountedRef = useRef<boolean>(true);
+  const isInIntroRef = useRef<boolean>(false);
+  const bubbleVisibleRef = useRef<boolean>(false);
+
+  const lastLineRef = useRef<string | null>(null);
+  const lastSpokeAtRef = useRef<number>(0);
+  const ambientCountRef = useRef<number>(0);
+  const hiddenAtRef = useRef<number | null>(null);
+
+  const introTimersRef = useRef<Set<number>>(new Set());
+  const hideTimerRef = useRef<number | null>(null);
+  const ambientTimerRef = useRef<number | null>(null);
+  const idleTimerRef = useRef<number | null>(null);
+  const tabReturnTimerRef = useRef<number | null>(null);
+
+  const playVoiceWithMouthSync = useCallback((voiceId: RoboVoiceId) => {
+    if (!isMountedRef.current) return;
+    playRoboVoice(voiceId, {
+      onStart: () => {
+        if (isMountedRef.current) setIsTalking(true);
+      },
+      onEnd: () => {
+        if (isMountedRef.current) setIsTalking(false);
+      },
+    });
+  }, []);
+
+  const clearAmbientTimer = useCallback(() => {
+    if (ambientTimerRef.current !== null) {
+      window.clearTimeout(ambientTimerRef.current);
+      ambientTimerRef.current = null;
+    }
+  }, []);
+
+  const clearIdleTimer = useCallback(() => {
+    if (idleTimerRef.current !== null) {
+      window.clearTimeout(idleTimerRef.current);
+      idleTimerRef.current = null;
+    }
+  }, []);
+
+  const clearHideTimer = useCallback(() => {
+    if (hideTimerRef.current !== null) {
+      window.clearTimeout(hideTimerRef.current);
+      hideTimerRef.current = null;
+    }
+  }, []);
+
+  const scheduleNextAmbientRef = useRef<() => void>(() => {});
+  const resetIdleTimerRef = useRef<() => void>(() => {});
+
+  const showBubbleAndSpeak = useCallback(
+    (item: RoboRoastLine, options?: { countAsAmbient?: boolean }) => {
+      if (!isMountedRef.current || !item.text) return;
+
+      clearHideTimer();
+      clearAmbientTimer();
+      clearIdleTimer();
+
+      lastLineRef.current = item.text;
+      lastSpokeAtRef.current = Date.now();
+      bubbleVisibleRef.current = true;
+
+      if (options?.countAsAmbient) {
+        ambientCountRef.current += 1;
+      }
+
+      setBubbleText(item.text);
+      setIsBubbleVisible(true);
+      setJumpKey((k) => k + 1);
+      setWaveKey((k) => k + 1);
+
+      playVoiceWithMouthSync(item.voiceId);
+
+      hideTimerRef.current = window.setTimeout(() => {
+        hideTimerRef.current = null;
+        if (!isMountedRef.current) return;
+        bubbleVisibleRef.current = false;
+        clearPendingRoboVoice();
+        setIsBubbleVisible(false);
+        scheduleNextAmbientRef.current();
+        resetIdleTimerRef.current();
+      }, BUBBLE_DISPLAY_MS);
+    },
+    [clearAmbientTimer, clearHideTimer, clearIdleTimer, playVoiceWithMouthSync]
+  );
+
+  const pickSmartAmbientLine = useCallback((): RoboRoastLine | null => {
+    const { trades: curTrades, account: curAccount, isPrivacyMode: curPrivacy } =
+      latestDataRef.current;
+    const pools = buildSmartAmbientRoasts(curTrades, curAccount, curPrivacy, new Date());
+
+    const eligiblePrimary = pools.primary.filter((item) => item.text !== lastLineRef.current);
+    const eligibleFallback = pools.fallback.filter((item) => item.text !== lastLineRef.current);
+
+    if (eligiblePrimary.length > 0) {
+      if (eligiblePrimary.length <= 2 && eligibleFallback.length > 0 && Math.random() < 0.22) {
+        return pickNonRepeating(eligibleFallback, lastLineRef.current);
+      }
+      return pickNonRepeating(eligiblePrimary, lastLineRef.current);
+    }
+
+    if (eligibleFallback.length > 0) {
+      return pickNonRepeating(eligibleFallback, lastLineRef.current);
+    }
+
+    return pickNonRepeating([...pools.primary, ...pools.fallback], lastLineRef.current);
+  }, []);
+
+  const scheduleNextAmbient = useCallback(() => {
+    clearAmbientTimer();
+    if (!isMountedRef.current || ambientCountRef.current >= MAX_AMBIENT_PER_STAY) return;
+
+    const delay = randomBetween(24000, 40000);
+    ambientTimerRef.current = window.setTimeout(() => {
+      ambientTimerRef.current = null;
+      if (
+        !isMountedRef.current ||
+        isInIntroRef.current ||
+        bubbleVisibleRef.current ||
+        ambientCountRef.current >= MAX_AMBIENT_PER_STAY
+      ) {
+        return;
+      }
+      if (typeof document !== 'undefined' && document.hidden) {
+        scheduleNextAmbient();
+        return;
+      }
+      const line = pickSmartAmbientLine();
+      if (line) {
+        showBubbleAndSpeak(line, { countAsAmbient: true });
+      }
+    }, delay);
+  }, [clearAmbientTimer, pickSmartAmbientLine, showBubbleAndSpeak]);
+
+  const resetIdleTimer = useCallback(() => {
+    clearIdleTimer();
+    if (!isMountedRef.current || isInIntroRef.current) return;
+    if (ambientCountRef.current >= MAX_AMBIENT_PER_STAY) return;
+
+    idleTimerRef.current = window.setTimeout(() => {
+      idleTimerRef.current = null;
+      if (
+        !isMountedRef.current ||
+        isInIntroRef.current ||
+        bubbleVisibleRef.current ||
+        ambientCountRef.current >= MAX_AMBIENT_PER_STAY
+      ) {
+        return;
+      }
+      if (typeof document !== 'undefined' && document.hidden) return;
+      if (Date.now() - lastSpokeAtRef.current < REACTIVE_COOLDOWN_MS) return;
+
+      const line = pickNonRepeating(REACTIVE_IDLE_STARING_LINES, lastLineRef.current);
+      if (line) {
+        showBubbleAndSpeak(line, { countAsAmbient: true });
+      }
+    }, IDLE_STARING_MS);
+  }, [clearIdleTimer, showBubbleAndSpeak]);
+
+  scheduleNextAmbientRef.current = scheduleNextAmbient;
+  resetIdleTimerRef.current = resetIdleTimer;
+
+  const triggerReactive = useCallback(
+    (
+      lines: readonly RoboRoastLine[] | RoboRoastLine | null,
+      cooldownMs: number = REACTIVE_COOLDOWN_MS
+    ) => {
+      if (!isMountedRef.current || isInIntroRef.current) return;
+      if (typeof document !== 'undefined' && document.hidden) return;
+      if (Date.now() - lastSpokeAtRef.current < cooldownMs) return;
+
+      const chosen = Array.isArray(lines)
+        ? pickNonRepeating(lines, lastLineRef.current)
+        : lines && typeof lines === 'object' && 'text' in lines
+        ? lines
+        : null;
+
+      if (!chosen) return;
+      showBubbleAndSpeak(chosen, { countAsAmbient: false });
+    },
+    [showBubbleAndSpeak]
+  );
+
+  // Main mount lifecycle: unlock audio, prefetch intro clips, StrictMode-safe 2-step intro, spaced ambient + triggers
+  useEffect(() => {
+    isMountedRef.current = true;
+    ensureRoboAudioUnlock();
+    prefetchRoboVoices(['intro_1', 'intro_2']);
+
+    const introTimers = introTimersRef.current;
+    const scheduleIntro = (fn: () => void, ms: number) => {
+      const id = window.setTimeout(() => {
+        introTimers.delete(id);
+        if (!isMountedRef.current) return;
+        fn();
+      }, ms);
+      introTimers.add(id);
+    };
+
+    // Reset 24s idle staring detector on user interaction
+    const onUserActivity = () => {
+      if (!isMountedRef.current || isInIntroRef.current || bubbleVisibleRef.current) return;
+      resetIdleTimer();
+    };
+    window.addEventListener('pointerdown', onUserActivity, { passive: true });
+    window.addEventListener('keydown', onUserActivity, { passive: true });
+
+    // Trigger 1: Browser tab return after >= 10s away
+    const onVisibilityChange = () => {
+      if (!isMountedRef.current) return;
+      if (document.hidden) {
+        hiddenAtRef.current = Date.now();
+        stopRoboVoice();
+        setIsTalking(false);
+        clearIdleTimer();
+      } else {
+        const awayMs = hiddenAtRef.current !== null ? Date.now() - hiddenAtRef.current : 0;
+        hiddenAtRef.current = null;
+        if (awayMs >= 10000 && !isInIntroRef.current) {
+          if (tabReturnTimerRef.current !== null) {
+            window.clearTimeout(tabReturnTimerRef.current);
+          }
+          tabReturnTimerRef.current = window.setTimeout(() => {
+            tabReturnTimerRef.current = null;
+            triggerReactive(REACTIVE_TAB_RETURN_LINES, REACTIVE_COOLDOWN_MS);
+          }, 450);
+        } else {
+          resetIdleTimer();
+        }
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    // 2-step intro on every fresh page load (StrictMode-safe: flag set ONLY when 700ms timer fires)
+    if (!hasPlayedOverviewIntro) {
+      isInIntroRef.current = true;
+
+      // 700ms: Step 1 ("Hey hey! Down here!")
+      scheduleIntro(() => {
+        hasPlayedOverviewIntro = true;
+        const step1 = 'Hey hey! Down here!';
+        lastLineRef.current = step1;
+        lastSpokeAtRef.current = Date.now();
+        bubbleVisibleRef.current = true;
+        setBubbleText(step1);
+        setIsBubbleVisible(true);
+        setJumpKey((k) => k + 1);
+        setWaveKey((k) => k + 1);
+        playVoiceWithMouthSync('intro_1');
+
+        // 1800ms total (+1100ms): second excited hop
+        scheduleIntro(() => {
+          setJumpKey((k) => k + 1);
+        }, 1100);
+
+        // 3200ms total (+2500ms): Step 2 ("Yeah, the only thing between you and a 9-to-5.")
+        scheduleIntro(() => {
+          const step2 = 'Yeah, the only thing between you and a 9-to-5.';
+          lastLineRef.current = step2;
+          lastSpokeAtRef.current = Date.now();
+          bubbleVisibleRef.current = true;
+          setBubbleText(step2);
+          setJumpKey((k) => k + 1);
+          playVoiceWithMouthSync('intro_2');
+        }, 2500);
+
+        // 7600ms total (+6900ms): hide cleanly and begin spaced-out ambient/mind-reading system
+        scheduleIntro(() => {
+          bubbleVisibleRef.current = false;
+          isInIntroRef.current = false;
+          clearPendingRoboVoice();
+          setIsBubbleVisible(false);
+          scheduleNextAmbient();
+          resetIdleTimer();
+        }, 6900);
+      }, 700);
+    } else {
+      scheduleNextAmbient();
+      resetIdleTimer();
+    }
+
+    return () => {
+      isMountedRef.current = false;
+      isInIntroRef.current = false;
+      bubbleVisibleRef.current = false;
+      window.removeEventListener('pointerdown', onUserActivity);
+      window.removeEventListener('keydown', onUserActivity);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      introTimers.forEach((id) => window.clearTimeout(id));
+      introTimers.clear();
+      clearHideTimer();
+      clearAmbientTimer();
+      clearIdleTimer();
+      if (tabReturnTimerRef.current !== null) {
+        window.clearTimeout(tabReturnTimerRef.current);
+        tabReturnTimerRef.current = null;
+      }
+      stopRoboVoice();
+      setIsTalking(false);
+    };
+  }, [
+    clearAmbientTimer,
+    clearHideTimer,
+    clearIdleTimer,
+    playVoiceWithMouthSync,
+    resetIdleTimer,
+    scheduleNextAmbient,
+    triggerReactive,
+  ]);
+
+  // Trigger 2 & 6: Active account switch vs newly logged trade in the active account
+  const prevAccountIdRef = useRef<string>(account.id);
+
+  useEffect(() => {
+    const accountChanged = account.id !== prevAccountIdRef.current;
+    prevAccountIdRef.current = account.id;
+
+    const prevKnownCount = sessionTradeCountsByAccount.get(account.id);
+    const tradeCountIncreased =
+      !accountChanged && prevKnownCount !== undefined && trades.length > prevKnownCount;
+
+    sessionTradeCountsByAccount.set(account.id, trades.length);
+
+    if (accountChanged) {
+      triggerReactive(REACTIVE_ACCOUNT_SWITCH_LINES, REACTIVE_COOLDOWN_MS);
+      return;
+    }
+
+    if (tradeCountIncreased) {
+      const reaction = getNewTradeReactionLine(trades);
+      if (reaction) {
+        const settleId = window.setTimeout(() => {
+          triggerReactive(reaction, FAST_REACTIVE_COOLDOWN_MS);
+        }, 450);
+        return () => window.clearTimeout(settleId);
+      }
+    }
+  }, [account.id, trades, triggerReactive]);
+
+  // Trigger 3: Overview timeframe filter change
+  const prevTimeframeRef = useRef<typeof timeframe>(timeframe);
+  useEffect(() => {
+    if (timeframe !== prevTimeframeRef.current) {
+      prevTimeframeRef.current = timeframe;
+      triggerReactive(REACTIVE_TIMEFRAME_LINES, REACTIVE_COOLDOWN_MS);
+    }
+  }, [timeframe, triggerReactive]);
+
+  // Trigger 4: Switching to Screenshots sub-tab
+  const prevActiveTabRef = useRef<typeof activeTab>(activeTab);
+  useEffect(() => {
+    if (activeTab !== prevActiveTabRef.current) {
+      prevActiveTabRef.current = activeTab;
+      if (activeTab === 'screenshots') {
+        triggerReactive(REACTIVE_SCREENSHOTS_LINES, REACTIVE_COOLDOWN_MS);
+      }
+    }
+  }, [activeTab, triggerReactive]);
+
+  // Trigger 5: Toggling Privacy Mode ON
+  const prevPrivacyRef = useRef<boolean>(isPrivacyMode);
+  useEffect(() => {
+    if (isPrivacyMode !== prevPrivacyRef.current) {
+      prevPrivacyRef.current = isPrivacyMode;
+      if (isPrivacyMode) {
+        triggerReactive(REACTIVE_PRIVACY_ON_LINES, FAST_REACTIVE_COOLDOWN_MS);
+      }
+    }
+  }, [isPrivacyMode, triggerReactive]);
+
+  const handleTap = () => {
+    stopRoboVoice();
+    setIsTalking(false);
+    setJumpKey((k) => k + 1);
+    onOpenPipSurgeon();
+  };
+
+  return (
+    <div
+      data-pv-robo-fab="true"
+      className="fixed bottom-[90px] right-3 md:bottom-5 md:right-5 z-30 flex flex-col items-end font-sans pointer-events-none"
+    >
+      <div
+        className={`transition-all duration-300 ease-out origin-bottom-right ${
+          isBubbleVisible && bubbleText
+            ? 'opacity-100 scale-100 pointer-events-auto'
+            : 'opacity-0 scale-90 pointer-events-none'
+        }`}
+      >
+        <button
+          type="button"
+          onClick={handleTap}
+          aria-label={bubbleText ? `Open PipSurgeon: ${bubbleText}` : 'Open PipSurgeon'}
+          tabIndex={isBubbleVisible && bubbleText ? 0 : -1}
+          className="pv-bubble-float relative bg-white text-[#0C2019] border border-[#CDE3DA] rounded-2xl px-3.5 py-2 text-[12px] font-semibold leading-snug max-w-[188px] shadow-[0_10px_28px_rgba(0,0,0,0.26)] mb-1.5 select-none cursor-pointer transition-all duration-300 text-left"
+        >
+          <span>{bubbleText}</span>
+          <span
+            aria-hidden="true"
+            className="w-2.5 h-2.5 bg-white border-r border-b border-[#CDE3DA] rotate-45 absolute -bottom-[6px] right-5"
+          />
+        </button>
+      </div>
+
+      <button
+        type="button"
+        onClick={handleTap}
+        aria-label="Open PipSurgeon"
+        className="pointer-events-auto bg-transparent border-0 shadow-none p-0 cursor-pointer hover:scale-110 active:scale-95 transition-transform"
+      >
+        <PipSurgeonMascot
+          size={56}
+          className="pv-bot-fab"
+          jumpKey={jumpKey}
+          waveKey={waveKey}
+          isTalking={isTalking}
+        />
+      </button>
+    </div>
+  );
+};

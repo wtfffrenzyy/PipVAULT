@@ -18,11 +18,11 @@ import {
 import { motion, AnimatePresence } from 'motion/react';
 import { ActiveView } from '../types';
 import { PipVaultLogo } from './PipVaultLogo';
-import { PipSurgeonBotIcon } from './PipSurgeonBotIcon';
+import { PipSurgeonMascot } from './PipSurgeonMascot';
 import { SPRING_SNAPPY, EASE_OBSIDIAN } from '../utils/motionVariants';
 
 const PipSurgeonNavIcon: React.FC<{ className?: string }> = () => (
-  <PipSurgeonBotIcon size={20} className="relative z-10" />
+  <PipSurgeonMascot size={24} className="relative z-10" />
 );
 
 export interface CommandNavItem {

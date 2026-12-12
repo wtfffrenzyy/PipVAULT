@@ -2502,87 +2502,6 @@ html:not(.dark) .pv-comm-card--inline,
 /* =========================================================
    PIPSURGEON — SURGICAL AI WORKSPACE & ATMOSPHERIC MOTION
    ========================================================= */
-@keyframes pipsurgeonSparkSpin {
-  0% {
-    transform: rotate(0deg) scale(1);
-  }
-  50% {
-    transform: rotate(180deg) scale(1.1);
-  }
-  100% {
-    transform: rotate(360deg) scale(1);
-  }
-}
-
-.pipsurgeon-spark-spin {
-  will-change: transform;
-  animation: pipsurgeonSparkSpin 3.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
-}
-
-@keyframes pipsurgeonOrbit {
-  0% {
-    transform: rotate(0deg);
-  }
-  100% {
-    transform: rotate(360deg);
-  }
-}
-
-.pipsurgeon-orbit {
-  will-change: transform;
-  animation: pipsurgeonOrbit 2.6s linear infinite;
-}
-
-@keyframes pipsurgeonReticleCw {
-  0% {
-    transform: translate3d(-50%, -50%, 0) rotate(0deg);
-  }
-  100% {
-    transform: translate3d(-50%, -50%, 0) rotate(360deg);
-  }
-}
-
-@keyframes pipsurgeonReticleCcw {
-  0% {
-    transform: translate3d(-50%, -50%, 0) rotate(0deg);
-  }
-  100% {
-    transform: translate3d(-50%, -50%, 0) rotate(-360deg);
-  }
-}
-
-.pipsurgeon-reticle-cw {
-  will-change: transform;
-  animation: pipsurgeonReticleCw 44s linear infinite;
-}
-
-.pipsurgeon-reticle-ccw {
-  will-change: transform;
-  animation: pipsurgeonReticleCcw 62s linear infinite;
-}
-
-@keyframes pipsurgeonDustFloat {
-  0% {
-    transform: translate3d(0, 18px, 0) scale(0.75);
-    opacity: 0;
-  }
-  22% {
-    opacity: var(--dust-opacity, 0.55);
-  }
-  78% {
-    opacity: var(--dust-opacity, 0.55);
-  }
-  100% {
-    transform: translate3d(var(--dust-drift-x, 12px), -76px, 0) scale(1.08);
-    opacity: 0;
-  }
-}
-
-.pipsurgeon-dust-particle {
-  will-change: transform, opacity;
-  animation: pipsurgeonDustFloat var(--dust-dur, 4.4s) var(--dust-delay, 0s) cubic-bezier(0.22, 1, 0.36, 1) infinite;
-}
-
 @keyframes pipsurgeonAmbientPulse {
   0%, 100% {
     opacity: 0.42;
@@ -2597,22 +2516,6 @@ html:not(.dark) .pv-comm-card--inline,
 .pipsurgeon-ambient-pulse {
   will-change: transform, opacity;
   animation: pipsurgeonAmbientPulse 7.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
-}
-
-@keyframes pipsurgeonHaloBreath {
-  0%, 100% {
-    opacity: 0.55;
-    transform: scale(0.96);
-  }
-  50% {
-    opacity: 0.95;
-    transform: scale(1.06);
-  }
-}
-
-.pipsurgeon-halo-breath {
-  will-change: transform, opacity;
-  animation: pipsurgeonHaloBreath 4.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
 @keyframes pipsurgeonShimmer {
@@ -2651,21 +2554,6 @@ html:not(.dark) .pv-comm-card--inline,
   );
 }
 
-.pipsurgeon-precision-shimmer {
-  background-image: linear-gradient(
-    95deg,
-    #10b981 0%,
-    #06b6d4 35%,
-    #3b82f6 65%,
-    #34d399 100%
-  );
-  background-size: 220% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: pipsurgeonShimmer 3.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
-}
-
 @keyframes pipsurgeonRimFlow {
   0% {
     background-position: 0% 50%;
@@ -2688,63 +2576,6 @@ html:not(.dark) .pv-comm-card--inline,
   );
   background-size: 240% 240%;
   animation: pipsurgeonRimFlow 5.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
-}
-
-.pipsurgeon-fab-halo {
-  background: radial-gradient(
-    circle,
-    color-mix(in srgb, var(--acc, #2ee6a6) 52%, transparent) 0%,
-    color-mix(in srgb, var(--acc, #2ee6a6) 20%, transparent) 55%,
-    transparent 100%
-  );
-}
-
-.pipsurgeon-fab-surface {
-  background: var(--sheet);
-  backdrop-filter: blur(20px) saturate(160%);
-  -webkit-backdrop-filter: blur(20px) saturate(160%);
-  border: 1px solid color-mix(in srgb, var(--acc, #2ee6a6) 32%, var(--line));
-  box-shadow:
-    inset 0 1px 0 var(--hi),
-    0 12px 34px -6px color-mix(in srgb, var(--acc, #2ee6a6) 38%, transparent);
-}
-
-@keyframes pipsurgeonFabBreath {
-  0%, 100% {
-    opacity: 0.42;
-    transform: scale(0.98);
-  }
-  50% {
-    opacity: 0.82;
-    transform: scale(1.04);
-  }
-}
-
-.ps-fab-breath {
-  will-change: transform, opacity;
-  animation: pipsurgeonFabBreath 4.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
-}
-
-@keyframes pipsurgeonGlassSheen {
-  0%, 58% {
-    transform: translate3d(-150%, 0, 0) skewX(-22deg);
-    opacity: 0;
-  }
-  68% {
-    opacity: 0.75;
-  }
-  88% {
-    opacity: 0.55;
-  }
-  100% {
-    transform: translate3d(240%, 0, 0) skewX(-22deg);
-    opacity: 0;
-  }
-}
-
-.ps-fab-sheen {
-  will-change: transform, opacity;
-  animation: pipsurgeonGlassSheen 5.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
 @keyframes pipsurgeonBeamSpin {
@@ -2810,129 +2641,45 @@ html:not(.dark) .pv-comm-card--inline,
     inset 0 1px 0 rgba(255, 255, 255, 0.075);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .pipsurgeon-spark-spin,
-  .pipsurgeon-orbit,
-  .pipsurgeon-reticle-cw,
-  .pipsurgeon-reticle-ccw,
-  .pipsurgeon-dust-particle,
-  .pipsurgeon-ambient-pulse,
-  .pipsurgeon-halo-breath,
-  .pipsurgeon-shimmer-text,
-  .pipsurgeon-precision-shimmer,
-  .pipsurgeon-fab-rim,
-  .ps-fab-breath,
-  .ps-fab-sheen,
-  .ps-composer-beam,
-  .ps-bot-float,
-  .ps-bot-eye-blink,
-  .ps-bot-antenna-pulse,
-  .ps-bot-antenna-core,
-  .ps-bot-eyes-scan {
-    animation: none;
-  }
-}
-
 /* =========================================================
-   PIPSURGEON BOT ICON — THEME TOKENS & GPU MICRO-MOTION
+   PIPSURGEON ROBOT MASCOT (.pv-bot)
    ========================================================= */
-:root,
-html.dark {
-  --ps-bot-chassis-top: #263244;
-  --ps-bot-chassis-bottom: #0d131d;
-  --ps-bot-chassis-stroke: rgba(255, 255, 255, 0.24);
-  --ps-bot-ear-fill: #182231;
-  --ps-bot-highlight: rgba(255, 255, 255, 0.28);
-}
+.pv-bot{width:100%;height:auto;display:block;overflow:visible}
+.pv-bot .pv-float{animation:pv-bob 3.2s ease-in-out infinite}
+.pv-bot .pv-shadow{fill:rgba(0,0,0,.3);transform-box:fill-box;transform-origin:center;animation:pv-shd 3.2s ease-in-out infinite}
+.pv-bot.pv-jump .pv-hop{animation:pv-jump .55s cubic-bezier(.3,1.5,.5,1)}
+.pv-bot .pv-head{transform-origin:120px 140px;animation:pv-tilt 4s ease-in-out infinite}
+.pv-bot .pv-wave{transform-origin:158px 150px;animation:pv-wave 4.2s ease-in-out infinite}
+.pv-bot.pv-wave-fast .pv-wave{animation:pv-wave-fast 0.42s ease-in-out 4}
+.pv-bot .pv-eyes{filter:drop-shadow(0 0 5px rgba(94,242,192,.85))}
+.pv-bot .pv-eye{transform-box:fill-box;transform-origin:center;animation:pv-blink 4.6s infinite}
+.pv-bot .pv-candle{transform-box:fill-box;transform-origin:50% 100%;filter:drop-shadow(0 0 4px #2fe3a2);animation:pv-candle 2.4s ease-in-out infinite}
+.pv-bot .pv-spark{stroke-dasharray:1;animation:pv-draw 3.2s ease-in-out infinite}
+.pv-bot .pv-r{animation:pv-r 6.4s ease-in-out infinite;opacity:0}
+.pv-bot.pv-talking .pv-mouth{transform-box:fill-box;transform-origin:center;animation:pv-talk 0.22s ease-in-out infinite alternate}
+@keyframes pv-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+@keyframes pv-shd{0%,100%{transform:scaleX(1);opacity:1}50%{transform:scaleX(.82);opacity:.6}}
+@keyframes pv-jump{0%{transform:translateY(0)}40%{transform:translateY(-22px)}100%{transform:translateY(0)}}
+@keyframes pv-tilt{0%,100%{transform:rotate(-2.5deg)}50%{transform:rotate(2.5deg)}}
+@keyframes pv-wave{0%,60%,100%{transform:rotate(0)}10%,30%,50%{transform:rotate(-12deg)}20%,40%{transform:rotate(5deg)}}
+@keyframes pv-wave-fast{0%,100%{transform:rotate(0deg)}25%{transform:rotate(-24deg)}75%{transform:rotate(10deg)}}
+@keyframes pv-talk{0%{transform:scaleY(0.65) scaleX(0.95)}100%{transform:scaleY(1.45) scaleX(1.05)}}
+@keyframes pv-blink{0%,90%,100%{transform:scaleY(1)}95%{transform:scaleY(.08)}}
+@keyframes pv-candle{0%,100%{transform:scaleY(.85)}50%{transform:scaleY(1.12)}}
+@keyframes pv-draw{0%{stroke-dashoffset:1}45%,85%{stroke-dashoffset:0}100%{stroke-dashoffset:-1}}
+@keyframes pv-r{0%,50%{opacity:0;transform:translateY(8px)}60%{opacity:1}100%{opacity:0;transform:translateY(-22px)}}
+@keyframes pv-bubble-float{0%,100%{transform:translateY(0px)}50%{transform:translateY(-5px)}}
+.pv-bubble-float{animation:pv-bubble-float 3.2s ease-in-out infinite}
+@media (min-width: 768px){.pv-bot.pv-bot-fab{width:62px!important}}
+@media (prefers-reduced-motion:reduce){.pv-bot *{animation:none!important}.pv-bot .pv-r{opacity:0}.pv-bubble-float{animation:none!important}}
 
-html.light,
-html:not(.dark),
-.light {
-  --ps-bot-chassis-top: #ffffff;
-  --ps-bot-chassis-bottom: #e2ebe8;
-  --ps-bot-chassis-stroke: rgba(15, 23, 42, 0.22);
-  --ps-bot-ear-fill: #edf4f1;
-  --ps-bot-highlight: rgba(255, 255, 255, 0.95);
-}
-
-@keyframes psBotFloat {
-  0%, 100% {
-    transform: translate3d(0, 0, 0);
+@media (prefers-reduced-motion: reduce) {
+  .pipsurgeon-ambient-pulse,
+  .pipsurgeon-shimmer-text,
+  .pipsurgeon-fab-rim,
+  .ps-composer-beam {
+    animation: none !important;
   }
-  50% {
-    transform: translate3d(0, -2px, 0);
-  }
-}
-
-.ps-bot-float {
-  will-change: transform;
-  animation: psBotFloat 3.2s ease-in-out infinite;
-}
-
-@keyframes psBotEyeBlink {
-  0%, 90%, 100% {
-    transform: scaleY(1);
-  }
-  94% {
-    transform: scaleY(0.1);
-  }
-  97% {
-    transform: scaleY(1);
-  }
-}
-
-.ps-bot-eye-blink {
-  transform-box: fill-box;
-  transform-origin: center;
-  will-change: transform;
-  animation: psBotEyeBlink 4.5s ease-in-out infinite;
-}
-
-@keyframes psBotAntennaPulse {
-  0%, 100% {
-    opacity: 0.38;
-    transform: scale(0.86);
-  }
-  50% {
-    opacity: 0.92;
-    transform: scale(1.18);
-  }
-}
-
-.ps-bot-antenna-pulse {
-  transform-box: fill-box;
-  transform-origin: center;
-  will-change: transform, opacity;
-  animation: psBotAntennaPulse 2.8s ease-in-out infinite;
-}
-
-@keyframes psBotAntennaCore {
-  0%, 100% {
-    opacity: 0.85;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-
-.ps-bot-antenna-core {
-  animation: psBotAntennaCore 2.8s ease-in-out infinite;
-}
-
-@keyframes psBotEyesScan {
-  0%, 100% {
-    transform: translate3d(-1.7px, 0, 0);
-    opacity: 0.82;
-  }
-  50% {
-    transform: translate3d(1.7px, 0, 0);
-    opacity: 1;
-  }
-}
-
-.ps-bot-eyes-scan {
-  will-change: transform, opacity;
-  animation: psBotEyesScan 1.5s ease-in-out infinite;
 }
 
 /* =========================================================
@@ -3033,47 +2780,6 @@ html[data-bg-type="custom"] .dark .ps-composer-shell {
   background: rgba(12, 17, 24, 0.80);
   backdrop-filter: blur(18px) saturate(140%);
   -webkit-backdrop-filter: blur(18px) saturate(140%);
-}
-
-/* Precision Appearance Range Slider */
-.appearance-range {
-  -webkit-appearance: none;
-  appearance: none;
-  height: 6px;
-  border-radius: 9999px;
-  background: rgba(15, 23, 42, 0.14);
-  outline: none;
-  cursor: pointer;
-}
-
-.dark .appearance-range {
-  background: rgba(255, 255, 255, 0.14);
-}
-
-.appearance-range::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 16px;
-  height: 16px;
-  border-radius: 9999px;
-  background: var(--acc, #2ee6a6);
-  border: 2px solid #ffffff;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
-  transition: transform 140ms ease;
-}
-
-.appearance-range::-webkit-slider-thumb:hover {
-  transform: scale(1.12);
-}
-
-.appearance-range::-moz-range-thumb {
-  width: 16px;
-  height: 16px;
-  border-radius: 9999px;
-  background: var(--acc, #2ee6a6);
-  border: 2px solid #ffffff;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
-  transition: transform 140ms ease;
 }
 
 /* =========================================================
@@ -3425,7 +3131,7 @@ html[data-bg-type="custom"] .dark .ps-composer-shell {
   color-scheme: light;
 }
 
-.pv-s2-root svg {
+.pv-s2-root svg:not(.pv-bot) {
   width: 15px;
   height: 15px;
   stroke: currentColor;
@@ -3668,7 +3374,7 @@ html[data-bg-type="custom"] .dark .ps-composer-shell {
   border: 1px solid var(--line);
 }
 
-.pv-s2-root .in svg {
+.pv-s2-root .in svg:not(.pv-bot) {
   color: #5bc8ff;
   width: 15px;
   height: 15px;

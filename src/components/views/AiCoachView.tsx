@@ -17,7 +17,7 @@ import type { Account, Trade } from '../../types';
 import { buildCoachContext } from '../../utils/coachContext';
 import { getFirebaseAuth } from '../../services/firebase';
 import { PipSurgeonIntro } from '../PipSurgeonIntro';
-import { PipSurgeonBotIcon } from '../PipSurgeonBotIcon';
+import { PipSurgeonMascot } from '../PipSurgeonMascot';
 
 export interface AiCoachViewProps {
   trades: Trade[];
@@ -448,9 +448,9 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
           className="hidden lg:flex lg:flex-col w-64 shrink-0 h-full border-r border-slate-900/[0.08] dark:border-white/[0.08] bg-white/55 dark:bg-[#090D13]/65 backdrop-blur-xl px-4 py-5 justify-between gap-5"
         >
           <div className="flex flex-col gap-4 min-h-0 overflow-y-auto no-scrollbar">
-            {/* PipSurgeon Wordmark + Animated Bot Icon */}
-            <div className="px-1 flex items-center gap-2.5">
-              <PipSurgeonBotIcon size={22} />
+            {/* PipSurgeon Wordmark + Animated Mascot */}
+            <div className="px-1 flex items-center gap-2">
+              <PipSurgeonMascot size={26} />
               <h1 className="font-display text-lg font-semibold tracking-tight text-slate-950 dark:text-white whitespace-nowrap">
                 PipSurgeon
               </h1>
@@ -520,6 +520,7 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
           {/* Mobile & Tablet Minimal Editorial Top Header Bar (< lg ONLY) */}
           <header className="lg:hidden sticky top-0 z-20 -mx-2 px-2 py-3 flex items-center justify-between gap-2 border-b border-slate-900/[0.06] dark:border-white/[0.06] backdrop-blur-md bg-[#F4F7F6]/70 dark:bg-[#070909]/55">
             <div className="flex items-center gap-2 min-w-0">
+              <PipSurgeonMascot size={24} />
               <h1 className="font-display text-[15px] sm:text-base font-semibold tracking-tight text-slate-950 dark:text-white whitespace-nowrap shrink-0">
                 PipSurgeon
               </h1>
@@ -675,8 +676,8 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
                         style={{ willChange: 'transform, opacity' }}
                         className="flex items-start gap-3 sm:gap-3.5"
                       >
-                        <div className="mt-1 shrink-0" aria-hidden="true">
-                          <PipSurgeonBotIcon size={20} />
+                        <div className="mt-0.5 shrink-0" aria-hidden="true">
+                          <PipSurgeonMascot size={24} />
                         </div>
 
                         <div className="flex-1 min-w-0">
@@ -721,7 +722,7 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
                       transition={{ duration: 0.4, ease: EASE_SURGICAL }}
                       className="flex items-center gap-3 sm:gap-3.5 py-1.5"
                     >
-                      <PipSurgeonBotIcon size={22} isThinking />
+                      <PipSurgeonMascot size={24} />
                       <span className="text-sm font-medium pipsurgeon-shimmer-text">
                         Dissecting your execution data...
                       </span>

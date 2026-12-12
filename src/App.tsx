@@ -1226,25 +1226,8 @@ function PipVaultWorkspace({
                   account={activeAccount}
                   primaryAccountId={primaryAccountId}
                   psychLogs={psychLogs}
-                  journals={journals}
                   isPrivacyMode={isPrivacyMode}
                   onTogglePrivacyMode={handleTogglePrivacyMode}
-                  onAddQuickNote={(entry) => {
-                    repository.addJournalEntry(entry);
-                    setToast({
-                      type: 'success',
-                      message: 'Quick note saved to journal.',
-                    });
-                  }}
-                  onDeleteQuickNote={async (id) => {
-                    const res = await repository.deleteJournalEntry(id);
-                    if (!res.success) {
-                      setToast({
-                        type: 'error',
-                        message: res.error || 'Failed to delete quick note from Firestore.',
-                      });
-                    }
-                  }}
                   onSelectTrade={handleSelectTrade}
                   onNavigateAddTrade={() => handleNavigateView('add-trade')}
                   onNavigateTrades={() => handleNavigateView('trades')}

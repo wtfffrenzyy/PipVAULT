@@ -30,6 +30,7 @@ import {
   ACCENT_OPTIONS,
   useAppearance,
 } from '../../context/AppearanceContext';
+import { PipSurgeonMascot } from '../PipSurgeonMascot';
 
 type ExpandableSectionId = 'appearance' | 'sync' | 'export' | 'profile' | 'community';
 type BgSliderId = 'emerald' | 'blur' | 'dim';
@@ -104,7 +105,7 @@ function getCurrencySymbol(currency?: string): string {
 }
 
 const SvgIcon: React.FC<{
-  name: 'back' | 'spark' | 'up' | 'pal' | 'eye' | 'cloud' | 'dl' | 'user' | 'chat' | 'info' | 'chev' | 'upload';
+  name: 'back' | 'up' | 'pal' | 'eye' | 'cloud' | 'dl' | 'user' | 'chat' | 'info' | 'chev' | 'upload';
   className?: string;
   strokeWidth?: number;
 }> = ({ name, className, strokeWidth = 1.75 }) => {
@@ -113,12 +114,6 @@ const SvgIcon: React.FC<{
       return (
         <svg className={className} viewBox="0 0 24 24" strokeWidth={strokeWidth} aria-hidden="true">
           <path d="M15 18l-6-6 6-6" />
-        </svg>
-      );
-    case 'spark':
-      return (
-        <svg className={className} viewBox="0 0 24 24" strokeWidth={strokeWidth} aria-hidden="true">
-          <path d="M12 3l2 6 6 3-6 3-2 6-2-6-6-3 6-3z" />
         </svg>
       );
     case 'up':
@@ -664,7 +659,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           <div className="ask glass">
             <form className="in" onSubmit={handleAskFormSubmit}>
-              <SvgIcon name="spark" />
+              <PipSurgeonMascot size={24} />
               <input
                 value={askValue}
                 onChange={(e) => setAskValue(e.target.value)}
