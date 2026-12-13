@@ -86,15 +86,17 @@ export const isFirebaseConfigured = Boolean(
 const app = getApps().length > 0 ? getApp() : initializeApp(resolvedFirebaseConfig);
 
 // Initialize Firestore with configured databaseId (CRITICAL)
-// Use experimentalAutoDetectLongPolling so modern Fetch/WebChannel transport is preferred
-// while still falling back automatically behind restrictive proxies, and keep memoryLocalCache()
-// so Safari, privacy browsers, and in-app WebViews never hit IndexedDB closing errors.
+// Force HTTP long-polling (with a 20s hanging-GET timeout) so Firestore never trips over
+// dropped WebChannel HTTP/2 streams behind proxies, VPNs, mobile networks, or preview iframes,
+// and keep memoryLocalCache() so Safari / privacy browsers never hit IndexedDB closing errors.
 function initFirestoreInstance(): Firestore {
   const databaseId = resolvedFirebaseConfig.firestoreDatabaseId || undefined;
   try {
     const settings = {
-      experimentalAutoDetectLongPolling: true,
+      experimentalForceLongPolling: true,
+      experimentalLongPollingOptions: { timeoutSeconds: 20 },
       localCache: memoryLocalCache(),
+      ignoreUndefinedProperties: true,
     };
     return databaseId
       ? initializeFirestore(app, settings, databaseId)

@@ -8,6 +8,7 @@ import React, {
   useState,
 } from 'react';
 import {
+  ActiveBgMediaType,
   AppearanceTuning,
   DEFAULT_APPEARANCE_TUNING,
   ThemeMode,
@@ -357,19 +358,24 @@ export const AppearanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         ? 'custom'
         : 'default';
 
-  // Apply all CSS variables & attributes on boot, tuning changes, bg switches, and theme toggles
+  const effectiveMediaType: ActiveBgMediaType =
+    effectiveBgType === 'video' ? 'video' : effectiveBgType === 'custom' ? 'image' : 'default';
+
+  const effectiveMediaTypeRef = useRef<ActiveBgMediaType>(effectiveMediaType);
+  effectiveMediaTypeRef.current = effectiveMediaType;
+
+  // Apply strict Default vs Custom CSS variables & attributes on boot, tuning changes, bg switches, and theme toggles
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const root = document.documentElement;
-    root.dataset.bgType = effectiveBgType;
     delete root.dataset.glassIntensity;
     root.style.removeProperty('--blur');
     root.style.removeProperty('--bgblur');
     root.style.removeProperty('--dim');
     root.style.removeProperty('--emerald-shade');
 
-    applyAppearanceTuning(tuning, themeMode);
-  }, [tuning, effectiveBgType, themeMode]);
+    applyAppearanceTuning(tuning, themeMode, effectiveMediaType);
+  }, [tuning, effectiveMediaType, themeMode]);
 
   const setBgType = useCallback((bgType: BackgroundType) => {
     setUploadError(null);
@@ -383,7 +389,11 @@ export const AppearanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const previewTuningCss = useCallback(
     (patch: Partial<AppearanceTuning>, overrideTheme?: ThemeMode) => {
       const merged = sanitizeAppearanceTuning({ ...tuningRef.current, ...patch });
-      applyAppearanceTuning(merged, overrideTheme ?? detectDocumentThemeMode());
+      applyAppearanceTuning(
+        merged,
+        overrideTheme ?? detectDocumentThemeMode(),
+        effectiveMediaTypeRef.current
+      );
     },
     []
   );
@@ -443,7 +453,7 @@ export const AppearanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         // ignore
       }
     }
-    applyAppearanceTuning(defaults, detectDocumentThemeMode());
+    applyAppearanceTuning(defaults, detectDocumentThemeMode(), 'default');
   }, []);
 
   const uploadCustomBackground = useCallback(
@@ -546,7 +556,7 @@ export const AppearanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         // ignore
       }
     }
-    applyAppearanceTuning(defaults, detectDocumentThemeMode());
+    applyAppearanceTuning(defaults, detectDocumentThemeMode(), 'default');
   }, [replaceImageObjectUrl, replaceVideoObjectUrl]);
 
   const clearUploadError = useCallback(() => {

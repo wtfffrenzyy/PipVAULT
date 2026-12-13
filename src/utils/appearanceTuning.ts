@@ -1,5 +1,7 @@
 export type ThemeMode = 'dark' | 'light';
 
+export type ActiveBgMediaType = 'default' | 'image' | 'video';
+
 export type BgGradePreset =
   | 'natural'
   | 'obsidian_green'
@@ -322,19 +324,91 @@ export function detectDocumentThemeMode(): ThemeMode {
   return 'dark';
 }
 
+const CUSTOM_APPEARANCE_CSS_PROPS = [
+  '--pv-bg-blur',
+  '--pv-bg-scale',
+  '--pv-bg-dim',
+  '--pv-bg-vignette',
+  '--pv-bg-grade',
+  '--pv-bg-image-filter',
+  '--pv-bg-video-filter',
+  '--pv-bg-position',
+  '--pv-bg-motion',
+  '--pv-card-alpha',
+  '--pv-card-effective-alpha',
+  '--pv-card-light-alpha',
+  '--pv-card-bg',
+  '--pv-card-bg-elevated',
+  '--pv-card-blur',
+] as const;
+
+export function clearCustomAppearanceCssVars(root: HTMLElement): void {
+  for (const prop of CUSTOM_APPEARANCE_CSS_PROPS) {
+    root.style.removeProperty(prop);
+  }
+  root.removeAttribute('data-card-finish');
+  root.removeAttribute('data-bg-grade');
+  root.removeAttribute('data-bg-motion');
+}
+
+function applyLockedEmeraldTokens(root: HTMLElement, isLight: boolean): void {
+  if (isLight) {
+    root.style.setProperty('--acc', '#059669');
+    root.style.setProperty('--acc-rgb', '5, 150, 105');
+    root.style.setProperty('--acc-text', '#047857');
+    root.style.setProperty('--acc-fg', '#ffffff');
+    root.style.setProperty('--acc-soft', 'rgba(5, 150, 105, 0.11)');
+    root.style.setProperty('--acc-muted', 'rgba(5, 150, 105, 0.17)');
+    root.style.setProperty('--acc-border', 'rgba(5, 150, 105, 0.30)');
+    root.style.setProperty('--acc-glow', 'rgba(5, 150, 105, 0.16)');
+  } else {
+    root.style.setProperty('--acc', '#2ee6a6');
+    root.style.setProperty('--acc-rgb', '46, 230, 166');
+    root.style.setProperty('--acc-text', '#2ee6a6');
+    root.style.setProperty('--acc-fg', '#05130e');
+    root.style.setProperty('--acc-soft', 'rgba(46, 230, 166, 0.14)');
+    root.style.setProperty('--acc-muted', 'rgba(46, 230, 166, 0.22)');
+    root.style.setProperty('--acc-border', 'rgba(46, 230, 166, 0.34)');
+    root.style.setProperty('--acc-glow', 'rgba(46, 230, 166, 0.28)');
+  }
+}
+
 /**
- * Applies all AppearanceTuning values directly onto document.documentElement CSS
- * custom properties & data attributes for 60fps updates with zero React re-render lag.
- * Locks PipVault's signature Emerald accent cleanly for both Dark and Light modes.
+ * Applies AppearanceTuning CSS variables & data attributes strictly when Custom Image/Video mode is active.
+ * In Default mode, removes all custom --pv-card-* / --pv-bg-* inline overrides and data-card-finish so
+ * PipVault renders 100% identically to its original untouched Dark & Light design.
  */
 export function applyAppearanceTuning(
   tuningInput: AppearanceTuning,
-  themeMode: ThemeMode = detectDocumentThemeMode()
+  themeMode: ThemeMode = detectDocumentThemeMode(),
+  bgMediaType?: ActiveBgMediaType
 ): void {
   if (typeof document === 'undefined') return;
-  const tuning = sanitizeAppearanceTuning(tuningInput);
   const root = document.documentElement;
   const isLight = themeMode === 'light';
+
+  // Always keep PipVault's signature Emerald accent tokens locked cleanly
+  applyLockedEmeraldTokens(root, isLight);
+
+  const currentAttr = root.getAttribute('data-bg-type');
+  const resolvedMediaType: ActiveBgMediaType =
+    bgMediaType ??
+    (currentAttr === 'video'
+      ? 'video'
+      : currentAttr === 'image' || currentAttr === 'custom'
+        ? 'image'
+        : 'default');
+
+  if (resolvedMediaType === 'default') {
+    root.setAttribute('data-bg-mode', 'default');
+    root.setAttribute('data-bg-type', 'default');
+    clearCustomAppearanceCssVars(root);
+    return;
+  }
+
+  const tuning = sanitizeAppearanceTuning(tuningInput);
+  root.setAttribute('data-bg-mode', 'custom');
+  root.setAttribute('data-bg-type', resolvedMediaType);
 
   const effectiveDim = resolveEffectiveBgDim(tuning, themeMode);
   const baseCardAlpha = resolveEffectiveCardAlpha(tuning, themeMode);
@@ -354,7 +428,7 @@ export function applyAppearanceTuning(
     ? `rgba(255, 255, 255, ${elevatedLightAlpha.toFixed(3)})`
     : `rgba(11, 20, 16, ${elevatedDarkAlpha.toFixed(3)})`;
 
-  const isVideoBg = root.dataset.bgType === 'video';
+  const isVideoBg = resolvedMediaType === 'video';
   const effectiveCardBlur = isVideoBg ? Math.min(tuning.cardBlur, 14) : tuning.cardBlur;
 
   root.style.setProperty('--pv-bg-blur', `${tuning.bgBlur}px`);
@@ -383,30 +457,9 @@ export function applyAppearanceTuning(
   root.style.setProperty('--pv-card-bg-elevated', cardBgElevated);
   root.style.setProperty('--pv-card-blur', `${effectiveCardBlur}px`);
 
-  // Locked PipVault signature Emerald accent tokens
-  if (isLight) {
-    root.style.setProperty('--acc', '#059669');
-    root.style.setProperty('--acc-rgb', '5, 150, 105');
-    root.style.setProperty('--acc-text', '#047857');
-    root.style.setProperty('--acc-fg', '#ffffff');
-    root.style.setProperty('--acc-soft', 'rgba(5, 150, 105, 0.11)');
-    root.style.setProperty('--acc-muted', 'rgba(5, 150, 105, 0.17)');
-    root.style.setProperty('--acc-border', 'rgba(5, 150, 105, 0.30)');
-    root.style.setProperty('--acc-glow', 'rgba(5, 150, 105, 0.16)');
-  } else {
-    root.style.setProperty('--acc', '#2ee6a6');
-    root.style.setProperty('--acc-rgb', '46, 230, 166');
-    root.style.setProperty('--acc-text', '#2ee6a6');
-    root.style.setProperty('--acc-fg', '#05130e');
-    root.style.setProperty('--acc-soft', 'rgba(46, 230, 166, 0.14)');
-    root.style.setProperty('--acc-muted', 'rgba(46, 230, 166, 0.22)');
-    root.style.setProperty('--acc-border', 'rgba(46, 230, 166, 0.34)');
-    root.style.setProperty('--acc-glow', 'rgba(46, 230, 166, 0.28)');
-  }
-
-  root.dataset.cardFinish = tuning.cardFinish;
-  root.dataset.bgGrade = tuning.bgGrade;
-  root.dataset.bgMotion = tuning.bgMotion;
+  root.setAttribute('data-card-finish', tuning.cardFinish);
+  root.setAttribute('data-bg-grade', tuning.bgGrade);
+  root.setAttribute('data-bg-motion', tuning.bgMotion);
 }
 
 export function isTuningDefault(tuning: AppearanceTuning): boolean {

@@ -451,12 +451,7 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
         {/* Desktop Left-Side PipSurgeon Rail (lg+ ONLY) */}
         <aside
           aria-label="PipSurgeon Sidebar"
-          style={{
-            backgroundColor: 'var(--pv-card-bg)',
-            backdropFilter: 'blur(var(--pv-card-blur)) saturate(1.2)',
-            WebkitBackdropFilter: 'blur(var(--pv-card-blur)) saturate(1.2)',
-          }}
-          className="hidden lg:flex lg:flex-col w-64 shrink-0 h-full border-r border-slate-900/[0.08] dark:border-white/[0.08] px-4 py-5 justify-between gap-5"
+          className="hidden lg:flex lg:flex-col w-64 shrink-0 h-full bg-white/80 dark:bg-[#0c1011]/55 backdrop-blur-md pv-glass-card border-r border-slate-900/[0.08] dark:border-white/[0.08] px-4 py-5 justify-between gap-5"
         >
           <div className="flex flex-col gap-4 min-h-0 overflow-y-auto no-scrollbar">
             {/* PipSurgeon Wordmark + Animated Mascot */}

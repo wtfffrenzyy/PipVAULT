@@ -388,9 +388,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     [previewTuningCss, sliderPatchFromValue, theme]
   );
 
-  // Sync uncontrolled slider DOM inputs & outputs whenever tuning or theme updates
+  // Sync uncontrolled slider DOM inputs & outputs whenever tuning, theme, or custom mode updates
   useEffect(() => {
-    if (openSection !== 'appearance') return;
+    if (openSection !== 'appearance' || isDefaultBgActive) return;
     if (bgBlurInputRef.current) bgBlurInputRef.current.value = String(tuning.bgBlur);
     if (bgBlurOutRef.current) bgBlurOutRef.current.textContent = `${tuning.bgBlur}px`;
     if (bgDimInputRef.current) bgDimInputRef.current.value = String(effectiveDimPct);
@@ -403,6 +403,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     if (cardBlurOutRef.current) cardBlurOutRef.current.textContent = `${tuning.cardBlur}px`;
   }, [
     openSection,
+    isDefaultBgActive,
     tuning.bgBlur,
     effectiveDimPct,
     vignettePct,
@@ -1033,22 +1034,69 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
               )}
 
-              {/* Section Header + 1-Click Reset to PipVault Default */}
-              <div className="ap-sec-head">
-                <span className="ap-sec-title">Live Studio Preview</span>
-                <button
-                  type="button"
-                  className="ap-ghost-reset"
-                  disabled={!isTuningCustomized}
-                  onClick={() => {
-                    resetTuningToDefault();
-                    showToast('Reset to PipVault Default');
-                  }}
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  <span>Reset to PipVault Default</span>
-                </button>
-              </div>
+              {isDefaultBgActive ? (
+                <>
+                  {/* Locked Default Theme Note */}
+                  <p
+                    className="text-[12px] leading-relaxed px-3 py-2.5 rounded-xl"
+                    style={{
+                      color: 'var(--muted)',
+                      background: 'var(--field)',
+                      border: '1px solid var(--line)',
+                    }}
+                  >
+                    Default theme is locked to PipVault&apos;s original design. Upload a Custom Image
+                    or Video to customize blur, frost, and atmosphere.
+                  </p>
+
+                  {/* Standalone Snowfall Control (Defaults to Off, never alters default theme cards/colors) */}
+                  <div className="ap-group">
+                    <div className="flex flex-col gap-1.5">
+                      <span className="text-[12px] font-medium">Snowfall</span>
+                      <div className="ap-seg-full" role="radiogroup" aria-label="Snowfall overlay">
+                        {(
+                          [
+                            { id: 'off', label: 'Off' },
+                            { id: 'gentle', label: 'Gentle' },
+                            { id: 'heavy', label: 'Heavy' },
+                          ] as const
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            role="radio"
+                            aria-checked={tuning.snowfall === opt.id}
+                            className={tuning.snowfall === opt.id ? 'on' : ''}
+                            onClick={() => {
+                              updateTuning({ snowfall: opt.id as SnowfallMode });
+                              showToast(`Snowfall: ${opt.label}`);
+                            }}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <>
+                  {/* Section Header + 1-Click Reset to PipVault Default */}
+                  <div className="ap-sec-head">
+                    <span className="ap-sec-title">Live Studio Preview</span>
+                    <button
+                      type="button"
+                      className="ap-ghost-reset"
+                      disabled={!isTuningCustomized}
+                      onClick={() => {
+                        resetTuningToDefault();
+                        showToast('Reset to PipVault Default');
+                      }}
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>Reset to PipVault Default</span>
+                    </button>
+                  </div>
 
               {/* Live Mini Dashboard Preview (~136px tall) */}
               <div
@@ -1567,6 +1615,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </div>
                 </div>
               </div>
+                </>
+              )}
 
               {/* Local Storage Footer */}
               <div
