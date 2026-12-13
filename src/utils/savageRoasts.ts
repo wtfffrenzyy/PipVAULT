@@ -1,9 +1,10 @@
-import { Account, Trade } from '../types';
-import type { RoboVoiceId } from './roboVoice';
+import { Account, ActiveView, Trade } from '../types';
+import { ROBO_DISPLAY_TEXT, type RoboVoiceId } from './roboVoice';
 
 export interface RoboRoastLine {
   text: string;
   voiceId: RoboVoiceId;
+  statBadge?: string;
 }
 
 export interface SmartAmbientPools {
@@ -11,46 +12,56 @@ export interface SmartAmbientPools {
   fallback: RoboRoastLine[];
 }
 
+const syncedLine = (voiceId: RoboVoiceId, statBadge?: string): RoboRoastLine => ({
+  voiceId,
+  text: ROBO_DISPLAY_TEXT[voiceId],
+  ...(statBadge ? { statBadge } : {}),
+});
+
 export const REACTIVE_TAB_RETURN_LINES: readonly RoboRoastLine[] = [
-  { text: 'Back from the charts? Did you win or donate?', voiceId: 'back_from_charts' },
-  { text: 'I know you were just staring at the 1m candle.', voiceId: 'back_from_charts' },
-  { text: 'Closed TradingView yet, or still praying?', voiceId: 'back_from_charts' },
+  syncedLine('back_from_charts'),
 ];
 
 export const REACTIVE_ACCOUNT_SWITCH_LINES: readonly RoboRoastLine[] = [
-  { text: 'Switching accounts to forget the last one?', voiceId: 'switch_account' },
-  { text: 'Running away to another account, huh?', voiceId: 'switch_account' },
-  { text: 'New account, same bad habits?', voiceId: 'switch_account' },
+  syncedLine('switch_account'),
 ];
 
 export const REACTIVE_TIMEFRAME_LINES: readonly RoboRoastLine[] = [
-  { text: "Zooming out won't hide that drawdown.", voiceId: 'switch_timeframe' },
-  { text: 'Checking another timeframe hoping it turns green?', voiceId: 'switch_timeframe' },
-  { text: "Changing the view won't change the P&L.", voiceId: 'switch_timeframe' },
+  syncedLine('switch_timeframe'),
 ];
 
 export const REACTIVE_SCREENSHOTS_LINES: readonly RoboRoastLine[] = [
-  { text: "Looking at old charts like an ex's photos.", voiceId: 'screenshots_tab' },
-  { text: 'Studying screenshots or reliving trauma?', voiceId: 'screenshots_tab' },
+  syncedLine('screenshots_tab'),
 ];
 
 export const REACTIVE_PRIVACY_ON_LINES: readonly RoboRoastLine[] = [
-  { text: "Hiding your balance? Yeah, I'd hide it too.", voiceId: 'privacy_on' },
-  { text: "Blurring the P&L doesn't make it green.", voiceId: 'privacy_on' },
+  syncedLine('privacy_on'),
 ];
 
 export const REACTIVE_IDLE_STARING_LINES: readonly RoboRoastLine[] = [
-  { text: "Staring at the equity curve won't push it up.", voiceId: 'idle_staring' },
-  { text: "Thinking about forcing a trade? Don't.", voiceId: 'idle_staring' },
-  { text: 'Still staring? Go touch some grass.', voiceId: 'idle_staring' },
+  syncedLine('idle_staring'),
 ];
 
 const CURATED_FALLBACK_ROASTS: readonly RoboRoastLine[] = [
-  { text: "Funded? Bro, YOU'RE funding the prop firm.", voiceId: 'general_roast' },
-  { text: 'FVG? More like Funds Vanished, Genius.', voiceId: 'general_roast' },
-  { text: "McDonald's is hiring, just saying. 🍟", voiceId: 'general_roast' },
-  { text: 'Tap me before you donate another $500.', voiceId: 'general_roast' },
+  syncedLine('general_roast'),
 ];
+
+export function getTabSpecificRoasts(activeView: ActiveView): readonly RoboRoastLine[] {
+  switch (activeView) {
+    case 'trades':
+      return [syncedLine('tab_trades', 'TRADES')];
+    case 'analytics':
+      return [syncedLine('tab_analytics', 'ANALYTICS')];
+    case 'calendar':
+      return [syncedLine('tab_calendar', 'CALENDAR')];
+    case 'settings':
+      return [syncedLine('tab_settings', 'SETTINGS')];
+    case 'accounts':
+      return [syncedLine('switch_account', 'ACCOUNTS')];
+    default:
+      return [];
+  }
+}
 
 const getLocalTodayStr = (now: Date): string => {
   const y = now.getFullYear();
@@ -80,17 +91,13 @@ export function getNewTradeReactionLine(trades: Trade[]): RoboRoastLine | null {
     getTradeSortKey(a).localeCompare(getTradeSortKey(b))
   );
   const latest = sorted[sorted.length - 1];
+  const symBadge = (latest.instrument || '').trim().toUpperCase() || undefined;
+
   if (isWinningTrade(latest)) {
-    return {
-      text: 'Fresh win? Close the app before you give it back.',
-      voiceId: 'fresh_win',
-    };
+    return syncedLine('fresh_win', symBadge ? `${symBadge} WIN` : 'FRESH WIN');
   }
   if (isLosingTrade(latest)) {
-    return {
-      text: "Fresh loss… I know you're thinking about revenge trading.",
-      voiceId: 'fresh_loss',
-    };
+    return syncedLine('fresh_loss', symBadge ? `${symBadge} LOSS` : 'FRESH LOSS');
   }
   return null;
 }
@@ -108,26 +115,17 @@ export function buildSmartAmbientRoasts(
   const hour = nowDate.getHours();
 
   if (day === 0 || day === 6) {
-    primary.push(
-      { text: "Market's closed. Why are you still here?", voiceId: 'weekend' },
-      { text: "Weekend chart staring won't pay rent.", voiceId: 'weekend' }
-    );
+    primary.push(syncedLine('weekend', 'WEEKEND'));
   }
 
   if (hour >= 23 || hour < 5) {
-    primary.push(
-      { text: 'Up this late staring at charts? Go sleep.', voiceId: 'late_night' },
-      { text: 'Late night trades never end well, bro.', voiceId: 'late_night' }
-    );
+    primary.push(syncedLine('late_night', 'LATE NIGHT'));
   }
 
   const activeTrades = (trades || []).filter((t) => !t.deleted);
 
   if (activeTrades.length === 0) {
-    primary.push(
-      { text: "0 trades? Can't lose if you never click buy.", voiceId: 'empty_journal' },
-      { text: 'Scared of the market or just procrastinating?', voiceId: 'empty_journal' }
-    );
+    primary.push(syncedLine('empty_journal', '0 TRADES'));
   } else {
     const sorted = [...activeTrades].sort((a, b) =>
       getTradeSortKey(a).localeCompare(getTradeSortKey(b))
@@ -202,7 +200,7 @@ export function buildSmartAmbientRoasts(
       }
       if (t.psychology) {
         if (t.psychology.fomo) recordMistake('FOMO', seenInTrade);
-        if (t.psychology.revenge) recordMistake('Revenge trading', seenInTrade);
+        if (t.psychology.revenge) recordMistake('Revenge', seenInTrade);
         if (t.psychology.greed) recordMistake('Greed', seenInTrade);
         if (t.psychology.fear) recordMistake('Fear', seenInTrade);
       }
@@ -230,76 +228,64 @@ export function buildSmartAmbientRoasts(
     }
 
     if (lossStreak >= 2) {
-      primary.push(
-        { text: `${lossStreak} losses in a row. Step away from the mouse.`, voiceId: 'loss_streak' },
-        { text: `I know you want revenge trade #${lossStreak + 1}. Don't.`, voiceId: 'loss_streak' }
-      );
+      primary.push(syncedLine('loss_streak', `${lossStreak}L STREAK`));
     }
 
     if (winStreak >= 3) {
-      primary.push({
-        text: `${winStreak} wins in a row. Don't let ego blow it.`,
-        voiceId: 'win_streak',
-      });
+      primary.push(syncedLine('win_streak', `${winStreak}W STREAK`));
     }
 
     if (noRiskCount > 0) {
-      primary.push({
-        text: `${noRiskCount} trade${noRiskCount === 1 ? '' : 's'} with no SL. Pure prayers.`,
-        voiceId: 'no_sl',
-      });
-    }
-
-    if (todayCount >= 3) {
-      primary.push({
-        text: `${todayCount} trades today. You're bored, not trading.`,
-        voiceId: 'overtrading',
-      });
-    }
-
-    if (worstSymbol) {
       primary.push(
-        { text: `${worstSymbol} treats your account like an ATM.`, voiceId: 'worst_pair' },
-        { text: `Stop trading ${worstSymbol}, it clearly hates you.`, voiceId: 'worst_pair' }
+        syncedLine('no_sl', noRiskCount === 1 ? 'NO SL' : `${noRiskCount} NO SL`)
       );
     }
 
+    if (todayCount >= 3) {
+      primary.push(syncedLine('overtrading', `${todayCount} TRADES TODAY`));
+    }
+
+    if (worstSymbol) {
+      primary.push(syncedLine('worst_pair', worstSymbol.toUpperCase()));
+    }
+
     if (sorted.length >= 3 && winRate < 40) {
-      primary.push({
-        text: `${winRate}% win rate? Even a coin flip beats you.`,
-        voiceId: 'low_wr',
-      });
+      primary.push(syncedLine('low_wr', `${winRate}% WR`));
     }
 
     if (startingBalance > 0 && returnPct <= -5) {
-      primary.push({
-        text: `Down ${Math.abs(returnPct).toFixed(1)}%? Your curve is a ski slope.`,
-        voiceId: 'drawdown',
-      });
+      primary.push(syncedLine('drawdown', `DOWN ${Math.abs(returnPct).toFixed(1)}%`));
     }
 
     if (topMistake) {
-      primary.push({
-        text: `${topMistake.name} again (${topMistake.count}x)? Zero self-control.`,
-        voiceId: 'mistake_repeat',
-      });
+      primary.push(
+        syncedLine(
+          'mistake_repeat',
+          `${topMistake.name.toUpperCase()} · ${topMistake.count}X`
+        )
+      );
     }
   }
 
-  const seenText = new Set<string>();
+  // Deduplicate by voiceId + statBadge, and strictly guard Privacy Mode against any '$'
+  const seenKeys = new Set<string>();
   const uniquePrimary: RoboRoastLine[] = [];
   for (const item of primary) {
-    if (!seenText.has(item.text)) {
-      seenText.add(item.text);
+    if (isPrivacyMode && (item.text.includes('$') || item.statBadge?.includes('$'))) {
+      continue;
+    }
+    const key = `${item.voiceId}|${item.statBadge || ''}`;
+    if (!seenKeys.has(key)) {
+      seenKeys.add(key);
       uniquePrimary.push(item);
     }
   }
 
   const filteredFallback = CURATED_FALLBACK_ROASTS.filter((item) => {
-    if (seenText.has(item.text)) return false;
-    // Never include dollar amounts when Privacy Mode is ON
-    if (isPrivacyMode && item.text.includes('$')) return false;
-    return true;
+    if (isPrivacyMode && (item.text.includes('$') || item.statBadge?.includes('$'))) {
+      return false;
+    }
+    return !seenKeys.has(`${item.voiceId}|${item.statBadge || ''}`);
   });
 
   return {

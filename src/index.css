@@ -2646,7 +2646,10 @@ html:not(.dark) .pv-comm-card--inline,
    ========================================================= */
 .pv-bot{width:100%;height:auto;display:block;overflow:visible}
 .pv-bot .pv-float{animation:pv-bob 3.2s ease-in-out infinite}
-.pv-bot .pv-shadow{fill:rgba(0,0,0,.3);transform-box:fill-box;transform-origin:center;animation:pv-shd 3.2s ease-in-out infinite}
+.pv-bot .pv-shadow{fill:rgba(0,0,0,.3);transform-box:fill-box;transform-origin:center;animation:pv-shd 3.2s ease-in-out infinite;transition:opacity 220ms ease}
+.pv-bot.pv-airborne .pv-shadow{opacity:0!important;animation:none!important}
+.pv-bot.pv-airborne.pv-landing-burn .pv-shadow{opacity:var(--pv-land-shadow-op,0)!important;transform:scaleX(var(--pv-land-shadow-sc,0.45)) scaleY(var(--pv-land-shadow-sc,0.45))!important;animation:none!important;transition:none!important}
+.pv-bot.pv-airborne .pv-float{animation:pv-bob-air 1.8s ease-in-out infinite}
 .pv-bot.pv-jump .pv-hop{animation:pv-jump .55s cubic-bezier(.3,1.5,.5,1)}
 .pv-bot .pv-head{transform-origin:120px 140px;animation:pv-tilt 4s ease-in-out infinite}
 .pv-bot .pv-wave{transform-origin:158px 150px;animation:pv-wave 4.2s ease-in-out infinite}
@@ -2657,10 +2660,69 @@ html:not(.dark) .pv-comm-card--inline,
 .pv-bot .pv-spark{stroke-dasharray:1;animation:pv-draw 3.2s ease-in-out infinite}
 .pv-bot .pv-r{animation:pv-r 6.4s ease-in-out infinite;opacity:0}
 .pv-bot.pv-talking .pv-mouth{transform-box:fill-box;transform-origin:center;animation:pv-talk 0.22s ease-in-out infinite alternate}
+
+/* Space-Rocket Twin-Nozzle Jetpack & Exhaust Flames */
+.pv-bot .pv-jet-pod{transition:transform 260ms cubic-bezier(.22,1,.36,1),opacity 220ms ease;opacity:.7}
+.pv-bot .pv-jet-pod-l{transform:translateX(5px)}
+.pv-bot .pv-jet-pod-r{transform:translateX(-5px)}
+.pv-bot.pv-jet-active .pv-jet-pod{opacity:1}
+.pv-bot.pv-jet-active .pv-jet-pod-l{transform:translateX(-1px) rotate(4deg)}
+.pv-bot.pv-jet-active .pv-jet-pod-r{transform:translateX(1px) rotate(-4deg)}
+.pv-bot .pv-fuel-cell{transition:filter 220ms ease;opacity:.75}
+.pv-bot.pv-jet-active .pv-fuel-cell{opacity:1;filter:drop-shadow(0 0 5px #2fe3a2)}
+
+.pv-bot .pv-flame-aura{animation:pv-aura-pulse 110ms ease-in-out infinite alternate}
+.pv-bot .pv-flame-cone{animation:pv-rocket-flame 95ms ease-in-out infinite alternate}
+.pv-bot.pv-jet-boost .pv-flame-unit{transform:scaleY(1.24) scaleX(1.06)}
+.pv-bot.pv-jet-ignition .pv-flame-unit{transform:scaleY(0.92) scaleX(1.02)}
+.pv-bot.pv-jet-hover .pv-flame-unit{transform:scaleY(0.68) scaleX(0.9)}
+.pv-bot.pv-jet-hover .pv-flame-cone{animation:pv-rocket-hover 140ms ease-in-out infinite alternate}
+.pv-bot.pv-jet-sputter .pv-flame-unit{animation:pv-sputter-flame 340ms steps(1,end) infinite}
+.pv-bot.pv-jet-sputter .pv-flame-r{animation-delay:110ms}
+
+.pv-bot .pv-shock-diamond{animation:pv-shock-diamond 160ms linear infinite}
+.pv-bot .pv-shock-2{animation-delay:80ms}
+
+.pv-bot .pv-ember{animation:pv-ember-drop 360ms ease-out infinite;opacity:0}
+.pv-bot .pv-ember-l1{animation-delay:0ms}
+.pv-bot .pv-ember-l2{animation-delay:120ms}
+.pv-bot .pv-ember-l3{animation-delay:240ms}
+.pv-bot .pv-ember-r1{animation-delay:60ms}
+.pv-bot .pv-ember-r2{animation-delay:180ms}
+.pv-bot .pv-ember-r3{animation-delay:300ms}
+
+.pv-bot .pv-smoke{animation:pv-smoke-puff 720ms ease-out infinite;opacity:0}
+.pv-bot .pv-smoke-2{animation-delay:220ms}
+.pv-bot .pv-smoke-3{animation-delay:440ms}
+
+/* Stunt Expression Overlays */
+.pv-bot.pv-expr-sleepy .pv-eye,
+.pv-bot.pv-expr-shocked .pv-eye,
+.pv-bot.pv-expr-deadpan .pv-eye,
+.pv-bot.pv-expr-laughing .pv-eye{animation:none!important}
+.pv-bot.pv-expr-sleepy .pv-head{animation:pv-sleep-nod 3.4s ease-in-out infinite}
+.pv-bot .pv-zzz{animation:pv-zzz-rise 2.4s ease-out infinite;opacity:0}
+.pv-bot .pv-zzz-2{animation-delay:0.6s}
+.pv-bot .pv-zzz-3{animation-delay:1.2s}
+
+.pv-bot .pv-shock-badge{animation:pv-alert-pop 380ms cubic-bezier(.34,1.6,.64,1) forwards}
+
+.pv-bot.pv-expr-scanning .pv-eyes{filter:drop-shadow(0 0 8px rgba(47,227,162,1))}
+.pv-bot .pv-scan-beam{animation:pv-scan-sweep 1.8s ease-in-out infinite alternate}
+
+.pv-bot.pv-expr-smug .pv-eyes,
+.pv-bot.pv-expr-laughing .pv-eyes{filter:drop-shadow(0 0 7px rgba(94,242,192,1))}
+.pv-bot.pv-expr-judging .pv-eyes{filter:drop-shadow(0 0 6px rgba(251,191,36,0.55)) drop-shadow(0 0 4px rgba(94,242,192,0.85))}
+
+/* Mid-air 360 Barrel Roll Flex */
+.pv-barrel-roll{animation:pv-barrel-roll 750ms cubic-bezier(.34,1.25,.64,1) forwards}
+
 @keyframes pv-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+@keyframes pv-bob-air{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
 @keyframes pv-shd{0%,100%{transform:scaleX(1);opacity:1}50%{transform:scaleX(.82);opacity:.6}}
 @keyframes pv-jump{0%{transform:translateY(0)}40%{transform:translateY(-22px)}100%{transform:translateY(0)}}
 @keyframes pv-tilt{0%,100%{transform:rotate(-2.5deg)}50%{transform:rotate(2.5deg)}}
+@keyframes pv-sleep-nod{0%,100%{transform:rotate(-5deg) translateY(2px)}50%{transform:rotate(4deg) translateY(5px)}}
 @keyframes pv-wave{0%,60%,100%{transform:rotate(0)}10%,30%,50%{transform:rotate(-12deg)}20%,40%{transform:rotate(5deg)}}
 @keyframes pv-wave-fast{0%,100%{transform:rotate(0deg)}25%{transform:rotate(-24deg)}75%{transform:rotate(10deg)}}
 @keyframes pv-talk{0%{transform:scaleY(0.65) scaleX(0.95)}100%{transform:scaleY(1.45) scaleX(1.05)}}
@@ -2669,9 +2731,157 @@ html:not(.dark) .pv-comm-card--inline,
 @keyframes pv-draw{0%{stroke-dashoffset:1}45%,85%{stroke-dashoffset:0}100%{stroke-dashoffset:-1}}
 @keyframes pv-r{0%,50%{opacity:0;transform:translateY(8px)}60%{opacity:1}100%{opacity:0;transform:translateY(-22px)}}
 @keyframes pv-bubble-float{0%,100%{transform:translateY(0px)}50%{transform:translateY(-5px)}}
+@keyframes pv-rocket-flame{0%{transform:scaleY(0.88) scaleX(1.08)}50%{transform:scaleY(1.14) scaleX(0.95)}100%{transform:scaleY(1.28) scaleX(0.92)}}
+@keyframes pv-rocket-hover{0%{transform:scaleY(0.94) scaleX(1.03)}100%{transform:scaleY(1.08) scaleX(0.96)}}
+@keyframes pv-aura-pulse{0%{opacity:0.42;transform:scale(0.94)}100%{opacity:0.72;transform:scale(1.08)}}
+@keyframes pv-shock-diamond{0%{transform:translateY(0px) scale(0.95);opacity:0.95}100%{transform:translateY(11px) scale(0.75);opacity:0.25}}
+@keyframes pv-ember-drop{0%{transform:translate(0px,0px) scale(1);opacity:0.95}100%{transform:translate(6px,46px) scale(0.2);opacity:0}}
+@keyframes pv-sputter-flame{0%{opacity:1;transform:scaleY(0.85)}18%{opacity:0.1;transform:scaleY(0.35)}36%{opacity:0.9;transform:scaleY(0.7)}54%{opacity:0.05;transform:scaleY(0.2)}74%{opacity:0.65;transform:scaleY(0.55)}90%{opacity:0.08;transform:scaleY(0.25)}}
+@keyframes pv-smoke-puff{0%{transform:translate(0px,0px) scale(0.6);opacity:0.72}100%{transform:translate(-14px,-26px) scale(1.9);opacity:0}}
+@keyframes pv-zzz-rise{0%{transform:translate(0px,6px) scale(0.7);opacity:0}25%{opacity:0.95}100%{transform:translate(16px,-22px) scale(1.15);opacity:0}}
+@keyframes pv-alert-pop{0%{transform:scale(0.2);opacity:0}65%{transform:scale(1.18);opacity:1}100%{transform:scale(1);opacity:1}}
+@keyframes pv-scan-sweep{0%{transform:rotate(-16deg) scaleX(0.92);opacity:0.78}100%{transform:rotate(16deg) scaleX(1.06);opacity:0.95}}
+@keyframes pv-barrel-roll{0%{transform:rotate(0deg)}100%{transform:rotate(360deg)}}
 .pv-bubble-float{animation:pv-bubble-float 3.2s ease-in-out infinite}
 @media (min-width: 768px){.pv-bot.pv-bot-fab{width:62px!important}}
-@media (prefers-reduced-motion:reduce){.pv-bot *{animation:none!important}.pv-bot .pv-r{opacity:0}.pv-bubble-float{animation:none!important}}
+
+/* SpaceX Landing-Pad Exhaust Wash Wisps */
+.pv-spacex-wash-l {
+  background: radial-gradient(ellipse at center, rgba(236, 253, 245, 0.72) 0%, rgba(47, 227, 162, 0.34) 48%, transparent 76%);
+  filter: blur(4px);
+  animation: pv-spacex-wash-l 520ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.pv-spacex-wash-r {
+  background: radial-gradient(ellipse at center, rgba(236, 253, 245, 0.72) 0%, rgba(47, 227, 162, 0.34) 48%, transparent 76%);
+  filter: blur(4px);
+  animation: pv-spacex-wash-r 520ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+@keyframes pv-spacex-wash-l {
+  0% { transform: translate(0px, 0px) scaleX(0.45) scaleY(0.7); opacity: 0.9; }
+  40% { opacity: 0.65; }
+  100% { transform: translate(-44px, -3px) scaleX(1.85) scaleY(1.25); opacity: 0; }
+}
+@keyframes pv-spacex-wash-r {
+  0% { transform: translate(0px, 0px) scaleX(0.45) scaleY(0.7); opacity: 0.9; }
+  40% { opacity: 0.65; }
+  100% { transform: translate(44px, -3px) scaleX(1.85) scaleY(1.25); opacity: 0; }
+}
+
+/* Non-Overview Tab Directional Feathered Focus Backdrop (Obsidian-Green Dark & Frost-Emerald Light) */
+.pv-robo-focus-veil {
+  backdrop-filter: blur(9px) saturate(118%);
+  -webkit-backdrop-filter: blur(9px) saturate(118%);
+  mask-image: radial-gradient(
+    ellipse 46% 52% at var(--robo-x, 12%) var(--robo-y, 50%),
+    rgba(0, 0, 0, 0.88) 0%,
+    rgba(0, 0, 0, 0.62) 34%,
+    rgba(0, 0, 0, 0.24) 62%,
+    rgba(0, 0, 0, 0) 100%
+  );
+  -webkit-mask-image: radial-gradient(
+    ellipse 46% 52% at var(--robo-x, 12%) var(--robo-y, 50%),
+    rgba(0, 0, 0, 0.88) 0%,
+    rgba(0, 0, 0, 0.62) 34%,
+    rgba(0, 0, 0, 0.24) 62%,
+    rgba(0, 0, 0, 0) 100%
+  );
+  opacity: 0;
+  transition: opacity 520ms cubic-bezier(0.22, 1, 0.36, 1), transform 620ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+
+.pv-robo-focus-veil.pv-edge-blur-left_edge {
+  background: linear-gradient(
+    90deg,
+    rgba(3, 14, 10, 0.72) 0%,
+    rgba(6, 28, 20, 0.42) 34%,
+    rgba(10, 38, 28, 0.14) 60%,
+    transparent 82%
+  );
+  transform: translate3d(-18%, 0, 0);
+}
+.pv-robo-focus-veil.pv-edge-blur-right_edge {
+  background: linear-gradient(
+    270deg,
+    rgba(3, 14, 10, 0.72) 0%,
+    rgba(6, 28, 20, 0.42) 34%,
+    rgba(10, 38, 28, 0.14) 60%,
+    transparent 82%
+  );
+  transform: translate3d(18%, 0, 0);
+}
+.pv-robo-focus-veil.pv-edge-blur-bottom_edge {
+  background: linear-gradient(
+    0deg,
+    rgba(3, 14, 10, 0.72) 0%,
+    rgba(6, 28, 20, 0.42) 34%,
+    rgba(10, 38, 28, 0.14) 60%,
+    transparent 82%
+  );
+  transform: translate3d(0, 18%, 0);
+}
+.pv-robo-focus-veil.pv-edge-blur-top_corner {
+  background: linear-gradient(
+    180deg,
+    rgba(3, 14, 10, 0.72) 0%,
+    rgba(6, 28, 20, 0.42) 34%,
+    rgba(10, 38, 28, 0.14) 60%,
+    transparent 82%
+  );
+  transform: translate3d(0, -18%, 0);
+}
+
+.pv-robo-focus-veil.pv-edge-blur-active {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+html.light .pv-robo-focus-veil.pv-edge-blur-left_edge,
+[data-theme="light"] .pv-robo-focus-veil.pv-edge-blur-left_edge,
+.light .pv-robo-focus-veil.pv-edge-blur-left_edge {
+  background: linear-gradient(
+    90deg,
+    rgba(220, 240, 232, 0.76) 0%,
+    rgba(232, 246, 240, 0.46) 34%,
+    rgba(240, 250, 246, 0.16) 60%,
+    transparent 82%
+  );
+}
+html.light .pv-robo-focus-veil.pv-edge-blur-right_edge,
+[data-theme="light"] .pv-robo-focus-veil.pv-edge-blur-right_edge,
+.light .pv-robo-focus-veil.pv-edge-blur-right_edge {
+  background: linear-gradient(
+    270deg,
+    rgba(220, 240, 232, 0.76) 0%,
+    rgba(232, 246, 240, 0.46) 34%,
+    rgba(240, 250, 246, 0.16) 60%,
+    transparent 82%
+  );
+}
+html.light .pv-robo-focus-veil.pv-edge-blur-bottom_edge,
+[data-theme="light"] .pv-robo-focus-veil.pv-edge-blur-bottom_edge,
+.light .pv-robo-focus-veil.pv-edge-blur-bottom_edge {
+  background: linear-gradient(
+    0deg,
+    rgba(220, 240, 232, 0.76) 0%,
+    rgba(232, 246, 240, 0.46) 34%,
+    rgba(240, 250, 246, 0.16) 60%,
+    transparent 82%
+  );
+}
+html.light .pv-robo-focus-veil.pv-edge-blur-top_corner,
+[data-theme="light"] .pv-robo-focus-veil.pv-edge-blur-top_corner,
+.light .pv-robo-focus-veil.pv-edge-blur-top_corner {
+  background: linear-gradient(
+    180deg,
+    rgba(220, 240, 232, 0.76) 0%,
+    rgba(232, 246, 240, 0.46) 34%,
+    rgba(240, 250, 246, 0.16) 60%,
+    transparent 82%
+  );
+}
+
+@media (prefers-reduced-motion:reduce){.pv-bot *,.pv-barrel-roll,.pv-spacex-wash-l,.pv-spacex-wash-r{animation:none!important}.pv-bot .pv-r{opacity:0}.pv-bubble-float{animation:none!important}.pv-robo-focus-veil{transition-duration:150ms!important;transform:none!important}}
 
 @media (prefers-reduced-motion: reduce) {
   .pipsurgeon-ambient-pulse,

@@ -1,5 +1,6 @@
-// Studio-quality AI voice player for PipVault's floating Overview robot.
-// Powered by /api/robo-voice (Groq Orpheus) with 2-layer client caching (memory AudioBuffer + IndexedDB).
+// Studio-quality robotic AI voice player for PipVault's floating PipSurgeon companion.
+// Powered by /api/robo-voice (Groq Orpheus) with 2-layer client caching (memory AudioBuffer + IndexedDB),
+// Web Audio cartoon-robot DSP chain, word-for-word display text parity, and strict buffer-first sync.
 
 export type RoboVoiceId =
   | 'intro_1'
@@ -23,33 +24,83 @@ export type RoboVoiceId =
   | 'low_wr'
   | 'drawdown'
   | 'mistake_repeat'
-  | 'general_roast';
+  | 'general_roast'
+  | 'ask_speak'
+  | 'speak_anyway'
+  | 'tab_trades'
+  | 'tab_analytics'
+  | 'tab_calendar'
+  | 'tab_settings';
+
+export const ROBO_DISPLAY_TEXT: Readonly<Record<RoboVoiceId, string>> = Object.freeze({
+  intro_1: 'Hey hey! Down here!',
+  intro_2: 'Yeah, the only thing between you and a 9-to-5.',
+  ask_speak: 'Psst! Wanna hear something real quick?',
+  speak_anyway: "Haha! I'll speak anyway!",
+  back_from_charts: 'Back from the charts? Did you win, or donate again?',
+  switch_account: 'Running away to another account, huh? Same bad habits.',
+  switch_timeframe: "Zooming out won't hide that drawdown, bro.",
+  screenshots_tab: "Looking at old charts like your ex's photos.",
+  privacy_on: "Hiding your balance? Yeah, I'd hide it too.",
+  fresh_win: 'Nice win. Now close the app before you give it all back.',
+  fresh_loss: "Fresh loss... I know you're thinking about revenge trading. Don't.",
+  idle_staring: "Staring at the equity curve won't push it up, bro.",
+  weekend: "Market's closed. Why are you still here?",
+  late_night: 'Up this late staring at charts? Go sleep before you blow it.',
+  empty_journal: "Zero trades? Can't lose if you never click buy.",
+  loss_streak: 'Another losing streak. Step away from the mouse.',
+  win_streak: 'Hot streak, huh? Your ego is about to blow this.',
+  no_sl: 'No stop loss? Trading on pure vibes and prayers.',
+  overtrading: 'That many trades today? Calm down, casino boy.',
+  worst_pair: 'Stop trading that pair, bro. It treats your account like an ATM.',
+  low_wr: 'That win rate? Even a coin flip beats you.',
+  drawdown: 'Your equity curve looks like a ski slope.',
+  mistake_repeat: 'Same mistake again? Zero self-control.',
+  general_roast: "Funded? Bro, you're the one funding the prop firm.",
+  tab_trades: 'Scrolling through your trade history? Trying to forget that red one?',
+  tab_analytics: "Staring at analytics won't magically turn that win rate green.",
+  tab_calendar: 'Looking for a green day on that calendar like a needle in a haystack.',
+  tab_settings: "Changing settings won't fix your entries, bro.",
+});
 
 export interface RoboVoiceCallbacks {
   onStart?: () => void;
   onEnd?: () => void;
 }
 
+export interface SyncedRoboLineCallbacks {
+  onShowAndSpeak: (durationMs: number) => void;
+  onComplete: () => void;
+  onAudioStart?: () => void;
+  onAudioEnd?: () => void;
+}
+
 const IDB_DB_NAME = 'pipvault_robo_audio_db';
 const IDB_STORE_NAME = 'clips';
 const IDB_VERSION = 1;
-const CACHE_KEY_PREFIX = 'troy_v1_';
+const CACHE_KEY_PREFIX = 'robo_droid_v2_';
 const MIN_VALID_WAV_BYTES = 44;
+export const ROBO_PLAYBACK_RATE = 1.18;
 
 let sharedAudioCtx: AudioContext | null = null;
 let audioUnlocked = false;
 let unlockListenersAttached = false;
 
 let activeSource: AudioBufferSourceNode | null = null;
-let activeCallbacks: RoboVoiceCallbacks | null = null;
+let activeNodes: AudioNode[] = [];
+let activeAudioEndCallback: (() => void) | null = null;
+let activeCompleteTimer: number | null = null;
+let activeWhooshSource: AudioBufferSourceNode | null = null;
 let playSequenceId = 0;
 
-interface PendingPlayEntry {
+interface PendingUnlockPlay {
   id: RoboVoiceId;
-  callbacks?: RoboVoiceCallbacks;
-  seq: number;
+  token: number;
+  onAudioStart?: () => void;
+  onAudioEnd?: () => void;
+  finishOnce: () => void;
 }
-let pendingPlay: PendingPlayEntry | null = null;
+let pendingUnlockPlay: PendingUnlockPlay | null = null;
 
 const memoryAudioCache = new Map<RoboVoiceId, AudioBuffer>();
 const memoryRawCache = new Map<RoboVoiceId, ArrayBuffer>();
@@ -79,17 +130,9 @@ function openAudioDb(): Promise<IDBDatabase | null> {
         }
       };
 
-      request.onsuccess = () => {
-        resolve(request.result);
-      };
-
-      request.onerror = () => {
-        resolve(null);
-      };
-
-      request.onblocked = () => {
-        resolve(null);
-      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => resolve(null);
+      request.onblocked = () => resolve(null);
     } catch {
       resolve(null);
     }
@@ -202,7 +245,7 @@ function fetchRawVoiceArrayBuffer(id: RoboVoiceId): Promise<ArrayBuffer | null> 
         return fromIdb;
       }
 
-      const res = await fetch(`/api/robo-voice?id=${encodeURIComponent(id)}`, {
+      const res = await fetch(`/api/robo-voice?id=${encodeURIComponent(id)}&v=2`, {
         method: 'GET',
       });
       if (!res.ok) return null;
@@ -259,11 +302,30 @@ async function loadVoiceBuffer(id: RoboVoiceId): Promise<AudioBuffer | null> {
   return task;
 }
 
+function clearActiveCompleteTimer(): void {
+  if (activeCompleteTimer !== null) {
+    window.clearTimeout(activeCompleteTimer);
+    activeCompleteTimer = null;
+  }
+}
+
+function disconnectActiveNodes(): void {
+  const nodes = activeNodes;
+  activeNodes = [];
+  for (let i = 0; i < nodes.length; i += 1) {
+    try {
+      nodes[i].disconnect();
+    } catch {
+      // ignore disconnect errors
+    }
+  }
+}
+
 function stopActiveSource(): void {
   const src = activeSource;
-  const cbs = activeCallbacks;
+  const endCb = activeAudioEndCallback;
   activeSource = null;
-  activeCallbacks = null;
+  activeAudioEndCallback = null;
 
   if (src) {
     try {
@@ -279,27 +341,155 @@ function stopActiveSource(): void {
     }
   }
 
-  if (cbs?.onEnd) {
+  disconnectActiveNodes();
+
+  if (endCb) {
     try {
-      cbs.onEnd();
+      endCb();
     } catch {
       // ignore callback errors
     }
   }
 }
 
-async function startPlayback(
-  id: RoboVoiceId,
-  callbacks: RoboVoiceCallbacks | undefined,
-  seq: number
-): Promise<void> {
-  if (!audioUnlocked || seq !== playSequenceId) return;
+function getFallbackDurationMs(id: RoboVoiceId): number {
+  const text = ROBO_DISPLAY_TEXT[id] || '';
+  return Math.max(2600, text.length * 58);
+}
 
+function startDecodedBufferWithDroidFx(
+  ctx: AudioContext,
+  buffer: AudioBuffer,
+  token: number,
+  options: {
+    onAudioStart?: () => void;
+    onAudioEnd?: () => void;
+    onSyncTick?: (durationMs: number) => void;
+    onFinish: () => void;
+  }
+): boolean {
+  if (token !== playSequenceId) return false;
+
+  stopActiveSource();
+  clearActiveCompleteTimer();
+
+  const durationMs = Math.max(400, Math.round((buffer.duration / ROBO_PLAYBACK_RATE) * 1000));
+
+  try {
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.playbackRate.value = ROBO_PLAYBACK_RATE;
+
+    const highpass = ctx.createBiquadFilter();
+    highpass.type = 'highpass';
+    highpass.frequency.value = 145;
+
+    const presence = ctx.createBiquadFilter();
+    presence.type = 'peaking';
+    presence.frequency.value = 2150;
+    presence.Q.value = 1.25;
+    presence.gain.value = 3.2;
+
+    const dryGain = ctx.createGain();
+    dryGain.gain.value = 0.8;
+
+    const combDelay = ctx.createDelay(0.05);
+    combDelay.delayTime.value = 0.0066;
+
+    const combBand = ctx.createBiquadFilter();
+    combBand.type = 'bandpass';
+    combBand.frequency.value = 1650;
+    combBand.Q.value = 1.4;
+
+    const combFeedback = ctx.createGain();
+    combFeedback.gain.value = 0.24;
+
+    const wetGain = ctx.createGain();
+    wetGain.gain.value = 0.28;
+
+    const masterGain = ctx.createGain();
+    masterGain.gain.value = 0.96;
+
+    source.connect(highpass);
+    highpass.connect(presence);
+
+    // Dry intelligible speech path
+    presence.connect(dryGain);
+    dryGain.connect(masterGain);
+
+    // Subtle metallic droid resonance path
+    presence.connect(combDelay);
+    combDelay.connect(combBand);
+    combBand.connect(combFeedback);
+    combFeedback.connect(combDelay);
+    combBand.connect(wetGain);
+    wetGain.connect(masterGain);
+
+    masterGain.connect(ctx.destination);
+
+    activeSource = source;
+    activeNodes = [
+      highpass,
+      presence,
+      dryGain,
+      combDelay,
+      combBand,
+      combFeedback,
+      wetGain,
+      masterGain,
+    ];
+    activeAudioEndCallback = options.onAudioEnd ?? null;
+
+    const handleEnded = () => {
+      if (activeSource === source) {
+        activeSource = null;
+        const endCb = activeAudioEndCallback;
+        activeAudioEndCallback = null;
+        disconnectActiveNodes();
+        endCb?.();
+      }
+      clearActiveCompleteTimer();
+      try {
+        source.disconnect();
+      } catch {
+        // ignore
+      }
+      if (token === playSequenceId) {
+        options.onFinish();
+      }
+    };
+
+    source.onended = handleEnded;
+
+    // Fire audio playback, mouth animation, and bubble text in the EXACT same synchronous tick
+    source.start(0);
+    options.onAudioStart?.();
+    options.onSyncTick?.(durationMs);
+
+    // Safety timer guarantees completion never hangs even if onended is throttled
+    activeCompleteTimer = window.setTimeout(() => {
+      activeCompleteTimer = null;
+      if (token === playSequenceId) {
+        handleEnded();
+      }
+    }, durationMs + 350);
+
+    return true;
+  } catch {
+    activeSource = null;
+    activeAudioEndCallback = null;
+    disconnectActiveNodes();
+    return false;
+  }
+}
+
+async function resumeAndPlayPendingUnlock(entry: PendingUnlockPlay): Promise<void> {
+  if (!audioUnlocked || entry.token !== playSequenceId) return;
   const ctx = getOrCreateAudioContext();
   if (!ctx) return;
 
-  const buffer = await loadVoiceBuffer(id);
-  if (!buffer || !audioUnlocked || seq !== playSequenceId) return;
+  const buffer = await loadVoiceBuffer(entry.id);
+  if (!buffer || !audioUnlocked || entry.token !== playSequenceId) return;
 
   if (ctx.state === 'suspended') {
     try {
@@ -309,39 +499,13 @@ async function startPlayback(
     }
   }
 
-  if (seq !== playSequenceId) return;
+  if (entry.token !== playSequenceId) return;
 
-  stopActiveSource();
-
-  try {
-    const source = ctx.createBufferSource();
-    source.buffer = buffer;
-    source.connect(ctx.destination);
-
-    activeSource = source;
-    activeCallbacks = callbacks ?? null;
-
-    source.onended = () => {
-      if (activeSource === source) {
-        activeSource = null;
-        const finishedCbs = activeCallbacks;
-        activeCallbacks = null;
-        finishedCbs?.onEnd?.();
-      }
-      try {
-        source.disconnect();
-      } catch {
-        // ignore
-      }
-    };
-
-    callbacks?.onStart?.();
-    source.start(0);
-  } catch {
-    activeSource = null;
-    activeCallbacks = null;
-    callbacks?.onEnd?.();
-  }
+  startDecodedBufferWithDroidFx(ctx, buffer, entry.token, {
+    onAudioStart: entry.onAudioStart,
+    onAudioEnd: entry.onAudioEnd,
+    onFinish: entry.finishOnce,
+  });
 }
 
 function handleFirstGestureUnlock(event: Event): void {
@@ -368,17 +532,20 @@ function handleFirstGestureUnlock(event: Event): void {
   detachUnlockListeners();
 
   const target = event.target as HTMLElement | null;
-  const tappedRobotFab = Boolean(target?.closest?.('[data-pv-robo-fab="true"]'));
+  const tappedRobotControl = Boolean(
+    target?.closest?.('[data-pv-robo-fab="true"]') ||
+      target?.closest?.('[data-pv-robo-answer="true"]')
+  );
 
-  if (tappedRobotFab) {
-    pendingPlay = null;
+  if (tappedRobotControl) {
+    pendingUnlockPlay = null;
     return;
   }
 
-  const queued = pendingPlay;
-  pendingPlay = null;
-  if (queued && queued.seq === playSequenceId) {
-    void startPlayback(queued.id, queued.callbacks, queued.seq);
+  const queued = pendingUnlockPlay;
+  pendingUnlockPlay = null;
+  if (queued && queued.token === playSequenceId) {
+    void resumeAndPlayPendingUnlock(queued);
   }
 }
 
@@ -412,32 +579,224 @@ export function prefetchRoboVoices(ids: readonly RoboVoiceId[]): void {
   }
 }
 
-export function playRoboVoice(id: RoboVoiceId, callbacks?: RoboVoiceCallbacks): void {
+/**
+ * Strictly buffer-first synced playback:
+ * Loads/decodes the voice clip FIRST (RAM -> IndexedDB -> /api/robo-voice?id=...&v=2),
+ * verifies sequence token hasn't been superseded, then fires audio + onShowAndSpeak in the
+ * exact same synchronous tick so bubble text, expression, and mouth movement start at ms 0.
+ */
+export function speakSyncedRoboLine(
+  id: RoboVoiceId,
+  callbacks: SyncedRoboLineCallbacks
+): void {
   if (typeof window === 'undefined') return;
 
   ensureRoboAudioUnlock();
-  playSequenceId += 1;
-  const seq = playSequenceId;
-
-  pendingPlay = null;
+  const token = ++playSequenceId;
+  pendingUnlockPlay = null;
+  clearActiveCompleteTimer();
   stopActiveSource();
 
+  let completed = false;
+  const finishOnce = () => {
+    if (completed) return;
+    completed = true;
+    clearActiveCompleteTimer();
+    if (pendingUnlockPlay?.token === token) {
+      pendingUnlockPlay = null;
+    }
+    if (token === playSequenceId) {
+      callbacks.onComplete();
+    }
+  };
+
+  const fallbackMs = getFallbackDurationMs(id);
+
+  // Before first user gesture (mobile/browser autoplay gate), show bubble immediately & queue unlock-bound audio
   if (!audioUnlocked) {
-    pendingPlay = { id, callbacks, seq };
-    // Quietly fetch into IndexedDB so it plays immediately on first user gesture
     void fetchRawVoiceArrayBuffer(id);
+    pendingUnlockPlay = {
+      id,
+      token,
+      onAudioStart: callbacks.onAudioStart,
+      onAudioEnd: callbacks.onAudioEnd,
+      finishOnce,
+    };
+    callbacks.onShowAndSpeak(fallbackMs);
+    activeCompleteTimer = window.setTimeout(() => {
+      activeCompleteTimer = null;
+      if (token === playSequenceId) {
+        finishOnce();
+      }
+    }, fallbackMs);
     return;
   }
 
-  void startPlayback(id, callbacks, seq);
+  void (async () => {
+    const ctx = getOrCreateAudioContext();
+    const buffer = ctx ? await loadVoiceBuffer(id) : null;
+
+    // Abort silently if superseded or stopped while fetching/decoding
+    if (token !== playSequenceId) return;
+
+    if (ctx && buffer) {
+      if (ctx.state === 'suspended') {
+        try {
+          await ctx.resume();
+        } catch {
+          // fall through to silent fallback below
+        }
+      }
+      if (token !== playSequenceId) return;
+
+      const started = startDecodedBufferWithDroidFx(ctx, buffer, token, {
+        onAudioStart: callbacks.onAudioStart,
+        onAudioEnd: callbacks.onAudioEnd,
+        onSyncTick: (durationMs) => callbacks.onShowAndSpeak(durationMs),
+        onFinish: finishOnce,
+      });
+
+      if (started) {
+        return;
+      }
+    }
+
+    // Offline or provider-unavailable graceful fallback: show bubble cleanly for reading duration
+    if (token !== playSequenceId) return;
+    callbacks.onShowAndSpeak(fallbackMs);
+    activeCompleteTimer = window.setTimeout(() => {
+      activeCompleteTimer = null;
+      if (token === playSequenceId) {
+        finishOnce();
+      }
+    }, fallbackMs);
+  })();
+}
+
+export function playRoboVoice(id: RoboVoiceId, callbacks?: RoboVoiceCallbacks): void {
+  speakSyncedRoboLine(id, {
+    onShowAndSpeak: () => {},
+    onComplete: () => {},
+    onAudioStart: callbacks?.onStart,
+    onAudioEnd: callbacks?.onEnd,
+  });
 }
 
 export function clearPendingRoboVoice(): void {
-  pendingPlay = null;
+  pendingUnlockPlay = null;
+}
+
+function stopActiveWhoosh(): void {
+  const src = activeWhooshSource;
+  activeWhooshSource = null;
+  if (!src) return;
+  try {
+    src.stop();
+  } catch {
+    // ignore if already stopped
+  }
+  try {
+    src.disconnect();
+  } catch {
+    // ignore disconnect errors
+  }
+}
+
+export function playRocketWhoosh(
+  durationMs: number = 850,
+  kind: 'boost' | 'sputter' = 'boost'
+): void {
+  if (typeof window === 'undefined' || !audioUnlocked || !sharedAudioCtx) return;
+
+  try {
+    const ctx = sharedAudioCtx;
+    if (ctx.state === 'suspended') {
+      void ctx.resume();
+    }
+
+    stopActiveWhoosh();
+
+    const durationSec = Math.max(0.25, Math.min(2.2, durationMs / 1000));
+    const sampleRate = ctx.sampleRate || 22050;
+    const frameCount = Math.max(1, Math.floor(sampleRate * durationSec));
+    const noiseBuffer = ctx.createBuffer(1, frameCount, sampleRate);
+    const channelData = noiseBuffer.getChannelData(0);
+
+    let lastOut = 0;
+    for (let i = 0; i < frameCount; i += 1) {
+      const white = Math.random() * 2 - 1;
+      lastOut = (lastOut + 0.28 * white) / 1.28;
+      channelData[i] = lastOut * 2.1;
+    }
+
+    const source = ctx.createBufferSource();
+    source.buffer = noiseBuffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = kind === 'sputter' ? 2.2 : 1.7;
+
+    const gain = ctx.createGain();
+    const now = ctx.currentTime;
+
+    if (kind === 'sputter') {
+      gain.gain.setValueAtTime(0.0001, now);
+      filter.frequency.setValueAtTime(220, now);
+
+      for (let burst = 0; burst < 3; burst += 1) {
+        const start = now + burst * 0.17;
+        const peak = start + 0.025;
+        const end = start + 0.08;
+        const nextOff = start + 0.16;
+
+        filter.frequency.setValueAtTime(200 + burst * 45, start);
+        filter.frequency.exponentialRampToValueAtTime(420, peak);
+        filter.frequency.exponentialRampToValueAtTime(150, end);
+
+        gain.gain.linearRampToValueAtTime(0.048, peak);
+        gain.gain.exponentialRampToValueAtTime(0.0001, end);
+        gain.gain.setValueAtTime(0.0001, nextOff);
+      }
+    } else {
+      filter.frequency.setValueAtTime(160, now);
+      filter.frequency.exponentialRampToValueAtTime(620, now + durationSec * 0.36);
+      filter.frequency.exponentialRampToValueAtTime(240, now + durationSec);
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.052, now + Math.min(0.12, durationSec * 0.18));
+      gain.gain.setValueAtTime(0.046, now + durationSec * 0.65);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
+    }
+
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+
+    activeWhooshSource = source;
+    source.onended = () => {
+      if (activeWhooshSource === source) {
+        activeWhooshSource = null;
+      }
+      try {
+        source.disconnect();
+        filter.disconnect();
+        gain.disconnect();
+      } catch {
+        // ignore
+      }
+    };
+
+    source.start(now);
+    source.stop(now + durationSec + 0.03);
+  } catch {
+    // never throw if audio context is unavailable or locked
+  }
 }
 
 export function stopRoboVoice(): void {
   playSequenceId += 1;
-  pendingPlay = null;
+  pendingUnlockPlay = null;
+  clearActiveCompleteTimer();
   stopActiveSource();
+  stopActiveWhoosh();
 }

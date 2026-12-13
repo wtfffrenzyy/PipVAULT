@@ -3,8 +3,8 @@
 
 const GROQ_SPEECH_ENDPOINT = 'https://api.groq.com/openai/v1/audio/speech';
 const GROQ_TTS_MODEL = 'canopylabs/orpheus-v1-english';
-// Swap between "troy", "daniel", or "austin" (male Groq Orpheus voices)
-const GROQ_TTS_VOICE = 'troy';
+// Swap between "hannah", "troy", "daniel", or "austin" (Groq Orpheus voices)
+const GROQ_TTS_VOICE = 'hannah';
 const UPSTREAM_TIMEOUT_MS = 20_000;
 
 const VOICE_LINES: Readonly<Record<string, string>> = Object.freeze({
@@ -30,6 +30,12 @@ const VOICE_LINES: Readonly<Record<string, string>> = Object.freeze({
   drawdown: '[sigh] Your equity curve looks like a ski slope.',
   mistake_repeat: '[sigh] Same mistake again? Zero self control.',
   general_roast: "[chuckle] Funded? Bro, you're the one funding the prop firm.",
+  ask_speak: '[cheerful] Psst! Wanna hear something real quick?',
+  speak_anyway: "[giggle] Haha! I'll speak anyway!",
+  tab_trades: '[chuckle] Scrolling through your trade history? Trying to forget that red one?',
+  tab_analytics: "[chuckle] Staring at analytics won't magically turn that win rate green.",
+  tab_calendar: '[sigh] Looking for a green day on that calendar like a needle in a haystack.',
+  tab_settings: "[chuckle] Changing settings won't fix your entries, bro.",
 });
 
 function extractVoiceId(req: any): string {

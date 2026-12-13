@@ -47,6 +47,7 @@ import { SettingsView } from './components/views/SettingsView';
 import { BacktestView } from './components/views/BacktestView';
 import { AiCoachView } from './components/views/AiCoachView';
 import { GlobalBackgroundLayer } from './components/GlobalBackgroundLayer';
+import { PipSurgeonCompanion } from './components/PipSurgeonCompanion';
 
 import { repository, AccountPurgeState, LoginStatusBanner } from './services/repository';
 import { exportTradesToExcel } from './utils/excelExport';
@@ -183,6 +184,15 @@ function PipVaultWorkspace({
   const [overviewResetTick, setOverviewResetTick] = useState(0);
   const [calendarResetTick, setCalendarResetTick] = useState(0);
   const [pipSurgeonLaunchNonce, setPipSurgeonLaunchNonce] = useState(0);
+  const [overviewRoboCtx, setOverviewRoboCtx] = useState<{
+    timeframe: '1W' | '1M' | '3M' | '6M' | 'ALL';
+    activeTab: 'overview' | 'screenshots';
+    isScreenshotModalOpen: boolean;
+  }>({
+    timeframe: 'ALL',
+    activeTab: 'overview',
+    isScreenshotModalOpen: false,
+  });
   const [pendingCoachPrompt, setPendingCoachPrompt] = useState<{ text: string; id: number } | null>(
     null
   );
@@ -1232,18 +1242,7 @@ function PipVaultWorkspace({
                   onNavigateAddTrade={() => handleNavigateView('add-trade')}
                   onNavigateTrades={() => handleNavigateView('trades')}
                   onNavigatePipSurgeon={() => handleNavigateView('ai-coach')}
-                  hideFloatingActions={
-                    showWelcomeSplash ||
-                    isWrappedOpen ||
-                    isAboutModalOpen ||
-                    isAuthModalOpen ||
-                    isCommandPaletteOpen ||
-                    isQuickLogOpen ||
-                    isCommunityModalOpen ||
-                    Boolean(selectedTrade) ||
-                    Boolean(editingTrade) ||
-                    Boolean(certificateTrade)
-                  }
+                  onOverviewRoboContextChange={setOverviewRoboCtx}
                   wrappedTrigger={wrappedTrigger}
                   resetTabSignal={overviewResetTick}
                 />
@@ -1768,6 +1767,33 @@ function PipVaultWorkspace({
         variant="danger"
         onConfirm={handleConfirmDeleteTrade}
         onCancel={() => setTradePendingDelete(null)}
+      />
+
+      {/* Global Floating PipSurgeon Companion (Overview Perch + Random Edge Peeping on All Other Tabs) */}
+      <PipSurgeonCompanion
+        activeView={activeView}
+        trades={activeAccountTrades}
+        account={activeAccount}
+        isPrivacyMode={isPrivacyMode}
+        overviewTimeframe={overviewRoboCtx.timeframe}
+        overviewSubTab={overviewRoboCtx.activeTab}
+        isHidden={
+          activeView === 'ai-coach' ||
+          activeView === 'add-trade' ||
+          showWelcomeSplash ||
+          isWrappedOpen ||
+          isAboutModalOpen ||
+          isAuthModalOpen ||
+          isCommandPaletteOpen ||
+          isQuickLogOpen ||
+          isCommunityModalOpen ||
+          Boolean(selectedTrade) ||
+          Boolean(editingTrade) ||
+          Boolean(certificateTrade) ||
+          Boolean(tradePendingDelete) ||
+          (activeView === 'overview' && overviewRoboCtx.isScreenshotModalOpen)
+        }
+        onOpenPipSurgeon={() => handleNavigateView('ai-coach')}
       />
       </div>
     </div>
