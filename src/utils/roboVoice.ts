@@ -80,7 +80,7 @@ const IDB_STORE_NAME = 'clips';
 const IDB_VERSION = 1;
 const CACHE_KEY_PREFIX = 'robo_droid_v2_';
 const MIN_VALID_WAV_BYTES = 44;
-export const ROBO_PLAYBACK_RATE = 1.18;
+export const ROBO_PLAYBACK_RATE = 1.15;
 
 let sharedAudioCtx: AudioContext | null = null;
 let audioUnlocked = false;
@@ -88,10 +88,29 @@ let unlockListenersAttached = false;
 
 let activeSource: AudioBufferSourceNode | null = null;
 let activeNodes: AudioNode[] = [];
+let activeOscillators: OscillatorNode[] = [];
+let activeFeedbackGains: GainNode[] = [];
 let activeAudioEndCallback: (() => void) | null = null;
 let activeCompleteTimer: number | null = null;
 let activeWhooshSource: AudioBufferSourceNode | null = null;
 let playSequenceId = 0;
+
+let cachedDroidGritCurve: Float32Array<ArrayBuffer> | null = null;
+
+function getDroidGritCurve(): Float32Array<ArrayBuffer> {
+  if (cachedDroidGritCurve) return cachedDroidGritCurve;
+  const samples = 1024;
+  const curve = new Float32Array(new ArrayBuffer(samples * 4));
+  const tanhNorm = Math.tanh(1.8);
+  for (let i = 0; i < samples; i += 1) {
+    const x = (i * 2) / (samples - 1) - 1;
+    const soft = Math.tanh(x * 1.8) / tanhNorm;
+    const quant = Math.round(soft * 14) / 14;
+    curve[i] = soft * 0.72 + quant * 0.28;
+  }
+  cachedDroidGritCurve = curve;
+  return curve;
+}
 
 interface PendingUnlockPlay {
   id: RoboVoiceId;
@@ -309,7 +328,36 @@ function clearActiveCompleteTimer(): void {
   }
 }
 
-function disconnectActiveNodes(): void {
+function cleanupActiveFxGraph(): void {
+  const fbGains = activeFeedbackGains;
+  activeFeedbackGains = [];
+  const now = sharedAudioCtx?.currentTime ?? 0;
+  for (let i = 0; i < fbGains.length; i += 1) {
+    try {
+      fbGains[i].gain.cancelScheduledValues(now);
+      fbGains[i].gain.setValueAtTime(0, now);
+      fbGains[i].gain.value = 0;
+    } catch {
+      // ignore parameter errors
+    }
+  }
+
+  const oscs = activeOscillators;
+  activeOscillators = [];
+  for (let i = 0; i < oscs.length; i += 1) {
+    try {
+      oscs[i].onended = null;
+      oscs[i].stop();
+    } catch {
+      // ignore if already stopped
+    }
+    try {
+      oscs[i].disconnect();
+    } catch {
+      // ignore disconnect errors
+    }
+  }
+
   const nodes = activeNodes;
   activeNodes = [];
   for (let i = 0; i < nodes.length; i += 1) {
@@ -341,7 +389,7 @@ function stopActiveSource(): void {
     }
   }
 
-  disconnectActiveNodes();
+  cleanupActiveFxGraph();
 
   if (endCb) {
     try {
@@ -376,67 +424,159 @@ function startDecodedBufferWithDroidFx(
   const durationMs = Math.max(400, Math.round((buffer.duration / ROBO_PLAYBACK_RATE) * 1000));
 
   try {
+    const now = ctx.currentTime;
+
+    // Stage 1 — Snappy Droid Cadence (1.15x)
     const source = ctx.createBufferSource();
     source.buffer = buffer;
     source.playbackRate.value = ROBO_PLAYBACK_RATE;
 
+    // Stage 2 — Tiny Robot Speaker EQ (strips human warmth & breath, boosts consonant clarity)
     const highpass = ctx.createBiquadFilter();
     highpass.type = 'highpass';
-    highpass.frequency.value = 145;
+    highpass.frequency.value = 340;
+    highpass.Q.value = 1.1;
 
-    const presence = ctx.createBiquadFilter();
-    presence.type = 'peaking';
-    presence.frequency.value = 2150;
-    presence.Q.value = 1.25;
-    presence.gain.value = 3.2;
+    const lowpass = ctx.createBiquadFilter();
+    lowpass.type = 'lowpass';
+    lowpass.frequency.value = 3600;
+    lowpass.Q.value = 1.4;
 
-    const dryGain = ctx.createGain();
-    dryGain.gain.value = 0.8;
-
-    const combDelay = ctx.createDelay(0.05);
-    combDelay.delayTime.value = 0.0066;
-
-    const combBand = ctx.createBiquadFilter();
-    combBand.type = 'bandpass';
-    combBand.frequency.value = 1650;
-    combBand.Q.value = 1.4;
-
-    const combFeedback = ctx.createGain();
-    combFeedback.gain.value = 0.24;
-
-    const wetGain = ctx.createGain();
-    wetGain.gain.value = 0.28;
-
-    const masterGain = ctx.createGain();
-    masterGain.gain.value = 0.96;
+    const peaking = ctx.createBiquadFilter();
+    peaking.type = 'peaking';
+    peaking.frequency.value = 1950;
+    peaking.Q.value = 2.2;
+    peaking.gain.value = 8;
 
     source.connect(highpass);
-    highpass.connect(presence);
+    highpass.connect(lowpass);
+    lowpass.connect(peaking);
 
-    // Dry intelligible speech path
-    presence.connect(dryGain);
-    dryGain.connect(masterGain);
+    // Stage 3 — True 100%-Wet Sci-Fi Ring Modulator (zero dry human bypass)
+    const ringModGain = ctx.createGain();
+    ringModGain.gain.value = 0.42;
 
-    // Subtle metallic droid resonance path
-    presence.connect(combDelay);
-    combDelay.connect(combBand);
-    combBand.connect(combFeedback);
-    combFeedback.connect(combDelay);
-    combBand.connect(wetGain);
-    wetGain.connect(masterGain);
+    const carrierOsc = ctx.createOscillator();
+    carrierOsc.type = 'sine';
+    carrierOsc.frequency.value = 105;
 
+    const lfoOsc = ctx.createOscillator();
+    lfoOsc.type = 'sine';
+    lfoOsc.frequency.value = 4.2;
+
+    const lfoDepth = ctx.createGain();
+    lfoDepth.gain.value = 7;
+
+    const carrierAmp = ctx.createGain();
+    carrierAmp.gain.value = 0.58;
+
+    lfoOsc.connect(lfoDepth);
+    lfoDepth.connect(carrierOsc.frequency);
+    carrierOsc.connect(carrierAmp);
+    carrierAmp.connect(ringModGain.gain);
+
+    peaking.connect(ringModGain);
+
+    // Stage 4 — Dual Metallic Droid Comb Resonators (3 parallel paths into mixBus)
+    const mixBus = ctx.createGain();
+
+    // Path 1: Modulated Core
+    const coreGain = ctx.createGain();
+    coreGain.gain.value = 0.48;
+    ringModGain.connect(coreGain);
+    coreGain.connect(mixBus);
+
+    // Path 2: Primary Metallic Tube (~215Hz)
+    const delay1 = ctx.createDelay(0.05);
+    delay1.delayTime.value = 0.00465;
+    const fb1 = ctx.createGain();
+    fb1.gain.value = 0.68;
+    const wet1Gain = ctx.createGain();
+    wet1Gain.gain.value = 0.58;
+
+    ringModGain.connect(delay1);
+    delay1.connect(fb1);
+    fb1.connect(delay1);
+    delay1.connect(wet1Gain);
+    wet1Gain.connect(mixBus);
+
+    // Path 3: Harmonic Droid Shimmer (~322Hz)
+    const delay2 = ctx.createDelay(0.05);
+    delay2.delayTime.value = 0.0031;
+    const fb2 = ctx.createGain();
+    fb2.gain.value = 0.56;
+    const wet2Gain = ctx.createGain();
+    wet2Gain.gain.value = 0.36;
+
+    ringModGain.connect(delay2);
+    delay2.connect(fb2);
+    fb2.connect(delay2);
+    delay2.connect(wet2Gain);
+    wet2Gain.connect(mixBus);
+
+    // Stage 5 — Subtle Digital Droid Speaker Grit + Output Limiter
+    const waveShaper = ctx.createWaveShaper();
+    waveShaper.curve = getDroidGritCurve();
+    waveShaper.oversample = '2x';
+
+    const compressor = ctx.createDynamicsCompressor();
+    compressor.threshold.value = -14;
+    compressor.knee.value = 12;
+    compressor.ratio.value = 6;
+    compressor.attack.value = 0.003;
+    compressor.release.value = 0.12;
+
+    const masterGain = ctx.createGain();
+    masterGain.gain.value = 1.15;
+
+    mixBus.connect(waveShaper);
+    waveShaper.connect(compressor);
+    compressor.connect(masterGain);
     masterGain.connect(ctx.destination);
 
+    // Stage 6 — Micro 35ms Droid Comms Chirp Start Cue (880Hz -> 1320Hz)
+    const chirpOsc = ctx.createOscillator();
+    chirpOsc.type = 'sine';
+    chirpOsc.frequency.setValueAtTime(880, now);
+    chirpOsc.frequency.exponentialRampToValueAtTime(1320, now + 0.035);
+
+    const chirpGain = ctx.createGain();
+    chirpGain.gain.setValueAtTime(0.045, now);
+    chirpGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.035);
+
+    chirpOsc.connect(chirpGain);
+    chirpGain.connect(ctx.destination);
+    chirpOsc.onended = () => {
+      try {
+        chirpOsc.disconnect();
+        chirpGain.disconnect();
+      } catch {
+        // ignore
+      }
+    };
+
     activeSource = source;
+    activeOscillators = [carrierOsc, lfoOsc, chirpOsc];
+    activeFeedbackGains = [fb1, fb2];
     activeNodes = [
       highpass,
-      presence,
-      dryGain,
-      combDelay,
-      combBand,
-      combFeedback,
-      wetGain,
+      lowpass,
+      peaking,
+      ringModGain,
+      lfoDepth,
+      carrierAmp,
+      mixBus,
+      coreGain,
+      delay1,
+      fb1,
+      wet1Gain,
+      delay2,
+      fb2,
+      wet2Gain,
+      waveShaper,
+      compressor,
       masterGain,
+      chirpGain,
     ];
     activeAudioEndCallback = options.onAudioEnd ?? null;
 
@@ -445,7 +585,7 @@ function startDecodedBufferWithDroidFx(
         activeSource = null;
         const endCb = activeAudioEndCallback;
         activeAudioEndCallback = null;
-        disconnectActiveNodes();
+        cleanupActiveFxGraph();
         endCb?.();
       }
       clearActiveCompleteTimer();
@@ -461,8 +601,12 @@ function startDecodedBufferWithDroidFx(
 
     source.onended = handleEnded;
 
-    // Fire audio playback, mouth animation, and bubble text in the EXACT same synchronous tick
-    source.start(0);
+    // Fire droid oscillators, micro comms chirp, speech source, mouth animation, and bubble text in the EXACT same synchronous tick
+    carrierOsc.start(now);
+    lfoOsc.start(now);
+    chirpOsc.start(now);
+    chirpOsc.stop(now + 0.038);
+    source.start(now);
     options.onAudioStart?.();
     options.onSyncTick?.(durationMs);
 
@@ -478,7 +622,7 @@ function startDecodedBufferWithDroidFx(
   } catch {
     activeSource = null;
     activeAudioEndCallback = null;
-    disconnectActiveNodes();
+    cleanupActiveFxGraph();
     return false;
   }
 }
