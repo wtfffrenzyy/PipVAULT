@@ -58,7 +58,7 @@ const ANALYTICS_CHART_MARGIN = { top: 8, right: 8, left: -8, bottom: 0 };
 const ANALYTICS_AXIS_TICK = { fill: '#94a3b8', fontSize: 11, fontFamily: 'JetBrains Mono' };
 const ANALYTICS_TOOLTIP_CURSOR = { stroke: 'rgba(255,255,255,0.16)', strokeDasharray: '4 4' };
 const ANALYTICS_TOOLTIP_ELEMENT = <AnalyticsTooltip />;
-const ANALYTICS_DOT_PROFIT = { r: 5, fill: '#10b981', stroke: 'var(--bg-card-solid)', strokeWidth: 2 };
+const ANALYTICS_DOT_PROFIT = { r: 5, fill: 'var(--acc, #2ee6a6)', stroke: 'var(--bg-card-solid)', strokeWidth: 2 };
 const ANALYTICS_DOT_LOSS = { r: 5, fill: '#ef4444', stroke: 'var(--bg-card-solid)', strokeWidth: 2 };
 const formatAnalyticsYAxisTick = (v: number | string) => `$${Number(v).toLocaleString()}`;
 const formatUsd2 = (v: number) =>
@@ -223,7 +223,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
     [filteredTrades]
   );
 
-  const curveColor = metrics.totalPnL < 0 ? '#ef4444' : '#10b981';
+  const curveColor = metrics.totalPnL < 0 ? '#ef4444' : 'var(--acc, #2ee6a6)';
 
   return (
     <motion.div
@@ -254,7 +254,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
             aria-pressed={analyticsScope === 'active'}
             className={`relative flex-1 sm:flex-none px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer z-10 max-w-full sm:max-w-[200px] truncate ${
               analyticsScope === 'active'
-                ? 'text-white preserve-white dark:text-[#050807]'
+                ? 'text-[var(--acc-fg)]'
                 : 'text-[#475569] dark:text-[#8B989E] hover:text-[#0F172A] dark:hover:text-[#F8FAFC]'
             }`}
             title={account.name}
@@ -262,7 +262,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
             {analyticsScope === 'active' && (
               <motion.div
                 layoutId="analyticsScopePill"
-                className="absolute inset-0 rounded-lg bg-[#059669] dark:bg-[#10B981] shadow-[0_4px_14px_-4px_rgba(5,150,105,0.45)] dark:shadow-[0_0_18px_-4px_rgba(16,185,129,0.55)] -z-10"
+                className="absolute inset-0 rounded-lg bg-[var(--acc)] shadow-[0_4px_14px_-4px_var(--acc-glow)] -z-10"
                 transition={SPRING_SNAPPY}
               />
             )}
@@ -275,14 +275,14 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
             aria-pressed={analyticsScope === 'combined'}
             className={`relative flex-1 sm:flex-none px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer z-10 flex items-center justify-center gap-1.5 ${
               analyticsScope === 'combined'
-                ? 'text-white preserve-white dark:text-[#050807]'
+                ? 'text-[var(--acc-fg)]'
                 : 'text-[#475569] dark:text-[#8B989E] hover:text-[#0F172A] dark:hover:text-[#F8FAFC]'
             }`}
           >
             {analyticsScope === 'combined' && (
               <motion.div
                 layoutId="analyticsScopePill"
-                className="absolute inset-0 rounded-lg bg-[#059669] dark:bg-[#10B981] shadow-[0_4px_14px_-4px_rgba(5,150,105,0.45)] dark:shadow-[0_0_18px_-4px_rgba(16,185,129,0.55)] -z-10"
+                className="absolute inset-0 rounded-lg bg-[var(--acc)] shadow-[0_4px_14px_-4px_var(--acc-glow)] -z-10"
                 transition={SPRING_SNAPPY}
               />
             )}
@@ -305,13 +305,13 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
               type="button"
               onClick={() => setSubTab(tab)}
               className={`relative px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors flex items-center gap-1.5 cursor-pointer z-10 ${
-                subTab === tab ? 'text-[#07080a]' : 'text-[#8B989E] hover:text-[#F8FAFC]'
+                subTab === tab ? 'text-[var(--acc-fg)]' : 'text-[#8B989E] hover:text-[#F8FAFC]'
               }`}
             >
               {subTab === tab && (
                 <motion.div
                   layoutId="activeAnalyticsTab"
-                  className="absolute inset-0 bg-[#f4f4f5] rounded-lg shadow-sm -z-10"
+                  className="absolute inset-0 bg-[var(--acc)] rounded-lg shadow-[0_4px_14px_-4px_var(--acc-glow)] -z-10"
                   transition={SPRING_SNAPPY}
                 />
               )}
@@ -332,13 +332,13 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                 type="button"
                 onClick={() => setTimeframe(tf)}
                 className={`relative px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-mono font-semibold transition-colors cursor-pointer z-10 whitespace-nowrap ${
-                  timeframe === tf ? 'text-[#F8FAFC]' : 'text-[#8B989E] hover:text-[#F8FAFC]'
+                  timeframe === tf ? 'text-[var(--acc-fg)]' : 'text-[#8B989E] hover:text-[#F8FAFC]'
                 }`}
               >
                 {timeframe === tf && (
                   <motion.div
                     layoutId="analyticsTfPill"
-                    className="absolute inset-0 glass-pill-indicator rounded-lg -z-10"
+                    className="absolute inset-0 bg-[var(--acc)] shadow-[0_2px_10px_-2px_var(--acc-glow)] rounded-lg -z-10"
                     transition={SPRING_SNAPPY}
                   />
                 )}
@@ -352,13 +352,13 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
               type="button"
               whileTap={{ scale: 0.97 }}
               onClick={wrappedTrigger.onOpen}
-              className="h-10 flex items-center justify-center gap-2 px-3.5 rounded-xl bg-emerald-500/[0.09] hover:bg-emerald-500/[0.16] border border-emerald-500/25 hover:border-emerald-400/45 text-[#F8FAFC] font-semibold text-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer backdrop-blur-md"
+              className="h-10 flex items-center justify-center gap-2 px-3.5 rounded-xl bg-[var(--acc-soft)] hover:bg-[var(--acc-muted)] border border-[var(--acc-border)] text-[#F8FAFC] font-semibold text-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer backdrop-blur-md"
               title={`${wrappedTrigger.label} · ${wrappedTrigger.subLabel}`}
             >
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 pv-wrap-trigger-dot shrink-0" />
-              <Sparkles className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <span className="w-1.5 h-1.5 rounded-full bg-[var(--acc)] pv-wrap-trigger-dot shrink-0" />
+              <Sparkles className="w-3.5 h-3.5 text-[var(--acc)] shrink-0" />
               <span>{wrappedTrigger.label}</span>
-              <span className="hidden 2xl:inline text-[11px] font-mono text-emerald-300/75 border-l border-white/10 pl-2">
+              <span className="hidden 2xl:inline text-[11px] font-mono text-[var(--acc)] opacity-85 border-l border-white/10 pl-2">
                 {wrappedTrigger.subLabel}
               </span>
             </motion.button>
@@ -369,11 +369,11 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
             whileTap={{ scale: 0.97 }}
             onClick={handleDownloadPdf}
             disabled={isGeneratingPdf}
-            className="h-10 flex items-center justify-center gap-2 px-4 rounded-xl bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.05] hover:border-emerald-500/25 text-[#F8FAFC] font-semibold text-xs transition-colors disabled:opacity-55 disabled:cursor-wait whitespace-nowrap cursor-pointer"
+            className="h-10 flex items-center justify-center gap-2 px-4 rounded-xl bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.05] hover:border-[var(--acc-border)] text-[#F8FAFC] font-semibold text-xs transition-colors disabled:opacity-55 disabled:cursor-wait whitespace-nowrap cursor-pointer"
             title={`Download ${timeframe} Obsidian PDF Performance Report`}
           >
             {isGeneratingPdf ? (
-              <Loader2 className="w-4 h-4 text-emerald-400 animate-spin" />
+              <Loader2 className="w-4 h-4 text-[var(--acc)] animate-spin" />
             ) : (
               <Download className="w-4 h-4 text-[#8B989E]" />
             )}
@@ -626,7 +626,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                         initial={{ scaleX: 0 }}
                         animate={{ scaleX: Math.max(0.03, s.winRate / 100) }}
                         transition={{ duration: 0.65, ease: EASE_OBSIDIAN }}
-                        className="h-full w-full origin-left bg-emerald-400 rounded-full"
+                        className="h-full w-full origin-left bg-[var(--acc)] rounded-full"
                       />
                     </div>
                   </SpotlightCard>

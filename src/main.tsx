@@ -2,7 +2,16 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import { AppearanceProvider } from './context/AppearanceContext';
+import {
+  applyAppearanceTuning,
+  detectDocumentThemeMode,
+  loadAppearanceTuning,
+} from './utils/appearanceTuning';
 import './index.css';
+
+if (typeof document !== 'undefined') {
+  applyAppearanceTuning(loadAppearanceTuning(), detectDocumentThemeMode());
+}
 
 // Intercept benign browser/iframe lifecycle and popup closure exceptions
 if (typeof window !== 'undefined') {

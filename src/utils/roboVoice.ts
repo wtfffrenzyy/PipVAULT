@@ -449,6 +449,19 @@ function cleanupActiveFxGraph(): void {
   }
 }
 
+let isRoboSpeakingDispatched = false;
+
+function emitRoboSpeaking(speaking: boolean): void {
+  if (typeof window === 'undefined') return;
+  if (isRoboSpeakingDispatched === speaking) return;
+  isRoboSpeakingDispatched = speaking;
+  try {
+    window.dispatchEvent(new CustomEvent('pv:robo-speaking', { detail: { speaking } }));
+  } catch {
+    // ignore dispatch failures
+  }
+}
+
 function stopActiveSource(): void {
   const src = activeSource;
   const endCb = activeAudioEndCallback;
@@ -470,6 +483,7 @@ function stopActiveSource(): void {
   }
 
   cleanupActiveFxGraph();
+  emitRoboSpeaking(false);
 
   if (endCb) {
     try {
@@ -670,6 +684,7 @@ function startDecodedBufferWithUltronFx(
         const endCb = activeAudioEndCallback;
         activeAudioEndCallback = null;
         cleanupActiveFxGraph();
+        emitRoboSpeaking(false);
         endCb?.();
       }
       clearActiveCompleteTimer();
@@ -690,6 +705,7 @@ function startDecodedBufferWithUltronFx(
     chimeOsc.start(now);
     chimeOsc.stop(now + 0.033);
     source.start(now);
+    emitRoboSpeaking(true);
     options.onAudioStart?.();
     options.onSyncTick?.(durationMs);
 
@@ -706,6 +722,7 @@ function startDecodedBufferWithUltronFx(
     activeSource = null;
     activeAudioEndCallback = null;
     cleanupActiveFxGraph();
+    emitRoboSpeaking(false);
     return false;
   }
 }

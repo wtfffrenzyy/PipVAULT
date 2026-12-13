@@ -147,7 +147,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   return (
     <header
       id="app-topbar-header"
-      className="fixed top-0 inset-x-0 h-[calc(4rem+env(safe-area-inset-top))] pt-[env(safe-area-inset-top)] obsidian-topbar px-3 sm:px-4 lg:px-5 grid grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-3 z-40 font-sans select-none overflow-visible"
+      className="fixed top-0 inset-x-0 h-[calc(4rem+env(safe-area-inset-top))] pt-[env(safe-area-inset-top)] obsidian-topbar pv-top-deck pv-glass-card px-3 sm:px-4 lg:px-5 grid grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-3 z-40 font-sans select-none overflow-visible"
     >
       {/* ZONE 1 (Top-Left): Mobile Drawer Trigger + PipVault. Brand + Account Selector */}
       <div
@@ -179,11 +179,6 @@ export const TopBar: React.FC<TopBarProps> = ({
           <PipVaultLogo size="md" showWordmark />
         </motion.button>
 
-        <span
-          className="hidden sm:block h-4 w-px bg-[rgba(255,255,255,0.09)] shrink-0"
-          aria-hidden="true"
-        />
-
         {/* Account Switcher */}
         {accounts.length > 0 && onSelectAccount ? (
           <div
@@ -202,7 +197,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               }}
               className="h-9 w-full flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 rounded-xl bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.06] hover:border-white/[0.12] text-[#F8FAFC] text-xs font-medium transition-colors min-w-0 cursor-pointer"
             >
-              <Wallet className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" />
+              <Wallet className="w-3.5 h-3.5 text-[var(--acc)] flex-shrink-0" />
               <span className="truncate max-w-[160px] flex-1 text-left font-semibold">
                 {activeAccount?.name || 'Primary Account'}
               </span>
@@ -258,7 +253,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                             </div>
                           </div>
                           {isSelected && (
-                            <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0" />
+                            <CheckCircle2 className="w-4 h-4 text-[var(--acc)] flex-shrink-0" />
                           )}
                         </button>
                       );
@@ -388,7 +383,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             id="topbar-sync-refresh-btn"
             onClick={onTriggerSync}
             disabled={syncStatus === 'syncing'}
-            className="h-9 w-9 flex items-center justify-center rounded-xl bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.06] hover:border-white/[0.12] text-[#8B989E] hover:text-emerald-400 transition-colors shrink-0 cursor-pointer disabled:opacity-60"
+            className="h-9 w-9 flex items-center justify-center rounded-xl bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.06] hover:border-white/[0.12] text-[#8B989E] hover:text-[var(--acc)] transition-colors shrink-0 cursor-pointer disabled:opacity-60"
             title={
               metadata.lastSyncedAt
                 ? `Sync with Cloud (last synced ${metadata.lastSyncedAt})`
@@ -398,7 +393,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           >
             <RefreshCw
               className={`w-3.5 h-3.5 ${
-                syncStatus === 'syncing' ? 'animate-spin text-emerald-400' : ''
+                syncStatus === 'syncing' ? 'animate-spin text-[var(--acc)]' : ''
               }`}
             />
           </motion.button>
@@ -413,7 +408,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             onClick={onToggleZenMode}
             className={`hidden lg:flex h-9 w-9 items-center justify-center rounded-xl border transition-colors shrink-0 cursor-pointer ${
               isZenMode
-                ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-400'
+                ? 'bg-[var(--acc-soft)] border-[var(--acc-border)] text-[var(--acc)]'
                 : 'bg-white/[0.03] hover:bg-white/[0.05] border-white/[0.06] hover:border-white/[0.12] text-[#8B989E] hover:text-[#F8FAFC]'
             }`}
             title={isZenMode ? 'Exit Zen Focus Mode (F)' : 'Zen Focus Mode (F)'}
@@ -450,7 +445,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             ) : (
               <span
                 aria-hidden="true"
-                className="w-5 h-5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[10px] font-bold flex items-center justify-center shrink-0"
+                className="w-5 h-5 rounded-full bg-[var(--acc-soft)] border border-[var(--acc-border)] text-[var(--acc)] text-[10px] font-bold flex items-center justify-center shrink-0"
               >
                 {metadata.isGuest ? 'G' : initials}
               </span>
@@ -485,7 +480,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                       className="w-9 h-9 rounded-full object-cover border border-[rgba(255,255,255,0.14)] shrink-0"
                     />
                   ) : (
-                    <div className="w-9 h-9 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs font-bold flex items-center justify-center shrink-0">
+                    <div className="w-9 h-9 rounded-full bg-[var(--acc-soft)] border border-[var(--acc-border)] text-[var(--acc)] text-xs font-bold flex items-center justify-center shrink-0">
                       {metadata.isGuest ? 'G' : initials}
                     </div>
                   )}
@@ -512,9 +507,9 @@ export const TopBar: React.FC<TopBarProps> = ({
                       className="w-full px-3 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.06] text-[#F8FAFC] text-xs font-semibold flex items-center gap-2.5 transition-colors cursor-pointer disabled:opacity-50"
                     >
                       {isSigningInFromMenu ? (
-                        <RefreshCw className="w-3.5 h-3.5 text-emerald-400 animate-spin shrink-0" />
+                        <RefreshCw className="w-3.5 h-3.5 text-[var(--acc)] animate-spin shrink-0" />
                       ) : (
-                        <LogIn className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                        <LogIn className="w-3.5 h-3.5 text-[var(--acc)] shrink-0" />
                       )}
                       <span>{isSigningInFromMenu ? 'Opening Google...' : 'Sign in with Google'}</span>
                     </button>
@@ -532,7 +527,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                         >
                           <span className="flex items-center gap-2.5">
                             <RefreshCw
-                              className={`w-3.5 h-3.5 text-emerald-400 shrink-0 ${
+                              className={`w-3.5 h-3.5 text-[var(--acc)] shrink-0 ${
                                 syncStatus === 'syncing' ? 'animate-spin' : ''
                               }`}
                             />
@@ -621,13 +616,13 @@ export const TopBar: React.FC<TopBarProps> = ({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
-            className="absolute bottom-0 left-0 right-0 h-[2px] bg-emerald-500/15 overflow-hidden z-40 pointer-events-none"
+            className="absolute bottom-0 left-0 right-0 h-[2px] bg-[var(--acc-soft)] overflow-hidden z-40 pointer-events-none"
             role="progressbar"
             aria-label="Syncing data to Cloud..."
             aria-busy="true"
           >
             <motion.div
-              className="absolute inset-y-0 left-0 w-1/3 bg-emerald-400 rounded-full"
+              className="absolute inset-y-0 left-0 w-1/3 bg-[var(--acc)] rounded-full"
               style={{ willChange: 'transform' }}
               initial={{ x: '-120%' }}
               animate={{ x: '420%' }}

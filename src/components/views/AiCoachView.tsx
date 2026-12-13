@@ -437,7 +437,13 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
       >
-        <div className="pipsurgeon-ambient-pulse absolute left-1/2 top-[38%] w-[460px] h-[460px] sm:w-[680px] sm:h-[680px] rounded-full blur-[120px] bg-[radial-gradient(circle,rgba(16,185,129,0.09)_0%,rgba(6,182,212,0.06)_45%,rgba(59,130,246,0.04)_72%,transparent_80%)] dark:bg-[radial-gradient(circle,rgba(16,185,129,0.13)_0%,rgba(6,182,212,0.08)_45%,rgba(59,130,246,0.06)_72%,transparent_80%)]" />
+        <div
+          className="pipsurgeon-ambient-pulse absolute left-1/2 top-[38%] w-[460px] h-[460px] sm:w-[680px] sm:h-[680px] rounded-full blur-[120px]"
+          style={{
+            background:
+              'radial-gradient(circle, var(--acc-soft) 0%, rgba(var(--acc-rgb, 46, 230, 166), 0.05) 48%, transparent 78%)',
+          }}
+        />
         <div className="absolute inset-0 opacity-[0.38] dark:opacity-[0.26] [background-image:radial-gradient(rgba(15,23,42,0.11)_1px,transparent_1px)] dark:[background-image:radial-gradient(rgba(255,255,255,0.1)_1px,transparent_1px)] [background-size:26px_26px] [mask-image:radial-gradient(circle_at_50%_40%,black_12%,transparent_72%)]" />
       </div>
 
@@ -445,7 +451,12 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
         {/* Desktop Left-Side PipSurgeon Rail (lg+ ONLY) */}
         <aside
           aria-label="PipSurgeon Sidebar"
-          className="hidden lg:flex lg:flex-col w-64 shrink-0 h-full border-r border-slate-900/[0.08] dark:border-white/[0.08] bg-white/55 dark:bg-[#090D13]/65 backdrop-blur-xl px-4 py-5 justify-between gap-5"
+          style={{
+            backgroundColor: 'var(--pv-card-bg)',
+            backdropFilter: 'blur(var(--pv-card-blur)) saturate(1.2)',
+            WebkitBackdropFilter: 'blur(var(--pv-card-blur)) saturate(1.2)',
+          }}
+          className="hidden lg:flex lg:flex-col w-64 shrink-0 h-full border-r border-slate-900/[0.08] dark:border-white/[0.08] px-4 py-5 justify-between gap-5"
         >
           <div className="flex flex-col gap-4 min-h-0 overflow-y-auto no-scrollbar">
             {/* PipSurgeon Wordmark + Animated Mascot */}
@@ -461,7 +472,7 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
               type="button"
               onClick={handleNewChat}
               disabled={messages.length === 0 || isSending}
-              className="w-full flex items-center justify-center gap-2 h-10 px-3.5 rounded-xl text-xs font-semibold text-slate-800 dark:text-zinc-100 bg-white/80 dark:bg-white/[0.05] hover:bg-white dark:hover:bg-white/[0.09] border border-slate-900/[0.09] dark:border-white/[0.1] hover:border-emerald-500/35 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              className="w-full flex items-center justify-center gap-2 h-10 px-3.5 rounded-xl text-xs font-semibold text-slate-800 dark:text-zinc-100 bg-white/80 dark:bg-white/[0.05] hover:bg-white dark:hover:bg-white/[0.09] border border-slate-900/[0.09] dark:border-white/[0.1] hover:border-[var(--acc-border)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
             >
               <SquarePen className="w-3.5 h-3.5 shrink-0" />
               <span>New Chat</span>
@@ -502,7 +513,7 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
                     onClick={() => void sendPrompt(label)}
                     className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left text-xs font-medium text-slate-700 dark:text-zinc-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-900/[0.05] dark:hover:bg-white/[0.06] transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                   >
-                    <ChipIcon className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <ChipIcon className="w-3.5 h-3.5 text-[var(--acc)] shrink-0" />
                     <span className="truncate">{label}</span>
                   </button>
                 ))}
@@ -577,7 +588,7 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
                     <button
                       type="button"
                       onClick={onOpenAuthModal}
-                      className="px-3.5 py-1.5 rounded-full bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-xs font-semibold transition cursor-pointer whitespace-nowrap"
+                      className="px-3.5 py-1.5 rounded-full bg-[var(--acc)] text-[var(--acc-fg)] hover:brightness-110 text-xs font-semibold transition cursor-pointer whitespace-nowrap"
                     >
                       Sign In
                     </button>
@@ -601,7 +612,7 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
                       className="flex flex-col items-center"
                     >
                       <h2 className="font-display text-3xl sm:text-[42px] font-semibold tracking-[-0.03em] leading-[1.15]">
-                        <span className="block bg-gradient-to-r from-emerald-500 via-cyan-500 to-blue-500 dark:from-emerald-400 dark:via-cyan-400 dark:to-blue-400 bg-clip-text text-transparent">
+                        <span className="block text-[var(--acc)]">
                           Hi {firstName},
                         </span>
                         <span className="block text-slate-900 dark:text-white mt-0.5">
@@ -635,7 +646,7 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
                             className="pipsurgeon-fab-rim pointer-events-none absolute inset-0 rounded-full opacity-0 group-hover:opacity-90 group-active:opacity-100 transition-opacity duration-300"
                           />
                           <span className="relative inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-[13px] font-medium whitespace-nowrap backdrop-blur-xl bg-white/85 dark:bg-[#0D1219]/85 group-hover:bg-white/95 dark:group-hover:bg-[#111822]/95 text-slate-700 dark:text-zinc-200 group-hover:text-slate-950 dark:group-hover:text-white border border-slate-900/[0.08] dark:border-white/[0.09] group-hover:border-transparent shadow-[0_4px_16px_-6px_rgba(15,23,42,0.1)] dark:shadow-[0_6px_20px_-8px_rgba(0,0,0,0.55)] transition-colors">
-                            <ChipIcon className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 group-hover:text-cyan-500 dark:group-hover:text-cyan-300 transition-colors shrink-0" />
+                            <ChipIcon className="w-3.5 h-3.5 text-[var(--acc)] transition-colors shrink-0" />
                             <span>{label}</span>
                           </span>
                         </motion.button>
@@ -681,7 +692,7 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
                         </div>
 
                         <div className="flex-1 min-w-0">
-                          <div className="mb-1 font-display text-xs font-semibold tracking-tight text-emerald-600 dark:text-emerald-400">
+                          <div className="mb-1 font-display text-xs font-semibold tracking-tight text-[var(--acc)]">
                             PipSurgeon
                           </div>
 
@@ -698,8 +709,8 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
                             >
                               {isCopied ? (
                                 <>
-                                  <Check className="w-3.5 h-3.5 text-emerald-500 dark:text-emerald-400" />
-                                  <span className="text-emerald-600 dark:text-emerald-400">Copied</span>
+                                  <Check className="w-3.5 h-3.5 text-[var(--acc)]" />
+                                  <span className="text-[var(--acc)]">Copied</span>
                                 </>
                               ) : (
                                 <>
@@ -749,22 +760,25 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
             initial={{ opacity: 0, y: 14 }}
             animate={showIntro ? { opacity: 0, y: 14 } : { opacity: 1, y: 0 }}
             transition={{ duration: 0.55, delay: 0.18, ease: EASE_SURGICAL }}
-            style={{ willChange: 'transform, opacity' }}
             className={`fixed left-0 right-0 bottom-[calc(84px+env(safe-area-inset-bottom))] md:bottom-6 z-30 pointer-events-none px-3 sm:px-5 lg:static lg:left-auto lg:right-auto lg:bottom-auto lg:px-8 lg:pt-2 lg:pb-4 lg:shrink-0 ${
               isZenMode ? 'md:px-6' : 'md:pl-[86px] md:pr-6'
             }`}
           >
             <div className="max-w-3xl mx-auto pointer-events-auto">
               {isLimitReached ? (
-                <div className="ps-composer-shell rounded-full px-5 py-3.5 text-center text-xs sm:text-[13px] font-medium text-rose-700 dark:text-rose-300 backdrop-blur-2xl">
+                <div className="ps-composer-shell pv-glass-card rounded-full px-5 py-3.5 text-center text-xs sm:text-[13px] font-medium text-rose-700 dark:text-rose-300">
                   Daily limit reached ({limit}/{limit}). Your PipSurgeon quota resets automatically at 00:00 UTC.
                 </div>
               ) : (
                 <form onSubmit={handleFormSubmit} className="relative group">
-                  {/* Soft Ambient Emerald-Cyan-Blue Focus Halo */}
+                  {/* Soft Ambient Accent Focus Halo */}
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute -inset-1 rounded-[32px] bg-gradient-to-r from-emerald-500/35 via-cyan-500/30 to-blue-500/35 blur-lg opacity-25 group-focus-within:opacity-80 transition-opacity duration-500"
+                    style={{
+                      background:
+                        'linear-gradient(90deg, var(--acc-glow), var(--acc-muted), var(--acc-glow))',
+                    }}
+                    className="pointer-events-none absolute -inset-1 rounded-[32px] blur-lg opacity-25 group-focus-within:opacity-80 transition-opacity duration-500"
                   />
 
                   {/* Subtle Rotating Border-Beam Wrapper (Lights Up Smoothly on Focus) */}
@@ -776,7 +790,7 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
                       <div className="ps-composer-beam" />
                     </div>
 
-                    <div className="ps-composer-shell relative rounded-[28px] backdrop-blur-2xl pl-5 pr-2.5 py-2.5 flex items-end gap-2.5 transition-colors">
+                    <div className="ps-composer-shell pv-glass-card relative rounded-[28px] pl-5 pr-2.5 py-2.5 flex items-end gap-2.5 transition-colors">
                       <textarea
                         ref={inputRef}
                         rows={1}
@@ -816,9 +830,9 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
                           transition={{ duration: 0.2, ease: EASE_SURGICAL }}
                           disabled={!canSend}
                           aria-label="Send message to PipSurgeon"
-                          className={`w-9 h-9 rounded-full flex items-center justify-center transition-[transform,box-shadow,background-color,opacity] duration-300 shrink-0 ${
+                          className={`w-9 h-9 rounded-full flex items-center justify-center transition-[transform,box-shadow,background-color,opacity,filter] duration-300 shrink-0 ${
                             canSend
-                              ? 'bg-gradient-to-tr from-emerald-500 via-cyan-500 to-blue-500 text-white shadow-[0_0_24px_-2px_rgba(16,185,129,0.75)] hover:shadow-[0_0_28px_0px_rgba(6,182,212,0.85)] cursor-pointer preserve-white'
+                              ? 'bg-[var(--acc)] text-[var(--acc-fg)] shadow-[0_0_22px_-2px_var(--acc-glow)] hover:brightness-110 cursor-pointer'
                               : 'bg-slate-900/[0.08] dark:bg-white/[0.08] text-slate-400 dark:text-zinc-500 cursor-not-allowed'
                           }`}
                         >

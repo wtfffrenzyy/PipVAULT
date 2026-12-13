@@ -94,7 +94,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         className="flex items-center justify-between glass-card rounded-2xl p-3 sm:p-5 gap-2 min-w-0"
       >
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-          <CalendarIcon className="w-4 h-4 sm:w-5 sm:h-5 text-[#34d399] shrink-0" />
+          <CalendarIcon className="w-4 h-4 sm:w-5 sm:h-5 text-[var(--acc)] shrink-0" />
           <h2 className="text-sm sm:text-xl font-bold text-[#F8FAFC] tracking-wide truncate">{monthName}</h2>
         </div>
 
@@ -120,7 +120,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               whileHover={{ scale: 1.03 }}
               whileTap={{ scale: 0.96 }}
               onClick={jumpToToday}
-              className="px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-semibold bg-emerald-500/12 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-600/25 dark:border-emerald-400/30 transition-colors cursor-pointer whitespace-nowrap"
+              className="px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-semibold bg-[var(--acc-soft)] hover:bg-[var(--acc-muted)] text-[var(--acc)] border border-[var(--acc-border)] transition-colors cursor-pointer whitespace-nowrap"
               title="Jump back to current month"
             >
               Today
@@ -132,7 +132,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
             onClick={prevMonth}
-            className="p-1.5 sm:p-2 rounded-xl bg-white/[0.025] border border-white/[0.05] hover:bg-white/[0.05] hover:border-emerald-500/25 text-[#F8FAFC] cursor-pointer transition-colors"
+            className="p-1.5 sm:p-2 rounded-xl bg-white/[0.025] border border-white/[0.05] hover:bg-white/[0.05] hover:border-[var(--acc-border)] text-[#F8FAFC] cursor-pointer transition-colors"
             title="Previous Month"
             aria-label="Previous Month"
           >
@@ -143,7 +143,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
             onClick={nextMonth}
-            className="p-1.5 sm:p-2 rounded-xl bg-white/[0.025] border border-white/[0.05] hover:bg-white/[0.05] hover:border-emerald-500/25 text-[#F8FAFC] cursor-pointer transition-colors"
+            className="p-1.5 sm:p-2 rounded-xl bg-white/[0.025] border border-white/[0.05] hover:bg-white/[0.05] hover:border-[var(--acc-border)] text-[#F8FAFC] cursor-pointer transition-colors"
             title="Next Month"
             aria-label="Next Month"
           >
@@ -171,6 +171,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           const hasTrades = stat && stat.count > 0;
           const isWinDay = hasTrades && stat.pnl >= 0;
           const isToday = dateStr === todayStr;
+          const isSelectedDay = selectedDayStr === dateStr;
 
           return (
             <motion.div
@@ -183,15 +184,15 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   ? isWinDay
                     ? 'bg-[#ECFDF5] dark:bg-[rgba(16,185,129,0.1)] border-emerald-600/25 dark:border-[rgba(16,185,129,0.28)] hover:border-emerald-600/50 dark:hover:border-[rgba(16,185,129,0.52)] hover:bg-emerald-50 dark:hover:bg-[rgba(16,185,129,0.14)] cursor-pointer'
                     : 'bg-[#FEF2F2] dark:bg-[rgba(239,68,68,0.1)] border-red-600/25 dark:border-[rgba(239,68,68,0.28)] hover:border-red-600/50 dark:hover:border-[rgba(239,68,68,0.52)] hover:bg-red-50 dark:hover:bg-[rgba(239,68,68,0.14)] cursor-pointer'
-                  : 'bg-[#EEF2F0] dark:bg-[rgba(12,16,17,0.38)] border-slate-900/[0.07] dark:border-white/[0.055] text-[#64748B] dark:text-[#8B989E]'
-              } ${isToday ? 'ring-1 ring-emerald-500/55 dark:ring-emerald-400/50' : ''}`}
+                  : 'pv-glass-tile border-slate-900/[0.07] dark:border-white/[0.06] text-[#64748B] dark:text-[#8B989E]'
+              } ${isToday || isSelectedDay ? 'ring-1 ring-[var(--acc)]' : ''}`}
             >
               <div className="flex items-center justify-between gap-0.5 min-w-0">
                 <div className="flex items-center gap-1 min-w-0">
                   <span
                     className={`text-[10px] sm:text-xs font-bold font-mono leading-none ${
                       isToday
-                        ? 'text-emerald-700 dark:text-emerald-400'
+                        ? 'text-[var(--acc)]'
                         : hasTrades
                         ? 'text-[#0F172A] dark:text-white'
                         : 'text-[#475569] dark:text-[#6b7280]'
@@ -284,7 +285,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       onSelectTrade(t);
                       setSelectedDayStr(null);
                     }}
-                    className="p-3.5 bg-white/[0.025] hover:bg-white/[0.05] border border-white/[0.05] hover:border-emerald-500/25 rounded-xl flex items-center justify-between cursor-pointer transition-colors"
+                    className="p-3.5 bg-white/[0.025] hover:bg-white/[0.05] border border-white/[0.05] hover:border-[var(--acc-border)] rounded-xl flex items-center justify-between cursor-pointer transition-colors"
                   >
                     <div className="flex items-center gap-3">
                       <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${t.direction === 'BUY' ? 'bg-[rgba(34,197,94,0.1)] text-[#22c55e]' : 'bg-[rgba(239,68,68,0.1)] text-[#ef4444]'}`}>

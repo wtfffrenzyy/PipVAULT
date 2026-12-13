@@ -24,7 +24,7 @@ export const PipVaultLogo: React.FC<PipVaultLogoProps> = ({
   if (!showWordmark) {
     return (
       <div className={`font-display font-bold tracking-tight text-white select-none text-base ${className}`}>
-        PV<span className="text-emerald-400">.</span>
+        PV<span className="text-[var(--acc)]">.</span>
       </div>
     );
   }
@@ -32,7 +32,7 @@ export const PipVaultLogo: React.FC<PipVaultLogoProps> = ({
   return (
     <div className={`flex items-center select-none ${className}`}>
       <span className={`font-display text-white ${titleSizes[size]}`}>
-        PipVault<span className="text-emerald-400">.</span>
+        PipVault<span className="text-[var(--acc)]">.</span>
       </span>
     </div>
   );

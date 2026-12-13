@@ -157,7 +157,7 @@ const GlowingCrosshairDot: React.FC<GlowingCrosshairDotProps> = ({ cx, cy, color
 };
 
 const renderProfitCrosshairDot = (props: { cx?: number; cy?: number }) => (
-  <GlowingCrosshairDot cx={props.cx} cy={props.cy} color="#10b981" />
+  <GlowingCrosshairDot cx={props.cx} cy={props.cy} color="var(--acc, #2ee6a6)" />
 );
 
 const renderLossCrosshairDot = (props: { cx?: number; cy?: number }) => (
@@ -167,7 +167,7 @@ const renderLossCrosshairDot = (props: { cx?: number; cy?: number }) => (
 const EQUITY_CHART_MARGIN = { top: 10, right: 8, left: -8, bottom: 0 };
 const AXIS_TICK_STYLE = { fill: '#94a3b8', fontSize: 11, fontFamily: 'JetBrains Mono' };
 const Y_AXIS_DOMAIN: ['auto', 'auto'] = ['auto', 'auto'];
-const TOOLTIP_CURSOR = { stroke: 'rgba(16,185,129,0.38)', strokeWidth: 1, strokeDasharray: '4 4' };
+const TOOLTIP_CURSOR = { stroke: 'var(--acc-border, rgba(46,230,166,0.34))', strokeWidth: 1, strokeDasharray: '4 4' };
 const formatYAxisTick = (v: number | string) => `$${Number(v).toLocaleString()}`;
 const formatMaskedYAxisTick = () => '$••••';
 
@@ -229,13 +229,13 @@ const OverviewEquityChart = React.memo<OverviewEquityChartProps>(
                   </>
                 ) : isAllProfit ? (
                   <>
-                    <stop offset="5%" stopColor="#10b981" stopOpacity={0.32} />
-                    <stop offset="95%" stopColor="#10b981" stopOpacity={0.0} />
+                    <stop offset="5%" stopColor="var(--acc, #2ee6a6)" stopOpacity={0.32} />
+                    <stop offset="95%" stopColor="var(--acc, #2ee6a6)" stopOpacity={0.0} />
                   </>
                 ) : (
                   <>
-                    <stop offset="0%" stopColor="#10b981" stopOpacity={0.3} />
-                    <stop offset={splitPct} stopColor="#10b981" stopOpacity={0.03} />
+                    <stop offset="0%" stopColor="var(--acc, #2ee6a6)" stopOpacity={0.3} />
+                    <stop offset={splitPct} stopColor="var(--acc, #2ee6a6)" stopOpacity={0.03} />
                     <stop offset={splitPct} stopColor="#ef4444" stopOpacity={0.03} />
                     <stop offset="100%" stopColor="#ef4444" stopOpacity={0.3} />
                   </>
@@ -245,10 +245,10 @@ const OverviewEquityChart = React.memo<OverviewEquityChartProps>(
                 {isAllLoss ? (
                   <stop offset="0%" stopColor="#ef4444" />
                 ) : isAllProfit ? (
-                  <stop offset="0%" stopColor="#10b981" />
+                  <stop offset="0%" stopColor="var(--acc, #2ee6a6)" />
                 ) : (
                   <>
-                    <stop offset={splitPct} stopColor="#10b981" />
+                    <stop offset={splitPct} stopColor="var(--acc, #2ee6a6)" />
                     <stop offset={splitPct} stopColor="#ef4444" />
                   </>
                 )}
@@ -278,7 +278,7 @@ const OverviewEquityChart = React.memo<OverviewEquityChartProps>(
             <Area
               type="monotone"
               dataKey="equity"
-              stroke={isAllLoss ? '#ef4444' : isAllProfit ? '#10b981' : 'url(#equityStroke)'}
+              stroke={isAllLoss ? '#ef4444' : isAllProfit ? 'var(--acc, #2ee6a6)' : 'url(#equityStroke)'}
               strokeWidth={2.25}
               fillOpacity={1}
               fill="url(#equityGradient)"
@@ -482,7 +482,7 @@ const RecentExecutionRow = React.memo<RecentExecutionRowProps>(
         className="h-11 bg-transparent hover:bg-white/[0.025] transition-colors cursor-pointer group"
       >
         <td className="py-2.5 pl-5 pr-3 font-mono tabular-nums text-[#8B989E]">{trade.date}</td>
-        <td className="py-2.5 px-3 font-semibold text-[#F8FAFC] group-hover:text-emerald-400 transition-colors">
+        <td className="py-2.5 px-3 font-semibold text-[#F8FAFC] group-hover:text-[var(--acc)] transition-colors">
           {trade.instrument}
         </td>
         <td className="py-2.5 px-3">
@@ -780,13 +780,13 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
             type="button"
             onClick={() => handleSwitchTab('overview')}
             className={`relative flex-1 sm:flex-none flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer z-10 ${
-              activeTab === 'overview' ? 'text-[#07080a]' : 'text-[#8B989E] hover:text-[#F8FAFC]'
+              activeTab === 'overview' ? 'text-[var(--acc-fg)]' : 'text-[#8B989E] hover:text-[#F8FAFC]'
             }`}
           >
             {activeTab === 'overview' && (
               <motion.div
                 layoutId="overviewTabBg"
-                className="absolute inset-0 bg-[#f4f4f5] rounded-lg shadow-sm -z-10"
+                className="absolute inset-0 bg-[var(--acc)] rounded-lg shadow-[0_4px_14px_-4px_var(--acc-glow)] -z-10"
                 transition={SPRING_SNAPPY}
               />
             )}
@@ -798,13 +798,13 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
             type="button"
             onClick={() => handleSwitchTab('screenshots')}
             className={`relative flex-1 sm:flex-none flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer z-10 ${
-              activeTab === 'screenshots' ? 'text-[#07080a]' : 'text-[#8B989E] hover:text-[#F8FAFC]'
+              activeTab === 'screenshots' ? 'text-[var(--acc-fg)]' : 'text-[#8B989E] hover:text-[#F8FAFC]'
             }`}
           >
             {activeTab === 'screenshots' && (
               <motion.div
                 layoutId="overviewTabBg"
-                className="absolute inset-0 bg-[#f4f4f5] rounded-lg shadow-sm -z-10"
+                className="absolute inset-0 bg-[var(--acc)] rounded-lg shadow-[0_4px_14px_-4px_var(--acc-glow)] -z-10"
                 transition={SPRING_SNAPPY}
               />
             )}
@@ -821,13 +821,13 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                 type="button"
                 whileTap={{ scale: 0.97 }}
                 onClick={wrappedTrigger.onOpen}
-                className="h-10 px-3.5 rounded-xl bg-emerald-500/[0.09] hover:bg-emerald-500/[0.16] border border-emerald-500/25 hover:border-emerald-400/45 text-[#F8FAFC] transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer backdrop-blur-md"
+                className="h-10 px-3.5 rounded-xl bg-[var(--acc-soft)] hover:bg-[var(--acc-muted)] border border-[var(--acc-border)] text-[#F8FAFC] transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer backdrop-blur-md"
                 title={`${wrappedTrigger.label} · ${wrappedTrigger.subLabel}`}
               >
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 pv-wrap-trigger-dot shrink-0" />
-                <Sparkles className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <span className="w-1.5 h-1.5 rounded-full bg-[var(--acc)] pv-wrap-trigger-dot shrink-0" />
+                <Sparkles className="w-3.5 h-3.5 text-[var(--acc)] shrink-0" />
                 <span className="text-xs font-semibold tracking-tight">{wrappedTrigger.label}</span>
-                <span className="hidden xl:inline text-[11px] font-mono text-emerald-300/75 border-l border-white/10 pl-2">
+                <span className="hidden xl:inline text-[11px] font-mono text-[var(--acc)] opacity-85 border-l border-white/10 pl-2">
                   {wrappedTrigger.subLabel}
                 </span>
               </motion.button>
@@ -840,13 +840,13 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                   type="button"
                   onClick={() => setTimeframe(tf)}
                   className={`relative flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-xs font-mono font-semibold whitespace-nowrap transition-colors cursor-pointer z-10 ${
-                    timeframe === tf ? 'text-[#F8FAFC]' : 'text-[#8B989E] hover:text-[#F8FAFC]'
+                    timeframe === tf ? 'text-[var(--acc-fg)]' : 'text-[#8B989E] hover:text-[#F8FAFC]'
                   }`}
                 >
                   {timeframe === tf && (
                     <motion.div
                       layoutId="overviewTfBg"
-                      className="absolute inset-0 glass-pill-indicator rounded-lg -z-10"
+                      className="absolute inset-0 bg-[var(--acc)] shadow-[0_2px_10px_-2px_var(--acc-glow)] rounded-lg -z-10"
                       transition={SPRING_SNAPPY}
                     />
                   )}
@@ -870,13 +870,13 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                   type="button"
                   onClick={() => setScreenshotFilter(f)}
                   className={`relative px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer z-10 ${
-                    screenshotFilter === f ? 'text-[#F8FAFC]' : 'text-[#8B989E] hover:text-[#F8FAFC]'
+                    screenshotFilter === f ? 'text-[var(--acc-fg)]' : 'text-[#8B989E] hover:text-[#F8FAFC]'
                   }`}
                 >
                   {screenshotFilter === f && (
                     <motion.div
                       layoutId="overviewFilterBg"
-                      className="absolute inset-0 glass-pill-indicator rounded-lg -z-10"
+                      className="absolute inset-0 bg-[var(--acc)] shadow-[0_2px_10px_-2px_var(--acc-glow)] rounded-lg -z-10"
                       transition={SPRING_SNAPPY}
                     />
                   )}
@@ -908,7 +908,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                 }`}
                 style={{
                   background:
-                    'radial-gradient(62% 58% at 50% 42%, rgba(16, 185, 129, 0.07) 0%, rgba(16, 185, 129, 0.02) 48%, transparent 76%)',
+                    'radial-gradient(62% 58% at 50% 42%, rgba(var(--acc-rgb, 46, 230, 166), 0.08) 0%, rgba(var(--acc-rgb, 46, 230, 166), 0.02) 48%, transparent 76%)',
                 }}
               />
               <div
@@ -930,7 +930,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                       {account.name}
                     </span>
                     <span className="text-[#64748b]" aria-hidden="true">·</span>
-                    <span className="text-emerald-400 font-medium shrink-0">{account.type}</span>
+                    <span className="text-[var(--acc)] font-medium shrink-0">{account.type}</span>
                     <span className="text-[#64748b]" aria-hidden="true">·</span>
                     <span className="font-mono tabular-nums text-[11px] text-[#94a3b8] shrink-0">
                       <AnimatedCounter
@@ -972,7 +972,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                         aria-pressed={isPrivacyMode}
                         className={`p-2 rounded-xl border transition-colors cursor-pointer shrink-0 ${
                           isPrivacyMode
-                            ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-400'
+                            ? 'bg-[var(--acc-soft)] border-[var(--acc-border)] text-[var(--acc)]'
                             : 'bg-white/[0.03] border-white/[0.07] text-[#94a3b8] hover:text-white hover:border-white/[0.15]'
                         }`}
                       >
@@ -1184,7 +1184,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                 <div className="relative z-10 min-w-0">
                   <div className="flex items-center justify-between text-xs gap-2">
                     <span className="font-semibold text-[#f8fafc] flex items-center gap-2 truncate">
-                      <Activity className="w-4 h-4 text-emerald-400 shrink-0" />
+                      <Activity className="w-4 h-4 text-[var(--acc)] shrink-0" />
                       Today&apos;s Session
                     </span>
                     <span className="font-mono text-[11px] text-[#64748b] shrink-0">{todayLocal}</span>
@@ -1301,12 +1301,12 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                   <div className="mt-4 pt-4 border-t border-[rgba(255,255,255,0.07)] space-y-2">
                     <div className="flex items-center justify-between text-xs">
                       <span className="text-[#94a3b8] flex items-center gap-1.5 truncate">
-                        <Award className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                        <Award className="w-3.5 h-3.5 text-[var(--acc)] shrink-0" />
                         <span className="truncate">
                           Next: <strong className="text-white">{streakStats.nextMilestone.title}</strong>
                         </span>
                       </span>
-                      <span className="font-mono tabular-nums text-[11px] font-semibold text-emerald-400 shrink-0">
+                      <span className="font-mono tabular-nums text-[11px] font-semibold text-[var(--acc)] shrink-0">
                         {streakStats.nextMilestone.progressPercent}%
                       </span>
                     </div>
@@ -1318,14 +1318,14 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                           scaleX: Math.max(0.04, streakStats.nextMilestone.progressPercent / 100),
                         }}
                         transition={{ duration: 0.7, ease: EASE_OBSIDIAN }}
-                        className="h-full w-full origin-left bg-gradient-to-r from-emerald-500 to-emerald-300 rounded-full"
+                        className="h-full w-full origin-left bg-[var(--acc)] rounded-full"
                       />
                     </div>
 
                     <div className="flex items-center justify-between text-[11px] text-[#94a3b8]">
                       <span>
                         {streakStats.nextMilestone.daysNeeded === 0 ? (
-                          <span className="text-emerald-400 font-medium inline-flex items-center gap-1">
+                          <span className="text-[var(--acc)] font-medium inline-flex items-center gap-1">
                             <Check className="w-3 h-3" /> Milestone achieved
                           </span>
                         ) : (
@@ -1529,7 +1529,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                       <button
                         type="button"
                         onClick={() => onSelectTrade(item.trade)}
-                        className="w-full mt-1 py-1.5 sm:py-2 rounded-xl bg-white/[0.025] hover:bg-white/[0.05] border border-white/[0.05] hover:border-emerald-500/25 text-[#F8FAFC] text-[11px] sm:text-xs font-semibold transition-colors flex items-center justify-center gap-1 cursor-pointer"
+                        className="w-full mt-1 py-1.5 sm:py-2 rounded-xl bg-white/[0.025] hover:bg-white/[0.05] border border-white/[0.05] hover:border-[var(--acc-border)] text-[#F8FAFC] text-[11px] sm:text-xs font-semibold transition-colors flex items-center justify-center gap-1 cursor-pointer"
                       >
                         <span>Inspect</span>
                         <ChevronRight className="w-3.5 h-3.5" />

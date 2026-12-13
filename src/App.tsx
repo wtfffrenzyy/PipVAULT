@@ -47,7 +47,9 @@ import { SettingsView } from './components/views/SettingsView';
 import { BacktestView } from './components/views/BacktestView';
 import { AiCoachView } from './components/views/AiCoachView';
 import { GlobalBackgroundLayer } from './components/GlobalBackgroundLayer';
+import { SnowfallOverlay } from './components/SnowfallOverlay';
 import { PipSurgeonCompanion } from './components/PipSurgeonCompanion';
+import { useAppearance } from './context/AppearanceContext';
 
 import { repository, AccountPurgeState, LoginStatusBanner } from './services/repository';
 import { exportTradesToExcel } from './utils/excelExport';
@@ -128,6 +130,8 @@ function PipVaultWorkspace({
   onNavigateHome,
   skipWelcomeSplash = false,
 }: PipVaultWorkspaceProps) {
+  const { bgType, customVideoUrl, tuning } = useAppearance();
+  const isVideoBgActive = bgType === 'video' && Boolean(customVideoUrl);
   const [activeView, setActiveView] = useState<ActiveView>('overview');
   const [selectedTrade, setSelectedTrade] = useState<Trade | null>(null);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
@@ -1108,8 +1112,15 @@ function PipVaultWorkspace({
         className="!z-0"
       />
 
+      {/* Lightweight 60fps Snowfall Overlay (above background, behind interactive UI) */}
+      <SnowfallOverlay
+        mode={tuning.snowfall}
+        themeMode={theme}
+        isVideoBgActive={isVideoBgActive}
+      />
+
       <div
-        className={`h-[100dvh] min-h-[100dvh] w-full max-w-[100vw] overflow-hidden overflow-x-clip flex flex-col relative z-10 isolate selection:bg-emerald-500/25 selection:text-slate-900 dark:selection:text-white font-sans ${
+        className={`h-[100dvh] min-h-[100dvh] w-full max-w-[100vw] overflow-hidden overflow-x-clip flex flex-col relative selection:bg-[var(--acc-muted)] selection:text-slate-900 dark:selection:text-white font-sans ${
           theme === 'dark' ? 'bg-transparent text-[#f5f7fa] dark' : 'bg-transparent text-[#0f172a] light'
         }`}
       >
@@ -1127,12 +1138,16 @@ function PipVaultWorkspace({
         />
       )}
 
-      {/* Dashboard Shell (Crossfades smoothly into view as Welcome Screen dissolves) */}
+      {/* Dashboard Shell (Crossfades smoothly into view as Welcome Screen dissolves; zero Backdrop Root lock once visible) */}
       <div
-        className={`flex-1 flex flex-col min-h-0 transition-opacity duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-          isWelcomeHolding ? 'opacity-0 pointer-events-none' : 'opacity-100'
+        className={`flex-1 flex flex-col min-h-0 ${
+          showWelcomeSplash || isWelcomeHolding
+            ? `transition-opacity duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                isWelcomeHolding ? 'opacity-0 pointer-events-none' : 'opacity-100'
+              }`
+            : ''
         }`}
-        style={{ willChange: 'opacity' }}
+        style={showWelcomeSplash || isWelcomeHolding ? { willChange: 'opacity' } : undefined}
       >
       {/* Real-time Global Sync Toast Notification */}
       <AnimatePresence>
@@ -1227,7 +1242,6 @@ function PipVaultWorkspace({
               initial="initial"
               animate="animate"
               exit="exit"
-              style={{ willChange: 'transform, opacity' }}
               className="w-full min-w-0"
             >
               {activeView === 'overview' && (
@@ -1539,7 +1553,7 @@ function PipVaultWorkspace({
             'transform 340ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease-out',
           willChange: 'transform, opacity',
         }}
-        className="md:hidden fixed bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-3 right-3 h-14 liquid-bottom-dock rounded-2xl px-2 z-40 flex items-center justify-around"
+        className="md:hidden fixed bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-3 right-3 h-14 liquid-bottom-dock pv-glass-card rounded-2xl px-2 z-40 flex items-center justify-around"
       >
         {(
           [
@@ -1555,7 +1569,7 @@ function PipVaultWorkspace({
               type="button"
               onClick={() => handleNavigateView(tab.id)}
               className={`relative flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition-colors cursor-pointer ${
-                isActive ? 'text-white font-semibold' : 'text-[#94a3b8]'
+                isActive ? 'text-[var(--acc)] font-semibold' : 'text-[#94a3b8]'
               }`}
             >
               {isActive && (
@@ -1596,7 +1610,7 @@ function PipVaultWorkspace({
               type="button"
               onClick={() => handleNavigateView(tab.id)}
               className={`relative flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition-colors cursor-pointer ${
-                isActive ? 'text-white font-semibold' : 'text-[#94a3b8]'
+                isActive ? 'text-[var(--acc)] font-semibold' : 'text-[#94a3b8]'
               }`}
             >
               {isActive && (

@@ -39,7 +39,7 @@ export const SpotlightCard: React.FC<SpotlightCardProps> = React.memo(
         onPointerMove={handlePointerMove}
         whileHover={interactive ? { y: -2 } : undefined}
         transition={{ duration: 0.18, ease: EASE_SILK }}
-        className={`glass-card ${interactive ? 'glass-card-interactive' : ''} ${spotlight ? 'spotlight-card' : ''} ${className}`}
+        className={`pv-glass-card glass-card ${interactive ? 'glass-card-interactive' : ''} ${spotlight ? 'spotlight-card' : ''} ${className}`}
         {...rest}
       >
         {children}

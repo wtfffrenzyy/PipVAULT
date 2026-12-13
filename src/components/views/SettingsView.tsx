@@ -17,6 +17,9 @@ import {
   AlertTriangle,
   LogOut,
   LogIn,
+  Film,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { AppMetadata, Trade, Account, Setup, TradingPlan } from '../../types';
 import { repository } from '../../services/repository';
@@ -26,14 +29,22 @@ import {
   PIPVAULT_COMMUNITY_LINKS,
   CommunityPlatformIcon,
 } from '../../constants/communityLinks';
+import { useAppearance } from '../../context/AppearanceContext';
 import {
-  ACCENT_OPTIONS,
-  useAppearance,
-} from '../../context/AppearanceContext';
+  BG_GRADE_PRESETS,
+  BgGradePreset,
+  BgMotion,
+  BgPosition,
+  CardFinish,
+  SnowfallMode,
+  resolveEffectiveBgDim,
+  resolveEffectiveCardAlpha,
+} from '../../utils/appearanceTuning';
+import { SnowfallOverlay } from '../SnowfallOverlay';
 import { PipSurgeonMascot } from '../PipSurgeonMascot';
 
 type ExpandableSectionId = 'appearance' | 'sync' | 'export' | 'profile' | 'community';
-type BgSliderId = 'emerald' | 'blur' | 'dim';
+type TuningSliderId = 'bgBlur' | 'bgDim' | 'bgVignette' | 'cardAlpha' | 'cardBlur';
 type ThemePreference = 'dark' | 'light' | 'auto';
 
 export interface SettingsViewProps {
@@ -243,46 +254,61 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [isSigningOut, setIsSigningOut] = useState(false);
 
   const bgFileInputRef = useRef<HTMLInputElement | null>(null);
+  const bgVideoInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Smooth in-place CSS-variable slider refs (only rendered when Custom background is active)
-  const emeraldInputRef = useRef<HTMLInputElement | null>(null);
-  const blurInputRef = useRef<HTMLInputElement | null>(null);
-  const dimInputRef = useRef<HTMLInputElement | null>(null);
-  const emeraldOutRef = useRef<HTMLOutputElement | null>(null);
-  const blurOutRef = useRef<HTMLOutputElement | null>(null);
-  const dimOutRef = useRef<HTMLOutputElement | null>(null);
+  // 60fps CSS-variable slider refs (zero React re-render lag during drag)
+  const bgBlurInputRef = useRef<HTMLInputElement | null>(null);
+  const bgDimInputRef = useRef<HTMLInputElement | null>(null);
+  const bgVignetteInputRef = useRef<HTMLInputElement | null>(null);
+  const cardAlphaInputRef = useRef<HTMLInputElement | null>(null);
+  const cardBlurInputRef = useRef<HTMLInputElement | null>(null);
+  const bgBlurOutRef = useRef<HTMLOutputElement | null>(null);
+  const bgDimOutRef = useRef<HTMLOutputElement | null>(null);
+  const bgVignetteOutRef = useRef<HTMLOutputElement | null>(null);
+  const cardAlphaOutRef = useRef<HTMLOutputElement | null>(null);
+  const cardBlurOutRef = useRef<HTMLOutputElement | null>(null);
   const sliderRafRef = useRef<number | null>(null);
-  const pendingSliderRef = useRef<{ id: BgSliderId; value: number } | null>(null);
+  const pendingSliderRef = useRef<{ id: TuningSliderId; value: number } | null>(null);
 
   const {
     bgType,
-    accentColor,
-    activeAccent,
     customImageUrl,
-    blur,
-    overlayOpacity,
-    greenShade,
+    customVideoUrl,
+    customVideoPosterUrl,
+    tuning,
     isProcessingImage,
+    isProcessingVideo,
     uploadError,
     isCustomized,
+    isTuningCustomized,
     setBgType,
-    setAccentColor,
-    setBlur,
-    setOverlayOpacity,
-    setGreenShade,
+    setVideoSoundEnabled,
+    setVideoVolume,
+    updateTuning,
+    previewTuningCss,
+    resetTuningToDefault,
     uploadCustomBackground,
     clearCustomBackground,
+    uploadCustomVideo,
+    clearCustomVideo,
     resetAppearance,
     clearUploadError,
   } = useAppearance();
 
   const resolvedThemePref: ThemePreference = themePreference ?? theme;
-  const accentBtnFg = activeAccent.darkText ? '#06150e' : '#ffffff';
+  const accentBtnFg = 'var(--acc-fg, #05130e)';
   const isCloudSignedIn = Boolean(metadata.isLoggedIn && !metadata.isGuest);
   const currentTrades = trades || repository.getTrades();
 
   const isCustomBgActive = bgType === 'custom' && Boolean(customImageUrl);
-  const isDefaultBgActive = !isCustomBgActive;
+  const isVideoBgActive = bgType === 'video' && Boolean(customVideoUrl);
+  const isMediaBgActive = isCustomBgActive || isVideoBgActive;
+  const isDefaultBgActive = !isMediaBgActive;
+
+  const effectiveDimPct = Math.round(resolveEffectiveBgDim(tuning, theme) * 100);
+  const vignettePct = Math.round(tuning.bgVignette * 100);
+  const cardAlphaPct = Math.round(resolveEffectiveCardAlpha(tuning, theme) * 100);
+  const videoVolumePct = Math.round(tuning.videoVolume * 100);
 
   const showToast = useCallback((message: string) => {
     setToastMsg(message);
@@ -303,16 +329,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setProfileAvatarError(false);
   }, [metadata.uid, metadata.userName, metadata.userAvatar]);
 
-  // Apply live CSS variables directly onto :root on input for smooth in-place custom background tuning
-  const applySliderCssVar = useCallback((id: BgSliderId, value: number) => {
-    if (typeof document === 'undefined') return;
-    const root = document.documentElement.style;
-    if (id === 'emerald') {
-      root.setProperty('--emerald-shade', String(Math.max(0, Math.min(100, value)) / 100));
-    } else if (id === 'blur') {
-      root.setProperty('--bgblur', `${Math.max(0, Math.min(24, value))}px`);
-    } else if (id === 'dim') {
-      root.setProperty('--dim', String(Math.max(0, Math.min(85, value)) / 100));
+  const sliderPatchFromValue = useCallback((id: TuningSliderId, value: number) => {
+    switch (id) {
+      case 'bgBlur':
+        return { bgBlur: Math.max(0, Math.min(20, Math.round(value))) };
+      case 'bgDim':
+        return { bgDim: Math.max(18, Math.min(82, Math.round(value))) / 100 };
+      case 'bgVignette':
+        return { bgVignette: Math.max(0, Math.min(100, Math.round(value))) / 100 };
+      case 'cardAlpha':
+        return { cardAlpha: Math.max(22, Math.min(90, Math.round(value))) / 100 };
+      case 'cardBlur':
+        return { cardBlur: Math.max(0, Math.min(32, Math.round(value))) };
     }
   }, []);
 
@@ -324,28 +352,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     const pending = pendingSliderRef.current;
     if (!pending) return;
     pendingSliderRef.current = null;
-    applySliderCssVar(pending.id, pending.value);
-    if (pending.id === 'emerald') {
-      setGreenShade(pending.value);
-    } else if (pending.id === 'blur') {
-      setBlur(pending.value);
-    } else if (pending.id === 'dim') {
-      setOverlayOpacity(pending.value);
-    }
-  }, [applySliderCssVar, setGreenShade, setBlur, setOverlayOpacity]);
+    const patch = sliderPatchFromValue(pending.id, pending.value);
+    previewTuningCss(patch, theme);
+    updateTuning(patch);
+  }, [sliderPatchFromValue, previewTuningCss, updateTuning, theme]);
 
   const handleSliderInput = useCallback(
-    (id: BgSliderId, rawValue: string) => {
+    (id: TuningSliderId, rawValue: string) => {
       const value = Number(rawValue);
       if (Number.isNaN(value)) return;
       pendingSliderRef.current = { id, value };
 
-      if (id === 'emerald' && emeraldOutRef.current) {
-        emeraldOutRef.current.textContent = `${value}%`;
-      } else if (id === 'blur' && blurOutRef.current) {
-        blurOutRef.current.textContent = `${value}px`;
-      } else if (id === 'dim' && dimOutRef.current) {
-        dimOutRef.current.textContent = `${value}%`;
+      if (id === 'bgBlur' && bgBlurOutRef.current) {
+        bgBlurOutRef.current.textContent = `${Math.round(value)}px`;
+      } else if (id === 'bgDim' && bgDimOutRef.current) {
+        bgDimOutRef.current.textContent = `${Math.round(value)}%`;
+      } else if (id === 'bgVignette' && bgVignetteOutRef.current) {
+        bgVignetteOutRef.current.textContent = `${Math.round(value)}%`;
+      } else if (id === 'cardAlpha' && cardAlphaOutRef.current) {
+        cardAlphaOutRef.current.textContent = `${Math.round(value)}%`;
+      } else if (id === 'cardBlur' && cardBlurOutRef.current) {
+        cardBlurOutRef.current.textContent = `${Math.round(value)}px`;
       }
 
       if (sliderRafRef.current === null) {
@@ -353,24 +380,35 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           sliderRafRef.current = null;
           const latest = pendingSliderRef.current;
           if (latest) {
-            applySliderCssVar(latest.id, latest.value);
+            previewTuningCss(sliderPatchFromValue(latest.id, latest.value), theme);
           }
         });
       }
     },
-    [applySliderCssVar]
+    [previewTuningCss, sliderPatchFromValue, theme]
   );
 
-  // Sync DOM slider values & outputs when context values change or custom sliders mount
+  // Sync uncontrolled slider DOM inputs & outputs whenever tuning or theme updates
   useEffect(() => {
-    if (openSection !== 'appearance' || !isCustomBgActive) return;
-    if (emeraldInputRef.current) emeraldInputRef.current.value = String(greenShade);
-    if (emeraldOutRef.current) emeraldOutRef.current.textContent = `${greenShade}%`;
-    if (blurInputRef.current) blurInputRef.current.value = String(blur);
-    if (blurOutRef.current) blurOutRef.current.textContent = `${blur}px`;
-    if (dimInputRef.current) dimInputRef.current.value = String(overlayOpacity);
-    if (dimOutRef.current) dimOutRef.current.textContent = `${overlayOpacity}%`;
-  }, [openSection, isCustomBgActive, greenShade, blur, overlayOpacity]);
+    if (openSection !== 'appearance') return;
+    if (bgBlurInputRef.current) bgBlurInputRef.current.value = String(tuning.bgBlur);
+    if (bgBlurOutRef.current) bgBlurOutRef.current.textContent = `${tuning.bgBlur}px`;
+    if (bgDimInputRef.current) bgDimInputRef.current.value = String(effectiveDimPct);
+    if (bgDimOutRef.current) bgDimOutRef.current.textContent = `${effectiveDimPct}%`;
+    if (bgVignetteInputRef.current) bgVignetteInputRef.current.value = String(vignettePct);
+    if (bgVignetteOutRef.current) bgVignetteOutRef.current.textContent = `${vignettePct}%`;
+    if (cardAlphaInputRef.current) cardAlphaInputRef.current.value = String(cardAlphaPct);
+    if (cardAlphaOutRef.current) cardAlphaOutRef.current.textContent = `${cardAlphaPct}%`;
+    if (cardBlurInputRef.current) cardBlurInputRef.current.value = String(tuning.cardBlur);
+    if (cardBlurOutRef.current) cardBlurOutRef.current.textContent = `${tuning.cardBlur}px`;
+  }, [
+    openSection,
+    tuning.bgBlur,
+    effectiveDimPct,
+    vignettePct,
+    cardAlphaPct,
+    tuning.cardBlur,
+  ]);
 
   // Flush pending commit if collapsing Appearance
   useEffect(() => {
@@ -475,7 +513,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     e.target.value = '';
     if (!file) return;
     const ok = await uploadCustomBackground(file);
-    if (ok) showToast('Custom background applied');
+    if (ok) showToast('Custom photo applied');
+  };
+
+  const handleVideoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const ok = await uploadCustomVideo(file);
+    if (ok) showToast('Video background active');
   };
 
   const handleProfileSave = (e: React.FormEvent) => {
@@ -734,53 +780,76 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
               </div>
 
-              {/* Accent Color Dots */}
-              <div className="f">
-                <span>
-                  Accent
-                  <small>Profit, highlights, toggles</small>
-                </span>
-                <div className="dts" id="dts" role="radiogroup" aria-label="Accent color">
-                  {ACCENT_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={accentColor === opt.hex}
-                      aria-label={opt.name}
-                      className={`dot${accentColor === opt.hex ? ' on' : ''}`}
-                      style={{ background: opt.hex }}
-                      onClick={() => {
-                        setAccentColor(opt.hex);
-                        showToast(`${opt.name} accent`);
-                      }}
-                    />
-                  ))}
-                </div>
-              </div>
-
-              {/* Background Picker: ONLY Default & Custom */}
+              {/* Background Picker: Default, Photo & Local Video */}
               <div className="f">
                 <span>
                   Background
                   <small>
-                    {isCustomBgActive ? 'Custom photo stored locally' : 'Original PipVault canvas'}
+                    {isVideoBgActive
+                      ? 'Video background active'
+                      : isCustomBgActive
+                        ? 'Custom photo active'
+                        : 'Original PipVault canvas'}
                   </small>
                 </span>
-                {customImageUrl && (
-                  <button
-                    type="button"
-                    disabled={isProcessingImage}
-                    onClick={() => {
-                      void clearCustomBackground();
-                      showToast('Custom photo removed');
-                    }}
-                    className="text-[11.5px] font-medium cursor-pointer disabled:opacity-45"
-                    style={{ color: '#f87171', background: 'none', border: 0, padding: 0 }}
-                  >
-                    Remove photo
-                  </button>
-                )}
+                <div className="flex items-center gap-3">
+                  {isVideoBgActive && (
+                    <button
+                      type="button"
+                      disabled={isProcessingVideo}
+                      onClick={() => {
+                        void clearCustomVideo();
+                        showToast('Video removed');
+                      }}
+                      className="text-[11.5px] font-medium cursor-pointer disabled:opacity-45"
+                      style={{ color: '#f87171', background: 'none', border: 0, padding: 0 }}
+                    >
+                      Remove Video
+                    </button>
+                  )}
+                  {isCustomBgActive && (
+                    <button
+                      type="button"
+                      disabled={isProcessingImage}
+                      onClick={() => {
+                        void clearCustomBackground();
+                        showToast('Custom photo removed');
+                      }}
+                      className="text-[11.5px] font-medium cursor-pointer disabled:opacity-45"
+                      style={{ color: '#f87171', background: 'none', border: 0, padding: 0 }}
+                    >
+                      Remove Photo
+                    </button>
+                  )}
+                  {isDefaultBgActive && customVideoUrl && (
+                    <button
+                      type="button"
+                      disabled={isProcessingVideo}
+                      onClick={() => {
+                        void clearCustomVideo();
+                        showToast('Video removed');
+                      }}
+                      className="text-[11.5px] font-medium cursor-pointer disabled:opacity-45"
+                      style={{ color: '#f87171', background: 'none', border: 0, padding: 0 }}
+                    >
+                      Remove Video
+                    </button>
+                  )}
+                  {isDefaultBgActive && !customVideoUrl && customImageUrl && (
+                    <button
+                      type="button"
+                      disabled={isProcessingImage}
+                      onClick={() => {
+                        void clearCustomBackground();
+                        showToast('Custom photo removed');
+                      }}
+                      className="text-[11.5px] font-medium cursor-pointer disabled:opacity-45"
+                      style={{ color: '#f87171', background: 'none', border: 0, padding: 0 }}
+                    >
+                      Remove Photo
+                    </button>
+                  )}
+                </div>
               </div>
 
               <input
@@ -789,6 +858,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 id="file"
                 accept="image/png,image/jpeg,image/webp"
                 onChange={(e) => void handleBackgroundFileChange(e)}
+                hidden
+              />
+
+              <input
+                ref={bgVideoInputRef}
+                type="file"
+                id="videoFile"
+                accept="video/mp4,video/webm,video/quicktime"
+                onChange={(e) => void handleVideoFileChange(e)}
                 hidden
               />
 
@@ -814,7 +892,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </span>
                 </button>
 
-                {/* Option 2: Custom (Upload / Change / Select IndexedDB Photo) */}
+                {/* Option 2: Photo (Upload / Change / Select IndexedDB Image) */}
                 <button
                   type="button"
                   disabled={isProcessingImage}
@@ -822,7 +900,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   style={
                     customImageUrl
                       ? {
-                          backgroundImage: `linear-gradient(180deg, rgba(0,0,0,0.16), rgba(0,0,0,0.58)), url("${customImageUrl}")`,
+                          backgroundImage: `linear-gradient(180deg, rgba(0,0,0,0.16), rgba(0,0,0,0.62)), url("${customImageUrl}")`,
                           backgroundSize: 'cover',
                           backgroundPosition: 'center',
                           color: '#fff',
@@ -836,7 +914,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     clearUploadError();
                     if (customImageUrl && !isCustomBgActive) {
                       setBgType('custom');
-                      showToast('Custom background active');
+                      showToast('Custom photo active');
                     } else {
                       bgFileInputRef.current?.click();
                     }
@@ -848,14 +926,98 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       <span>Saving…</span>
                     </>
                   ) : customImageUrl ? (
-                    <span>{isCustomBgActive ? 'Change photo' : 'Custom'}</span>
+                    <span>{isCustomBgActive ? 'Change photo' : 'Photo'}</span>
                   ) : (
                     <>
                       <SvgIcon name="upload" />
-                      <span>Custom</span>
+                      <span>Photo</span>
                     </>
                   )}
                 </button>
+
+                {/* Option 3: Video Background (Upload / Change / Select IndexedDB Video) */}
+                <button
+                  type="button"
+                  disabled={isProcessingVideo}
+                  className={`up${isVideoBgActive ? ' on' : ''}`}
+                  style={
+                    customVideoUrl
+                      ? {
+                          color: '#fff',
+                          borderStyle: 'solid',
+                          justifyContent: 'flex-end',
+                          alignItems: 'flex-start',
+                          background: '#050a08',
+                        }
+                      : undefined
+                  }
+                  onClick={() => {
+                    clearUploadError();
+                    if (customVideoUrl && !isVideoBgActive) {
+                      setBgType('video');
+                      showToast('Video background active');
+                    } else {
+                      bgVideoInputRef.current?.click();
+                    }
+                  }}
+                >
+                  {customVideoUrl && !isProcessingVideo && (
+                    <>
+                      {customVideoPosterUrl ? (
+                        <img
+                          src={customVideoPosterUrl}
+                          alt=""
+                          aria-hidden="true"
+                          className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+                        />
+                      ) : (
+                        <div
+                          aria-hidden="true"
+                          className="absolute inset-0 pointer-events-none"
+                          style={{
+                            background:
+                              'radial-gradient(ellipse at 30% 25%, rgba(46, 230, 166, 0.22), #06100c 78%)',
+                          }}
+                        />
+                      )}
+                      <div
+                        aria-hidden="true"
+                        className="absolute inset-0 pointer-events-none"
+                        style={{
+                          background:
+                            'linear-gradient(180deg, rgba(0,0,0,0.14), rgba(0,0,0,0.64))',
+                        }}
+                      />
+                    </>
+                  )}
+                  {isProcessingVideo ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Saving…</span>
+                    </>
+                  ) : customVideoUrl ? (
+                    <span>{isVideoBgActive ? 'Change video' : 'Video'}</span>
+                  ) : (
+                    <>
+                      <Film className="w-3.5 h-3.5" />
+                      <span>Video</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 -mt-1">
+                <span className="text-[11px]" style={{ color: 'var(--muted)' }}>
+                  Best results: 720p/1080p MP4 under 15MB (35MB max) · Stored locally
+                </span>
+                {isVideoBgActive && (
+                  <span
+                    className="text-[10.5px] font-medium shrink-0"
+                    style={{ color: 'var(--acc-text, var(--acc))' }}
+                  >
+                    MP4 / WebM / MOV
+                  </span>
+                )}
               </div>
 
               {uploadError && (
@@ -871,117 +1033,568 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
               )}
 
-              {/* Background Sliders — ONLY rendered when Custom photo is active (ZERO sliders in Default mode) */}
-              {isCustomBgActive && (
-                <>
-                  <div className="rg">
-                    <span>Emerald Shade</span>
-                    <output ref={emeraldOutRef} htmlFor="rEmerald">
-                      {greenShade}%
-                    </output>
-                    <input
-                      ref={emeraldInputRef}
-                      type="range"
-                      id="rEmerald"
-                      min={0}
-                      max={100}
-                      step={1}
-                      defaultValue={greenShade}
-                      aria-label="Emerald Shade"
-                      onInput={(e) => handleSliderInput('emerald', e.currentTarget.value)}
-                      onChange={(e) => {
-                        handleSliderInput('emerald', e.currentTarget.value);
-                        commitPendingSlider();
-                      }}
-                      onPointerUp={commitPendingSlider}
-                      onTouchEnd={commitPendingSlider}
-                      onMouseUp={commitPendingSlider}
-                      onKeyUp={commitPendingSlider}
-                      onBlur={commitPendingSlider}
+              {/* Section Header + 1-Click Reset to PipVault Default */}
+              <div className="ap-sec-head">
+                <span className="ap-sec-title">Live Studio Preview</span>
+                <button
+                  type="button"
+                  className="ap-ghost-reset"
+                  disabled={!isTuningCustomized}
+                  onClick={() => {
+                    resetTuningToDefault();
+                    showToast('Reset to PipVault Default');
+                  }}
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>Reset to PipVault Default</span>
+                </button>
+              </div>
+
+              {/* Live Mini Dashboard Preview (~136px tall) */}
+              <div
+                className="ap-preview"
+                aria-label="Live appearance preview"
+                style={{
+                  background:
+                    theme === 'dark'
+                      ? 'radial-gradient(ellipse 80% 75% at 20% 10%, rgba(16, 185, 129, 0.28), transparent 65%), radial-gradient(ellipse 75% 70% at 88% 95%, rgba(13, 148, 136, 0.24), transparent 68%), #050a08'
+                      : 'radial-gradient(ellipse 80% 75% at 20% 10%, rgba(16, 185, 129, 0.14), transparent 68%), radial-gradient(ellipse 75% 70% at 88% 95%, rgba(14, 165, 233, 0.11), transparent 70%), #f1f6f9',
+                }}
+              >
+                {/* Live Wallpaper Layer inside Preview (Static Poster for Video — zero duplicate decoder) */}
+                {isMediaBgActive && (
+                  <>
+                    {isVideoBgActive ? (
+                      customVideoPosterUrl ? (
+                        <img
+                          src={customVideoPosterUrl}
+                          alt=""
+                          aria-hidden="true"
+                          className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+                          style={{
+                            filter: 'var(--pv-bg-video-filter, none)',
+                            objectPosition: 'var(--pv-bg-position, center center)',
+                          }}
+                        />
+                      ) : null
+                    ) : customImageUrl ? (
+                      <img
+                        src={customImageUrl}
+                        alt=""
+                        className={`absolute inset-0 w-full h-full object-cover pointer-events-none ${
+                          tuning.bgMotion === 'breathe' ? 'pv-bg-breathe-layer' : ''
+                        }`}
+                        style={{
+                          filter: 'var(--pv-bg-image-filter, blur(4px))',
+                          objectPosition: 'var(--pv-bg-position, center center)',
+                          transform:
+                            tuning.bgMotion === 'breathe'
+                              ? undefined
+                              : 'scale(var(--pv-bg-scale, 1.05))',
+                        }}
+                      />
+                    ) : null}
+                    <div
+                      className="absolute inset-0 pointer-events-none"
+                      style={
+                        theme === 'dark'
+                          ? {
+                              backgroundColor: 'rgba(4, 10, 8, var(--pv-bg-dim, 0.50))',
+                              backgroundImage: 'var(--pv-bg-grade, none)',
+                            }
+                          : {
+                              backgroundColor: 'rgba(246, 249, 252, var(--pv-bg-dim, 0.42))',
+                              backgroundImage: 'var(--pv-bg-grade, none)',
+                            }
+                      }
                     />
+                    <div
+                      className="absolute inset-0 pointer-events-none"
+                      style={{
+                        background:
+                          theme === 'dark'
+                            ? 'radial-gradient(ellipse 85% 80% at 50% 45%, transparent 42%, rgba(2, 7, 6, calc(var(--pv-bg-vignette, 0.65) * 0.72)) 100%)'
+                            : 'radial-gradient(ellipse 85% 80% at 50% 45%, transparent 48%, rgba(15, 23, 42, calc(var(--pv-bg-vignette, 0.65) * 0.22)) 100%)',
+                      }}
+                    />
+                  </>
+                )}
+
+                {/* Live Mini Snowfall Preview */}
+                {tuning.snowfall !== 'off' && (
+                  <SnowfallOverlay
+                    mode={tuning.snowfall}
+                    themeMode={theme}
+                    contained
+                    isVideoBgActive={isVideoBgActive}
+                  />
+                )}
+
+                {/* Floating Mini PipVault Glass Card */}
+                <div className="ap-preview-card pv-glass-card">
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className="w-1.5 h-1.5 rounded-full"
+                        style={{ backgroundColor: 'var(--acc, #2ee6a6)' }}
+                      />
+                      <span
+                        className="text-[10px] font-semibold uppercase tracking-[0.06em]"
+                        style={{
+                          color: theme === 'dark' ? 'rgba(241, 245, 243, 0.62)' : 'rgba(15, 23, 42, 0.56)',
+                        }}
+                      >
+                        Equity Vault
+                      </span>
+                    </div>
+                    <span
+                      className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-bold font-mono"
+                      style={{
+                        background:
+                          theme === 'dark'
+                            ? 'rgba(16, 185, 129, 0.16)'
+                            : 'rgba(5, 150, 105, 0.12)',
+                        color: theme === 'dark' ? '#34d399' : '#059669',
+                        border:
+                          theme === 'dark'
+                            ? '1px solid rgba(52, 211, 153, 0.24)'
+                            : '1px solid rgba(5, 150, 105, 0.22)',
+                      }}
+                    >
+                      +2.4R
+                    </span>
                   </div>
 
-                  <div className="rg">
-                    <span>Blur</span>
-                    <output ref={blurOutRef} htmlFor="rBlur">
-                      {blur}px
-                    </output>
-                    <input
-                      ref={blurInputRef}
-                      type="range"
-                      id="rBlur"
-                      min={0}
-                      max={24}
-                      step={1}
-                      defaultValue={blur}
-                      aria-label="Background blur"
-                      onInput={(e) => handleSliderInput('blur', e.currentTarget.value)}
-                      onChange={(e) => {
-                        handleSliderInput('blur', e.currentTarget.value);
-                        commitPendingSlider();
-                      }}
-                      onPointerUp={commitPendingSlider}
-                      onTouchEnd={commitPendingSlider}
-                      onMouseUp={commitPendingSlider}
-                      onKeyUp={commitPendingSlider}
-                      onBlur={commitPendingSlider}
-                    />
+                  <div className="flex items-end justify-between gap-3">
+                    <div>
+                      <div className="text-[17px] font-bold tracking-tight tabular-nums leading-none">
+                        $104,280.00
+                      </div>
+                      <div className="mt-1.5 flex items-center gap-1.5">
+                        <span
+                          className="h-1 w-10 rounded-full"
+                          style={{ backgroundColor: 'var(--acc, #2ee6a6)' }}
+                        />
+                        <span
+                          className="text-[9.5px] font-medium"
+                          style={{
+                            color:
+                              theme === 'dark'
+                                ? 'rgba(241, 245, 243, 0.52)'
+                                : 'rgba(15, 23, 42, 0.52)',
+                          }}
+                        >
+                          {tuning.cardFinish === 'liquid'
+                            ? 'Liquid Glass'
+                            : tuning.cardFinish === 'hairline'
+                              ? 'Hairline'
+                              : 'Obsidian Matte'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="ap-preview-spark shrink-0" aria-hidden="true">
+                      <svg viewBox="0 0 72 24" className="pv-bot" width="72" height="24">
+                        <defs>
+                          <linearGradient id="pvPreviewSparkFill" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor="var(--acc, #2ee6a6)" stopOpacity="0.32" />
+                            <stop offset="100%" stopColor="var(--acc, #2ee6a6)" stopOpacity="0" />
+                          </linearGradient>
+                        </defs>
+                        <path
+                          d="M2 19 L12 16 L21 18 L32 11 L43 13 L55 6 L70 3 L70 23 L2 23 Z"
+                          fill="url(#pvPreviewSparkFill)"
+                        />
+                        <path
+                          d="M2 19 L12 16 L21 18 L32 11 L43 13 L55 6 L70 3"
+                          fill="none"
+                          stroke="var(--acc, #2ee6a6)"
+                          strokeWidth="1.8"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* GROUP 1 — Backdrop Atmosphere */}
+              <div className="ap-group">
+                <div className="ap-group-label">
+                  <span>Backdrop Atmosphere</span>
+                  {!isMediaBgActive && (
+                    <span className="text-[10px] font-medium normal-case tracking-normal opacity-75">
+                      Applies to photo &amp; video
+                    </span>
+                  )}
+                </div>
+
+                <div className="rg">
+                  <span>Blur</span>
+                  <output ref={bgBlurOutRef} htmlFor="rBgBlur">
+                    {tuning.bgBlur}px
+                  </output>
+                  <input
+                    ref={bgBlurInputRef}
+                    type="range"
+                    id="rBgBlur"
+                    min={0}
+                    max={20}
+                    step={1}
+                    defaultValue={tuning.bgBlur}
+                    aria-label="Backdrop blur"
+                    onInput={(e) => handleSliderInput('bgBlur', e.currentTarget.value)}
+                    onChange={(e) => {
+                      handleSliderInput('bgBlur', e.currentTarget.value);
+                      commitPendingSlider();
+                    }}
+                    onPointerUp={commitPendingSlider}
+                    onTouchEnd={commitPendingSlider}
+                    onMouseUp={commitPendingSlider}
+                    onKeyUp={commitPendingSlider}
+                    onBlur={commitPendingSlider}
+                  />
+                </div>
+
+                <div className="rg">
+                  <span>Dim</span>
+                  <output ref={bgDimOutRef} htmlFor="rBgDim">
+                    {effectiveDimPct}%
+                  </output>
+                  <input
+                    ref={bgDimInputRef}
+                    type="range"
+                    id="rBgDim"
+                    min={18}
+                    max={82}
+                    step={1}
+                    defaultValue={effectiveDimPct}
+                    aria-label="Backdrop dim"
+                    onInput={(e) => handleSliderInput('bgDim', e.currentTarget.value)}
+                    onChange={(e) => {
+                      handleSliderInput('bgDim', e.currentTarget.value);
+                      commitPendingSlider();
+                    }}
+                    onPointerUp={commitPendingSlider}
+                    onTouchEnd={commitPendingSlider}
+                    onMouseUp={commitPendingSlider}
+                    onKeyUp={commitPendingSlider}
+                    onBlur={commitPendingSlider}
+                  />
+                </div>
+
+                <div className="rg">
+                  <span>Vignette</span>
+                  <output ref={bgVignetteOutRef} htmlFor="rBgVignette">
+                    {vignettePct}%
+                  </output>
+                  <input
+                    ref={bgVignetteInputRef}
+                    type="range"
+                    id="rBgVignette"
+                    min={0}
+                    max={100}
+                    step={1}
+                    defaultValue={vignettePct}
+                    aria-label="Backdrop vignette"
+                    onInput={(e) => handleSliderInput('bgVignette', e.currentTarget.value)}
+                    onChange={(e) => {
+                      handleSliderInput('bgVignette', e.currentTarget.value);
+                      commitPendingSlider();
+                    }}
+                    onPointerUp={commitPendingSlider}
+                    onTouchEnd={commitPendingSlider}
+                    onMouseUp={commitPendingSlider}
+                    onKeyUp={commitPendingSlider}
+                    onBlur={commitPendingSlider}
+                  />
+                </div>
+
+                {/* Color Grade Pill Row */}
+                <div className="flex flex-col gap-1.5 pt-0.5">
+                  <span className="text-[12px] font-medium">Color Grade</span>
+                  <div className="ap-pill-row" role="radiogroup" aria-label="Color Grade">
+                    {BG_GRADE_PRESETS.map((preset) => {
+                      const active = tuning.bgGrade === preset.id;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          className={`ap-pill${active ? ' on' : ''}`}
+                          onClick={() => {
+                            updateTuning({ bgGrade: preset.id as BgGradePreset });
+                            showToast(`${preset.label} grade`);
+                          }}
+                        >
+                          <span
+                            className="ap-pill-dot"
+                            style={{ background: preset.swatch }}
+                            aria-hidden="true"
+                          />
+                          <span>{preset.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Framing & Motion Compact Row */}
+                <div className="ap-compact-row pt-0.5">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[12px] font-medium" style={{ color: 'var(--muted)' }}>
+                      Focus
+                    </span>
+                    <div className="ap-mini-seg" role="radiogroup" aria-label="Image focus">
+                      {(
+                        [
+                          { id: 'top', label: 'Top' },
+                          { id: 'center', label: 'Center' },
+                          { id: 'bottom', label: 'Bottom' },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={tuning.bgPosition === opt.id}
+                          className={tuning.bgPosition === opt.id ? 'on' : ''}
+                          onClick={() => updateTuning({ bgPosition: opt.id as BgPosition })}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
 
-                  <div className="rg">
-                    <span>Dim</span>
-                    <output ref={dimOutRef} htmlFor="rDim">
-                      {overlayOpacity}%
-                    </output>
-                    <input
-                      ref={dimInputRef}
-                      type="range"
-                      id="rDim"
-                      min={0}
-                      max={85}
-                      step={1}
-                      defaultValue={overlayOpacity}
-                      aria-label="Background dim"
-                      onInput={(e) => handleSliderInput('dim', e.currentTarget.value)}
-                      onChange={(e) => {
-                        handleSliderInput('dim', e.currentTarget.value);
-                        commitPendingSlider();
-                      }}
-                      onPointerUp={commitPendingSlider}
-                      onTouchEnd={commitPendingSlider}
-                      onMouseUp={commitPendingSlider}
-                      onKeyUp={commitPendingSlider}
-                      onBlur={commitPendingSlider}
-                    />
+                  <div className="flex items-center gap-2">
+                    <span className="text-[12px] font-medium" style={{ color: 'var(--muted)' }}>
+                      Motion
+                    </span>
+                    <div className="ap-mini-seg" role="radiogroup" aria-label="Backdrop motion">
+                      {(
+                        [
+                          { id: 'still', label: 'Still' },
+                          { id: 'breathe', label: 'Slow Breathe' },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={tuning.bgMotion === opt.id}
+                          className={tuning.bgMotion === opt.id ? 'on' : ''}
+                          onClick={() => updateTuning({ bgMotion: opt.id as BgMotion })}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                </>
-              )}
+                </div>
 
-              {/* Reset Footer */}
+                {/* Snowfall Atmospheric Overlay */}
+                <div className="flex flex-col gap-1.5 pt-0.5">
+                  <span className="text-[12px] font-medium">Snowfall</span>
+                  <div className="ap-seg-full" role="radiogroup" aria-label="Snowfall overlay">
+                    {(
+                      [
+                        { id: 'off', label: 'Off' },
+                        { id: 'gentle', label: 'Gentle' },
+                        { id: 'heavy', label: 'Heavy' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={tuning.snowfall === opt.id}
+                        className={tuning.snowfall === opt.id ? 'on' : ''}
+                        onClick={() => {
+                          updateTuning({ snowfall: opt.id as SnowfallMode });
+                          showToast(`Snowfall: ${opt.label}`);
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Compact Video Audio Row (revealed only when Video Background is active) */}
+                {isVideoBgActive && (
+                  <div className="ap-audio-row">
+                    <div className="ap-audio-head">
+                      <div className="flex flex-col">
+                        <span className="text-[12px] font-medium">Video Audio</span>
+                        <span className="text-[10.5px]" style={{ color: 'var(--muted)' }}>
+                          Auto-ducks when PipSurgeon speaks
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={tuning.videoSoundEnabled}
+                        className={`ap-sound-pill${tuning.videoSoundEnabled ? ' on' : ''}`}
+                        onClick={() => {
+                          const next = !tuning.videoSoundEnabled;
+                          setVideoSoundEnabled(next);
+                          showToast(next ? 'Video sound on' : 'Video muted');
+                        }}
+                      >
+                        {tuning.videoSoundEnabled ? (
+                          <Volume2 className="w-3.5 h-3.5" />
+                        ) : (
+                          <VolumeX className="w-3.5 h-3.5" />
+                        )}
+                        <span>{tuning.videoSoundEnabled ? 'Sound On' : 'Muted'}</span>
+                      </button>
+                    </div>
+
+                    <div className="rg">
+                      <span>Volume</span>
+                      <output htmlFor="rVideoVol">{videoVolumePct}%</output>
+                      <input
+                        type="range"
+                        id="rVideoVol"
+                        min={0}
+                        max={100}
+                        step={1}
+                        value={videoVolumePct}
+                        aria-label="Background video volume"
+                        onChange={(e) => {
+                          const pct = Number(e.target.value);
+                          if (!Number.isNaN(pct)) {
+                            setVideoVolume(pct / 100);
+                            if (pct > 0 && !tuning.videoSoundEnabled) {
+                              setVideoSoundEnabled(true);
+                            }
+                          }
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* GROUP 2 — Glass Cards */}
+              <div className="ap-group">
+                <div className="ap-group-label">
+                  <span>Glass Cards</span>
+                </div>
+
+                <div className="rg">
+                  <span>Card Opacity</span>
+                  <output ref={cardAlphaOutRef} htmlFor="rCardAlpha">
+                    {cardAlphaPct}%
+                  </output>
+                  <input
+                    ref={cardAlphaInputRef}
+                    type="range"
+                    id="rCardAlpha"
+                    min={22}
+                    max={90}
+                    step={1}
+                    defaultValue={cardAlphaPct}
+                    aria-label="Card opacity"
+                    onInput={(e) => handleSliderInput('cardAlpha', e.currentTarget.value)}
+                    onChange={(e) => {
+                      handleSliderInput('cardAlpha', e.currentTarget.value);
+                      commitPendingSlider();
+                    }}
+                    onPointerUp={commitPendingSlider}
+                    onTouchEnd={commitPendingSlider}
+                    onMouseUp={commitPendingSlider}
+                    onKeyUp={commitPendingSlider}
+                    onBlur={commitPendingSlider}
+                  />
+                </div>
+
+                <div className="rg">
+                  <span>Glass Frost</span>
+                  <output ref={cardBlurOutRef} htmlFor="rCardBlur">
+                    {tuning.cardBlur}px
+                  </output>
+                  <input
+                    ref={cardBlurInputRef}
+                    type="range"
+                    id="rCardBlur"
+                    min={0}
+                    max={32}
+                    step={1}
+                    defaultValue={tuning.cardBlur}
+                    aria-label="Glass frost blur"
+                    onInput={(e) => handleSliderInput('cardBlur', e.currentTarget.value)}
+                    onChange={(e) => {
+                      handleSliderInput('cardBlur', e.currentTarget.value);
+                      commitPendingSlider();
+                    }}
+                    onPointerUp={commitPendingSlider}
+                    onTouchEnd={commitPendingSlider}
+                    onMouseUp={commitPendingSlider}
+                    onKeyUp={commitPendingSlider}
+                    onBlur={commitPendingSlider}
+                  />
+                </div>
+
+                {/* Card Surface Segmented Control */}
+                <div className="flex flex-col gap-1.5 pt-0.5">
+                  <span className="text-[12px] font-medium">Card Surface</span>
+                  <div className="ap-seg-full" role="radiogroup" aria-label="Card surface">
+                    {(
+                      [
+                        { id: 'liquid', label: 'Liquid Glass' },
+                        { id: 'hairline', label: 'Crisp Hairline' },
+                        { id: 'matte', label: 'Obsidian Matte' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={tuning.cardFinish === opt.id}
+                        className={tuning.cardFinish === opt.id ? 'on' : ''}
+                        onClick={() => {
+                          updateTuning({ cardFinish: opt.id as CardFinish });
+                          showToast(`${opt.label} surface`);
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Local Storage Footer */}
               <div
                 className="flex items-center justify-between gap-3 pt-2"
                 style={{ borderTop: '1px solid var(--line)' }}
               >
                 <span className="text-[11.5px]" style={{ color: 'var(--muted)' }}>
-                  Saved locally on this device
+                  Saved locally on this device · 0 cloud usage
                 </span>
-                <button
-                  type="button"
-                  disabled={!isCustomized || isProcessingImage}
-                  onClick={() => {
-                    void resetAppearance();
-                    showToast('Appearance reset');
-                  }}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11.5px] font-semibold cursor-pointer disabled:opacity-40"
-                  style={{
-                    background: 'var(--field)',
-                    border: '1px solid var(--line)',
-                    color: 'var(--text)',
-                  }}
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  <span>Reset</span>
-                </button>
+                {(customImageUrl || customVideoUrl) && (
+                  <button
+                    type="button"
+                    disabled={!isCustomized || isProcessingImage || isProcessingVideo}
+                    onClick={() => {
+                      void resetAppearance();
+                      showToast('Appearance reset');
+                    }}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11.5px] font-semibold cursor-pointer disabled:opacity-40"
+                    style={{
+                      background: 'var(--field)',
+                      border: '1px solid var(--line)',
+                      color: 'var(--text)',
+                    }}
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>Clear All</span>
+                  </button>
+                )}
               </div>
             </div>
 

@@ -120,11 +120,11 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
                     interactive
                     onClick={() => onSelectAccount(acc.id)}
                     className={`p-5 rounded-2xl cursor-pointer relative group min-w-0 ${
-                      isActive ? 'border-emerald-400/40' : ''
+                      isActive ? 'border-[var(--acc-border)]' : ''
                     }`}
                   >
                     {isActive && (
-                      <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-emerald-400 to-transparent" />
+                      <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-[var(--acc)] to-transparent" />
                     )}
 
                     <div className="relative z-10 flex items-center justify-between gap-2">
@@ -133,7 +133,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
                       </span>
                       <div className="flex items-center gap-2 shrink-0">
                         {isActive && (
-                          <span className="text-[11px] font-mono font-semibold text-emerald-400 inline-flex items-center gap-1">
+                          <span className="text-[11px] font-mono font-semibold text-[var(--acc)] inline-flex items-center gap-1">
                             <CheckCircle2 className="w-3.5 h-3.5" /> Active
                           </span>
                         )}
@@ -196,7 +196,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
                 className={`w-full rounded-xl px-3.5 py-2.5 text-[#F8FAFC] bg-white/[0.025] border focus:outline-none transition-colors ${
                   isDuplicateName || nameError
                     ? 'border-red-500/70 focus:border-red-400'
-                    : 'border-white/[0.05] focus:border-emerald-400/50'
+                    : 'border-white/[0.05] focus:border-[var(--acc)]'
                 }`}
               />
 
@@ -220,7 +220,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
               <select
                 value={type}
                 onChange={(e) => setType(e.target.value as AccountType)}
-                className="w-full bg-white/[0.025] border border-white/[0.05] focus:border-emerald-400/50 rounded-xl px-3.5 py-2.5 text-[#F8FAFC] focus:outline-none transition-colors"
+                className="w-full bg-white/[0.025] border border-white/[0.05] focus:border-[var(--acc)] rounded-xl px-3.5 py-2.5 text-[#F8FAFC] focus:outline-none transition-colors"
               >
                 <option value="Funded">Funded Live Account</option>
                 <option value="Evaluation">Evaluation Challenge</option>
@@ -237,7 +237,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
                 placeholder="e.g. 50000"
                 min="0"
                 step="any"
-                className="w-full bg-white/[0.025] border border-white/[0.05] focus:border-emerald-400/50 rounded-xl px-3.5 py-2.5 text-[#F8FAFC] font-mono tabular-nums focus:outline-none transition-colors"
+                className="w-full bg-white/[0.025] border border-white/[0.05] focus:border-[var(--acc)] rounded-xl px-3.5 py-2.5 text-[#F8FAFC] font-mono tabular-nums focus:outline-none transition-colors"
               />
             </div>
 

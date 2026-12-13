@@ -98,14 +98,13 @@ const VerticalRail: React.FC<VerticalRailProps> = ({
           : { opacity: 1, x: 0 }
       }
       transition={{ duration: 0.2, ease: EASE_OBSIDIAN }}
-      style={{ willChange: 'transform, opacity' }}
       className={`hidden lg:flex fixed ${
         isLeft ? 'left-4' : 'right-4'
       } top-[calc(50%+2rem)] -translate-y-1/2 z-30 flex-col items-center ${
         isZenMode ? 'pointer-events-none' : ''
       }`}
     >
-      <div className="command-rail w-[58px] rounded-2xl p-1.5 flex flex-col items-center gap-1.5">
+      <div className="command-rail pv-glass-card w-[58px] rounded-2xl p-1.5 flex flex-col items-center gap-1.5">
         {items.map((item) => {
           const Icon = item.icon;
           const isActive =
@@ -217,12 +216,11 @@ export const CommandRails: React.FC<CommandRailsProps> = ({
         initial={{ opacity: 0, x: -14 }}
         animate={isZenMode ? { opacity: 0, x: -80 } : { opacity: 1, x: 0 }}
         transition={{ duration: 0.2, ease: EASE_OBSIDIAN }}
-        style={{ willChange: 'transform, opacity' }}
         className={`hidden md:flex lg:hidden fixed left-3 top-[calc(50%+2rem)] -translate-y-1/2 z-30 flex-col items-center ${
           isZenMode ? 'pointer-events-none' : ''
         }`}
       >
-        <div className="command-rail w-[54px] max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-2xl p-1.5 flex flex-col items-center gap-1">
+        <div className="command-rail pv-glass-card w-[54px] max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-2xl p-1.5 flex flex-col items-center gap-1">
           {tabletRailItems.map((item, idx) => {
             const Icon = item.icon;
             const isActive =
@@ -339,8 +337,7 @@ export const CommandRails: React.FC<CommandRailsProps> = ({
               animate={{ x: 0 }}
               exit={{ x: '-100%' }}
               transition={{ duration: 0.22, ease: EASE_OBSIDIAN }}
-              style={{ willChange: 'transform' }}
-              className="fixed top-0 bottom-0 left-0 w-[280px] max-w-[85vw] glass-sidebar z-50 flex lg:hidden flex-col shadow-2xl pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
+              className="fixed top-0 bottom-0 left-0 w-[280px] max-w-[85vw] glass-sidebar pv-glass-card z-50 flex lg:hidden flex-col shadow-2xl pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
             >
               <div className="h-16 px-4 border-b border-white/[0.07] flex items-center justify-between shrink-0">
                 <button
