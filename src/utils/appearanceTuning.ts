@@ -318,7 +318,11 @@ export function saveAppearanceTuning(tuning: AppearanceTuning): void {
 export function detectDocumentThemeMode(): ThemeMode {
   if (typeof document === 'undefined') return 'dark';
   const root = document.documentElement;
-  if (root.classList.contains('light') || root.dataset.theme === 'light') {
+  if (
+    root.classList.contains('light') ||
+    root.dataset.theme === 'light' ||
+    root.getAttribute('data-theme-mode') === 'light'
+  ) {
     return 'light';
   }
   return 'dark';
@@ -387,6 +391,9 @@ export function applyAppearanceTuning(
   const root = document.documentElement;
   const isLight = themeMode === 'light';
 
+  // Always keep data-theme-mode synchronized on <html> for high-specificity CSS selectors
+  root.setAttribute('data-theme-mode', isLight ? 'light' : 'dark');
+
   // Always keep PipVault's signature Emerald accent tokens locked cleanly
   applyLockedEmeraldTokens(root, isLight);
 
@@ -411,25 +418,24 @@ export function applyAppearanceTuning(
   root.setAttribute('data-bg-type', resolvedMediaType);
 
   const effectiveDim = resolveEffectiveBgDim(tuning, themeMode);
-  const baseCardAlpha = resolveEffectiveCardAlpha(tuning, themeMode);
+  const baseAlpha = resolveEffectiveCardAlpha(tuning, themeMode);
   const effectiveAlpha =
     tuning.cardFinish === 'matte'
-      ? Math.min(0.94, baseCardAlpha + 0.14)
-      : baseCardAlpha;
+      ? Math.min(0.95, baseAlpha + 0.20)
+      : baseAlpha;
 
-  const effectiveLightAlpha = Math.max(0.45, effectiveAlpha);
   const elevatedDarkAlpha = Math.min(0.96, effectiveAlpha + 0.08);
-  const elevatedLightAlpha = Math.min(0.96, effectiveLightAlpha + 0.08);
+  const elevatedLightAlpha = Math.min(0.97, effectiveAlpha + 0.08);
 
   const cardBg = isLight
-    ? `rgba(255, 255, 255, ${effectiveLightAlpha.toFixed(3)})`
+    ? `rgba(255, 255, 255, ${effectiveAlpha.toFixed(3)})`
     : `rgba(9, 16, 13, ${effectiveAlpha.toFixed(3)})`;
   const cardBgElevated = isLight
     ? `rgba(255, 255, 255, ${elevatedLightAlpha.toFixed(3)})`
-    : `rgba(11, 20, 16, ${elevatedDarkAlpha.toFixed(3)})`;
+    : `rgba(12, 22, 18, ${elevatedDarkAlpha.toFixed(3)})`;
 
   const isVideoBg = resolvedMediaType === 'video';
-  const effectiveCardBlur = isVideoBg ? Math.min(tuning.cardBlur, 14) : tuning.cardBlur;
+  const effectiveBlur = isVideoBg ? Math.min(tuning.cardBlur, 14) : tuning.cardBlur;
 
   root.style.setProperty('--pv-bg-blur', `${tuning.bgBlur}px`);
   root.style.setProperty('--pv-bg-scale', tuning.bgBlur > 0 ? '1.05' : '1');
@@ -447,15 +453,12 @@ export function applyAppearanceTuning(
   root.style.setProperty('--pv-bg-position', resolveBgPositionCss(tuning.bgPosition));
   root.style.setProperty('--pv-bg-motion', tuning.bgMotion);
 
-  root.style.setProperty('--pv-card-alpha', baseCardAlpha.toFixed(3));
-  root.style.setProperty(
-    '--pv-card-effective-alpha',
-    (isLight ? effectiveLightAlpha : effectiveAlpha).toFixed(3)
-  );
-  root.style.setProperty('--pv-card-light-alpha', effectiveLightAlpha.toFixed(3));
+  root.style.setProperty('--pv-card-alpha', effectiveAlpha.toFixed(3));
+  root.style.setProperty('--pv-card-effective-alpha', effectiveAlpha.toFixed(3));
+  root.style.setProperty('--pv-card-light-alpha', effectiveAlpha.toFixed(3));
   root.style.setProperty('--pv-card-bg', cardBg);
   root.style.setProperty('--pv-card-bg-elevated', cardBgElevated);
-  root.style.setProperty('--pv-card-blur', `${effectiveCardBlur}px`);
+  root.style.setProperty('--pv-card-blur', `${effectiveBlur}px`);
 
   root.setAttribute('data-card-finish', tuning.cardFinish);
   root.setAttribute('data-bg-grade', tuning.bgGrade);

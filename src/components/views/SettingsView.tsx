@@ -640,7 +640,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       <div className="pv-s2-header">
         <button
           type="button"
-          className="ib glass"
+          className="ib glass pv-glass-card"
           aria-label="Back"
           onClick={onBack}
         >
@@ -653,7 +653,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       <div className="page">
         {/* LEFT COLUMN (Sticky on Desktop): Live Profile Hero + PipSurgeon Quick-Ask */}
         <div className="left">
-          <div className="hero glass">
+          <div className="hero glass pv-glass-card">
             <div className="av">
               {metadata.userAvatar && !heroAvatarError ? (
                 <img
@@ -704,7 +704,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           </div>
 
-          <div className="ask glass">
+          <div className="ask glass pv-glass-card">
             <form className="in" onSubmit={handleAskFormSubmit}>
               <PipSurgeonMascot size={24} />
               <input
@@ -739,7 +739,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <div className="right" id="right">
           {/* GROUP 1: PREFERENCES */}
           <h3>Preferences</h3>
-          <div className="list glass">
+          <div className="list glass pv-glass-card">
             {/* 1. Appearance (Expandable #exp drawer right below) */}
             <button
               type="button"
@@ -1151,7 +1151,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                               backgroundImage: 'var(--pv-bg-grade, none)',
                             }
                           : {
-                              backgroundColor: 'rgba(246, 249, 252, var(--pv-bg-dim, 0.42))',
+                              backgroundColor:
+                                'rgba(246, 249, 252, calc(var(--pv-bg-dim, 0.42) * 0.65))',
                               backgroundImage: 'var(--pv-bg-grade, none)',
                             }
                       }
@@ -2037,7 +2038,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           {/* GROUP 2: SUPPORT */}
           <h3>Support</h3>
-          <div className="list glass">
+          <div className="list glass pv-glass-card">
             {/* 6. Support (Telegram, Instagram, Discord links) */}
             <button
               type="button"

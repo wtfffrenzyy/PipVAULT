@@ -403,7 +403,7 @@ export const GlobalBackgroundLayer: React.FC<GlobalBackgroundLayerProps> = React
                   backgroundImage: 'var(--pv-bg-grade, none)',
                 }
               : {
-                  backgroundColor: 'rgba(246, 249, 252, var(--pv-bg-dim, 0.42))',
+                  backgroundColor: 'rgba(246, 249, 252, calc(var(--pv-bg-dim, 0.42) * 0.65))',
                   backgroundImage: 'var(--pv-bg-grade, none)',
                 }
           }

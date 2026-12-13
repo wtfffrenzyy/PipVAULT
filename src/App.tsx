@@ -472,6 +472,7 @@ function PipVaultWorkspace({
     document.documentElement.classList.toggle('dark', isDark);
     document.documentElement.classList.toggle('light', !isDark);
     document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
+    document.documentElement.setAttribute('data-theme-mode', isDark ? 'dark' : 'light');
     document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
   }, [theme, themePreference]);
 
@@ -1120,7 +1121,7 @@ function PipVaultWorkspace({
       />
 
       <div
-        className={`h-[100dvh] min-h-[100dvh] w-full max-w-[100vw] overflow-hidden overflow-x-clip flex flex-col relative selection:bg-[var(--acc-muted)] selection:text-slate-900 dark:selection:text-white font-sans ${
+        className={`pv-app-shell h-[100dvh] min-h-[100dvh] w-full max-w-[100vw] overflow-hidden overflow-x-clip flex flex-col relative selection:bg-[var(--acc-muted)] selection:text-slate-900 dark:selection:text-white font-sans ${
           theme === 'dark' ? 'bg-transparent text-[#f5f7fa] dark' : 'bg-transparent text-[#0f172a] light'
         }`}
       >

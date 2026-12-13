@@ -4460,3 +4460,86 @@ textarea:not(.ps-composer-input):not([class*="border-red"]):focus {
 .hover\:text-\[var\(--acc\)\]:hover {
   color: var(--acc-text, var(--acc, #2ee6a6));
 }
+
+/* =========================================================================
+   CUSTOM MODE TRANSPARENCY & HIGH-SPECIFICITY LIGHT MODE GLASS ENGINE
+   Strictly scoped to :root[data-bg-mode="custom"] — Default mode untouched.
+   Placed at end of stylesheet so cascade order wins over .pv-s2-root and
+   Tailwind light utilities (bg-white / border-slate-* / shadow-*).
+   ========================================================================= */
+
+/* 1. Ensure page & layout wrappers are transparent in Custom Mode (Dark & Light) */
+:root[data-bg-mode="custom"],
+:root[data-bg-mode="custom"] body,
+:root[data-bg-mode="custom"] #root,
+:root[data-bg-mode="custom"] .pv-app-shell,
+:root[data-bg-mode="custom"] main {
+  background: transparent !important;
+  background-color: transparent !important;
+}
+
+/* 2. Light Mode Custom Glass Frost + Card Opacity across all glass surfaces */
+:root[data-bg-mode="custom"][data-theme-mode="light"] .pv-glass-card,
+:root[data-bg-mode="custom"][data-theme-mode="light"] .glass-card,
+:root[data-bg-mode="custom"][data-theme-mode="light"] .ios-glass-card,
+:root[data-bg-mode="custom"][data-theme-mode="light"] .command-rail,
+:root[data-bg-mode="custom"][data-theme-mode="light"] .liquid-bottom-dock,
+:root[data-bg-mode="custom"][data-theme-mode="light"] .ps-composer-shell,
+:root[data-bg-mode="custom"][data-theme-mode="light"] .pv-glass-tile,
+:root[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .glass,
+:root[data-bg-mode="custom"][data-theme-mode="light"] .obsidian-topbar,
+:root[data-bg-mode="custom"][data-theme-mode="light"] .ap-preview-card {
+  background-color: var(--pv-card-bg) !important;
+  background-image: none !important;
+  backdrop-filter: blur(var(--pv-card-blur, 14px)) !important;
+  -webkit-backdrop-filter: blur(var(--pv-card-blur, 14px)) !important;
+}
+
+:root[data-bg-mode="custom"][data-theme-mode="light"] .glass-modal:not(.pv-top-deck),
+:root[data-bg-mode="custom"][data-theme-mode="light"] .glass-sidebar:not(.pv-top-deck),
+:root[data-bg-mode="custom"][data-theme-mode="light"] .command-tooltip:not(.pv-top-deck) {
+  background-color: var(--pv-card-bg-elevated, var(--pv-card-bg)) !important;
+  background-image: none !important;
+  backdrop-filter: blur(var(--pv-card-blur, 14px)) !important;
+  -webkit-backdrop-filter: blur(var(--pv-card-blur, 14px)) !important;
+}
+
+/* 3. Light Mode — 3 Unmistakably Distinct Card Surfaces (never touches .pv-top-deck) */
+:root[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="liquid"] .pv-glass-card:not(.pv-top-deck),
+:root[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="liquid"] .glass-card:not(.pv-top-deck),
+:root[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="liquid"] .ios-glass-card:not(.pv-top-deck),
+:root[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="liquid"] .pv-s2-root .glass:not(.pv-top-deck),
+:root[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="liquid"] .ap-preview-card {
+  border: 1px solid rgba(255, 255, 255, 0.78) !important;
+  box-shadow:
+    0 10px 30px rgba(15, 23, 42, 0.11),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.95) !important;
+}
+
+:root[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="hairline"] .pv-glass-card:not(.pv-top-deck),
+:root[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="hairline"] .glass-card:not(.pv-top-deck),
+:root[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="hairline"] .ios-glass-card:not(.pv-top-deck),
+:root[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="hairline"] .pv-s2-root .glass:not(.pv-top-deck),
+:root[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="hairline"] .ap-preview-card {
+  border: 1px solid rgba(15, 23, 42, 0.20) !important;
+  box-shadow: none !important;
+}
+
+:root[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="matte"] .pv-glass-card:not(.pv-top-deck),
+:root[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="matte"] .glass-card:not(.pv-top-deck),
+:root[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="matte"] .ios-glass-card:not(.pv-top-deck),
+:root[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="matte"] .pv-s2-root .glass:not(.pv-top-deck),
+:root[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="matte"] .ap-preview-card {
+  border: 1px solid rgba(15, 23, 42, 0.10) !important;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05) !important;
+}
+
+/* 4. Borderless Top Deck Lock in Custom Mode (Dark & Light) */
+:root[data-bg-mode="custom"] .pv-top-deck {
+  border: none !important;
+  border-top: none !important;
+  border-bottom: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+

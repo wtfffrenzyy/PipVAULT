@@ -271,7 +271,7 @@ export const AppearanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     const observer = new MutationObserver(syncTheme);
     observer.observe(root, {
       attributes: true,
-      attributeFilter: ['class', 'data-theme'],
+      attributeFilter: ['class', 'data-theme', 'data-theme-mode'],
     });
     return () => observer.disconnect();
   }, []);
