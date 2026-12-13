@@ -30,9 +30,11 @@ import {
   auth,
   isFirebaseConfigured,
   isFirestoreOfflineError,
+  isBrowserOffline,
+  ensureFirestoreNetworkOnline,
   onAuthStateChanged,
   saveUserProfileToFirestore,
-  loadUserProfileFromFirestore,
+  loadUserProfileWithStatus,
   saveUserWorkspaceToFirestore,
   loadUserWorkspaceWithStatus,
   saveScreenshotsBatchToFirestore,
@@ -447,7 +449,38 @@ export class LocalRepository {
   constructor() {
     this.restoreLoginBannerFromSession();
     this.hydrateCachedSessionOnStartup();
+    this.setupNetworkListeners();
     this.setupAuthListener();
+  }
+
+  private setupNetworkListeners() {
+    if (typeof window === 'undefined') return;
+    window.addEventListener('offline', () => {
+      if (this.currentUid && !this.metadata.isGuest && this.syncState !== 'offline') {
+        this.syncState = 'offline';
+        this.notify();
+      }
+    });
+    window.addEventListener('online', () => {
+      if (!this.currentUid || this.metadata.isGuest || !isFirebaseConfigured) return;
+      void (async () => {
+        await ensureFirestoreNetworkOnline();
+        if (this.hasPendingUnsyncedChanges) {
+          try {
+            this.syncState = 'syncing';
+            this.notify();
+            await this.flushWorkspaceToFirestoreImmediate({ force: true });
+            this.saveToLocalOnly({ markSyncedNow: true });
+            this.notify();
+          } catch (err) {
+            this.syncState = isFirestoreOfflineError(err) ? 'offline' : 'error';
+            this.notify();
+          }
+        } else if (this.syncState === 'offline' && !this.isInitializingUser) {
+          await this.loadUserDataForUser(this.currentUid!, auth.currentUser, { forceRemote: true });
+        }
+      })();
+    });
   }
 
   private restoreLoginBannerFromSession() {
@@ -1504,11 +1537,14 @@ export class LocalRepository {
       this.syncState = 'syncing';
 
       // 2. Cache missing, older than 10 min, or explicit login -> Check account deletion lifecycle ONCE
-      let existingCloudProfile: Awaited<ReturnType<typeof loadUserProfileFromFirestore>> = null;
-      if (isFirebaseConfigured) {
+      let existingCloudProfile: Awaited<ReturnType<typeof loadUserProfileWithStatus>>['profile'] = null;
+      let profileReadOffline = isBrowserOffline();
+      if (isFirebaseConfigured && !profileReadOffline) {
         try {
-          existingCloudProfile = await loadUserProfileFromFirestore(uid);
-          if (existingCloudProfile?.accountStatus === 'pending_deletion') {
+          const profileRes = await loadUserProfileWithStatus(uid);
+          existingCloudProfile = profileRes.profile;
+          profileReadOffline = profileRes.offline;
+          if (!profileReadOffline && existingCloudProfile?.accountStatus === 'pending_deletion') {
             const deleteAtMs = extractMillisFromTimestamp(existingCloudProfile.permanentDeleteAt);
             if (deleteAtMs !== null && Date.now() >= deleteAtMs) {
               // Grace period expired -> Hard Purge & Auth Wipe
@@ -1521,6 +1557,9 @@ export class LocalRepository {
               'Welcome back — your scheduled account deletion has been canceled.';
           }
         } catch (profileErr) {
+          if (isFirestoreOfflineError(profileErr)) {
+            profileReadOffline = true;
+          }
           console.warn('[Firestore] Profile lifecycle check notice:', profileErr);
         }
       }
@@ -1593,29 +1632,11 @@ export class LocalRepository {
       this.notify();
 
       // 3. One-time workspace fetch from Cloud Firestore (NO onSnapshot listener)
-      let cloudHydrationOffline = false;
+      let cloudHydrationOffline = profileReadOffline;
       let cloudDocExists = false;
       let initializedBrandNewUser = false;
 
-      if (isFirebaseConfigured) {
-        // Only write profile doc on explicit sign-in or when profile fields actually changed/missing
-        const profileChanged =
-          !existingCloudProfile ||
-          Boolean(options?.forceRemote) ||
-          !existingCloudProfile.initialized ||
-          (existingCloudProfile.email || '') !== email ||
-          (existingCloudProfile.displayName || '') !== displayName ||
-          (existingCloudProfile.photoURL || '') !== (photoURL || '');
-
-        if (profileChanged) {
-          saveUserProfileToFirestore(uid, {
-            email,
-            displayName,
-            photoURL: photoURL || null,
-            ...(permanentlyInitialized ? { initialized: true } : {}),
-          }).catch((e) => console.warn('[Firestore] Profile save deferred:', e));
-        }
-
+      if (isFirebaseConfigured && !cloudHydrationOffline) {
         try {
           const { data: cloudData, offline } = await loadUserWorkspaceWithStatus(uid);
           cloudHydrationOffline = offline;
@@ -1624,11 +1645,6 @@ export class LocalRepository {
             const hadUnpurgedDemoCheck = !isDemoPurgedFlagSet(uid);
             // Authoritatively replace local cache with Firestore data (filtered through tombstones)
             this.applyAuthoritativeCloudWorkspace(cloudData, uid);
-            if (!existingCloudProfile?.initialized) {
-              saveUserProfileToFirestore(uid, { initialized: true }).catch(() => {
-                // non-blocking profile flag stamp
-              });
-            }
             // Automatic startup cleanup sweep: purges surviving tombstoned docs, deduplicates
             // ghost copies, and strips accidentally re-seeded demo records once (`pv_demo_purged_v1_${uid}`)
             await this.runStartupCleanupSweep(uid, {
@@ -1646,6 +1662,26 @@ export class LocalRepository {
             cloudHydrationOffline = true;
           }
           console.warn('[Firestore] Cloud hydration deferred:', e);
+        }
+
+        // Only write profile doc once we confirmed Firestore is reachable and fields actually changed/missing
+        if (!cloudHydrationOffline) {
+          const profileChanged =
+            !existingCloudProfile ||
+            Boolean(options?.forceRemote) ||
+            !existingCloudProfile.initialized ||
+            (existingCloudProfile.email || '') !== email ||
+            (existingCloudProfile.displayName || '') !== displayName ||
+            (existingCloudProfile.photoURL || '') !== (photoURL || '');
+
+          if (profileChanged) {
+            saveUserProfileToFirestore(uid, {
+              email,
+              displayName,
+              photoURL: photoURL || null,
+              ...(permanentlyInitialized || cloudDocExists ? { initialized: true } : {}),
+            }).catch((e) => console.warn('[Firestore] Profile save deferred:', e));
+          }
         }
       }
 
@@ -2336,6 +2372,7 @@ export class LocalRepository {
     this.notify();
 
     try {
+      await ensureFirestoreNetworkOnline();
       const { data: cloudData, offline } = await loadUserWorkspaceWithStatus(this.currentUid);
       if (offline) {
         this.syncState = 'offline';
@@ -2427,6 +2464,7 @@ export class LocalRepository {
       this.hasPendingUnsyncedChanges = false;
 
       // 2. Immediate authoritative read from Cloud Firestore
+      await ensureFirestoreNetworkOnline();
       const { data: cloudData, offline } = await loadUserWorkspaceWithStatus(uid);
       if (offline) {
         this.syncState = 'offline';

@@ -7,15 +7,20 @@ import {
   PipSurgeonExpression,
 } from './PipSurgeonMascot';
 import {
-  buildSmartAmbientRoasts,
+  collectEligibleRoastCandidates,
+  drawNextAskVoiceId,
+  drawNextColdOpenId,
+  drawNextNoComebackVoiceId,
   getNewTradeReactionLine,
-  getTabSpecificRoasts,
+  isVoiceRecentlySpoken,
+  pickNextUnheardSpeech,
   REACTIVE_ACCOUNT_SWITCH_LINES,
   REACTIVE_IDLE_STARING_LINES,
   REACTIVE_PRIVACY_ON_LINES,
   REACTIVE_SCREENSHOTS_LINES,
   REACTIVE_TAB_RETURN_LINES,
   REACTIVE_TIMEFRAME_LINES,
+  recordSpokenVoice,
   RoboRoastLine,
 } from '../utils/savageRoasts';
 import {
@@ -30,12 +35,25 @@ import {
 } from '../utils/roboVoice';
 
 let hasPlayedOverviewIntro = false;
-const MAX_AMBIENT_PER_STAY = 5;
-const MAX_PEEPS_PER_TAB_VISIT = 2;
-const IDLE_STARING_MS = 24000;
+let pendingOverviewColdOpenId: RoboVoiceId | null = null;
+let lastRoboAppearanceAt = Date.now();
+const MAX_AMBIENT_PER_STAY = 2;
+const MAX_PEEPS_PER_TAB_VISIT = 1;
+const OVERVIEW_AMBIENT_MIN_MS = 70000;
+const OVERVIEW_AMBIENT_MAX_MS = 120000;
+const OVERVIEW_AMBIENT_RETRY_MIN_MS = 45000;
+const OVERVIEW_AMBIENT_RETRY_MAX_MS = 75000;
+const OVERVIEW_AMBIENT_CHANCE = 0.65;
+const NON_OVERVIEW_COOLDOWN_MS = 65000;
+const NON_OVERVIEW_PEEP_CHANCE = 0.35;
+const NON_OVERVIEW_PEEP_MIN_MS = 7000;
+const NON_OVERVIEW_PEEP_MAX_MS = 14000;
+const HIGH_PRIORITY_MIND_READ_COOLDOWN_MS = 20000;
+const SUBTLE_MIND_READ_COOLDOWN_MS = 45000;
+const SUBTLE_MIND_READ_CHANCE = 0.55;
+const TAB_RETURN_AWAY_MS = 30000;
+const IDLE_STARING_MS = 50000;
 const ASK_TIMEOUT_SEC = 9.5;
-const REACTIVE_COOLDOWN_MS = 10000;
-const FAST_REACTIVE_COOLDOWN_MS = 4000;
 const sessionTradeCountsByAccount = new Map<string, number>();
 
 type OverviewStuntId =
@@ -100,16 +118,6 @@ const prefersReducedMotion = (): boolean => {
 
 const pickOne = <T,>(items: readonly T[]): T =>
   items[Math.floor(Math.random() * items.length)];
-
-const pickNonRepeating = (
-  lines: readonly RoboRoastLine[],
-  lastLine: string | null
-): RoboRoastLine | null => {
-  if (lines.length === 0) return null;
-  const eligible = lines.filter((item) => item.text !== lastLine);
-  const pool = eligible.length > 0 ? eligible : lines;
-  return pool[Math.floor(Math.random() * pool.length)];
-};
 
 const shuffleOverviewBag = (lastStunt: OverviewStuntId | null): OverviewStuntId[] => {
   const bag: OverviewStuntId[] = [...ALL_OVERVIEW_STUNTS];
@@ -286,40 +294,47 @@ const pickExpressionForRoast = (
     id.includes('no_sl') ||
     id.includes('low_wr') ||
     id.includes('mistake') ||
-    id.includes('red') ||
-    id.includes('blown') ||
-    id.includes('revenge') ||
     id.includes('overtrad') ||
-    id === 'tab_calendar' ||
-    /\b(stop ?loss|drawdown|losing streak|win ?rate|mistake|blown|margin call|bleeding|red day|liquidat|haystack)\b/.test(
+    id.includes('worst_pair') ||
+    id.includes('gold_loss') ||
+    id === 'm_tab_calendar' ||
+    id === 'm_late_night' ||
+    id === 'm_idle' ||
+    /\b(stop ?loss|drawdown|red streak|win ?rate|mistake|bleeding|crime scene|horror movie|revenge|exorcism)\b/.test(
       lower
     )
   ) {
     return mode === 'edge_spy' ? 'judging' : pickOne(['deadpan', 'judging']);
   }
 
-  // Privacy mode, account switch, timeframe, screenshots, back from charts, tab_settings -> side_eye or smug
+  // Privacy mode, account switch, timeframe, screenshots, back from charts, tab lines -> side_eye or smug
   if (
-    id === 'privacy_on' ||
-    id === 'switch_account' ||
-    id === 'switch_timeframe' ||
-    id === 'screenshots_tab' ||
-    id === 'back_from_charts' ||
-    id === 'tab_settings' ||
-    id === 'tab_trades' ||
-    id === 'tab_analytics'
+    id.startsWith('m_privacy') ||
+    id === 'm_switch_account' ||
+    id === 'm_timeframe' ||
+    id === 'm_screenshots' ||
+    id === 'm_back_charts' ||
+    id === 'm_tab_settings' ||
+    id === 'm_tab_trades' ||
+    id === 'm_tab_analytics' ||
+    id === 'm_weekend'
   ) {
     return pickOne(['side_eye', 'smug', 'judging']);
   }
 
-  // General savage roasts, McDonald's, FVG, prop firm, win streaks, fresh wins -> laughing or smug
+  // Cold-opens -> cold smug or deadpan
+  if (id.startsWith('open_')) {
+    return pickOne(['smug', 'deadpan']);
+  }
+
+  // General savage ego-destroyers & win reactions -> laughing, smug, or deadpan
   if (
     id.includes('win_streak') ||
     id.includes('fresh_win') ||
-    id.includes('general_roast') ||
-    /\b(mcdonald|fvg|prop firm|9-to-5|9 to 5|funded|lambo|green|win streak|heater)\b/.test(lower)
+    id.startsWith('savage_') ||
+    /\b(prop firm|burgers|pigeon|ict|fair value|delusional|belfort|liquidity donor)\b/.test(lower)
   ) {
-    return pickOne(['laughing', 'smug']);
+    return pickOne(['smug', 'laughing', 'deadpan']);
   }
 
   if (mode === 'nav_bar_peek' || mode === 'bottom_edge') return pickOne(['laughing', 'smug']);
@@ -327,7 +342,7 @@ const pickExpressionForRoast = (
   if (mode === 'right_edge') return pickOne(['smug', 'side_eye']);
   if (mode === 'top_corner') return pickOne(['laughing', 'smug']);
   if (mode === 'snooze_wake') return pickOne(['deadpan', 'judging']);
-  if (mode === 'zoom_judge') return pickOne(['judging', 'deadpan', 'laughing']);
+  if (mode === 'zoom_judge') return pickOne(['judging', 'deadpan', 'smug']);
   if (mode === 'chill_glide') return pickOne(['smug', 'laughing']);
   if (mode === 'slow_jetpack_lift') return pickOne(['smug', 'deadpan']);
   return 'smug';
@@ -414,6 +429,8 @@ export const PipSurgeonCompanion: React.FC<PipSurgeonCompanionProps> = ({
   // Synced roast & ask-timeout refs
   const askShownAtRef = useRef<number | null>(null);
   const pendingRoastRef = useRef<RoboRoastLine | null>(null);
+  const pendingAskIdRef = useRef<RoboVoiceId>('ask_1');
+  const pendingNoIdRef = useRef<RoboVoiceId>('no_1');
   const pendingUsesAskFlowRef = useRef<boolean>(false);
   const postWakeExpressionRef = useRef<PipSurgeonExpression>('deadpan');
 
@@ -426,8 +443,6 @@ export const PipSurgeonCompanion: React.FC<PipSurgeonCompanionProps> = ({
   const hasPlayedFirstPostIntroStuntRef = useRef<boolean>(false);
   const lastOverviewStuntRef = useRef<OverviewStuntId | null>(null);
   const lastPeepEdgeRef = useRef<PeepEdgeId | null>(null);
-  const lastLineRef = useRef<string | null>(null);
-  const lastSpokeAtRef = useRef<number>(0);
   const ambientCountRef = useRef<number>(0);
   const tabPeepCountRef = useRef<number>(0);
   const hiddenAtRef = useRef<number | null>(null);
@@ -442,8 +457,8 @@ export const PipSurgeonCompanion: React.FC<PipSurgeonCompanionProps> = ({
   const tabPeepTimerRef = useRef<number | null>(null);
   const tabReturnTimerRef = useRef<number | null>(null);
 
-  const scheduleNextAmbientRef = useRef<() => void>(() => {});
-  const scheduleNextTabPeepRef = useRef<(isFirstForVisit: boolean) => void>(() => {});
+  const scheduleNextAmbientRef = useRef<(useRetryRange?: boolean) => void>(() => {});
+  const maybeScheduleNonOverviewPeepRef = useRef<() => void>(() => {});
   const resetIdleTimerRef = useRef<() => void>(() => {});
 
   const updateTailSide = useCallback((next: BubbleTailSide) => {
@@ -574,6 +589,13 @@ export const PipSurgeonCompanion: React.FC<PipSurgeonCompanionProps> = ({
     }
   }, []);
 
+  const clearTabReturnTimer = useCallback(() => {
+    if (tabReturnTimerRef.current !== null) {
+      window.clearTimeout(tabReturnTimerRef.current);
+      tabReturnTimerRef.current = null;
+    }
+  }, []);
+
   const clearVeilActivateRaf = useCallback(() => {
     if (veilActivateRafRef.current !== null) {
       window.cancelAnimationFrame(veilActivateRafRef.current);
@@ -595,50 +617,61 @@ export const PipSurgeonCompanion: React.FC<PipSurgeonCompanionProps> = ({
     }, 560);
   }, []);
 
-  const drawOverviewStuntFromBag = useCallback((voiceId: RoboVoiceId): OverviewStuntId => {
-    const isFirstPostIntro = !hasPlayedFirstPostIntroStuntRef.current;
+  const drawOverviewStuntFromBag = useCallback(
+    (voiceId: RoboVoiceId, forcedStunt?: OverviewStuntId): OverviewStuntId => {
+      const isFirstPostIntro = !hasPlayedFirstPostIntroStuntRef.current;
 
-    if (overviewBagRef.current.length === 0) {
-      overviewBagRef.current = shuffleOverviewBag(lastOverviewStuntRef.current);
-    }
-
-    if (
-      (voiceId === 'idle_staring' || voiceId === 'late_night') &&
-      lastOverviewStuntRef.current !== 'snooze_wake'
-    ) {
-      const idx = overviewBagRef.current.indexOf('snooze_wake');
-      if (idx !== -1) overviewBagRef.current.splice(idx, 1);
-      hasPlayedFirstPostIntroStuntRef.current = true;
-      lastOverviewStuntRef.current = 'snooze_wake';
-      return 'snooze_wake';
-    }
-
-    if (isFirstPostIntro) {
-      const nonJetpackIdx = overviewBagRef.current.findIndex(
-        (s) => s !== 'slow_jetpack_lift' && s !== lastOverviewStuntRef.current
-      );
-      if (nonJetpackIdx !== -1) {
-        const [picked] = overviewBagRef.current.splice(nonJetpackIdx, 1);
-        hasPlayedFirstPostIntroStuntRef.current = true;
-        lastOverviewStuntRef.current = picked;
-        return picked;
-      }
-    }
-
-    let picked = overviewBagRef.current.pop() as OverviewStuntId;
-    if (picked === lastOverviewStuntRef.current) {
       if (overviewBagRef.current.length === 0) {
         overviewBagRef.current = shuffleOverviewBag(lastOverviewStuntRef.current);
       }
-      const alt = overviewBagRef.current.pop() as OverviewStuntId;
-      overviewBagRef.current.unshift(picked);
-      picked = alt;
-    }
 
-    hasPlayedFirstPostIntroStuntRef.current = true;
-    lastOverviewStuntRef.current = picked;
-    return picked;
-  }, []);
+      if (forcedStunt) {
+        const idx = overviewBagRef.current.indexOf(forcedStunt);
+        if (idx !== -1) overviewBagRef.current.splice(idx, 1);
+        hasPlayedFirstPostIntroStuntRef.current = true;
+        lastOverviewStuntRef.current = forcedStunt;
+        return forcedStunt;
+      }
+
+      if (
+        (voiceId === 'm_idle' || voiceId === 'm_late_night') &&
+        lastOverviewStuntRef.current !== 'snooze_wake'
+      ) {
+        const idx = overviewBagRef.current.indexOf('snooze_wake');
+        if (idx !== -1) overviewBagRef.current.splice(idx, 1);
+        hasPlayedFirstPostIntroStuntRef.current = true;
+        lastOverviewStuntRef.current = 'snooze_wake';
+        return 'snooze_wake';
+      }
+
+      if (isFirstPostIntro) {
+        const nonJetpackIdx = overviewBagRef.current.findIndex(
+          (s) => s !== 'slow_jetpack_lift' && s !== lastOverviewStuntRef.current
+        );
+        if (nonJetpackIdx !== -1) {
+          const [picked] = overviewBagRef.current.splice(nonJetpackIdx, 1);
+          hasPlayedFirstPostIntroStuntRef.current = true;
+          lastOverviewStuntRef.current = picked;
+          return picked;
+        }
+      }
+
+      let picked = overviewBagRef.current.pop() as OverviewStuntId;
+      if (picked === lastOverviewStuntRef.current) {
+        if (overviewBagRef.current.length === 0) {
+          overviewBagRef.current = shuffleOverviewBag(lastOverviewStuntRef.current);
+        }
+        const alt = overviewBagRef.current.pop() as OverviewStuntId;
+        overviewBagRef.current.unshift(picked);
+        picked = alt;
+      }
+
+      hasPlayedFirstPostIntroStuntRef.current = true;
+      lastOverviewStuntRef.current = picked;
+      return picked;
+    },
+    []
+  );
 
   const pickNextPeepEdge = useCallback((): PeepEdgeId => {
     const eligible = ALL_PEEP_EDGES.filter((e) => e !== lastPeepEdgeRef.current);
@@ -689,8 +722,8 @@ export const PipSurgeonCompanion: React.FC<PipSurgeonCompanionProps> = ({
       clearControlTimers();
       clearVeilActivateRaf();
 
-      const wasEdgePeep = isPeepEdgeMode(activeModeRef.current);
       const isOverviewNow = latestDataRef.current.activeView === 'overview';
+      lastRoboAppearanceAt = Date.now();
 
       phaseRef.current = 'idle';
       activeModeRef.current = null;
@@ -718,14 +751,12 @@ export const PipSurgeonCompanion: React.FC<PipSurgeonCompanionProps> = ({
       if (isOverviewNow) {
         setIsOffscreenHidden(false);
         writeRestTransforms();
-        scheduleNextAmbientRef.current();
+        scheduleNextAmbientRef.current(false);
         resetIdleTimerRef.current();
       } else {
+        // Strict cap: max 1 peep per non-Overview tab visit (no second ambient peep timer)
         setIsOffscreenHidden(true);
         writeRestTransforms();
-        if (wasEdgePeep && tabPeepCountRef.current < MAX_PEEPS_PER_TAB_VISIT) {
-          scheduleNextTabPeepRef.current(false);
-        }
       }
     },
     [
@@ -744,14 +775,19 @@ export const PipSurgeonCompanion: React.FC<PipSurgeonCompanionProps> = ({
       phaseTimeRef.current = 0;
       askShownAtRef.current = null;
 
-      // Immediately prefetch both Yes & No follow-ups so clicking either has 0ms latency
-      const toPrefetch: RoboVoiceId[] = ['speak_anyway'];
+      const askId = pendingAskIdRef.current;
+      const noId = pendingNoIdRef.current;
+
+      // Quota-safe targeted prefetch: ONLY the chosen no-comeback + chosen roast right when the Ask First bubble starts
+      const toPrefetch: RoboVoiceId[] = [noId];
       if (pendingRoastRef.current) {
         toPrefetch.push(pendingRoastRef.current.voiceId);
       }
       prefetchRoboVoices(toPrefetch);
 
-      speakSyncedRoboLine('ask_speak', {
+      const promptText = ROBO_DISPLAY_TEXT[askId];
+
+      speakSyncedRoboLine(askId, {
         onAudioStart: () => {
           if (isMountedRef.current) setIsTalking(true);
         },
@@ -764,7 +800,7 @@ export const PipSurgeonCompanion: React.FC<PipSurgeonCompanionProps> = ({
           bubbleVisibleRef.current = true;
           setExpression(exprOverride ?? pickOne(['side_eye', 'smug']));
           setBubbleStatBadge(null);
-          setBubbleText(ROBO_DISPLAY_TEXT.ask_speak);
+          setBubbleText(promptText);
           setIsAskingPermission(true);
           setIsBubbleVisible(true);
 
@@ -805,8 +841,8 @@ export const PipSurgeonCompanion: React.FC<PipSurgeonCompanionProps> = ({
         onShowAndSpeak: () => {
           if (!isMountedRef.current || phaseRef.current !== 'cruise') return;
           const exactText = ROBO_DISPLAY_TEXT[roast.voiceId];
-          lastLineRef.current = exactText;
-          lastSpokeAtRef.current = Date.now();
+          recordSpokenVoice(roast.voiceId);
+          lastRoboAppearanceAt = Date.now();
           bubbleVisibleRef.current = true;
           setIsAskingPermission(false);
           setExpression(
@@ -832,9 +868,9 @@ export const PipSurgeonCompanion: React.FC<PipSurgeonCompanionProps> = ({
     [enterReturnHome, finishPhysicsSession, scheduleControlTimer]
   );
 
-  const startIntroVoiceSequence = useCallback(
-    (isReducedMotion: boolean) => {
-      speakSyncedRoboLine('intro_1', {
+  const startColdOpenVoiceSequence = useCallback(
+    (openId: RoboVoiceId, isReducedMotion: boolean) => {
+      speakSyncedRoboLine(openId, {
         onAudioStart: () => {
           if (isMountedRef.current) setIsTalking(true);
         },
@@ -843,13 +879,12 @@ export const PipSurgeonCompanion: React.FC<PipSurgeonCompanionProps> = ({
         },
         onShowAndSpeak: () => {
           if (!isMountedRef.current || !isInIntroRef.current) return;
-          const step1 = ROBO_DISPLAY_TEXT.intro_1;
-          lastLineRef.current = step1;
-          lastSpokeAtRef.current = Date.now();
+          const exactText = ROBO_DISPLAY_TEXT[openId];
+          lastRoboAppearanceAt = Date.now();
           bubbleVisibleRef.current = true;
-          setExpression('laughing');
+          setExpression(pickOne(['smug', 'deadpan']));
           setBubbleStatBadge(null);
-          setBubbleText(step1);
+          setBubbleText(exactText);
           setIsAskingPermission(false);
           setIsBubbleVisible(true);
           setWaveKey((k) => k + 1);
@@ -858,39 +893,12 @@ export const PipSurgeonCompanion: React.FC<PipSurgeonCompanionProps> = ({
           if (!isMountedRef.current || !isInIntroRef.current) return;
           scheduleControlTimer(() => {
             if (!isInIntroRef.current) return;
-            speakSyncedRoboLine('intro_2', {
-              onAudioStart: () => {
-                if (isMountedRef.current) setIsTalking(true);
-              },
-              onAudioEnd: () => {
-                if (isMountedRef.current) setIsTalking(false);
-              },
-              onShowAndSpeak: () => {
-                if (!isMountedRef.current || !isInIntroRef.current) return;
-                const step2 = ROBO_DISPLAY_TEXT.intro_2;
-                lastLineRef.current = step2;
-                lastSpokeAtRef.current = Date.now();
-                bubbleVisibleRef.current = true;
-                setExpression('smug');
-                setBubbleStatBadge(null);
-                setBubbleText(step2);
-                setIsAskingPermission(false);
-                setIsBubbleVisible(true);
-                setWaveKey((k) => k + 1);
-              },
-              onComplete: () => {
-                if (!isMountedRef.current || !isInIntroRef.current) return;
-                scheduleControlTimer(() => {
-                  if (!isInIntroRef.current) return;
-                  if (isReducedMotion) {
-                    finishPhysicsSession(false);
-                  } else {
-                    enterReturnHome();
-                  }
-                }, 260);
-              },
-            });
-          }, 220);
+            if (isReducedMotion) {
+              finishPhysicsSession(false);
+            } else {
+              enterReturnHome();
+            }
+          }, 260);
         },
       });
     },
@@ -898,12 +906,19 @@ export const PipSurgeonCompanion: React.FC<PipSurgeonCompanionProps> = ({
   );
 
   const cancelAllStuntsAndReset = useCallback(() => {
+    const wasActive =
+      isInIntroRef.current || isStuntActiveRef.current || bubbleVisibleRef.current;
+
     stopPhysicsLoop();
     clearControlTimers();
     clearVeilActivateRaf();
     if (touchdownWashTimerRef.current !== null) {
       window.clearTimeout(touchdownWashTimerRef.current);
       touchdownWashTimerRef.current = null;
+    }
+
+    if (wasActive) {
+      lastRoboAppearanceAt = Date.now();
     }
 
     phaseRef.current = 'idle';
@@ -1326,7 +1341,7 @@ export const PipSurgeonCompanion: React.FC<PipSurgeonCompanionProps> = ({
     syncBubblePosition,
   ]);
 
-  const pickSmartAmbientLine = useCallback((): RoboRoastLine | null => {
+  const pickUnheardRoastForCurrentContext = useCallback((): RoboRoastLine | null => {
     const {
       activeView: curView,
       trades: curTrades,
@@ -1334,57 +1349,53 @@ export const PipSurgeonCompanion: React.FC<PipSurgeonCompanionProps> = ({
       isPrivacyMode: curPrivacy,
     } = latestDataRef.current;
 
-    const pools = buildSmartAmbientRoasts(curTrades, curAccount, curPrivacy, new Date());
-
-    // On non-Overview tabs, strongly mix tab-specific roasts with live journal roasts
-    if (curView !== 'overview') {
-      const tabLines = getTabSpecificRoasts(curView);
-      const eligibleTab = tabLines.filter((item) => item.text !== lastLineRef.current);
-      if (eligibleTab.length > 0 && (Math.random() < 0.62 || pools.primary.length === 0)) {
-        return pickNonRepeating(eligibleTab, lastLineRef.current);
-      }
-    }
-
-    const eligiblePrimary = pools.primary.filter((item) => item.text !== lastLineRef.current);
-    const eligibleFallback = pools.fallback.filter((item) => item.text !== lastLineRef.current);
-
-    if (eligiblePrimary.length > 0) {
-      if (eligiblePrimary.length <= 2 && eligibleFallback.length > 0 && Math.random() < 0.22) {
-        return pickNonRepeating(eligibleFallback, lastLineRef.current);
-      }
-      return pickNonRepeating(eligiblePrimary, lastLineRef.current);
-    }
-
-    if (eligibleFallback.length > 0) {
-      return pickNonRepeating(eligibleFallback, lastLineRef.current);
-    }
-
-    return pickNonRepeating([...pools.primary, ...pools.fallback], lastLineRef.current);
+    const candidates = collectEligibleRoastCandidates(
+      curTrades,
+      curAccount,
+      curPrivacy,
+      curView,
+      new Date()
+    );
+    return pickNextUnheardSpeech(candidates);
   }, []);
 
-  // Overview Stunt Launcher (ambient stunts use interactive Ask-First flow; immediate reactive events speak directly)
+  // Overview Stunt Launcher (ambient stunts use interactive Ask-First flow; immediate mind-reads speak directly)
   const performOverviewStunt = useCallback(
     (
       item: RoboRoastLine,
-      options?: { countAsAmbient?: boolean; useAskFlow?: boolean }
+      options?: {
+        countAsAmbient?: boolean;
+        useAskFlow?: boolean;
+        forcedStunt?: OverviewStuntId;
+      }
     ) => {
       if (!isMountedRef.current || latestDataRef.current.isHidden || !item.text) return;
       if (latestDataRef.current.activeView !== 'overview') return;
 
+      // Immediately stamp global cooldown & clear ALL pending timers so two events NEVER stack
+      lastRoboAppearanceAt = Date.now();
       clearControlTimers();
       clearAmbientTimer();
       clearIdleTimer();
+      clearTabPeepTimer();
+      clearTabReturnTimer();
 
       const useAskFlow = Boolean(options?.useAskFlow);
       pendingRoastRef.current = item;
       pendingUsesAskFlowRef.current = useAskFlow;
+      if (useAskFlow) {
+        const askId = drawNextAskVoiceId();
+        pendingAskIdRef.current = askId;
+        pendingNoIdRef.current = drawNextNoComebackVoiceId();
+        // Prefetch ONLY the chosen ask clip while intro sub-animation runs; no-comeback + roast prefetch when Ask First starts
+        prefetchRoboVoices([askId]);
+      } else {
+        prefetchRoboVoices([item.voiceId]);
+      }
       isStuntActiveRef.current = true;
       activePeepGeoRef.current = null;
       updateTailSide('bottom');
       setIsOffscreenHidden(false);
-
-      // Prefetch upcoming voice clip(s) immediately so speech fires with 0ms lag
-      prefetchRoboVoices(useAskFlow ? ['ask_speak', 'speak_anyway', item.voiceId] : [item.voiceId]);
 
       if (options?.countAsAmbient) {
         ambientCountRef.current += 1;
@@ -1400,7 +1411,7 @@ export const PipSurgeonCompanion: React.FC<PipSurgeonCompanionProps> = ({
         return;
       }
 
-      const stunt = drawOverviewStuntFromBag(item.voiceId);
+      const stunt = drawOverviewStuntFromBag(item.voiceId, options?.forcedStunt);
       activeModeRef.current = stunt;
       phaseTimeRef.current = 0;
       velRef.current = { x: 0, y: 0 };
@@ -1465,6 +1476,8 @@ export const PipSurgeonCompanion: React.FC<PipSurgeonCompanionProps> = ({
       clearAmbientTimer,
       clearControlTimers,
       clearIdleTimer,
+      clearTabPeepTimer,
+      clearTabReturnTimer,
       drawOverviewStuntFromBag,
       ensurePhysicsLoop,
       updateTailSide,
@@ -1477,12 +1490,18 @@ export const PipSurgeonCompanion: React.FC<PipSurgeonCompanionProps> = ({
       if (!isMountedRef.current || latestDataRef.current.isHidden || !item.text) return;
       if (latestDataRef.current.activeView === 'overview') return;
 
+      // Immediately stamp global cooldown & clear ALL pending timers so two events NEVER stack
+      lastRoboAppearanceAt = Date.now();
       clearControlTimers();
+      clearAmbientTimer();
+      clearIdleTimer();
       clearTabPeepTimer();
+      clearTabReturnTimer();
       clearVeilActivateRaf();
 
-      // Prefetch ask + both reply paths immediately for 0ms latency
-      prefetchRoboVoices(['ask_speak', 'speak_anyway', item.voiceId]);
+      // Draw fresh Ask First prompt & No comeback from persistent localStorage shuffle-bags
+      pendingAskIdRef.current = drawNextAskVoiceId();
+      pendingNoIdRef.current = drawNextNoComebackVoiceId();
 
       tabPeepCountRef.current += 1;
       isStuntActiveRef.current = true;
@@ -1550,8 +1569,11 @@ export const PipSurgeonCompanion: React.FC<PipSurgeonCompanionProps> = ({
     },
     [
       beginAskingPhase,
+      clearAmbientTimer,
       clearControlTimers,
+      clearIdleTimer,
       clearTabPeepTimer,
+      clearTabReturnTimer,
       clearVeilActivateRaf,
       ensurePhysicsLoop,
       pickNextPeepEdge,
@@ -1597,7 +1619,9 @@ export const PipSurgeonCompanion: React.FC<PipSurgeonCompanionProps> = ({
       phaseTimeRef.current = 0;
       setIsAskingPermission(false);
 
-      speakSyncedRoboLine('speak_anyway', {
+      const noId = pendingNoIdRef.current;
+
+      speakSyncedRoboLine(noId, {
         onAudioStart: () => {
           if (isMountedRef.current) setIsTalking(true);
         },
@@ -1609,10 +1633,10 @@ export const PipSurgeonCompanion: React.FC<PipSurgeonCompanionProps> = ({
           phaseTimeRef.current = 0;
           bubbleVisibleRef.current = true;
           setIsAskingPermission(false);
-          setExpression('laughing');
+          setExpression(pickOne(['laughing', 'smug']));
           setWaveKey((k) => k + 1);
           setBubbleStatBadge(null);
-          setBubbleText(ROBO_DISPLAY_TEXT.speak_anyway);
+          setBubbleText(ROBO_DISPLAY_TEXT[noId]);
           setIsBubbleVisible(true);
         },
         onComplete: () => {
@@ -1640,83 +1664,154 @@ export const PipSurgeonCompanion: React.FC<PipSurgeonCompanionProps> = ({
     ]
   );
 
-  const scheduleNextAmbient = useCallback(() => {
-    clearAmbientTimer();
+  // Overview wide random gaps: 70s–120s wait + 65% roll (if missed, quietly wait 45s–75s), capped at 2 per stay
+  const scheduleNextAmbient = useCallback(
+    (useRetryRange: boolean = false) => {
+      clearAmbientTimer();
+      if (
+        !isMountedRef.current ||
+        latestDataRef.current.isHidden ||
+        latestDataRef.current.activeView !== 'overview' ||
+        ambientCountRef.current >= MAX_AMBIENT_PER_STAY
+      ) {
+        return;
+      }
+
+      const delay = useRetryRange
+        ? randomBetween(OVERVIEW_AMBIENT_RETRY_MIN_MS, OVERVIEW_AMBIENT_RETRY_MAX_MS)
+        : randomBetween(OVERVIEW_AMBIENT_MIN_MS, OVERVIEW_AMBIENT_MAX_MS);
+
+      ambientTimerRef.current = window.setTimeout(() => {
+        ambientTimerRef.current = null;
+        if (
+          !isMountedRef.current ||
+          latestDataRef.current.isHidden ||
+          latestDataRef.current.activeView !== 'overview' ||
+          isInIntroRef.current ||
+          isStuntActiveRef.current ||
+          bubbleVisibleRef.current ||
+          ambientCountRef.current >= MAX_AMBIENT_PER_STAY
+        ) {
+          return;
+        }
+        if (typeof document !== 'undefined' && document.hidden) {
+          scheduleNextAmbient(false);
+          return;
+        }
+
+        // 65% roll at the end of the wait; if missed, quietly wait another 45s–75s
+        if (Math.random() >= OVERVIEW_AMBIENT_CHANCE) {
+          scheduleNextAmbient(true);
+          return;
+        }
+
+        const line = pickUnheardRoastForCurrentContext();
+        if (line) {
+          performOverviewStunt(line, { countAsAmbient: true, useAskFlow: true });
+        }
+      }, delay);
+    },
+    [clearAmbientTimer, performOverviewStunt, pickUnheardRoastForCurrentContext]
+  );
+
+  // Non-Overview tab gate: requires >= 65s since lastRoboAppearanceAt AND 35% probability AND max 1 peep per visit
+  const maybeScheduleNonOverviewPeep = useCallback(() => {
+    clearTabPeepTimer();
     if (
       !isMountedRef.current ||
       latestDataRef.current.isHidden ||
-      latestDataRef.current.activeView !== 'overview' ||
-      ambientCountRef.current >= MAX_AMBIENT_PER_STAY
+      latestDataRef.current.activeView === 'overview' ||
+      tabPeepCountRef.current >= MAX_PEEPS_PER_TAB_VISIT
     ) {
       return;
     }
 
-    const delay = randomBetween(16000, 26000);
-    ambientTimerRef.current = window.setTimeout(() => {
-      ambientTimerRef.current = null;
+    // Strict Gate 1: Global cross-tab 65s cooldown
+    if (Date.now() - lastRoboAppearanceAt < NON_OVERVIEW_COOLDOWN_MS) {
+      return;
+    }
+
+    // Strict Gate 2: Only 35% probability on tab switch (65% of visits stay 100% calm)
+    if (Math.random() >= NON_OVERVIEW_PEEP_CHANCE) {
+      return;
+    }
+
+    const delay = randomBetween(NON_OVERVIEW_PEEP_MIN_MS, NON_OVERVIEW_PEEP_MAX_MS);
+    tabPeepTimerRef.current = window.setTimeout(() => {
+      tabPeepTimerRef.current = null;
+      if (
+        !isMountedRef.current ||
+        latestDataRef.current.isHidden ||
+        latestDataRef.current.activeView === 'overview' ||
+        isStuntActiveRef.current ||
+        bubbleVisibleRef.current ||
+        tabPeepCountRef.current >= MAX_PEEPS_PER_TAB_VISIT
+      ) {
+        return;
+      }
+      if (typeof document !== 'undefined' && document.hidden) {
+        return;
+      }
+      if (Date.now() - lastRoboAppearanceAt < NON_OVERVIEW_COOLDOWN_MS) {
+        return;
+      }
+
+      const line = pickUnheardRoastForCurrentContext();
+      if (line) {
+        performRandomEdgePeep(line);
+      }
+    }, delay);
+  }, [clearTabPeepTimer, performRandomEdgePeep, pickUnheardRoastForCurrentContext]);
+
+  const triggerMindRead = useCallback(
+    (
+      source: readonly RoboRoastLine[] | RoboRoastLine | null,
+      tier: 'high' | 'subtle',
+      options?: { forcedStunt?: OverviewStuntId }
+    ): boolean => {
       if (
         !isMountedRef.current ||
         latestDataRef.current.isHidden ||
         latestDataRef.current.activeView !== 'overview' ||
         isInIntroRef.current ||
         isStuntActiveRef.current ||
-        bubbleVisibleRef.current ||
-        ambientCountRef.current >= MAX_AMBIENT_PER_STAY
+        bubbleVisibleRef.current
       ) {
-        return;
+        return false;
       }
-      if (typeof document !== 'undefined' && document.hidden) {
-        scheduleNextAmbient();
-        return;
-      }
-      const line = pickSmartAmbientLine();
-      if (line) {
-        performOverviewStunt(line, { countAsAmbient: true, useAskFlow: true });
-      }
-    }, delay);
-  }, [clearAmbientTimer, performOverviewStunt, pickSmartAmbientLine]);
+      if (typeof document !== 'undefined' && document.hidden) return false;
 
-  const scheduleNextTabPeep = useCallback(
-    (isFirstForVisit: boolean) => {
-      clearTabPeepTimer();
-      if (
-        !isMountedRef.current ||
-        latestDataRef.current.isHidden ||
-        latestDataRef.current.activeView === 'overview' ||
-        tabPeepCountRef.current >= MAX_PEEPS_PER_TAB_VISIT
-      ) {
-        return;
+      let chosen: RoboRoastLine | null = null;
+      if (Array.isArray(source)) {
+        const freshChoices = source.filter((item) => !isVoiceRecentlySpoken(item.voiceId));
+        chosen = freshChoices.length > 0 ? pickOne(freshChoices) : null;
+      } else if (source && typeof source === 'object' && 'voiceId' in source) {
+        chosen = isVoiceRecentlySpoken(source.voiceId) ? null : source;
       }
 
-      const delay = isFirstForVisit
-        ? randomBetween(4500, 9000)
-        : randomBetween(26000, 40000);
+      if (!chosen) return false;
 
-      tabPeepTimerRef.current = window.setTimeout(() => {
-        tabPeepTimerRef.current = null;
-        if (
-          !isMountedRef.current ||
-          latestDataRef.current.isHidden ||
-          latestDataRef.current.activeView === 'overview' ||
-          isStuntActiveRef.current ||
-          bubbleVisibleRef.current ||
-          tabPeepCountRef.current >= MAX_PEEPS_PER_TAB_VISIT
-        ) {
-          return;
-        }
-        if (typeof document !== 'undefined' && document.hidden) {
-          scheduleNextTabPeep(isFirstForVisit);
-          return;
-        }
-        const line = pickSmartAmbientLine();
-        if (line) {
-          performRandomEdgePeep(line);
-        }
-      }, delay);
+      const cooldownMs =
+        tier === 'high' ? HIGH_PRIORITY_MIND_READ_COOLDOWN_MS : SUBTLE_MIND_READ_COOLDOWN_MS;
+      if (Date.now() - lastRoboAppearanceAt < cooldownMs) {
+        return false;
+      }
+
+      if (tier === 'subtle' && Math.random() >= SUBTLE_MIND_READ_CHANCE) {
+        return false;
+      }
+
+      performOverviewStunt(chosen, {
+        countAsAmbient: false,
+        useAskFlow: false,
+        forcedStunt: options?.forcedStunt,
+      });
+      return true;
     },
-    [clearTabPeepTimer, performRandomEdgePeep, pickSmartAmbientLine]
+    [performOverviewStunt]
   );
 
+  // Subtle Behavioral Mind-Read: 50s idle staring on Overview (zero clicks/keys/scrolls) -> snooze_wake
   const resetIdleTimer = useCallback(() => {
     clearIdleTimer();
     if (
@@ -1728,63 +1823,18 @@ export const PipSurgeonCompanion: React.FC<PipSurgeonCompanionProps> = ({
     ) {
       return;
     }
-    if (ambientCountRef.current >= MAX_AMBIENT_PER_STAY) return;
 
     idleTimerRef.current = window.setTimeout(() => {
       idleTimerRef.current = null;
-      if (
-        !isMountedRef.current ||
-        latestDataRef.current.isHidden ||
-        latestDataRef.current.activeView !== 'overview' ||
-        isInIntroRef.current ||
-        isStuntActiveRef.current ||
-        bubbleVisibleRef.current ||
-        ambientCountRef.current >= MAX_AMBIENT_PER_STAY
-      ) {
-        return;
-      }
-      if (typeof document !== 'undefined' && document.hidden) return;
-      if (Date.now() - lastSpokeAtRef.current < REACTIVE_COOLDOWN_MS) return;
-
-      const line = pickNonRepeating(REACTIVE_IDLE_STARING_LINES, lastLineRef.current);
-      if (line) {
-        performOverviewStunt(line, { countAsAmbient: true, useAskFlow: true });
-      }
+      triggerMindRead(REACTIVE_IDLE_STARING_LINES, 'subtle', {
+        forcedStunt: 'snooze_wake',
+      });
     }, IDLE_STARING_MS);
-  }, [clearIdleTimer, performOverviewStunt]);
+  }, [clearIdleTimer, triggerMindRead]);
 
   scheduleNextAmbientRef.current = scheduleNextAmbient;
-  scheduleNextTabPeepRef.current = scheduleNextTabPeep;
+  maybeScheduleNonOverviewPeepRef.current = maybeScheduleNonOverviewPeep;
   resetIdleTimerRef.current = resetIdleTimer;
-
-  const triggerOverviewReactive = useCallback(
-    (
-      lines: readonly RoboRoastLine[] | RoboRoastLine | null,
-      cooldownMs: number = REACTIVE_COOLDOWN_MS
-    ) => {
-      if (
-        !isMountedRef.current ||
-        latestDataRef.current.isHidden ||
-        latestDataRef.current.activeView !== 'overview' ||
-        isInIntroRef.current ||
-        isStuntActiveRef.current
-      ) {
-        return;
-      }
-      if (typeof document !== 'undefined' && document.hidden) return;
-      if (Date.now() - lastSpokeAtRef.current < cooldownMs) return;
-
-      const chosen = Array.isArray(lines)
-        ? pickNonRepeating(lines, lastLineRef.current)
-        : lines && typeof lines === 'object' && 'text' in lines
-        ? lines
-        : null;
-
-      if (!chosen) return;
-      performOverviewStunt(chosen, { countAsAmbient: false, useAskFlow: false });
-    },
-    [performOverviewStunt]
-  );
 
   // Pre-paint rest positioning so the actor never flashes at (0,0) when becoming visible
   useLayoutEffect(() => {
@@ -1809,11 +1859,10 @@ export const PipSurgeonCompanion: React.FC<PipSurgeonCompanionProps> = ({
     syncBubblePosition,
   ]);
 
-  // Global mount lifecycle: unlock audio, prefetch core voice lines, window listeners
+  // Global mount lifecycle: unlock audio & window listeners (ZERO bulk prefetching)
   useEffect(() => {
     isMountedRef.current = true;
     ensureRoboAudioUnlock();
-    prefetchRoboVoices(['intro_1', 'intro_2', 'ask_speak', 'speak_anyway']);
     writeRestTransforms();
 
     const onResize = () => {
@@ -1841,6 +1890,7 @@ export const PipSurgeonCompanion: React.FC<PipSurgeonCompanionProps> = ({
     };
     window.addEventListener('pointerdown', onUserActivity, { passive: true });
     window.addEventListener('keydown', onUserActivity, { passive: true });
+    window.addEventListener('scroll', onUserActivity, { passive: true, capture: true });
 
     const onVisibilityChange = () => {
       if (!isMountedRef.current) return;
@@ -1849,6 +1899,7 @@ export const PipSurgeonCompanion: React.FC<PipSurgeonCompanionProps> = ({
         clearIdleTimer();
         clearAmbientTimer();
         clearTabPeepTimer();
+        clearTabReturnTimer();
         cancelAllStuntsAndReset();
       } else {
         const awayMs = hiddenAtRef.current !== null ? Date.now() - hiddenAtRef.current : 0;
@@ -1856,20 +1907,22 @@ export const PipSurgeonCompanion: React.FC<PipSurgeonCompanionProps> = ({
         if (latestDataRef.current.isHidden) return;
 
         if (latestDataRef.current.activeView === 'overview') {
-          if (awayMs >= 10000 && !isInIntroRef.current) {
-            if (tabReturnTimerRef.current !== null) {
-              window.clearTimeout(tabReturnTimerRef.current);
-            }
+          if (awayMs >= TAB_RETURN_AWAY_MS && !isInIntroRef.current) {
+            clearTabReturnTimer();
             tabReturnTimerRef.current = window.setTimeout(() => {
               tabReturnTimerRef.current = null;
-              triggerOverviewReactive(REACTIVE_TAB_RETURN_LINES, REACTIVE_COOLDOWN_MS);
+              const fired = triggerMindRead(REACTIVE_TAB_RETURN_LINES, 'subtle');
+              if (!fired) {
+                scheduleNextAmbientRef.current(false);
+                resetIdleTimerRef.current();
+              }
             }, 450);
           } else {
-            scheduleNextAmbientRef.current();
+            scheduleNextAmbientRef.current(false);
             resetIdleTimerRef.current();
           }
         } else {
-          scheduleNextTabPeepRef.current(false);
+          maybeScheduleNonOverviewPeepRef.current();
         }
       }
     };
@@ -1880,11 +1933,9 @@ export const PipSurgeonCompanion: React.FC<PipSurgeonCompanionProps> = ({
       window.removeEventListener('resize', onResize);
       window.removeEventListener('pointerdown', onUserActivity);
       window.removeEventListener('keydown', onUserActivity);
+      window.removeEventListener('scroll', onUserActivity, true);
       document.removeEventListener('visibilitychange', onVisibilityChange);
-      if (tabReturnTimerRef.current !== null) {
-        window.clearTimeout(tabReturnTimerRef.current);
-        tabReturnTimerRef.current = null;
-      }
+      clearTabReturnTimer();
       clearAmbientTimer();
       clearIdleTimer();
       clearTabPeepTimer();
@@ -1895,16 +1946,18 @@ export const PipSurgeonCompanion: React.FC<PipSurgeonCompanionProps> = ({
     clearAmbientTimer,
     clearIdleTimer,
     clearTabPeepTimer,
+    clearTabReturnTimer,
     syncBubblePosition,
-    triggerOverviewReactive,
+    triggerMindRead,
     writeRestTransforms,
   ]);
 
-  // Tab & Visibility Orchestrator: Overview intro/local-zone vs Non-Overview random edge-peeping
+  // Tab & Visibility Orchestrator: Overview intro/wide-gaps vs Non-Overview gated edge-peeping
   useEffect(() => {
     clearAmbientTimer();
     clearIdleTimer();
     clearTabPeepTimer();
+    clearTabReturnTimer();
     cancelAllStuntsAndReset();
     tabPeepCountRef.current = 0;
 
@@ -1913,19 +1966,30 @@ export const PipSurgeonCompanion: React.FC<PipSurgeonCompanionProps> = ({
     }
 
     if (activeView === 'overview') {
+      ambientCountRef.current = 0;
       setIsOffscreenHidden(false);
       writeRestTransforms();
 
-      // StrictMode-safe 2-step calm hover intro ONCE on fresh app load (directly, no Yes/No prompt)
+      // StrictMode-safe 1-line randomized cold-open ONCE on fresh app load (directly, no Yes/No prompt)
       if (!hasPlayedOverviewIntro) {
+        if (!pendingOverviewColdOpenId) {
+          pendingOverviewColdOpenId = drawNextColdOpenId();
+        }
+        const chosenOpenId = pendingOverviewColdOpenId;
+        // Quota-safe: prefetch ONLY the 1 chosen cold-open clip on Overview mount
+        prefetchRoboVoices([chosenOpenId]);
+
         isInIntroRef.current = true;
         isStuntActiveRef.current = true;
+        lastRoboAppearanceAt = Date.now();
 
         scheduleControlTimer(() => {
           hasPlayedOverviewIntro = true;
+          pendingOverviewColdOpenId = null;
+          lastRoboAppearanceAt = Date.now();
 
           if (prefersReducedMotion()) {
-            startIntroVoiceSequence(true);
+            startColdOpenVoiceSequence(chosenOpenId, true);
             return;
           }
 
@@ -1938,26 +2002,26 @@ export const PipSurgeonCompanion: React.FC<PipSurgeonCompanionProps> = ({
           setJetpackMode('hover');
           setIsAirborne(true);
           setIsLandingBurn(false);
-          setExpression('laughing');
+          setExpression(pickOne(['smug', 'deadpan']));
           playRocketWhoosh(640, 'boost');
           ensurePhysicsLoop();
 
           scheduleControlTimer(() => {
             if (isInIntroRef.current && activeModeRef.current === 'intro') {
-              startIntroVoiceSequence(false);
+              startColdOpenVoiceSequence(chosenOpenId, false);
             }
-          }, 280);
-        }, 700);
+          }, 260);
+        }, 750);
       } else {
-        scheduleNextAmbient();
+        scheduleNextAmbient(false);
         resetIdleTimer();
       }
       return;
     }
 
-    // All non-Overview tabs: hidden off-screen by default, then random edge peep after 4.5s–9s
+    // All non-Overview tabs: hidden off-screen by default, only occasional gated edge-peep (65s cooldown + 35% chance)
     setIsOffscreenHidden(true);
-    scheduleNextTabPeep(true);
+    maybeScheduleNonOverviewPeep();
   }, [
     activeView,
     isHidden,
@@ -1965,16 +2029,17 @@ export const PipSurgeonCompanion: React.FC<PipSurgeonCompanionProps> = ({
     clearAmbientTimer,
     clearIdleTimer,
     clearTabPeepTimer,
+    clearTabReturnTimer,
     ensurePhysicsLoop,
+    maybeScheduleNonOverviewPeep,
     resetIdleTimer,
     scheduleControlTimer,
     scheduleNextAmbient,
-    scheduleNextTabPeep,
-    startIntroVoiceSequence,
+    startColdOpenVoiceSequence,
     writeRestTransforms,
   ]);
 
-  // Reactive Trigger: Active account switch vs newly logged trade
+  // Mind-Read Trigger: Active account switch (subtle) vs newly logged trade (high-priority)
   const prevAccountIdRef = useRef<string>(account.id);
   useEffect(() => {
     const accountChanged = account.id !== prevAccountIdRef.current;
@@ -1987,7 +2052,7 @@ export const PipSurgeonCompanion: React.FC<PipSurgeonCompanionProps> = ({
     sessionTradeCountsByAccount.set(account.id, trades.length);
 
     if (accountChanged) {
-      triggerOverviewReactive(REACTIVE_ACCOUNT_SWITCH_LINES, REACTIVE_COOLDOWN_MS);
+      triggerMindRead(REACTIVE_ACCOUNT_SWITCH_LINES, 'subtle');
       return;
     }
 
@@ -1995,43 +2060,43 @@ export const PipSurgeonCompanion: React.FC<PipSurgeonCompanionProps> = ({
       const reaction = getNewTradeReactionLine(trades);
       if (reaction) {
         const settleId = window.setTimeout(() => {
-          triggerOverviewReactive(reaction, FAST_REACTIVE_COOLDOWN_MS);
+          triggerMindRead(reaction, 'high');
         }, 450);
         return () => window.clearTimeout(settleId);
       }
     }
-  }, [account.id, trades, triggerOverviewReactive]);
+  }, [account.id, trades, triggerMindRead]);
 
-  // Reactive Trigger: Overview timeframe filter change
+  // Mind-Read Trigger: Overview timeframe filter change (subtle)
   const prevTimeframeRef = useRef<typeof overviewTimeframe>(overviewTimeframe);
   useEffect(() => {
     if (overviewTimeframe !== prevTimeframeRef.current) {
       prevTimeframeRef.current = overviewTimeframe;
-      triggerOverviewReactive(REACTIVE_TIMEFRAME_LINES, REACTIVE_COOLDOWN_MS);
+      triggerMindRead(REACTIVE_TIMEFRAME_LINES, 'subtle');
     }
-  }, [overviewTimeframe, triggerOverviewReactive]);
+  }, [overviewTimeframe, triggerMindRead]);
 
-  // Reactive Trigger: Overview Screenshots sub-tab
+  // Mind-Read Trigger: Overview Screenshots sub-tab (subtle)
   const prevSubTabRef = useRef<typeof overviewSubTab>(overviewSubTab);
   useEffect(() => {
     if (overviewSubTab !== prevSubTabRef.current) {
       prevSubTabRef.current = overviewSubTab;
       if (overviewSubTab === 'screenshots') {
-        triggerOverviewReactive(REACTIVE_SCREENSHOTS_LINES, REACTIVE_COOLDOWN_MS);
+        triggerMindRead(REACTIVE_SCREENSHOTS_LINES, 'subtle');
       }
     }
-  }, [overviewSubTab, triggerOverviewReactive]);
+  }, [overviewSubTab, triggerMindRead]);
 
-  // Reactive Trigger: Toggling Privacy Mode ON
+  // Mind-Read Trigger: Toggling Privacy Mode ON (high-priority)
   const prevPrivacyRef = useRef<boolean>(isPrivacyMode);
   useEffect(() => {
     if (isPrivacyMode !== prevPrivacyRef.current) {
       prevPrivacyRef.current = isPrivacyMode;
       if (isPrivacyMode) {
-        triggerOverviewReactive(REACTIVE_PRIVACY_ON_LINES, FAST_REACTIVE_COOLDOWN_MS);
+        triggerMindRead(REACTIVE_PRIVACY_ON_LINES, 'high');
       }
     }
-  }, [isPrivacyMode, triggerOverviewReactive]);
+  }, [isPrivacyMode, triggerMindRead]);
 
   const handleTapRobot = useCallback(() => {
     cancelAllStuntsAndReset();

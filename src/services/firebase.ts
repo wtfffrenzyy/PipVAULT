@@ -43,6 +43,8 @@ import {
   serverTimestamp,
   Timestamp,
   getDocFromServer,
+  enableNetwork,
+  disableNetwork,
   Firestore,
   DocumentReference,
   WriteBatch,
@@ -84,13 +86,14 @@ export const isFirebaseConfigured = Boolean(
 const app = getApps().length > 0 ? getApp() : initializeApp(resolvedFirebaseConfig);
 
 // Initialize Firestore with configured databaseId (CRITICAL)
-// Use forced HTTPS long-polling and memoryLocalCache() so Safari, privacy browsers,
-// in-app WebViews, and tab-switching during OAuth never hit IndexedDB "Database is closing/hidden" errors.
+// Use experimentalAutoDetectLongPolling so modern Fetch/WebChannel transport is preferred
+// while still falling back automatically behind restrictive proxies, and keep memoryLocalCache()
+// so Safari, privacy browsers, and in-app WebViews never hit IndexedDB closing errors.
 function initFirestoreInstance(): Firestore {
   const databaseId = resolvedFirebaseConfig.firestoreDatabaseId || undefined;
   try {
     const settings = {
-      experimentalForceLongPolling: true,
+      experimentalAutoDetectLongPolling: true,
       localCache: memoryLocalCache(),
     };
     return databaseId
@@ -102,6 +105,37 @@ function initFirestoreInstance(): Firestore {
 }
 
 export const db: Firestore = initFirestoreInstance();
+
+export function isBrowserOffline(): boolean {
+  return typeof navigator !== 'undefined' && navigator.onLine === false;
+}
+
+function createOfflineFirestoreError(context: string): Error & { code: string } {
+  const err = new Error(`Client is offline (${context}).`) as Error & { code: string };
+  err.code = 'unavailable';
+  return err;
+}
+
+export async function ensureFirestoreNetworkOnline(): Promise<void> {
+  if (!isFirebaseConfigured || isBrowserOffline()) return;
+  try {
+    await enableNetwork(db);
+  } catch {
+    // Ignore transient network re-enable errors
+  }
+}
+
+if (typeof window !== 'undefined' && isFirebaseConfigured) {
+  if (isBrowserOffline()) {
+    void disableNetwork(db).catch(() => {});
+  }
+  window.addEventListener('offline', () => {
+    void disableNetwork(db).catch(() => {});
+  });
+  window.addEventListener('online', () => {
+    void enableNetwork(db).catch(() => {});
+  });
+}
 
 // Initialize Firebase Auth with multi-tier persistence fallback and browserPopupRedirectResolver
 let authInstance: ReturnType<typeof getAuth>;
@@ -401,6 +435,10 @@ function sanitizeForFirestore<T>(value: T): T {
  */
 export async function saveUserProfileToFirestore(uid: string, profile: Partial<UserProfile>): Promise<void> {
   const path = `users/${uid}`;
+  if (isBrowserOffline()) {
+    console.warn(`[Firestore] Profile save deferred while offline (${path}).`);
+    return;
+  }
   try {
     const userRef = doc(db, 'users', uid);
     const payload = sanitizeForFirestore({
@@ -420,24 +458,38 @@ export async function saveUserProfileToFirestore(uid: string, profile: Partial<U
 }
 
 /**
- * Fetches user profile from Firestore at /users/{uid}
+ * Fetches user profile from Firestore at /users/{uid} along with offline status.
  */
-export async function loadUserProfileFromFirestore(uid: string): Promise<UserProfile | null> {
+export async function loadUserProfileWithStatus(
+  uid: string
+): Promise<{ profile: UserProfile | null; offline: boolean }> {
   const path = `users/${uid}`;
+  if (isBrowserOffline()) {
+    console.warn(`[Firestore] Profile read skipped while offline (${path}).`);
+    return { profile: null, offline: true };
+  }
   try {
     const userRef = doc(db, 'users', uid);
     const snap = await getDoc(userRef);
     if (snap.exists()) {
-      return snap.data() as UserProfile;
+      return { profile: snap.data() as UserProfile, offline: false };
     }
-    return null;
+    return { profile: null, offline: false };
   } catch (error) {
     if (isFirestoreOfflineError(error)) {
       console.warn(`[Firestore] Profile read skipped while offline (${path}).`);
-      return null;
+      return { profile: null, offline: true };
     }
     handleFirestoreError(error, OperationType.GET, path);
   }
+}
+
+/**
+ * Fetches user profile from Firestore at /users/{uid}
+ */
+export async function loadUserProfileFromFirestore(uid: string): Promise<UserProfile | null> {
+  const { profile } = await loadUserProfileWithStatus(uid);
+  return profile;
 }
 
 /**
@@ -451,6 +503,10 @@ export async function saveUserWorkspaceToFirestore(
   options?: { updatedAt?: string }
 ): Promise<string> {
   const path = `users/${uid}/data/workspace`;
+  if (isBrowserOffline()) {
+    console.warn(`[Firestore] Workspace write deferred while offline (${path}).`);
+    throw createOfflineFirestoreError(path);
+  }
   try {
     const workspaceRef = doc(db, 'users', uid, 'data', 'workspace');
     let tradesToPersist = filterOutTombstoned(
@@ -544,7 +600,7 @@ export async function persistReconciledTradesBatchToFirestore(
   trades: any[],
   updatedAtIso?: string
 ): Promise<boolean> {
-  if (!isFirebaseConfigured || !uid || !Array.isArray(trades)) return false;
+  if (!isFirebaseConfigured || !uid || !Array.isArray(trades) || isBrowserOffline()) return false;
   const path = `users/${uid}/data/workspace`;
   try {
     const workspaceRef = doc(db, 'users', uid, 'data', 'workspace');
@@ -595,6 +651,10 @@ export async function persistWorkspaceAndScreenshotsBatchToFirestore(
   options?: { updatedAt?: string }
 ): Promise<string> {
   const path = `users/${uid}/data/workspace`;
+  if (isBrowserOffline()) {
+    console.warn(`[Firestore] Batched workspace write deferred while offline (${path}).`);
+    throw createOfflineFirestoreError(path);
+  }
   try {
     const workspaceRef = doc(db, 'users', uid, 'data', 'workspace');
     const writeIso = options?.updatedAt || new Date().toISOString();
@@ -787,7 +847,7 @@ export async function loadScreenshotDocFromFirestore(
   uid: string,
   screenshotId: string
 ): Promise<LazyScreenshotDoc | null> {
-  if (!isFirebaseConfigured || !uid || !screenshotId) return null;
+  if (!isFirebaseConfigured || !uid || !screenshotId || isBrowserOffline()) return null;
   const path = `users/${uid}/screenshots/${screenshotId}`;
   try {
     const snap = await getDoc(doc(db, 'users', uid, 'screenshots', screenshotId));
@@ -823,7 +883,13 @@ export async function fetchSubcollectionDeltaSince<T = Record<string, unknown>>(
   subcollectionName: 'trades' | 'accounts' | 'playbooks' | 'notes' | 'mindsetLogs' | 'goals',
   lastSyncedAtMs: number
 ): Promise<T[]> {
-  if (!isFirebaseConfigured || !uid || !Number.isFinite(lastSyncedAtMs) || lastSyncedAtMs <= 0) {
+  if (
+    !isFirebaseConfigured ||
+    !uid ||
+    !Number.isFinite(lastSyncedAtMs) ||
+    lastSyncedAtMs <= 0 ||
+    isBrowserOffline()
+  ) {
     return [];
   }
   try {
@@ -858,7 +924,7 @@ export async function hardDeleteSubcollectionDocs(
     | 'screenshots',
   docIds: string[]
 ): Promise<void> {
-  if (!isFirebaseConfigured || !uid || !Array.isArray(docIds) || docIds.length === 0) return;
+  if (!isFirebaseConfigured || !uid || !Array.isArray(docIds) || docIds.length === 0 || isBrowserOffline()) return;
   const uniqueIds = Array.from(
     new Set(docIds.filter((id) => typeof id === 'string' && id.trim().length > 0).map((id) => id.trim()))
   );
@@ -916,7 +982,7 @@ export async function hardDeleteAccountSubcollectionDocs(
   accountId: string,
   extraAccountDocIds: string[] = []
 ): Promise<void> {
-  if (!isFirebaseConfigured || !uid || !accountId) return;
+  if (!isFirebaseConfigured || !uid || !accountId || isBrowserOffline()) return;
 
   const refsByPath = new Map<string, DocumentReference>();
 
@@ -999,7 +1065,7 @@ export async function sweepFirestoreSubcollections(
     scanForDuplicates?: boolean;
   }
 ): Promise<{ deletedCount: number; duplicatesRemoved: number }> {
-  if (!isFirebaseConfigured || !uid) {
+  if (!isFirebaseConfigured || !uid || isBrowserOffline()) {
     return { deletedCount: 0, duplicatesRemoved: 0 };
   }
 
@@ -1134,6 +1200,10 @@ export async function loadUserWorkspaceWithStatus(
   uid: string
 ): Promise<{ data: UserWorkspaceData | null; offline: boolean }> {
   const path = `users/${uid}/data/workspace`;
+  if (isBrowserOffline()) {
+    console.warn(`[Firestore] Workspace read skipped while offline (${path}).`);
+    return { data: null, offline: true };
+  }
   try {
     const workspaceRef = doc(db, 'users', uid, 'data', 'workspace');
     const snap = await getDoc(workspaceRef);

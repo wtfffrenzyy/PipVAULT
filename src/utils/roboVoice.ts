@@ -1,66 +1,147 @@
-// Studio-quality robotic AI voice player for PipVault's floating PipSurgeon companion.
-// Powered by /api/robo-voice (Groq Orpheus) with 2-layer client caching (memory AudioBuffer + IndexedDB),
-// Web Audio cartoon-robot DSP chain, word-for-word display text parity, and strict buffer-first sync.
+// Studio-quality cold Ultron-style robotic AI voice player for PipVault's floating PipSurgeon companion.
+// Powered by /api/robo-voice (Groq Orpheus "daniel") with 2-layer client caching (memory AudioBuffer + IndexedDB),
+// Web Audio Ultron AI DSP chain, word-for-word 60-clip display parity, and strict buffer-first sync.
 
 export type RoboVoiceId =
-  | 'intro_1'
-  | 'intro_2'
-  | 'back_from_charts'
-  | 'switch_account'
-  | 'switch_timeframe'
-  | 'screenshots_tab'
-  | 'privacy_on'
-  | 'fresh_win'
-  | 'fresh_loss'
-  | 'idle_staring'
-  | 'weekend'
-  | 'late_night'
-  | 'empty_journal'
-  | 'loss_streak'
-  | 'win_streak'
-  | 'no_sl'
-  | 'overtrading'
-  | 'worst_pair'
-  | 'low_wr'
-  | 'drawdown'
-  | 'mistake_repeat'
-  | 'general_roast'
-  | 'ask_speak'
-  | 'speak_anyway'
-  | 'tab_trades'
-  | 'tab_analytics'
-  | 'tab_calendar'
-  | 'tab_settings';
+  // 8 Random Cold-Opens
+  | 'open_1'
+  | 'open_2'
+  | 'open_3'
+  | 'open_4'
+  | 'open_5'
+  | 'open_6'
+  | 'open_7'
+  | 'open_8'
+  // 4 Random "Ask First" Prompts
+  | 'ask_1'
+  | 'ask_2'
+  | 'ask_3'
+  | 'ask_4'
+  // 4 Random "No" Button Comebacks
+  | 'no_1'
+  | 'no_2'
+  | 'no_3'
+  | 'no_4'
+  // 18 Extreme Savage Ego-Destroyers (General Pool)
+  | 'savage_1'
+  | 'savage_2'
+  | 'savage_3'
+  | 'savage_4'
+  | 'savage_5'
+  | 'savage_6'
+  | 'savage_7'
+  | 'savage_8'
+  | 'savage_9'
+  | 'savage_10'
+  | 'savage_11'
+  | 'savage_12'
+  | 'savage_13'
+  | 'savage_14'
+  | 'savage_15'
+  | 'savage_16'
+  | 'savage_17'
+  | 'savage_18'
+  // 13 Brutal Live Journal Roasts
+  | 'j_loss_streak_1'
+  | 'j_loss_streak_2'
+  | 'j_win_streak'
+  | 'j_no_sl'
+  | 'j_low_wr'
+  | 'j_drawdown'
+  | 'j_overtrading'
+  | 'j_gold_loss'
+  | 'j_worst_pair'
+  | 'j_mistake'
+  | 'j_empty'
+  | 'j_fresh_win'
+  | 'j_fresh_loss'
+  // 13 Caught-in-4K Mind-Reads & Tab Peeps
+  | 'm_privacy_1'
+  | 'm_privacy_2'
+  | 'm_switch_account'
+  | 'm_timeframe'
+  | 'm_back_charts'
+  | 'm_screenshots'
+  | 'm_tab_trades'
+  | 'm_tab_analytics'
+  | 'm_tab_calendar'
+  | 'm_tab_settings'
+  | 'm_late_night'
+  | 'm_weekend'
+  | 'm_idle';
 
 export const ROBO_DISPLAY_TEXT: Readonly<Record<RoboVoiceId, string>> = Object.freeze({
-  intro_1: 'Hey hey! Down here!',
-  intro_2: 'Yeah, the only thing between you and a 9-to-5.',
-  ask_speak: 'Psst! Wanna hear something real quick?',
-  speak_anyway: "Haha! I'll speak anyway!",
-  back_from_charts: 'Back from the charts? Did you win, or donate again?',
-  switch_account: 'Running away to another account, huh? Same bad habits.',
-  switch_timeframe: "Zooming out won't hide that drawdown, bro.",
-  screenshots_tab: "Looking at old charts like your ex's photos.",
-  privacy_on: "Hiding your balance? Yeah, I'd hide it too.",
-  fresh_win: 'Nice win. Now close the app before you give it all back.',
-  fresh_loss: "Fresh loss... I know you're thinking about revenge trading. Don't.",
-  idle_staring: "Staring at the equity curve won't push it up, bro.",
-  weekend: "Market's closed. Why are you still here?",
-  late_night: 'Up this late staring at charts? Go sleep before you blow it.',
-  empty_journal: "Zero trades? Can't lose if you never click buy.",
-  loss_streak: 'Another losing streak. Step away from the mouse.',
-  win_streak: 'Hot streak, huh? Your ego is about to blow this.',
-  no_sl: 'No stop loss? Trading on pure vibes and prayers.',
-  overtrading: 'That many trades today? Calm down, casino boy.',
-  worst_pair: 'Stop trading that pair, bro. It treats your account like an ATM.',
-  low_wr: 'That win rate? Even a coin flip beats you.',
-  drawdown: 'Your equity curve looks like a ski slope.',
-  mistake_repeat: 'Same mistake again? Zero self-control.',
-  general_roast: "Funded? Bro, you're the one funding the prop firm.",
-  tab_trades: 'Scrolling through your trade history? Trying to forget that red one?',
-  tab_analytics: "Staring at analytics won't magically turn that win rate green.",
-  tab_calendar: 'Looking for a green day on that calendar like a needle in a haystack.',
-  tab_settings: "Changing settings won't fix your entries, bro.",
+  // 8 Random Cold-Opens
+  open_1: "Oh look, the market's favorite charity just logged in.",
+  open_2: 'Back already? Your broker must be shopping for a second yacht.',
+  open_3: 'Ah, the human stop-loss magnet has arrived.',
+  open_4: 'Welcome back, king of buying the absolute top.',
+  open_5: 'You again? I thought you finally updated your resume.',
+  open_6: "Opening PipVault like it's gonna resurrect your balance.",
+  open_7: "Don't worry bro, LinkedIn is still waiting for you.",
+  open_8: 'Brace yourself. Your stats are still disgusting.',
+
+  // 4 Random "Ask First" Prompts
+  ask_1: 'Wanna hear a brutal truth real quick?',
+  ask_2: 'Can I destroy your ego for two seconds?',
+  ask_3: 'Ready for a quick reality check?',
+  ask_4: 'Can I be painfully honest with you?',
+
+  // 4 Random "No" Button Comebacks
+  no_1: 'Haha, cute that you think you have a choice.',
+  no_2: "Too bad, I'm talking anyway. Sit down.",
+  no_3: 'You said no? Just like you say no to your stop loss.',
+  no_4: 'Denied. Now shut up and take this roast.',
+
+  // 18 Extreme Savage Ego-Destroyers (General Pool)
+  savage_1: "You're not a trader, you're a full-time liquidity donor.",
+  savage_2: 'Smart money concepts? Bro, you are the dumb money.',
+  savage_3: 'Drew nineteen ICT boxes just to get wicked out in twelve seconds.',
+  savage_4: 'Fair value gap? The only gap here is between your trades and reality.',
+  savage_5: 'Prop firms literally put your photo on their employee of the month wall.',
+  savage_6: 'Failed more challenges than a sleep-deprived college dropout.',
+  savage_7: 'Your risk management is basically closing your eyes and praying.',
+  savage_8: "One more red candle and you're flipping burgers by Friday.",
+  savage_9: 'Calling yourself a trader with that equity curve is identity theft.',
+  savage_10: 'Studying charts six hours a day just to click the wrong button.',
+  savage_11: 'Even a blindfolded pigeon has a better win rate than you.',
+  savage_12: "Your stop loss isn't protection, it's a target.",
+  savage_13: 'Still calling pure gambling an A+ setup? Delusional.',
+  savage_14: 'Your journal reads like a horror movie with zero survivors.',
+  savage_15: 'Keep trading like this and your bank account will file a restraining order.',
+  savage_16: "The market doesn't hate you. You just suck at clicking.",
+  savage_17: "Trading one-minute candles like your mental health isn't already cooked.",
+  savage_18: "You don't need a new strategy, you need an exorcism.",
+
+  // 13 Brutal Live Journal Roasts
+  j_loss_streak_1: 'Another red streak. Unplug the router before you wipe the whole account.',
+  j_loss_streak_2: "Losing back-to-back like you're allergic to profit.",
+  j_win_streak: "A few green trades and suddenly you think you're Jordan Belfort. Watch what happens next.",
+  j_no_sl: 'Zero stop loss? Bro trades like he has infinite respawns.',
+  j_low_wr: "That win rate isn't an edge, it's a cry for help.",
+  j_drawdown: 'Your equity curve fell off a cliff and forgot the parachute.',
+  j_overtrading: 'Clicking buy and sell like a cracked-out slot machine. Go touch grass.',
+  j_gold_loss: 'Gold has been robbing you all month and you still crawl back begging for more.',
+  j_worst_pair: 'That pair owns your soul. Stop donating to it.',
+  j_mistake: 'Same rookie mistake again? Your brain has zero stop loss either.',
+  j_empty: "Zero trades logged. Honestly, smartest move you've made all week.",
+  j_fresh_win: 'Nice win. Now close the app before you donate it right back.',
+  j_fresh_loss: "Fresh loss. I already know your finger is itching to revenge trade. Don't.",
+
+  // 13 Caught-in-4K Mind-Reads & Tab Peeps
+  m_privacy_1: "Blurring the numbers won't cure the trauma, bro.",
+  m_privacy_2: "Hiding your P&L like I don't already know it's bleeding.",
+  m_switch_account: "Hopping to a fresh account like the bad habits didn't come with you.",
+  m_timeframe: 'Zooming out to pretend that drawdown is just a tiny scratch. Cute.',
+  m_back_charts: 'Back from TradingView? Did you cook, or did you get cooked?',
+  m_screenshots: 'Staring at old setups like an ex who already moved on.',
+  m_tab_trades: "Scrolling through your trade history? That's basically self-torture.",
+  m_tab_analytics: "Checking analytics won't magically summon a profitable strategy.",
+  m_tab_calendar: 'That calendar has more red than a crime scene.',
+  m_tab_settings: "Changing settings won't fix those horrific entries, bro.",
+  m_late_night: 'Trading at this hour? Sleep deprivation plus zero discipline, what could go wrong.',
+  m_weekend: "Market's closed and you're still losing sleep over charts. Tragic.",
+  m_idle: "Staring at the screen won't move the candles, genius.",
 });
 
 export interface RoboVoiceCallbacks {
@@ -78,9 +159,9 @@ export interface SyncedRoboLineCallbacks {
 const IDB_DB_NAME = 'pipvault_robo_audio_db';
 const IDB_STORE_NAME = 'clips';
 const IDB_VERSION = 1;
-const CACHE_KEY_PREFIX = 'robo_droid_v2_';
+const CACHE_KEY_PREFIX = 'robo_ultron_v3_';
 const MIN_VALID_WAV_BYTES = 44;
-export const ROBO_PLAYBACK_RATE = 1.15;
+export const ROBO_PLAYBACK_RATE = 0.95;
 
 let sharedAudioCtx: AudioContext | null = null;
 let audioUnlocked = false;
@@ -95,20 +176,19 @@ let activeCompleteTimer: number | null = null;
 let activeWhooshSource: AudioBufferSourceNode | null = null;
 let playSequenceId = 0;
 
-let cachedDroidGritCurve: Float32Array<ArrayBuffer> | null = null;
+let cachedUltronSatCurve: Float32Array<ArrayBuffer> | null = null;
 
-function getDroidGritCurve(): Float32Array<ArrayBuffer> {
-  if (cachedDroidGritCurve) return cachedDroidGritCurve;
+function getUltronSoftClipCurve(): Float32Array<ArrayBuffer> {
+  if (cachedUltronSatCurve) return cachedUltronSatCurve;
   const samples = 1024;
+  const drive = 2.2;
   const curve = new Float32Array(new ArrayBuffer(samples * 4));
-  const tanhNorm = Math.tanh(1.8);
+  const norm = Math.tanh(drive);
   for (let i = 0; i < samples; i += 1) {
     const x = (i * 2) / (samples - 1) - 1;
-    const soft = Math.tanh(x * 1.8) / tanhNorm;
-    const quant = Math.round(soft * 14) / 14;
-    curve[i] = soft * 0.72 + quant * 0.28;
+    curve[i] = Math.tanh(x * drive) / norm;
   }
-  cachedDroidGritCurve = curve;
+  cachedUltronSatCurve = curve;
   return curve;
 }
 
@@ -264,7 +344,7 @@ function fetchRawVoiceArrayBuffer(id: RoboVoiceId): Promise<ArrayBuffer | null> 
         return fromIdb;
       }
 
-      const res = await fetch(`/api/robo-voice?id=${encodeURIComponent(id)}&v=2`, {
+      const res = await fetch(`/api/robo-voice?id=${encodeURIComponent(id)}&v=3`, {
         method: 'GET',
       });
       if (!res.ok) return null;
@@ -402,10 +482,10 @@ function stopActiveSource(): void {
 
 function getFallbackDurationMs(id: RoboVoiceId): number {
   const text = ROBO_DISPLAY_TEXT[id] || '';
-  return Math.max(2600, text.length * 58);
+  return Math.max(2600, text.length * 60);
 }
 
-function startDecodedBufferWithDroidFx(
+function startDecodedBufferWithUltronFx(
   ctx: AudioContext,
   buffer: AudioBuffer,
   token: number,
@@ -426,157 +506,161 @@ function startDecodedBufferWithDroidFx(
   try {
     const now = ctx.currentTime;
 
-    // Stage 1 — Snappy Droid Cadence (1.15x)
+    // Stage 1 — Cold Villain Cadence (0.95x)
     const source = ctx.createBufferSource();
     source.buffer = buffer;
     source.playbackRate.value = ROBO_PLAYBACK_RATE;
 
-    // Stage 2 — Tiny Robot Speaker EQ (strips human warmth & breath, boosts consonant clarity)
+    // Stage 2 — AI Bandwidth & Vocal Cut EQ
     const highpass = ctx.createBiquadFilter();
     highpass.type = 'highpass';
-    highpass.frequency.value = 340;
-    highpass.Q.value = 1.1;
+    highpass.frequency.value = 110;
+    highpass.Q.value = 0.8;
 
     const lowpass = ctx.createBiquadFilter();
     lowpass.type = 'lowpass';
-    lowpass.frequency.value = 3600;
-    lowpass.Q.value = 1.4;
+    lowpass.frequency.value = 4800;
+    lowpass.Q.value = 1.0;
 
     const peaking = ctx.createBiquadFilter();
     peaking.type = 'peaking';
-    peaking.frequency.value = 1950;
-    peaking.Q.value = 2.2;
-    peaking.gain.value = 8;
+    peaking.frequency.value = 2600;
+    peaking.Q.value = 1.6;
+    peaking.gain.value = 5.5;
 
     source.connect(highpass);
     highpass.connect(lowpass);
     lowpass.connect(peaking);
 
-    // Stage 3 — True 100%-Wet Sci-Fi Ring Modulator (zero dry human bypass)
-    const ringModGain = ctx.createGain();
-    ringModGain.gain.value = 0.42;
+    // Stage 3 — Cold Ultron Synthetic Core (parallel 4-way split after peaking into shared mixBus)
+    const mixBus = ctx.createGain();
+
+    // Path A — Subtle Low-End Robotic Vocal-Cord Modulator (58Hz, depth 0.24)
+    const coreModGain = ctx.createGain();
+    coreModGain.gain.value = 0.78;
+    const coreOut = ctx.createGain();
+    coreOut.gain.value = 0.56;
 
     const carrierOsc = ctx.createOscillator();
     carrierOsc.type = 'sine';
-    carrierOsc.frequency.value = 105;
+    carrierOsc.frequency.value = 58;
 
-    const lfoOsc = ctx.createOscillator();
-    lfoOsc.type = 'sine';
-    lfoOsc.frequency.value = 4.2;
+    const carrierDepth = ctx.createGain();
+    carrierDepth.gain.value = 0.24;
 
-    const lfoDepth = ctx.createGain();
-    lfoDepth.gain.value = 7;
+    carrierOsc.connect(carrierDepth);
+    carrierDepth.connect(coreModGain.gain);
+    peaking.connect(coreModGain);
+    coreModGain.connect(coreOut);
+    coreOut.connect(mixBus);
 
-    const carrierAmp = ctx.createGain();
-    carrierAmp.gain.value = 0.58;
-
-    lfoOsc.connect(lfoDepth);
-    lfoDepth.connect(carrierOsc.frequency);
-    carrierOsc.connect(carrierAmp);
-    carrierAmp.connect(ringModGain.gain);
-
-    peaking.connect(ringModGain);
-
-    // Stage 4 — Dual Metallic Droid Comb Resonators (3 parallel paths into mixBus)
-    const mixBus = ctx.createGain();
-
-    // Path 1: Modulated Core
-    const coreGain = ctx.createGain();
-    coreGain.gain.value = 0.48;
-    ringModGain.connect(coreGain);
-    coreGain.connect(mixBus);
-
-    // Path 2: Primary Metallic Tube (~215Hz)
+    // Path B — Tight Steel-Chassis Comb Resonator 1 (~185Hz)
     const delay1 = ctx.createDelay(0.05);
-    delay1.delayTime.value = 0.00465;
+    delay1.delayTime.value = 0.0054;
     const fb1 = ctx.createGain();
-    fb1.gain.value = 0.68;
-    const wet1Gain = ctx.createGain();
-    wet1Gain.gain.value = 0.58;
+    fb1.gain.value = 0.44;
+    const wet1 = ctx.createGain();
+    wet1.gain.value = 0.34;
 
-    ringModGain.connect(delay1);
+    peaking.connect(delay1);
     delay1.connect(fb1);
     fb1.connect(delay1);
-    delay1.connect(wet1Gain);
-    wet1Gain.connect(mixBus);
+    delay1.connect(wet1);
+    wet1.connect(mixBus);
 
-    // Path 3: Harmonic Droid Shimmer (~322Hz)
+    // Path C — Deep Metallic Sub-Resonator 2 (~120Hz)
     const delay2 = ctx.createDelay(0.05);
-    delay2.delayTime.value = 0.0031;
+    delay2.delayTime.value = 0.0083;
     const fb2 = ctx.createGain();
-    fb2.gain.value = 0.56;
-    const wet2Gain = ctx.createGain();
-    wet2Gain.gain.value = 0.36;
+    fb2.gain.value = 0.38;
+    const wet2 = ctx.createGain();
+    wet2.gain.value = 0.26;
 
-    ringModGain.connect(delay2);
+    peaking.connect(delay2);
     delay2.connect(fb2);
     fb2.connect(delay2);
-    delay2.connect(wet2Gain);
-    wet2Gain.connect(mixBus);
+    delay2.connect(wet2);
+    wet2.connect(mixBus);
 
-    // Stage 5 — Subtle Digital Droid Speaker Grit + Output Limiter
+    // Path D — Cinematic AI Doubler Slapback (0.014s, zero feedback)
+    const delay3 = ctx.createDelay(0.05);
+    delay3.delayTime.value = 0.014;
+    const doublerHP = ctx.createBiquadFilter();
+    doublerHP.type = 'highpass';
+    doublerHP.frequency.value = 400;
+    const wet3 = ctx.createGain();
+    wet3.gain.value = 0.22;
+
+    peaking.connect(delay3);
+    delay3.connect(doublerHP);
+    doublerHP.connect(wet3);
+    wet3.connect(mixBus);
+
+    // Stage 4 — Crisp AI Saturation & Output Limiter
     const waveShaper = ctx.createWaveShaper();
-    waveShaper.curve = getDroidGritCurve();
+    waveShaper.curve = getUltronSoftClipCurve();
     waveShaper.oversample = '2x';
 
     const compressor = ctx.createDynamicsCompressor();
-    compressor.threshold.value = -14;
-    compressor.knee.value = 12;
-    compressor.ratio.value = 6;
-    compressor.attack.value = 0.003;
-    compressor.release.value = 0.12;
+    compressor.threshold.value = -16;
+    compressor.knee.value = 10;
+    compressor.ratio.value = 5;
+    compressor.attack.value = 0.004;
+    compressor.release.value = 0.14;
 
     const masterGain = ctx.createGain();
-    masterGain.gain.value = 1.15;
+    masterGain.gain.value = 1.22;
 
     mixBus.connect(waveShaper);
     waveShaper.connect(compressor);
     compressor.connect(masterGain);
     masterGain.connect(ctx.destination);
 
-    // Stage 6 — Micro 35ms Droid Comms Chirp Start Cue (880Hz -> 1320Hz)
-    const chirpOsc = ctx.createOscillator();
-    chirpOsc.type = 'sine';
-    chirpOsc.frequency.setValueAtTime(880, now);
-    chirpOsc.frequency.exponentialRampToValueAtTime(1320, now + 0.035);
+    // Stage 5 — Sleek Low-Tech AI Activation Tone (30ms, 240Hz -> 480Hz, soft gain 0.03)
+    const chimeOsc = ctx.createOscillator();
+    chimeOsc.type = 'sine';
+    chimeOsc.frequency.setValueAtTime(240, now);
+    chimeOsc.frequency.exponentialRampToValueAtTime(480, now + 0.03);
 
-    const chirpGain = ctx.createGain();
-    chirpGain.gain.setValueAtTime(0.045, now);
-    chirpGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.035);
+    const chimeGain = ctx.createGain();
+    chimeGain.gain.setValueAtTime(0.03, now);
+    chimeGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.03);
 
-    chirpOsc.connect(chirpGain);
-    chirpGain.connect(ctx.destination);
-    chirpOsc.onended = () => {
+    chimeOsc.connect(chimeGain);
+    chimeGain.connect(ctx.destination);
+    chimeOsc.onended = () => {
       try {
-        chirpOsc.disconnect();
-        chirpGain.disconnect();
+        chimeOsc.disconnect();
+        chimeGain.disconnect();
       } catch {
         // ignore
       }
     };
 
     activeSource = source;
-    activeOscillators = [carrierOsc, lfoOsc, chirpOsc];
+    activeOscillators = [carrierOsc, chimeOsc];
     activeFeedbackGains = [fb1, fb2];
     activeNodes = [
       highpass,
       lowpass,
       peaking,
-      ringModGain,
-      lfoDepth,
-      carrierAmp,
       mixBus,
-      coreGain,
+      coreModGain,
+      coreOut,
+      carrierDepth,
       delay1,
       fb1,
-      wet1Gain,
+      wet1,
       delay2,
       fb2,
-      wet2Gain,
+      wet2,
+      delay3,
+      doublerHP,
+      wet3,
       waveShaper,
       compressor,
       masterGain,
-      chirpGain,
+      chimeGain,
     ];
     activeAudioEndCallback = options.onAudioEnd ?? null;
 
@@ -601,11 +685,10 @@ function startDecodedBufferWithDroidFx(
 
     source.onended = handleEnded;
 
-    // Fire droid oscillators, micro comms chirp, speech source, mouth animation, and bubble text in the EXACT same synchronous tick
+    // Fire Ultron carrier, subtle AI activation tone, speech source, mouth animation, and bubble text in exact lockstep
     carrierOsc.start(now);
-    lfoOsc.start(now);
-    chirpOsc.start(now);
-    chirpOsc.stop(now + 0.038);
+    chimeOsc.start(now);
+    chimeOsc.stop(now + 0.033);
     source.start(now);
     options.onAudioStart?.();
     options.onSyncTick?.(durationMs);
@@ -645,7 +728,7 @@ async function resumeAndPlayPendingUnlock(entry: PendingUnlockPlay): Promise<voi
 
   if (entry.token !== playSequenceId) return;
 
-  startDecodedBufferWithDroidFx(ctx, buffer, entry.token, {
+  startDecodedBufferWithUltronFx(ctx, buffer, entry.token, {
     onAudioStart: entry.onAudioStart,
     onAudioEnd: entry.onAudioEnd,
     onFinish: entry.finishOnce,
@@ -725,7 +808,7 @@ export function prefetchRoboVoices(ids: readonly RoboVoiceId[]): void {
 
 /**
  * Strictly buffer-first synced playback:
- * Loads/decodes the voice clip FIRST (RAM -> IndexedDB -> /api/robo-voice?id=...&v=2),
+ * Loads/decodes the voice clip FIRST (RAM -> IndexedDB -> /api/robo-voice?id=...&v=3),
  * verifies sequence token hasn't been superseded, then fires audio + onShowAndSpeak in the
  * exact same synchronous tick so bubble text, expression, and mouth movement start at ms 0.
  */
@@ -793,7 +876,7 @@ export function speakSyncedRoboLine(
       }
       if (token !== playSequenceId) return;
 
-      const started = startDecodedBufferWithDroidFx(ctx, buffer, token, {
+      const started = startDecodedBufferWithUltronFx(ctx, buffer, token, {
         onAudioStart: callbacks.onAudioStart,
         onAudioEnd: callbacks.onAudioEnd,
         onSyncTick: (durationMs) => callbacks.onShowAndSpeak(durationMs),

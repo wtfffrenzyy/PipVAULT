@@ -3,42 +3,88 @@
 
 const GROQ_SPEECH_ENDPOINT = 'https://api.groq.com/openai/v1/audio/speech';
 const GROQ_TTS_MODEL = 'canopylabs/orpheus-v1-english';
-// Swap between "hannah", "troy", "daniel", or "austin" (Groq Orpheus voices)
-const GROQ_TTS_VOICE = 'hannah';
+// Cold, flat, ruthless male voice base for Ultron-style Web Audio AI processing
+const GROQ_TTS_VOICE = 'daniel';
 const UPSTREAM_TIMEOUT_MS = 20_000;
 
 const VOICE_LINES: Readonly<Record<string, string>> = Object.freeze({
-  intro_1: '[cheerful] Hey hey! Down here!',
-  intro_2: '[chuckle] Yeah, the only thing between you and a nine to five.',
-  back_from_charts: '[chuckle] Back from the charts? Did you win, or donate again?',
-  switch_account: '[chuckle] Running away to another account, huh? Same bad habits.',
-  switch_timeframe: "[sigh] Zooming out won't hide that drawdown, bro.",
-  screenshots_tab: "[chuckle] Looking at old charts like your ex's photos.",
-  privacy_on: "[chuckle] Hiding your balance? Yeah, I'd hide it too.",
-  fresh_win: 'Nice win. Now close the app before you give it all back.',
-  fresh_loss: "[sigh] Fresh loss... I know you're thinking about revenge trading. Don't.",
-  idle_staring: "[sigh] Staring at the equity curve won't push it up, bro.",
-  weekend: "[chuckle] Market's closed. Why are you still here?",
-  late_night: '[sigh] Up this late staring at charts? Go sleep before you blow it.',
-  empty_journal: "[chuckle] Zero trades? Can't lose if you never click buy.",
-  loss_streak: '[sigh] Another losing streak. Step away from the mouse.',
-  win_streak: '[chuckle] Hot streak, huh? Your ego is about to blow this.',
-  no_sl: '[chuckle] No stop loss? Trading on pure vibes and prayers.',
-  overtrading: '[sigh] That many trades today? Calm down, casino boy.',
-  worst_pair: '[chuckle] Stop trading that pair, bro. It treats your account like an ATM.',
-  low_wr: '[chuckle] That win rate? Even a coin flip beats you.',
-  drawdown: '[sigh] Your equity curve looks like a ski slope.',
-  mistake_repeat: '[sigh] Same mistake again? Zero self control.',
-  general_roast: "[chuckle] Funded? Bro, you're the one funding the prop firm.",
-  ask_speak: '[cheerful] Psst! Wanna hear something real quick?',
-  speak_anyway: "[giggle] Haha! I'll speak anyway!",
-  tab_trades: '[chuckle] Scrolling through your trade history? Trying to forget that red one?',
-  tab_analytics: "[chuckle] Staring at analytics won't magically turn that win rate green.",
-  tab_calendar: '[sigh] Looking for a green day on that calendar like a needle in a haystack.',
-  tab_settings: "[chuckle] Changing settings won't fix your entries, bro.",
+  // 8 RANDOM COLD-OPENS
+  open_1: "[chuckle] Oh look, the market's favorite charity just logged in.",
+  open_2: '[chuckle] Back already? Your broker must be shopping for a second yacht.',
+  open_3: '[sigh] Ah, the human stop-loss magnet has arrived.',
+  open_4: '[chuckle] Welcome back, king of buying the absolute top.',
+  open_5: '[sigh] You again? I thought you finally updated your resume.',
+  open_6: "[chuckle] Opening PipVault like it's gonna resurrect your balance.",
+  open_7: "[chuckle] Don't worry bro, LinkedIn is still waiting for you.",
+  open_8: '[sigh] Brace yourself. Your stats are still disgusting.',
+
+  // 4 RANDOM "ASK FIRST" PROMPTS
+  ask_1: 'Wanna hear a brutal truth real quick?',
+  ask_2: 'Can I destroy your ego for two seconds?',
+  ask_3: 'Ready for a quick reality check?',
+  ask_4: 'Can I be painfully honest with you?',
+
+  // 4 RANDOM "NO" BUTTON COMEBACKS
+  no_1: '[chuckle] Haha, cute that you think you have a choice.',
+  no_2: "[chuckle] Too bad, I'm talking anyway. Sit down.",
+  no_3: '[chuckle] You said no? Just like you say no to your stop loss.',
+  no_4: '[sigh] Denied. Now shut up and take this roast.',
+
+  // 18 EXTREME SAVAGE EGO-DESTROYERS (GENERAL POOL)
+  savage_1: "You're not a trader, you're a full-time liquidity donor.",
+  savage_2: '[chuckle] Smart money concepts? Bro, you are the dumb money.',
+  savage_3: '[chuckle] Drew nineteen I C T boxes just to get wicked out in twelve seconds.',
+  savage_4: '[sigh] Fair value gap? The only gap here is between your trades and reality.',
+  savage_5: '[chuckle] Prop firms literally put your photo on their employee of the month wall.',
+  savage_6: '[chuckle] Failed more challenges than a sleep-deprived college dropout.',
+  savage_7: '[sigh] Your risk management is basically closing your eyes and praying.',
+  savage_8: "[chuckle] One more red candle and you're flipping burgers by Friday.",
+  savage_9: '[chuckle] Calling yourself a trader with that equity curve is identity theft.',
+  savage_10: '[sigh] Studying charts six hours a day just to click the wrong button.',
+  savage_11: '[chuckle] Even a blindfolded pigeon has a better win rate than you.',
+  savage_12: "Your stop loss isn't protection, it's a target.",
+  savage_13: '[chuckle] Still calling pure gambling an A-plus setup? Delusional.',
+  savage_14: '[sigh] Your journal reads like a horror movie with zero survivors.',
+  savage_15: '[chuckle] Keep trading like this and your bank account will file a restraining order.',
+  savage_16: "The market doesn't hate you. You just suck at clicking.",
+  savage_17: "[sigh] Trading one-minute candles like your mental health isn't already cooked.",
+  savage_18: "[chuckle] You don't need a new strategy, you need an exorcism.",
+
+  // 13 BRUTAL LIVE JOURNAL ROASTS
+  j_loss_streak_1: '[sigh] Another red streak. Unplug the router before you wipe the whole account.',
+  j_loss_streak_2: "[chuckle] Losing back-to-back like you're allergic to profit.",
+  j_win_streak: "[chuckle] A few green trades and suddenly you think you're Jordan Belfort. Watch what happens next.",
+  j_no_sl: '[chuckle] Zero stop loss? Bro trades like he has infinite respawns.',
+  j_low_wr: "[sigh] That win rate isn't an edge, it's a cry for help.",
+  j_drawdown: '[sigh] Your equity curve fell off a cliff and forgot the parachute.',
+  j_overtrading: '[sigh] Clicking buy and sell like a cracked-out slot machine. Go touch grass.',
+  j_gold_loss: '[chuckle] Gold has been robbing you all month and you still crawl back begging for more.',
+  j_worst_pair: '[sigh] That pair owns your soul. Stop donating to it.',
+  j_mistake: '[sigh] Same rookie mistake again? Your brain has zero stop loss either.',
+  j_empty: "[chuckle] Zero trades logged. Honestly, smartest move you've made all week.",
+  j_fresh_win: '[chuckle] Nice win. Now close the app before you donate it right back.',
+  j_fresh_loss: "[sigh] Fresh loss. I already know your finger is itching to revenge trade. Don't.",
+
+  // 13 CAUGHT-IN-4K MIND-READS & TAB PEEPS
+  m_privacy_1: "[chuckle] Blurring the numbers won't cure the trauma, bro.",
+  m_privacy_2: "[chuckle] Hiding your P and L like I don't already know it's bleeding.",
+  m_switch_account: "[chuckle] Hopping to a fresh account like the bad habits didn't come with you.",
+  m_timeframe: '[chuckle] Zooming out to pretend that drawdown is just a tiny scratch. Cute.',
+  m_back_charts: '[chuckle] Back from TradingView? Did you cook, or did you get cooked?',
+  m_screenshots: '[chuckle] Staring at old setups like an ex who already moved on.',
+  m_tab_trades: "[sigh] Scrolling through your trade history? That's basically self-torture.",
+  m_tab_analytics: "[chuckle] Checking analytics won't magically summon a profitable strategy.",
+  m_tab_calendar: '[sigh] That calendar has more red than a crime scene.',
+  m_tab_settings: "[chuckle] Changing settings won't fix those horrific entries, bro.",
+  m_late_night: '[sigh] Trading at this hour? Sleep deprivation plus zero discipline, what could go wrong.',
+  m_weekend: "[chuckle] Market's closed and you're still losing sleep over charts. Tragic.",
+  m_idle: "[sigh] Staring at the screen won't move the candles, genius.",
 });
 
 function extractVoiceId(req: any): string {
+  // Optional cache-busting query param `req.query.v` (e.g. ?v=3) is intentionally accepted and ignored.
+  void req?.query?.v;
+
   const rawFromQuery = req?.query?.id;
   if (typeof rawFromQuery === 'string') {
     return rawFromQuery.trim();
