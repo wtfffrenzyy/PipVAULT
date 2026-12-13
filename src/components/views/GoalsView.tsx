@@ -64,7 +64,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
       {/* Header Banner - Standalone Header */}
       <motion.div
         variants={itemVariants}
-        className="glass-card rounded-2xl p-4 sm:p-5 flex items-center justify-between"
+        className="pv-glass-card glass-card rounded-2xl p-4 sm:p-5 flex items-center justify-between"
       >
         <h2 className="text-lg sm:text-xl font-bold text-[#F8FAFC] flex items-center gap-2">
           <Target className="w-5 h-5 text-[#8B989E]" /> Monthly Discipline & Profit Goals
@@ -73,7 +73,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
           whileHover={{ scale: 1.02 }}
           whileTap={{ scale: 0.97 }}
           onClick={() => setIsAddModalOpen(true)}
-          className="px-4 py-2 rounded-xl bg-[#e5e5e5] hover:bg-white text-[#0a0a0b] font-bold text-xs shadow-sm transition-all flex items-center gap-1.5 cursor-pointer"
+          className="pv-glass-btn pv-glass-btn-primary px-4 py-2 rounded-xl bg-[#e5e5e5] hover:bg-white text-[#0a0a0b] font-bold text-xs shadow-sm transition-all flex items-center gap-1.5 cursor-pointer"
         >
           <Plus className="w-4 h-4" /> Add Goal
         </motion.button>
@@ -82,7 +82,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
       {/* Goals List */}
       <motion.div variants={itemVariants} className="space-y-3">
         {goals.length === 0 ? (
-          <div className="glass-card rounded-2xl p-12 text-center space-y-3">
+          <div className="pv-glass-card glass-card rounded-2xl p-12 text-center space-y-3">
             <h3 className="text-base font-bold text-[#F8FAFC]">No Trading Goals Set Yet</h3>
             <p className="text-xs text-[#8B989E] max-w-md mx-auto">
               Set target profit targets, win rate benchmarks, or risk discipline rules to keep your trading accountable.
@@ -91,7 +91,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.97 }}
               onClick={() => setIsAddModalOpen(true)}
-              className="mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#e5e5e5] hover:bg-white text-[#0a0a0b] font-bold text-xs transition-all cursor-pointer"
+              className="pv-glass-btn pv-glass-btn-primary mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#e5e5e5] hover:bg-white text-[#0a0a0b] font-bold text-xs transition-all cursor-pointer"
             >
               <Plus className="w-4 h-4" /> Create First Goal
             </motion.button>
@@ -106,7 +106,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
               return (
                 <motion.div
                   key={goal.id}
-                  className={`glass-card glass-card-interactive rounded-2xl p-5 space-y-4 ${
+                  className={`pv-glass-card glass-card glass-card-interactive rounded-2xl p-5 space-y-4 ${
                     goal.completed
                       ? 'border-emerald-500/30'
                       : ''
@@ -154,7 +154,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                         onClick={() => {
                           if (confirm(`Delete goal "${goal.title}"?`)) onDeleteGoal(goal.id);
                         }}
-                        className="p-1 text-[#8B989E] hover:text-[#ef4444] rounded transition-colors cursor-pointer"
+                        className="pv-glass-icon p-1.5 text-[#8B989E] hover:text-[#ef4444] rounded-lg transition-colors cursor-pointer"
                         title="Delete Goal"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -202,7 +202,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
               exit={{ scale: 0.97, opacity: 0, y: 8 }}
               transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
               style={{ willChange: 'transform, opacity' }}
-              className="glass-modal rounded-2xl p-6 max-w-md w-full space-y-4 text-[#F8FAFC]"
+              className="pv-glass-card glass-modal rounded-2xl p-6 max-w-md w-full space-y-4 text-[#F8FAFC]"
             >
               <div className="flex items-center justify-between border-b border-[rgba(255,255,255,0.06)] pb-3">
                 <h3 className="text-base font-bold text-[#F8FAFC] flex items-center gap-2">
@@ -212,7 +212,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                   whileHover={{ scale: 1.1 }}
                   whileTap={{ scale: 0.9 }}
                   onClick={() => setIsAddModalOpen(false)}
-                  className="p-1 text-[#8B989E] hover:text-white rounded hover:bg-white/10 transition-colors cursor-pointer"
+                  className="pv-glass-icon p-1 text-[#8B989E] hover:text-white rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </motion.button>
@@ -306,7 +306,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                     whileTap={{ scale: 0.97 }}
                     type="button"
                     onClick={() => setIsAddModalOpen(false)}
-                    className="px-4 py-2 rounded-xl bg-white/[0.03] border border-white/[0.06] text-[#8B989E] font-semibold hover:text-[#F8FAFC] hover:bg-white/[0.06] transition-colors cursor-pointer"
+                    className="pv-glass-btn px-4 py-2 rounded-xl bg-white/[0.03] border border-white/[0.06] text-[#8B989E] font-semibold hover:text-[#F8FAFC] hover:bg-white/[0.06] transition-colors cursor-pointer"
                   >
                     Cancel
                   </motion.button>
@@ -314,7 +314,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                     whileHover={{ scale: 1.02 }}
                     whileTap={{ scale: 0.97 }}
                     type="submit"
-                    className="px-4 py-2 rounded-xl bg-[#e5e5e5] hover:bg-white text-[#0a0a0b] font-bold shadow-sm transition-all cursor-pointer"
+                    className="pv-glass-btn pv-glass-btn-primary px-4 py-2 rounded-xl bg-[#e5e5e5] hover:bg-white text-[#0a0a0b] font-bold shadow-sm transition-all cursor-pointer"
                   >
                     Save Goal
                   </motion.button>

@@ -378,19 +378,25 @@ export const GlobalBackgroundLayer: React.FC<GlobalBackgroundLayerProps> = React
             onPosterCaptured={reportVideoPoster}
           />
         ) : (
-          <img
-            src={customImageUrl!}
-            alt=""
-            decoding="async"
-            className={`w-full h-full object-cover will-change-transform ${
+          <div
+            className={`absolute inset-0 w-full h-full ${
               isImageBreatheMotion ? 'pv-bg-breathe-layer' : ''
             }`}
-            style={{
-              filter: 'var(--pv-bg-image-filter, blur(4px))',
-              objectPosition: 'var(--pv-bg-position, center center)',
-              transform: isImageBreatheMotion ? undefined : 'scale(var(--pv-bg-scale, 1.05))',
-            }}
-          />
+          >
+            <img
+              src={customImageUrl!}
+              alt=""
+              decoding="async"
+              className="w-full h-full object-cover will-change-transform"
+              style={{
+                objectFit: 'cover',
+                objectPosition: 'var(--pv-bg-pos-x, 50%) var(--pv-bg-pos-y, 50%)',
+                transform: 'scale(var(--pv-bg-zoom, 1))',
+                transformOrigin: 'var(--pv-bg-pos-x, 50%) var(--pv-bg-pos-y, 50%)',
+                filter: 'var(--pv-bg-img-filter, none)',
+              }}
+            />
+          </div>
         )}
 
         {/* Layer 2: Scrim + Atmospheric Color Grade (airy frost in Light mode, obsidian in Dark mode) */}

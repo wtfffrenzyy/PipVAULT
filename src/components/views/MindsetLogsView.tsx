@@ -80,7 +80,7 @@ export const MindsetLogsView: React.FC<MindsetLogsViewProps> = ({
       {/* Header Banner */}
       <motion.div
         variants={itemVariants}
-        className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 glass-card rounded-2xl p-4 sm:p-5"
+        className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pv-glass-card glass-card rounded-2xl p-4 sm:p-5"
       >
         <div className="flex items-center gap-3">
           <div>
@@ -118,7 +118,7 @@ export const MindsetLogsView: React.FC<MindsetLogsViewProps> = ({
                 <motion.div
                   key={log.id}
                   variants={itemVariants}
-                  className="p-4 glass-card glass-card-interactive rounded-2xl space-y-3"
+                  className="p-4 pv-glass-card glass-card glass-card-interactive rounded-2xl space-y-3"
                 >
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-3">
@@ -140,7 +140,7 @@ export const MindsetLogsView: React.FC<MindsetLogsViewProps> = ({
                       {onDeleteLog && (
                         <button
                           onClick={() => setLogToDelete(log)}
-                          className="p-1 text-[#8B989E] hover:text-[#ef4444] transition-colors cursor-pointer"
+                          className="pv-glass-icon p-1.5 text-[#8B989E] hover:text-[#ef4444] rounded-lg transition-colors cursor-pointer"
                           title="Delete mindset log"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -157,7 +157,7 @@ export const MindsetLogsView: React.FC<MindsetLogsViewProps> = ({
             ) : (
               <motion.div
                 variants={itemVariants}
-                className="p-12 text-center glass-card rounded-2xl space-y-3"
+                className="p-12 text-center pv-glass-card glass-card rounded-2xl space-y-3"
               >
                 <h4 className="text-sm font-bold text-[#F8FAFC]">No Mindset Logs Yet</h4>
                 <p className="text-xs text-[#8B989E] max-w-sm mx-auto">
@@ -171,7 +171,7 @@ export const MindsetLogsView: React.FC<MindsetLogsViewProps> = ({
         {/* Form Column */}
         <motion.div
           variants={itemVariants}
-          className="glass-card rounded-2xl p-6 space-y-4 h-fit sticky top-20"
+          className="pv-glass-card glass-card rounded-2xl p-6 space-y-4 h-fit sticky top-20"
         >
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-bold text-white uppercase tracking-wider">
@@ -226,9 +226,9 @@ export const MindsetLogsView: React.FC<MindsetLogsViewProps> = ({
                     whileTap={{ scale: 0.95 }}
                     type="button"
                     onClick={() => setStressLevel(s)}
-                    className={`flex-1 py-1.5 rounded-lg font-mono font-bold transition-all cursor-pointer ${
+                    className={`pv-glass-btn flex-1 py-1.5 rounded-lg font-mono font-bold transition-all cursor-pointer ${
                       stressLevel === s
-                        ? 'bg-[#e5e5e5] text-[#0a0a0b]'
+                        ? 'pv-glass-btn-primary bg-[#e5e5e5] text-[#0a0a0b]'
                         : 'bg-white/[0.025] border border-white/[0.05] text-[#8B989E] hover:text-[#F8FAFC] hover:bg-white/[0.04]'
                     }`}
                   >
@@ -248,9 +248,9 @@ export const MindsetLogsView: React.FC<MindsetLogsViewProps> = ({
                     whileTap={{ scale: 0.95 }}
                     type="button"
                     onClick={() => setEnergyLevel(e)}
-                    className={`flex-1 py-1.5 rounded-lg font-mono font-bold transition-all cursor-pointer ${
+                    className={`pv-glass-btn flex-1 py-1.5 rounded-lg font-mono font-bold transition-all cursor-pointer ${
                       energyLevel === e
-                        ? 'bg-[#e5e5e5] text-[#0a0a0b]'
+                        ? 'pv-glass-btn-primary bg-[#e5e5e5] text-[#0a0a0b]'
                         : 'bg-white/[0.025] border border-white/[0.05] text-[#8B989E] hover:text-[#F8FAFC] hover:bg-white/[0.04]'
                     }`}
                   >
@@ -275,7 +275,7 @@ export const MindsetLogsView: React.FC<MindsetLogsViewProps> = ({
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.97 }}
               type="submit"
-              className="w-full py-2.5 bg-[#e5e5e5] hover:bg-white text-[#0a0a0b] rounded-xl font-semibold shadow-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+              className="pv-glass-btn pv-glass-btn-primary w-full py-2.5 bg-[#e5e5e5] hover:bg-white text-[#0a0a0b] rounded-xl font-semibold shadow-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-4 h-4" /> Save Mindset Entry
             </motion.button>

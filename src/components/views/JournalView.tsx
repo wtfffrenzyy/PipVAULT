@@ -48,7 +48,7 @@ export const JournalView: React.FC<JournalViewProps> = ({ entries, onAddEntry, o
       {/* Header Banner - Standalone Title */}
       <motion.div
         variants={itemVariants}
-        className="glass-card rounded-2xl p-4 sm:p-5 flex items-center justify-between"
+        className="pv-glass-card glass-card rounded-2xl p-4 sm:p-5 flex items-center justify-between"
       >
         <h2 className="text-lg sm:text-xl font-bold text-[#F8FAFC] flex items-center gap-2">
           <BookOpen className="w-5 h-5 text-[#8B989E]" /> Daily Trade Journal & Reflection
@@ -64,7 +64,7 @@ export const JournalView: React.FC<JournalViewProps> = ({ entries, onAddEntry, o
               entries.map((j) => (
                 <motion.div
                   key={j.id}
-                  className="p-5 glass-card glass-card-interactive rounded-2xl space-y-3 group relative"
+                  className="p-5 pv-glass-card glass-card glass-card-interactive rounded-2xl space-y-3 group relative"
                 >
                   <div className="flex items-center justify-between border-b border-[rgba(255,255,255,0.05)] pb-3">
                     <div className="flex items-center gap-3">
@@ -84,7 +84,7 @@ export const JournalView: React.FC<JournalViewProps> = ({ entries, onAddEntry, o
                               onDeleteEntry(j.id);
                             }
                           }}
-                          className="text-[#8B989E] hover:text-[#ef4444] p-1 rounded-lg hover:bg-white/10 transition-colors opacity-0 group-hover:opacity-100 cursor-pointer"
+                          className="pv-glass-icon text-[#8B989E] hover:text-[#ef4444] p-1.5 rounded-lg hover:bg-white/10 transition-colors opacity-0 group-hover:opacity-100 cursor-pointer"
                           title="Delete Journal Entry"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -116,7 +116,7 @@ export const JournalView: React.FC<JournalViewProps> = ({ entries, onAddEntry, o
                 </motion.div>
               ))
             ) : (
-              <div className="p-12 text-center glass-card rounded-2xl space-y-3">
+              <div className="p-12 text-center pv-glass-card glass-card rounded-2xl space-y-3">
                 <h4 className="text-sm font-bold text-[#F8FAFC]">No Journal Entries Yet</h4>
                 <p className="text-xs text-[#8B989E] max-w-sm mx-auto">
                   Write your first end-of-day execution review using the form on the right to track market observations and daily learnings.
@@ -127,7 +127,7 @@ export const JournalView: React.FC<JournalViewProps> = ({ entries, onAddEntry, o
         </motion.div>
 
         {/* Writer form */}
-        <motion.div variants={itemVariants} className="glass-card rounded-2xl p-6 space-y-4 h-fit sticky top-20">
+        <motion.div variants={itemVariants} className="pv-glass-card glass-card rounded-2xl p-6 space-y-4 h-fit sticky top-20">
           <h3 className="text-xs font-bold text-[#8B989E] uppercase tracking-wider">Write Today's Review</h3>
 
           <form onSubmit={handleSubmit} className="space-y-3 text-xs">
@@ -179,7 +179,7 @@ export const JournalView: React.FC<JournalViewProps> = ({ entries, onAddEntry, o
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.97 }}
               type="submit"
-              className="w-full py-2.5 rounded-xl bg-[#e5e5e5] hover:bg-[#f0f0f0] text-[#0a0a0b] font-bold shadow-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+              className="pv-glass-btn pv-glass-btn-primary w-full py-2.5 rounded-xl bg-[#e5e5e5] hover:bg-[#f0f0f0] text-[#0a0a0b] font-bold shadow-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-4 h-4" /> Save Journal Entry
             </motion.button>

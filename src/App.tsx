@@ -1113,9 +1113,9 @@ function PipVaultWorkspace({
         className="!z-0"
       />
 
-      {/* Lightweight 60fps Snowfall Overlay (above background, behind interactive UI) */}
+      {/* Lightweight 60fps Ambient Effects Overlay (above background, behind interactive UI) */}
       <SnowfallOverlay
-        mode={tuning.snowfall}
+        mode={tuning.ambientEffect}
         themeMode={theme}
         isVideoBgActive={isVideoBgActive}
       />
@@ -1569,8 +1569,10 @@ function PipVaultWorkspace({
               key={tab.id}
               type="button"
               onClick={() => handleNavigateView(tab.id)}
-              className={`relative flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition-colors cursor-pointer ${
-                isActive ? 'text-[var(--acc)] font-semibold' : 'text-[#94a3b8]'
+              className={`pv-glass-icon relative flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition-colors cursor-pointer ${
+                isActive
+                  ? 'text-[var(--acc)] font-semibold'
+                  : 'text-slate-600 dark:text-[#94a3b8]'
               }`}
             >
               {isActive && (
@@ -1592,7 +1594,7 @@ function PipVaultWorkspace({
           whileTap={{ scale: 0.92 }}
           onClick={() => handleNavigateView('add-trade')}
           aria-label="Add Trade"
-          className="flex items-center justify-center w-11 h-11 rounded-2xl btn-primary-obsidian shadow-xl -mt-3 cursor-pointer"
+          className="pv-glass-btn pv-glass-btn-primary pv-glass-icon flex items-center justify-center w-11 h-11 rounded-2xl btn-primary-obsidian shadow-xl -mt-3 cursor-pointer"
         >
           <Plus className="w-5 h-5" />
         </motion.button>
@@ -1610,8 +1612,10 @@ function PipVaultWorkspace({
               key={tab.id}
               type="button"
               onClick={() => handleNavigateView(tab.id)}
-              className={`relative flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition-colors cursor-pointer ${
-                isActive ? 'text-[var(--acc)] font-semibold' : 'text-[#94a3b8]'
+              className={`pv-glass-icon relative flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition-colors cursor-pointer ${
+                isActive
+                  ? 'text-[var(--acc)] font-semibold'
+                  : 'text-slate-600 dark:text-[#94a3b8]'
               }`}
             >
               {isActive && (

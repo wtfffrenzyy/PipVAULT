@@ -91,7 +91,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
       {/* Calendar Header */}
       <motion.div
         variants={itemVariants}
-        className="flex items-center justify-between glass-card rounded-2xl p-3 sm:p-5 gap-2 min-w-0"
+        className="flex items-center justify-between glass-card pv-roundable-card rounded-2xl p-3 sm:p-5 gap-2 min-w-0"
       >
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <CalendarIcon className="w-4 h-4 sm:w-5 sm:h-5 text-[var(--acc)] shrink-0" />

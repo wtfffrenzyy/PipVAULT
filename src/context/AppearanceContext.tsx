@@ -17,6 +17,7 @@ import {
   detectDocumentThemeMode,
   isTuningDefault,
   loadAppearanceTuning,
+  normalizeAmbientEffect,
   resolveEffectiveBgDim,
   sanitizeAppearanceTuning,
   saveAppearanceTuning,
@@ -383,7 +384,13 @@ export const AppearanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   }, []);
 
   const updateTuning = useCallback((patch: Partial<AppearanceTuning>) => {
-    setTuning((prev) => sanitizeAppearanceTuning({ ...prev, ...patch }));
+    setTuning((prev) => {
+      const nextPatch =
+        patch.snowfall !== undefined && patch.ambientEffect === undefined
+          ? { ...patch, ambientEffect: normalizeAmbientEffect(patch.snowfall) }
+          : patch;
+      return sanitizeAppearanceTuning({ ...prev, ...nextPatch });
+    });
   }, []);
 
   const previewTuningCss = useCallback(

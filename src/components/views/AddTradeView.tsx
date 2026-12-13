@@ -525,7 +525,7 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
       variants={containerVariants}
       initial="hidden"
       animate="show"
-      className="p-4 sm:p-6 max-w-7xl mx-auto font-sans text-[#f5f5f5]"
+      className="p-4 sm:p-6 max-w-7xl mx-auto font-sans text-[#0F172A] dark:text-[#f5f5f5]"
     >
       {/* Confirmation Modal to Log Trade */}
       {pendingTrade && (
@@ -564,14 +564,14 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
       {(!isLoggedIn || accounts.length === 0) && (
         <motion.div
           variants={itemVariants}
-          className="mb-6 p-4 rounded-2xl glass-card flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3"
+          className="mb-6 p-4 rounded-2xl pv-glass-card glass-card flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3"
         >
           <div className="flex items-center gap-3">
             <div>
-              <div className="text-xs font-bold text-white">
+              <div className="text-xs font-bold text-[#0F172A] dark:text-white">
                 {!isLoggedIn ? 'Account Not Connected' : 'No Trading Accounts Created'}
               </div>
-              <div className="text-[11px] text-[#9ca3af]">
+              <div className="text-[11px] text-[#475569] dark:text-[#9ca3af]">
                 {!isLoggedIn
                   ? 'Connect your Google account to enable automatic Cloud Firestore syncing across devices.'
                   : 'Create a trading portfolio account to record risk parameters and account balance changes.'}
@@ -583,7 +583,7 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
             whileTap={{ scale: 0.97 }}
             type="button"
             onClick={() => setIsAccountModalOpen(true)}
-            className="px-4 py-2 rounded-xl bg-[#e5e5e5] hover:bg-[#f0f0f0] text-[#0a0a0b] text-xs font-bold shadow-sm flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer"
+            className="pv-glass-btn pv-glass-btn-primary px-4 py-2 rounded-xl bg-[#e5e5e5] hover:bg-[#f0f0f0] text-[#0a0a0b] text-xs font-bold shadow-sm flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer"
           >
             <LogIn className="w-3.5 h-3.5" />
             <span>{!isLoggedIn ? 'Sign In / Create Account' : 'Create Trading Account'}</span>
@@ -595,11 +595,11 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
         {/* Top Header */}
         <motion.div
           variants={itemVariants}
-          className="flex flex-col sm:flex-row items-start sm:items-center justify-between glass-card rounded-2xl p-5 gap-4"
+          className="flex flex-col sm:flex-row items-start sm:items-center justify-between pv-glass-card glass-card rounded-2xl p-5 gap-4"
         >
           <div>
-            <h2 className="text-lg sm:text-xl font-bold text-[#F8FAFC]">Add New Trade Execution</h2>
-            <p className="text-xs text-[#8B989E] mt-1">Record trade parameters while details are fresh.</p>
+            <h2 className="text-lg sm:text-xl font-bold text-[#0F172A] dark:text-[#F8FAFC]">Add New Trade Execution</h2>
+            <p className="text-xs text-[#475569] dark:text-[#8B989E] mt-1">Record trade parameters while details are fresh.</p>
           </div>
           <div className="flex items-center gap-2 sm:gap-3 w-full sm:w-auto justify-end flex-wrap">
             {hasDraftContent && (
@@ -608,7 +608,7 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
                 whileTap={{ scale: 0.97 }}
                 type="button"
                 onClick={handleClearDraft}
-                className="px-3 py-2 rounded-xl bg-transparent hover:bg-white/[0.04] border border-transparent hover:border-white/[0.06] text-[#8B989E] hover:text-[#F8FAFC] text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                className="pv-glass-btn px-3 py-2 rounded-xl bg-transparent hover:bg-slate-900/[0.05] dark:hover:bg-white/[0.04] border border-transparent hover:border-slate-900/[0.08] dark:hover:border-white/[0.06] text-[#475569] dark:text-[#8B989E] hover:text-[#0F172A] dark:hover:text-[#F8FAFC] text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                 title="Clear unsaved draft"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
@@ -620,7 +620,7 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
               whileTap={{ scale: 0.97 }}
               type="button"
               onClick={onNavigateOverview}
-              className="px-4 py-2 rounded-xl bg-white/[0.025] hover:bg-white/[0.05] border border-white/[0.05] text-[#8B989E] hover:text-[#F8FAFC] text-xs font-semibold transition-colors cursor-pointer"
+              className="pv-glass-btn px-4 py-2 rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.025] hover:bg-slate-900/[0.08] dark:hover:bg-white/[0.05] border border-slate-900/[0.08] dark:border-white/[0.05] text-[#475569] dark:text-[#8B989E] hover:text-[#0F172A] dark:hover:text-[#F8FAFC] text-xs font-semibold transition-colors cursor-pointer"
             >
               Cancel
             </motion.button>
@@ -628,7 +628,7 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.97 }}
               type="submit"
-              className="px-6 py-2 rounded-xl bg-[#e5e5e5] hover:bg-[#f0f0f0] text-[#0a0a0b] text-xs font-bold shadow-sm transition-all cursor-pointer"
+              className="pv-glass-btn pv-glass-btn-primary px-6 py-2 rounded-xl bg-[#e5e5e5] hover:bg-[#f0f0f0] text-[#0a0a0b] text-xs font-bold shadow-sm transition-all cursor-pointer"
             >
               Save Trade
             </motion.button>
@@ -642,7 +642,7 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
             {/* Form Section 1: Trade Info */}
             <motion.div
               variants={itemVariants}
-              className="glass-card rounded-2xl p-4 sm:p-6 space-y-4"
+              className="pv-glass-card glass-card rounded-2xl p-4 sm:p-6 space-y-4"
             >
               <div className="flex items-center justify-between">
                 <div className="text-[11px] font-bold text-[#8B989E] uppercase tracking-wider">1. Trade Parameters</div>
@@ -802,7 +802,7 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
             {/* Form Section 2: Strategy & Context */}
             <motion.div
               variants={itemVariants}
-              className="glass-card rounded-2xl p-4 sm:p-6 space-y-4"
+              className="pv-glass-card glass-card rounded-2xl p-4 sm:p-6 space-y-4"
             >
               <div className="text-[11px] font-bold text-[#8B989E] uppercase tracking-wider">2. Strategy & Market Context</div>
 
@@ -1010,7 +1010,7 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
             {/* Form Section 3: Unified Screenshots */}
             <motion.div
               variants={itemVariants}
-              className="glass-card rounded-2xl p-4 sm:p-6 space-y-4"
+              className="pv-glass-card glass-card rounded-2xl p-4 sm:p-6 space-y-4"
             >
               <div>
                 <div className="text-[11px] font-bold text-[#8B989E] uppercase tracking-wider">
@@ -1031,7 +1031,7 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
             {accounts.length > 1 && otherAccounts.length > 0 && (
               <motion.div
                 variants={itemVariants}
-                className="glass-card rounded-2xl p-4 sm:p-5 space-y-3.5"
+                className="pv-glass-card glass-card rounded-2xl p-4 sm:p-5 space-y-3.5"
               >
                 <div className="flex items-center justify-between gap-2">
                   <div>
@@ -1141,7 +1141,7 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
             {/* Live Risk Calculator Panel */}
             <motion.div
               variants={itemVariants}
-              className="glass-card rounded-2xl p-4 sm:p-6 space-y-4 lg:sticky lg:top-20"
+              className="pv-glass-card glass-card rounded-2xl p-4 sm:p-6 space-y-4 lg:sticky lg:top-20"
             >
               <div className="flex items-center justify-between border-b border-white/[0.05] pb-3">
                 <div className="text-[11px] font-bold text-[#8B989E] uppercase tracking-wider flex items-center gap-2">

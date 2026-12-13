@@ -129,7 +129,7 @@ export const SetupsView: React.FC<SetupsViewProps> = ({
       {/* Header Banner - Standalone Header */}
       <motion.div
         variants={itemVariants}
-        className="flex items-center justify-between glass-card rounded-2xl p-4 sm:p-5"
+        className="flex items-center justify-between pv-glass-card glass-card rounded-2xl p-4 sm:p-5"
       >
         <h2 className="text-lg sm:text-xl font-bold text-[#F8FAFC] flex items-center gap-2">
           <Layers className="w-5 h-5 text-[#8B989E]" /> Playbook Setups & Execution Edge
@@ -139,7 +139,7 @@ export const SetupsView: React.FC<SetupsViewProps> = ({
           whileHover={{ scale: 1.02 }}
           whileTap={{ scale: 0.97 }}
           onClick={handleOpenAddModal}
-          className="px-3.5 py-2 bg-[#e5e5e5] hover:bg-white text-[#0a0a0b] rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-all flex-shrink-0 cursor-pointer"
+          className="pv-glass-btn pv-glass-btn-primary px-3.5 py-2 bg-[#e5e5e5] hover:bg-white text-[#0a0a0b] rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-all flex-shrink-0 cursor-pointer"
         >
           <Plus className="w-4 h-4" /> Add Setup
         </motion.button>
@@ -149,7 +149,7 @@ export const SetupsView: React.FC<SetupsViewProps> = ({
       {setups.length === 0 ? (
         <motion.div
           variants={itemVariants}
-          className="glass-card rounded-2xl p-12 text-center space-y-3"
+          className="pv-glass-card glass-card rounded-2xl p-12 text-center space-y-3"
         >
           <h3 className="text-base font-bold text-[#F8FAFC]">No Playbook Setups Defined Yet</h3>
           <p className="text-xs text-[#8B989E] max-w-md mx-auto">
@@ -159,7 +159,7 @@ export const SetupsView: React.FC<SetupsViewProps> = ({
             whileHover={{ scale: 1.02 }}
             whileTap={{ scale: 0.97 }}
             onClick={handleOpenAddModal}
-            className="mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#e5e5e5] hover:bg-white text-[#0a0a0b] font-bold text-xs transition-all cursor-pointer"
+            className="pv-glass-btn pv-glass-btn-primary mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#e5e5e5] hover:bg-white text-[#0a0a0b] font-bold text-xs transition-all cursor-pointer"
           >
             <Plus className="w-4 h-4" /> Create First Setup
           </motion.button>
@@ -178,7 +178,7 @@ export const SetupsView: React.FC<SetupsViewProps> = ({
               <motion.div
                 key={setup.id}
                 variants={itemVariants}
-                className="glass-card glass-card-interactive rounded-2xl p-6 space-y-4 flex flex-col justify-between"
+                className="pv-glass-card glass-card glass-card-interactive rounded-2xl p-6 space-y-4 flex flex-col justify-between"
               >
                 <div>
                   <div className="flex items-center justify-between">
@@ -189,7 +189,7 @@ export const SetupsView: React.FC<SetupsViewProps> = ({
                       </span>
                       <button
                         onClick={() => handleOpenEditModal(setup)}
-                        className="p-1.5 text-[#8B989E] hover:text-[#F8FAFC] rounded-lg hover:bg-white/[0.05] transition-colors cursor-pointer"
+                        className="pv-glass-icon p-1.5 text-[#8B989E] hover:text-[#F8FAFC] rounded-lg hover:bg-white/[0.05] transition-colors cursor-pointer"
                         title="Edit setup strategy"
                       >
                         <Edit3 className="w-3.5 h-3.5" />
@@ -197,7 +197,7 @@ export const SetupsView: React.FC<SetupsViewProps> = ({
                       {onDeleteSetup && (
                         <button
                           onClick={() => setSetupToDelete(setup)}
-                          className="p-1.5 text-[#8B989E] hover:text-[#ef4444] rounded-lg hover:bg-white/[0.05] transition-colors cursor-pointer"
+                          className="pv-glass-icon p-1.5 text-[#8B989E] hover:text-[#ef4444] rounded-lg hover:bg-white/[0.05] transition-colors cursor-pointer"
                           title="Delete setup model"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -260,7 +260,7 @@ export const SetupsView: React.FC<SetupsViewProps> = ({
               exit={{ opacity: 0, scale: 0.97, y: 6 }}
               transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
               style={{ willChange: 'transform, opacity' }}
-              className="glass-modal rounded-2xl p-6 w-full max-w-lg space-y-4 text-[#F8FAFC]"
+              className="pv-glass-card glass-modal rounded-2xl p-6 w-full max-w-lg space-y-4 text-[#F8FAFC]"
             >
               <div className="flex items-center justify-between border-b border-[rgba(255,255,255,0.08)] pb-4">
                 <h3 className="text-lg font-bold text-white flex items-center gap-2">
@@ -272,7 +272,7 @@ export const SetupsView: React.FC<SetupsViewProps> = ({
                     setIsModalOpen(false);
                     setEditingSetup(null);
                   }}
-                  className="p-1 text-[#8B989E] hover:text-[#F8FAFC] rounded-lg hover:bg-white/[0.05] cursor-pointer"
+                  className="pv-glass-icon p-1 text-[#8B989E] hover:text-[#F8FAFC] rounded-lg hover:bg-white/[0.05] cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -374,7 +374,7 @@ export const SetupsView: React.FC<SetupsViewProps> = ({
                       setIsModalOpen(false);
                       setEditingSetup(null);
                     }}
-                    className="px-4 py-2 rounded-xl bg-white/[0.03] border border-white/[0.06] text-[#F8FAFC] font-semibold hover:bg-white/[0.06] cursor-pointer"
+                    className="pv-glass-btn px-4 py-2 rounded-xl bg-white/[0.03] border border-white/[0.06] text-[#F8FAFC] font-semibold hover:bg-white/[0.06] cursor-pointer"
                   >
                     Cancel
                   </button>
@@ -382,7 +382,7 @@ export const SetupsView: React.FC<SetupsViewProps> = ({
                     whileHover={{ scale: 1.02 }}
                     whileTap={{ scale: 0.95 }}
                     type="submit"
-                    className="px-5 py-2 rounded-xl bg-[#e5e5e5] hover:bg-white text-[#0a0a0b] font-semibold shadow-sm cursor-pointer"
+                    className="pv-glass-btn pv-glass-btn-primary px-5 py-2 rounded-xl bg-[#e5e5e5] hover:bg-white text-[#0a0a0b] font-semibold shadow-sm cursor-pointer"
                   >
                     {editingSetup ? 'Save Changes' : 'Save Setup'}
                   </motion.button>

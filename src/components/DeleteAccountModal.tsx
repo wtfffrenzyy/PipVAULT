@@ -98,7 +98,7 @@ export const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({
             transition={{ duration: 0.18, ease: EASE_OBSIDIAN }}
             onClick={(e) => e.stopPropagation()}
             style={{ willChange: 'transform, opacity' }}
-            className="w-[calc(100vw-24px)] max-w-[480px] max-h-[88dvh] flex flex-col glass-modal !border-red-500/25 rounded-2xl overflow-hidden text-[#F8FAFC]"
+            className="w-[calc(100vw-24px)] max-w-[480px] max-h-[88dvh] flex flex-col pv-glass-card glass-modal !border-red-500/25 rounded-2xl overflow-hidden text-[#F8FAFC]"
           >
             {/* Header */}
             <div className="shrink-0 px-4 sm:px-6 pt-5 pb-4 border-b border-white/[0.07] flex items-start justify-between gap-3">

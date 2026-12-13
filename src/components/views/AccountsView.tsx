@@ -99,10 +99,10 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
         <div className="lg:col-span-2 space-y-4">
           {accounts.length === 0 ? (
             <SpotlightCard variants={itemVariants} className="rounded-2xl p-10 text-center space-y-2.5">
-              <h3 className="relative z-10 font-display text-base font-semibold text-white">
+              <h3 className="relative z-10 font-display text-base font-semibold text-[#0F172A] dark:text-white">
                 No Trading Accounts Configured
               </h3>
-              <p className="relative z-10 text-xs text-[#94a3b8] max-w-md mx-auto">
+              <p className="relative z-10 text-xs text-[#475569] dark:text-[#94a3b8] max-w-md mx-auto">
                 Use the form on the right to create your first funded, evaluation, or personal trading account.
               </p>
             </SpotlightCard>
@@ -128,7 +128,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
                     )}
 
                     <div className="relative z-10 flex items-center justify-between gap-2">
-                      <span className="text-xs font-mono text-[#94a3b8] truncate">
+                      <span className="text-xs font-mono text-[#475569] dark:text-[#94a3b8] truncate">
                         {acc.type}
                       </span>
                       <div className="flex items-center gap-2 shrink-0">
@@ -144,17 +144,17 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
                             setAccountToDelete(acc);
                           }}
                           title="Delete account"
-                          className="p-1.5 text-[#94a3b8] hover:text-red-400 rounded-lg hover:bg-white/[0.06] transition-colors cursor-pointer"
+                          className="pv-glass-icon p-1.5 text-[#475569] dark:text-[#94a3b8] hover:text-red-500 dark:hover:text-red-400 rounded-lg hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
                     </div>
 
-                    <h3 className="relative z-10 font-display text-base font-semibold text-white mt-2.5 truncate" title={acc.name}>
+                    <h3 className="relative z-10 font-display text-base font-semibold text-[#0F172A] dark:text-white mt-2.5 truncate" title={acc.name}>
                       {acc.name}
                     </h3>
-                    <div className="relative z-10 text-xl sm:text-2xl font-bold font-mono tabular-nums text-white mt-1.5 truncate">
+                    <div className="relative z-10 text-xl sm:text-2xl font-bold font-mono tabular-nums text-[#0F172A] dark:text-white mt-1.5 truncate">
                       <AnimatedGlassNumber
                         value={acc.currentBalance}
                         formatOptions={{ minimumFractionDigits: 2, maximumFractionDigits: 2 }}
@@ -162,7 +162,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
                         glow={isActive ? 'green' : 'neutral'}
                       />
                     </div>
-                    <div className="relative z-10 text-xs text-[#94a3b8] mt-2 font-mono tabular-nums truncate">
+                    <div className="relative z-10 text-xs text-[#475569] dark:text-[#94a3b8] mt-2 font-mono tabular-nums truncate">
                       Initial: {formatCurrency(acc.initialBalance)}
                     </div>
                   </SpotlightCard>
@@ -174,7 +174,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
 
         {/* Add Account Form */}
         <SpotlightCard variants={itemVariants} className="rounded-2xl p-5 sm:p-6 space-y-4 h-fit">
-          <h3 className="relative z-10 font-display text-base font-semibold text-white">
+          <h3 className="relative z-10 font-display text-base font-semibold text-[#0F172A] dark:text-white">
             Add New Account
           </h3>
           <form onSubmit={handleCreate} className="relative z-10 space-y-3.5 text-xs">
@@ -245,7 +245,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
               whileHover={{ scale: 1.01 }}
               whileTap={{ scale: 0.98 }}
               type="submit"
-              className="w-full py-2.5 rounded-xl btn-primary-obsidian text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+              className="pv-glass-btn pv-glass-btn-primary w-full py-2.5 rounded-xl btn-primary-obsidian text-xs flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-4 h-4" /> Create Account
             </motion.button>

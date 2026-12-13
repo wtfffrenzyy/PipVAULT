@@ -262,12 +262,12 @@ export const CopyTradeModal: React.FC<CopyTradeModalProps> = ({
             </div>
 
             {/* Footer */}
-            <div className="px-5 py-3.5 border-t border-white/[0.06] flex items-center justify-end gap-2.5 shrink-0">
+            <div className="px-5 py-3.5 border-t border-slate-900/[0.08] dark:border-white/[0.06] flex items-center justify-end gap-2.5 shrink-0">
               <button
                 type="button"
                 disabled={isSubmitting}
                 onClick={onClose}
-                className="px-3.5 py-2 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/[0.06] text-xs font-semibold text-[#8B989E] hover:text-[#F8FAFC] transition-colors cursor-pointer disabled:opacity-40"
+                className="pv-glass-btn px-3.5 py-2 rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.03] hover:bg-slate-900/[0.08] dark:hover:bg-white/[0.06] border border-slate-900/[0.08] dark:border-white/[0.06] text-xs font-semibold text-[#475569] dark:text-[#8B989E] hover:text-[#0F172A] dark:hover:text-[#F8FAFC] transition-colors cursor-pointer disabled:opacity-40"
               >
                 Cancel
               </button>
@@ -276,7 +276,7 @@ export const CopyTradeModal: React.FC<CopyTradeModalProps> = ({
                   type="button"
                   disabled={selectedIds.length === 0 || isSubmitting}
                   onClick={handleConfirm}
-                  className="px-4 py-2 rounded-xl btn-primary-obsidian text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="pv-glass-btn pv-glass-btn-primary px-4 py-2 rounded-xl btn-primary-obsidian text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   {isSubmitting ? (
                     <>

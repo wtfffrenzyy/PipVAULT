@@ -1,5 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import './index.css';
+import './styles/appearanceGlass.css';
 import App from './App.tsx';
 import { AppearanceProvider } from './context/AppearanceContext';
 import {
@@ -7,7 +9,6 @@ import {
   detectDocumentThemeMode,
   loadAppearanceTuning,
 } from './utils/appearanceTuning';
-import './index.css';
 
 if (typeof document !== 'undefined') {
   applyAppearanceTuning(loadAppearanceTuning(), detectDocumentThemeMode());

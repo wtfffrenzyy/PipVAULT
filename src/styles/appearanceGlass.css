@@ -1,0 +1,378 @@
+/* =========================================================================
+   PIPVAULT CUSTOM APPEARANCE GLASS ENGINE (UNLAYERED PRODUCTION STYLESHEET)
+   Single source of truth for Custom Image / Custom Video Glass Frost,
+   Card Opacity, Card Surface Finishes, Nested Sub-Tiles, and Borderless
+   Top Deck in BOTH Dark Mode and Light Mode.
+
+   STRICT DEFAULT MODE LOCK:
+   Custom glass / roundness rules are strictly scoped to html[data-bg-mode="custom"].
+   When data-bg-mode="default", PipVault renders 100% identically to its original
+   untouched Dark & Light card styling.
+   ========================================================================= */
+
+/* 0. Overview Overall Balance Subtle Glow (Dark & Light, Default & Custom) */
+.pv-balance-glow {
+  text-shadow:
+    0 0 14px rgba(255, 255, 255, 0.28),
+    0 0 28px rgba(46, 230, 166, 0.20);
+}
+
+html[data-theme-mode="light"] .pv-balance-glow,
+html.light .pv-balance-glow {
+  text-shadow:
+    0 2px 14px rgba(15, 23, 42, 0.20),
+    0 0 24px rgba(5, 150, 105, 0.14);
+}
+
+/* 1. Transparent Page & Layout Wrappers in Custom Mode (Dark & Light) */
+html[data-bg-mode="custom"],
+html[data-bg-mode="custom"] body,
+html[data-bg-mode="custom"] #root,
+html[data-bg-mode="custom"] .pv-app-shell,
+html[data-bg-mode="custom"] main {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+/* Prevent parent stacking-context filters from blanking child backdrop-filter in Chrome/Safari */
+html[data-bg-mode="custom"] .pv-app-shell,
+html[data-bg-mode="custom"] main {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  filter: none !important;
+}
+
+/* 2. High-Specificity Glass Frost & Card Opacity (Both Dark & Light Mode)
+   Paired with :root selectors so specificity (0,4,1) strictly beats legacy
+   .light .bg-* utility harmonization rules in production Vite builds. */
+html[data-bg-mode="custom"] .pv-glass-card:not(.pv-top-deck),
+html[data-bg-mode="custom"] .pv-overview-hero:not(.pv-top-deck),
+html[data-bg-mode="custom"] .glass-card:not(.pv-top-deck),
+html[data-bg-mode="custom"] .ios-glass-card:not(.pv-top-deck),
+html[data-bg-mode="custom"] .command-rail:not(.pv-top-deck),
+html[data-bg-mode="custom"] .liquid-bottom-dock:not(.pv-top-deck),
+html[data-bg-mode="custom"] .ps-composer-shell:not(.pv-top-deck),
+html[data-bg-mode="custom"] .pv-glass-tile:not(.pv-top-deck),
+html[data-bg-mode="custom"] .pv-s2-root .glass:not(.pv-top-deck),
+html[data-bg-mode="custom"] .obsidian-topbar:not(.pv-top-deck),
+html[data-bg-mode="custom"] .ap-preview-card,
+html[data-bg-mode="custom"][data-theme-mode="dark"]:root .pv-glass-card:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="dark"]:root .pv-overview-hero:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="dark"]:root .glass-card:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="dark"]:root .ios-glass-card:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="dark"]:root .command-rail:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="dark"]:root .liquid-bottom-dock:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="dark"]:root .ps-composer-shell:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="dark"]:root .pv-glass-tile:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="dark"]:root .pv-s2-root .glass:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="dark"]:root .obsidian-topbar:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="dark"]:root .ap-preview-card,
+html[data-bg-mode="custom"][data-theme-mode="light"]:root .pv-glass-card:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="light"]:root .pv-overview-hero:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="light"]:root .glass-card:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="light"]:root .ios-glass-card:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="light"]:root .command-rail:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="light"]:root .liquid-bottom-dock:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="light"]:root .ps-composer-shell:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="light"]:root .pv-glass-tile:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="light"]:root .pv-s2-root .glass:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="light"]:root .obsidian-topbar:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="light"]:root .ap-preview-card {
+  background-color: var(--pv-card-bg) !important;
+  background-image: none !important;
+  backdrop-filter: blur(var(--pv-card-blur, 14px)) !important;
+  -webkit-backdrop-filter: blur(var(--pv-card-blur, 14px)) !important;
+}
+
+/* Elevated surfaces (modals, sidebars, tooltips) use slightly denser elevated alpha */
+html[data-bg-mode="custom"] .glass-modal:not(.pv-top-deck),
+html[data-bg-mode="custom"] .glass-sidebar:not(.pv-top-deck),
+html[data-bg-mode="custom"] .command-tooltip:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="dark"]:root .glass-modal:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="dark"]:root .glass-sidebar:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="dark"]:root .command-tooltip:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="light"]:root .glass-modal:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="light"]:root .glass-sidebar:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="light"]:root .command-tooltip:not(.pv-top-deck) {
+  background-color: var(--pv-card-bg-elevated, var(--pv-card-bg)) !important;
+  background-image: none !important;
+  backdrop-filter: blur(var(--pv-card-blur, 14px)) !important;
+  -webkit-backdrop-filter: blur(var(--pv-card-blur, 14px)) !important;
+}
+
+/* 3. Distinct Card Surface Finishes — DARK MODE (strictly excludes .pv-top-deck) */
+html[data-bg-mode="custom"][data-theme-mode="dark"][data-card-finish="liquid"] .pv-glass-card:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="dark"][data-card-finish="liquid"] .pv-overview-hero:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="dark"][data-card-finish="liquid"] .glass-card:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="dark"][data-card-finish="liquid"] .ios-glass-card:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="dark"][data-card-finish="liquid"] .pv-s2-root .glass:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="dark"][data-card-finish="liquid"] .ap-preview-card {
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  box-shadow:
+    0 10px 30px rgba(0, 0, 0, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
+}
+
+html[data-bg-mode="custom"][data-theme-mode="dark"][data-card-finish="hairline"] .pv-glass-card:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="dark"][data-card-finish="hairline"] .pv-overview-hero:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="dark"][data-card-finish="hairline"] .glass-card:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="dark"][data-card-finish="hairline"] .ios-glass-card:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="dark"][data-card-finish="hairline"] .pv-s2-root .glass:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="dark"][data-card-finish="hairline"] .ap-preview-card {
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  box-shadow: none !important;
+}
+
+html[data-bg-mode="custom"][data-theme-mode="dark"][data-card-finish="matte"] .pv-glass-card:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="dark"][data-card-finish="matte"] .pv-overview-hero:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="dark"][data-card-finish="matte"] .glass-card:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="dark"][data-card-finish="matte"] .ios-glass-card:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="dark"][data-card-finish="matte"] .pv-s2-root .glass:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="dark"][data-card-finish="matte"] .ap-preview-card {
+  border: 1px solid rgba(255, 255, 255, 0.07) !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.24) !important;
+}
+
+/* 4. Distinct Card Surface Finishes — LIGHT MODE (strictly excludes .pv-top-deck) */
+html[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="liquid"] .pv-glass-card:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="liquid"] .pv-overview-hero:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="liquid"] .glass-card:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="liquid"] .ios-glass-card:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="liquid"] .pv-s2-root .glass:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="liquid"] .ap-preview-card {
+  border: 1px solid rgba(255, 255, 255, 0.82) !important;
+  box-shadow:
+    0 10px 30px rgba(15, 23, 42, 0.12),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.96) !important;
+}
+
+html[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="hairline"] .pv-glass-card:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="hairline"] .pv-overview-hero:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="hairline"] .glass-card:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="hairline"] .ios-glass-card:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="hairline"] .pv-s2-root .glass:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="hairline"] .ap-preview-card {
+  border: 1px solid rgba(15, 23, 42, 0.22) !important;
+  box-shadow: none !important;
+}
+
+html[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="matte"] .pv-glass-card:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="matte"] .pv-overview-hero:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="matte"] .glass-card:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="matte"] .ios-glass-card:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="matte"] .pv-s2-root .glass:not(.pv-top-deck),
+html[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="matte"] .ap-preview-card {
+  border: 1px solid rgba(15, 23, 42, 0.10) !important;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06) !important;
+}
+
+/* 5. Nested Sub-Tiles Inside Overview Hero / Today's P&L Card
+   Subtly translucent in Custom Mode instead of opaque solid blocks. */
+html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-glass-subtile,
+html[data-bg-mode="custom"][data-theme-mode="dark"]:root .pv-glass-subtile {
+  background-color: rgba(255, 255, 255, 0.05) !important;
+  background-image: none !important;
+  border-color: rgba(255, 255, 255, 0.09) !important;
+}
+
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-glass-subtile,
+html[data-bg-mode="custom"][data-theme-mode="light"]:root .pv-glass-subtile {
+  background-color: rgba(15, 23, 42, 0.045) !important;
+  background-image: none !important;
+  border-color: rgba(15, 23, 42, 0.09) !important;
+}
+
+/* 6. Navigation Chrome & Modal Borders in Custom Mode (never touches .pv-top-deck) */
+html[data-bg-mode="custom"] .command-rail:not(.pv-top-deck),
+html[data-bg-mode="custom"] .liquid-bottom-dock:not(.pv-top-deck),
+html[data-bg-mode="custom"] .glass-modal:not(.pv-top-deck),
+html[data-bg-mode="custom"] .ps-composer-shell:not(.pv-top-deck) {
+  border-color: color-mix(in srgb, var(--acc, #2ee6a6) 22%, var(--line));
+}
+
+html[data-bg-mode="custom"] .glass-sidebar:not(.pv-top-deck) {
+  border-right-color: color-mix(in srgb, var(--acc, #2ee6a6) 18%, var(--line));
+}
+
+/* 7. Borderless Frosted Top Deck Lock (Custom Mode Only — Dark & Light)
+   Dedicated frosted backing ensures scrolled content glides cleanly behind PipVault.
+   even when Card Opacity is dialed low, while keeping the top deck strictly borderless. */
+html[data-bg-mode="custom"] .pv-top-deck,
+html[data-bg-mode="custom"]:root .pv-top-deck,
+html[data-bg-mode="custom"] #app-topbar-header.pv-top-deck {
+  z-index: 40;
+  border: none !important;
+  border-top: none !important;
+  border-bottom: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  background-image: none !important;
+  backdrop-filter: blur(18px) !important;
+  -webkit-backdrop-filter: blur(18px) !important;
+}
+
+html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-top-deck,
+html[data-bg-mode="custom"][data-theme-mode="dark"]:root .pv-top-deck,
+html[data-bg-mode="custom"][data-theme-mode="dark"] #app-topbar-header.pv-top-deck {
+  background-color: rgba(8, 14, 11, 0.72) !important;
+}
+
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-top-deck,
+html[data-bg-mode="custom"][data-theme-mode="light"]:root .pv-top-deck,
+html[data-bg-mode="custom"][data-theme-mode="light"] #app-topbar-header.pv-top-deck {
+  background-color: rgba(255, 255, 255, 0.72) !important;
+}
+
+/* 8. Card Roundness (Custom Mode Only — Strictly Opt-In Dashboard Content Cards) */
+html[data-bg-mode="custom"] .pv-roundable-card {
+  border-radius: var(--pv-card-radius, 16px) !important;
+}
+
+html[data-bg-mode="custom"] .ap-preview-card.pv-roundable-card {
+  transition: border-radius 180ms ease;
+}
+
+/* 9. Custom Mode Readability & Frosted Pill Contrast (Settings & Glass Cards)
+   Strictly scoped to html[data-bg-mode="custom"] — Default Mode stays 100% untouched. */
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root {
+  --text: #0f172a;
+  --muted: rgba(30, 41, 59, 0.82);
+  --line: rgba(15, 23, 42, 0.14);
+}
+
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .exp {
+  background: transparent;
+}
+
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .ap-group {
+  background: rgba(255, 255, 255, 0.36);
+  border-color: rgba(15, 23, 42, 0.13);
+}
+
+/* Primary & Secondary Ink + Ultra-Subtle Light Halo in Light Custom Mode */
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root h1,
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root h3,
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .t,
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .f,
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .rg span,
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .ap-sec-title,
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .ap-group-label,
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .ap-group-label > span:first-child {
+  color: #0f172a !important;
+  text-shadow: 0 1px 6px rgba(255, 255, 255, 0.55);
+}
+
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .rg output {
+  color: #047857 !important;
+  text-shadow: 0 1px 6px rgba(255, 255, 255, 0.55);
+}
+
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .f small,
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .val:not(.g),
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .ap-ghost-reset,
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .ap-helper-text,
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .ap-group-label > span:not(:first-child),
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .meta,
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-glass-card [class*="text-zinc-500"],
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-glass-card [class*="text-slate-400"],
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-glass-card [class*="text-slate-500"],
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-glass-card [class*="text-[#94a3b8]"],
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-glass-card [class*="text-[#8B989E]"],
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root [class*="text-zinc-500"],
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root [class*="text-slate-400"],
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root [class*="text-slate-500"],
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root [class*="text-[#94a3b8]"] {
+  color: rgba(30, 41, 59, 0.84) !important;
+  text-shadow: 0 1px 6px rgba(255, 255, 255, 0.55);
+}
+
+/* Unselected Pills & Segmented Controls — Light Custom Mode */
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .ap-pill:not(.on),
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .ap-preset-btn:not(.on),
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .ap-sound-pill:not(.on) {
+  background-color: rgba(255, 255, 255, 0.58) !important;
+  border: 1px solid rgba(15, 23, 42, 0.14) !important;
+  color: #0f172a !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .ap-seg-full,
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .ap-mini-seg,
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .seg {
+  background-color: rgba(255, 255, 255, 0.58) !important;
+  border: 1px solid rgba(15, 23, 42, 0.14) !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .ap-seg-full button:not(.on),
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .ap-mini-seg button:not(.on),
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .seg button:not(.on) {
+  color: #0f172a !important;
+  background-color: transparent !important;
+}
+
+/* Active/Selected Pills & Segmented Controls — Light Custom Mode */
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .ap-pill.on,
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .ap-preset-btn.on,
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .ap-sound-pill.on {
+  background-color: rgba(5, 150, 105, 0.18) !important;
+  border: 1px solid rgba(5, 150, 105, 0.62) !important;
+  color: #064e3b !important;
+  box-shadow: 0 2px 10px rgba(5, 150, 105, 0.16);
+}
+
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .ap-seg-full button.on,
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .ap-mini-seg button.on,
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .seg button.on {
+  background-color: #059669 !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 10px -2px rgba(5, 150, 105, 0.42);
+}
+
+/* Unselected Pills & Segmented Controls — Dark Custom Mode */
+html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-s2-root .ap-pill:not(.on),
+html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-s2-root .ap-preset-btn:not(.on),
+html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-s2-root .ap-sound-pill:not(.on) {
+  background-color: rgba(15, 26, 21, 0.58) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  color: #e2e8f0 !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-s2-root .ap-seg-full,
+html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-s2-root .ap-mini-seg,
+html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-s2-root .seg {
+  background-color: rgba(15, 26, 21, 0.58) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-s2-root .ap-seg-full button:not(.on),
+html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-s2-root .ap-mini-seg button:not(.on),
+html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-s2-root .seg button:not(.on) {
+  color: #e2e8f0 !important;
+  background-color: transparent !important;
+}
+
+/* Active/Selected Pills & Segmented Controls — Dark Custom Mode */
+html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-s2-root .ap-pill.on,
+html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-s2-root .ap-preset-btn.on,
+html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-s2-root .ap-sound-pill.on {
+  background-color: rgba(46, 230, 166, 0.20) !important;
+  border: 1px solid rgba(46, 230, 166, 0.62) !important;
+  color: #ecfdf5 !important;
+  box-shadow: 0 2px 12px rgba(46, 230, 166, 0.18);
+}
+
+html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-s2-root .ap-seg-full button.on,
+html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-s2-root .ap-mini-seg button.on,
+html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-s2-root .seg button.on {
+  background-color: #2ee6a6 !important;
+  color: #05130e !important;
+  box-shadow: 0 2px 10px -2px rgba(46, 230, 166, 0.42);
+}

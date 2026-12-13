@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
+import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   ArrowUpRight,
@@ -139,35 +139,29 @@ const CustomEquityTooltip: React.FC<CustomTooltipProps> = ({
   );
 };
 
-interface GlowingCrosshairDotProps {
+interface ActiveBlackDotProps {
   cx?: number;
   cy?: number;
-  color: string;
 }
 
-const GlowingCrosshairDot: React.FC<GlowingCrosshairDotProps> = ({ cx, cy, color }) => {
-  if (typeof cx !== 'number' || typeof cy !== 'number') return null;
+const renderActiveBlackDot = (props: ActiveBlackDotProps) => {
+  if (typeof props.cx !== 'number' || typeof props.cy !== 'number') return null;
   return (
-    <g>
-      <circle cx={cx} cy={cy} r={11} fill={color} fillOpacity={0.18} />
-      <circle cx={cx} cy={cy} r={6.5} fill={color} fillOpacity={0.32} />
-      <circle cx={cx} cy={cy} r={4} fill={color} stroke="var(--bg-card-solid)" strokeWidth={2} />
-    </g>
+    <circle
+      cx={props.cx}
+      cy={props.cy}
+      r={4.5}
+      fill="#0a0a0c"
+      stroke="#ffffff"
+      strokeWidth={1.5}
+    />
   );
 };
 
-const renderProfitCrosshairDot = (props: { cx?: number; cy?: number }) => (
-  <GlowingCrosshairDot cx={props.cx} cy={props.cy} color="var(--acc, #2ee6a6)" />
-);
-
-const renderLossCrosshairDot = (props: { cx?: number; cy?: number }) => (
-  <GlowingCrosshairDot cx={props.cx} cy={props.cy} color="#ef4444" />
-);
-
-const EQUITY_CHART_MARGIN = { top: 10, right: 8, left: -8, bottom: 0 };
+const EQUITY_CHART_MARGIN = { top: 10, right: 12, left: -8, bottom: 0 };
 const AXIS_TICK_STYLE = { fill: '#94a3b8', fontSize: 11, fontFamily: 'JetBrains Mono' };
 const Y_AXIS_DOMAIN: ['auto', 'auto'] = ['auto', 'auto'];
-const TOOLTIP_CURSOR = { stroke: 'var(--acc-border, rgba(46,230,166,0.34))', strokeWidth: 1, strokeDasharray: '4 4' };
+const TOOLTIP_CURSOR = { stroke: 'rgba(148, 163, 184, 0.35)', strokeWidth: 1, strokeDasharray: '4 4' };
 const formatYAxisTick = (v: number | string) => `$${Number(v).toLocaleString()}`;
 const formatMaskedYAxisTick = () => '$••••';
 
@@ -178,9 +172,7 @@ interface OverviewEquityChartProps {
   chartKey: string;
   equityPoints: Array<{ date: string; equity: number }>;
   initialBalance: number;
-  isAllLoss: boolean;
-  isAllProfit: boolean;
-  gradientSplit: number;
+  currentBalance: number;
   isPrivacyMode?: boolean;
 }
 
@@ -189,9 +181,7 @@ const OverviewEquityChart = React.memo<OverviewEquityChartProps>(
     chartKey,
     equityPoints,
     initialBalance,
-    isAllLoss,
-    isAllProfit,
-    gradientSplit,
+    currentBalance,
     isPrivacyMode = false,
   }) => {
     const tooltipContent = useMemo(
@@ -203,93 +193,159 @@ const OverviewEquityChart = React.memo<OverviewEquityChartProps>(
       ),
       [initialBalance, isPrivacyMode]
     );
-    const safePoints = useMemo(() => {
-      if (Array.isArray(equityPoints) && equityPoints.length > 0) {
-        return equityPoints;
-      }
-      const fallback = Number.isFinite(initialBalance) ? initialBalance : 0;
-      return [
-        { date: 'Start', equity: fallback },
-        { date: 'Now', equity: fallback },
-      ];
-    }, [equityPoints, initialBalance]);
 
-    const splitPct = `${Math.round(gradientSplit * 100)}%`;
+    const safePoints = useMemo(() => {
+      const startBal = Number.isFinite(initialBalance) ? Number(initialBalance.toFixed(2)) : 0;
+      const endBal = Number.isFinite(currentBalance) ? Number(currentBalance.toFixed(2)) : startBal;
+
+      const tradePoints =
+        Array.isArray(equityPoints) && equityPoints.length > 1
+          ? equityPoints.slice(1).map((p) => ({
+              date: p.date,
+              equity: Number.isFinite(p.equity) ? Number(p.equity.toFixed(2)) : startBal,
+            }))
+          : [];
+
+      const anchored: Array<{ date: string; equity: number }> = [
+        { date: 'Start Balance', equity: startBal },
+        ...tradePoints,
+      ];
+
+      if (anchored.length === 1) {
+        anchored.push({ date: 'Current Balance', equity: endBal });
+      } else {
+        const last = anchored[anchored.length - 1];
+        if (Math.abs(last.equity - endBal) >= 0.005) {
+          anchored.push({ date: 'Current Balance', equity: endBal });
+        } else {
+          anchored[anchored.length - 1] = { ...last, equity: endBal };
+        }
+      }
+
+      return anchored;
+    }, [equityPoints, initialBalance, currentBalance]);
+
+    // Zero-Balance Simple Rule: hide chart completely when balance is zero or all points are zero
+    const isZeroBalance = useMemo(() => {
+      if (!Number.isFinite(currentBalance) || Math.abs(currentBalance) < 0.005) {
+        return true;
+      }
+      return safePoints.every((p) => Math.abs(p.equity) < 0.005);
+    }, [currentBalance, safePoints]);
+
+    const lastIndex = safePoints.length - 1;
+
+    const renderEndpointDot = useCallback(
+      (dotProps: { cx?: number; cy?: number; index?: number }) => {
+        const { cx, cy, index } = dotProps;
+        if (typeof cx !== 'number' || typeof cy !== 'number') return null;
+        if (index !== 0 && index !== lastIndex) return null;
+        return (
+          <circle
+            key={`pv-eq-dot-${index}`}
+            cx={cx}
+            cy={cy}
+            r={index === 0 ? 3 : 3.5}
+            fill="#0a0a0c"
+            stroke="none"
+          />
+        );
+      },
+      [lastIndex]
+    );
+
+    if (isZeroBalance) {
+      return null;
+    }
+
+    const safeStartBal = Number.isFinite(initialBalance) ? initialBalance : 0;
+    const safeCurrentBal = Number.isFinite(currentBalance) ? currentBalance : 0;
+    const hasNonZeroStart = Math.abs(safeStartBal) >= 0.005;
+    const pctDelta = hasNonZeroStart
+      ? ((safeCurrentBal - safeStartBal) / Math.abs(safeStartBal)) * 100
+      : 0;
+    const isPositiveDelta = hasNonZeroStart ? pctDelta >= 0 : safeCurrentBal >= 0;
+
+    const formatCompactUsd = (val: number) => {
+      const absVal = Math.abs(val);
+      const hasCents = Math.abs(absVal - Math.round(absVal)) >= 0.005;
+      return `${val < 0 ? '-' : ''}$${absVal.toLocaleString('en-US', {
+        minimumFractionDigits: hasCents ? 2 : 0,
+        maximumFractionDigits: hasCents ? 2 : 0,
+      })}`;
+    };
+
+    const startLabelValue = isPrivacyMode ? '•••••' : formatCompactUsd(safeStartBal);
+    const nowLabelValue = hasNonZeroStart
+      ? `${pctDelta >= 0 ? '+' : ''}${pctDelta.toFixed(1)}%`
+      : isPrivacyMode
+        ? '•••••'
+        : formatCompactUsd(safeCurrentBal);
 
     return (
-      <div className="relative z-10 h-[220px] min-h-[220px] sm:h-[280px] sm:min-h-[280px] lg:h-[320px] lg:min-h-[320px] w-full min-w-0 mt-5 sm:mt-6 pt-4 border-t border-[rgba(255,255,255,0.06)]">
-        <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={200}>
-          <AreaChart key={chartKey} data={safePoints} margin={EQUITY_CHART_MARGIN}>
-            <defs>
-              <linearGradient id="equityGradient" x1="0" y1="0" x2="0" y2="1">
-                {isAllLoss ? (
-                  <>
-                    <stop offset="5%" stopColor="#ef4444" stopOpacity={0.32} />
-                    <stop offset="95%" stopColor="#ef4444" stopOpacity={0.0} />
-                  </>
-                ) : isAllProfit ? (
-                  <>
-                    <stop offset="5%" stopColor="var(--acc, #2ee6a6)" stopOpacity={0.32} />
-                    <stop offset="95%" stopColor="var(--acc, #2ee6a6)" stopOpacity={0.0} />
-                  </>
-                ) : (
-                  <>
-                    <stop offset="0%" stopColor="var(--acc, #2ee6a6)" stopOpacity={0.3} />
-                    <stop offset={splitPct} stopColor="var(--acc, #2ee6a6)" stopOpacity={0.03} />
-                    <stop offset={splitPct} stopColor="#ef4444" stopOpacity={0.03} />
-                    <stop offset="100%" stopColor="#ef4444" stopOpacity={0.3} />
-                  </>
-                )}
-              </linearGradient>
-              <linearGradient id="equityStroke" x1="0" y1="0" x2="0" y2="1">
-                {isAllLoss ? (
-                  <stop offset="0%" stopColor="#ef4444" />
-                ) : isAllProfit ? (
-                  <stop offset="0%" stopColor="var(--acc, #2ee6a6)" />
-                ) : (
-                  <>
-                    <stop offset={splitPct} stopColor="var(--acc, #2ee6a6)" />
-                    <stop offset={splitPct} stopColor="#ef4444" />
-                  </>
-                )}
-              </linearGradient>
-            </defs>
-            <CartesianGrid
-              strokeDasharray="3 3"
-              stroke="rgba(255,255,255,0.05)"
-              vertical={false}
-            />
-            <XAxis
-              dataKey="date"
-              stroke="#64748b"
-              tick={AXIS_TICK_STYLE}
-              tickLine={false}
-              axisLine={false}
-            />
-            <YAxis
-              stroke="#64748b"
-              tick={AXIS_TICK_STYLE}
-              tickLine={false}
-              axisLine={false}
-              domain={Y_AXIS_DOMAIN}
-              tickFormatter={isPrivacyMode ? formatMaskedYAxisTick : formatYAxisTick}
-            />
-            <Tooltip content={tooltipContent} cursor={TOOLTIP_CURSOR} />
-            <Area
-              type="monotone"
-              dataKey="equity"
-              stroke={isAllLoss ? '#ef4444' : isAllProfit ? 'var(--acc, #2ee6a6)' : 'url(#equityStroke)'}
-              strokeWidth={2.25}
-              fillOpacity={1}
-              fill="url(#equityGradient)"
-              activeDot={isAllLoss ? renderLossCrosshairDot : renderProfitCrosshairDot}
-              isAnimationActive={true}
-              animationBegin={20}
-              animationDuration={420}
-              animationEasing="ease-out"
-            />
-          </AreaChart>
-        </ResponsiveContainer>
+      <div className="relative z-10 w-full min-w-0 mt-5 sm:mt-6 pt-4 border-t border-[rgba(255,255,255,0.06)]">
+        <div className="h-[205px] min-h-[205px] sm:h-[260px] sm:min-h-[260px] lg:h-[300px] lg:min-h-[300px] w-full min-w-0">
+          <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={190}>
+            <LineChart key={chartKey} data={safePoints} margin={EQUITY_CHART_MARGIN}>
+              <CartesianGrid
+                strokeDasharray="3 3"
+                stroke="rgba(255,255,255,0.05)"
+                vertical={false}
+              />
+              <XAxis
+                dataKey="date"
+                stroke="#64748b"
+                tick={AXIS_TICK_STYLE}
+                tickLine={false}
+                axisLine={false}
+              />
+              <YAxis
+                stroke="#64748b"
+                tick={AXIS_TICK_STYLE}
+                tickLine={false}
+                axisLine={false}
+                domain={Y_AXIS_DOMAIN}
+                tickFormatter={isPrivacyMode ? formatMaskedYAxisTick : formatYAxisTick}
+              />
+              <Tooltip content={tooltipContent} cursor={TOOLTIP_CURSOR} />
+              <Line
+                type="monotone"
+                dataKey="equity"
+                fill="none"
+                stroke="#0a0a0c"
+                strokeWidth={2.25}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                dot={renderEndpointDot}
+                activeDot={renderActiveBlackDot}
+                isAnimationActive={true}
+                animationBegin={20}
+                animationDuration={420}
+                animationEasing="ease-out"
+              />
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+
+        {/* Subtle Start -> Current Micro-Footer */}
+        <div className="flex items-center justify-between gap-2 mt-2 px-0.5 text-[11px] font-mono tabular-nums">
+          <span className="text-slate-500 dark:text-[#94a3b8]">
+            Start{' '}
+            <span className="font-semibold text-slate-700 dark:text-slate-200">
+              {startLabelValue}
+            </span>
+          </span>
+          <span
+            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold border ${
+              isPositiveDelta
+                ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25'
+                : 'bg-red-500/10 text-red-700 dark:text-red-300 border-red-500/25'
+            }`}
+          >
+            <span className="opacity-80 font-medium">Now</span>
+            <span>{nowLabelValue}</span>
+          </span>
+        </div>
       </div>
     );
   }
@@ -692,22 +748,6 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
   const periodGainDollar = metrics.totalPnL;
   const periodGainPercent =
     account.initialBalance > 0 ? (periodGainDollar / account.initialBalance) * 100 : 0;
-  const isPeriodInLoss = periodGainDollar < 0;
-
-  const equities = equityPoints.map((p) => p.equity);
-  const maxEquity = Math.max(...equities, account.initialBalance);
-  const minEquity = Math.min(...equities, account.initialBalance);
-
-  let gradientSplit = 0.5;
-  if (maxEquity > minEquity) {
-    gradientSplit = Math.max(
-      0,
-      Math.min(1, (maxEquity - account.initialBalance) / (maxEquity - minEquity))
-    );
-  }
-
-  const isAllLoss = maxEquity <= account.initialBalance && (isPeriodInLoss || periodTrades.length > 0);
-  const isAllProfit = minEquity >= account.initialBalance && !isPeriodInLoss;
 
   // Screenshots across active account (null-safe normalization)
   const allScreenshots = useMemo(
@@ -775,7 +815,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
         className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3"
       >
         {/* View Switcher */}
-        <div className="inline-flex items-center gap-1 bg-white/[0.03] p-1 rounded-xl border border-white/[0.05] w-full sm:w-auto relative">
+        <div className="pv-glass-subtile inline-flex items-center gap-1 bg-white/[0.03] p-1 rounded-xl border border-white/[0.05] w-full sm:w-auto relative">
           <button
             type="button"
             onClick={() => handleSwitchTab('overview')}
@@ -833,7 +873,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
               </motion.button>
             )}
 
-            <div className="inline-flex items-center gap-1 bg-white/[0.03] p-1 rounded-xl border border-white/[0.05] w-full sm:w-auto justify-center relative">
+            <div className="pv-glass-subtile inline-flex items-center gap-1 bg-white/[0.03] p-1 rounded-xl border border-white/[0.05] w-full sm:w-auto justify-center relative">
               {(['1W', '1M', '3M', '6M', 'ALL'] as const).map((tf) => (
                 <button
                   key={tf}
@@ -863,7 +903,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
             <span className="text-xs font-medium text-[#8B989E] flex items-center gap-1.5 shrink-0">
               <Filter className="w-3.5 h-3.5" /> Outcome
             </span>
-            <div className="inline-flex bg-white/[0.03] p-1 rounded-xl border border-white/[0.05] relative">
+            <div className="pv-glass-subtile inline-flex bg-white/[0.03] p-1 rounded-xl border border-white/[0.05] relative">
               {(['ALL', 'WIN', 'LOSS'] as const).map((f) => (
                 <button
                   key={f}
@@ -922,7 +962,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                 }}
               />
 
-              <SpotlightCard variants={itemVariants} className="relative z-10 rounded-2xl p-5 sm:p-6">
+              <SpotlightCard variants={itemVariants} className="pv-overview-hero relative z-10 rounded-2xl p-5 sm:p-6">
                 <div className="relative z-10 flex flex-col items-center text-center">
                   {/* Centered Account & Balance Hero Block */}
                   <div className="text-xs font-medium text-[#94a3b8] flex flex-wrap items-center justify-center gap-2">
@@ -944,7 +984,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
 
                   {/* Centered Large Balance + Privacy Eye Toggle */}
                   <div className="mt-2 flex items-center justify-center gap-2.5 sm:gap-3 max-w-full min-w-0">
-                    <div className="text-2xl sm:text-4xl lg:text-[42px] leading-tight font-bold font-mono tabular-nums text-white tracking-tight truncate">
+                    <div className="text-[27px] sm:text-[39px] lg:text-[45px] leading-tight font-bold font-mono tabular-nums text-white tracking-[-0.025em] pv-balance-glow truncate">
                       {isPrivacyMode ? (
                         '$••••••'
                       ) : (
@@ -973,7 +1013,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                         className={`p-2 rounded-xl border transition-colors cursor-pointer shrink-0 ${
                           isPrivacyMode
                             ? 'bg-[var(--acc-soft)] border-[var(--acc-border)] text-[var(--acc)]'
-                            : 'bg-white/[0.03] border-white/[0.07] text-[#94a3b8] hover:text-white hover:border-white/[0.15]'
+                            : 'pv-glass-subtile bg-white/[0.03] border-white/[0.07] text-[#94a3b8] hover:text-white hover:border-white/[0.15]'
                         }`}
                       >
                         {isPrivacyMode ? (
@@ -1033,7 +1073,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                   {/* Centered Symmetrical Today's P&L & Daily Loss Guardrail Strip */}
                   <div
                     id="overview-today-pnl-widget"
-                    className="mt-4 inline-flex flex-col md:flex-row items-center justify-center gap-3 md:gap-5 px-4 sm:px-5 py-2.5 rounded-2xl frosted-pill max-w-full"
+                    className="mt-4 inline-flex flex-col md:flex-row items-center justify-center gap-3 md:gap-5 px-4 sm:px-5 py-2.5 rounded-2xl frosted-pill pv-glass-subtile max-w-full"
                   >
                     {/* Today's P&L Segment */}
                     <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs">
@@ -1146,9 +1186,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                   chartKey={`${account.id}-${timeframe}-${activeTab}`}
                   equityPoints={equityPoints}
                   initialBalance={account.initialBalance}
-                  isAllLoss={isAllLoss}
-                  isAllProfit={isAllProfit}
-                  gradientSplit={gradientSplit}
+                  currentBalance={account.currentBalance}
                   isPrivacyMode={isPrivacyMode}
                 />
               </SpotlightCard>
@@ -1179,7 +1217,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
               <SpotlightCard
                 id="overview-today-performance-card"
                 variants={itemVariants}
-                className="rounded-2xl p-4 sm:p-5 flex flex-col justify-between min-w-0"
+                className="pv-overview-hero rounded-2xl p-4 sm:p-5 flex flex-col justify-between min-w-0"
               >
                 <div className="relative z-10 min-w-0">
                   <div className="flex items-center justify-between text-xs gap-2">
@@ -1394,7 +1432,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
 
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[720px] text-left text-xs text-[#F8FAFC] border-collapse bg-transparent whitespace-nowrap">
-                  <thead className="bg-[#EDF2F0] dark:bg-transparent">
+                  <thead className="pv-glass-subtile bg-[#EDF2F0] dark:bg-transparent">
                     <tr className="border-b border-slate-900/[0.08] dark:border-[rgba(255,255,255,0.04)] text-[#475569] dark:text-[#8B989E] text-[11px] font-medium bg-transparent">
                       <th className="py-3 pl-5 pr-3">Date</th>
                       <th className="py-3 px-3">Instrument</th>
@@ -1539,7 +1577,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                 ))}
               </div>
             ) : (
-              <div className="p-12 text-center glass-card rounded-2xl space-y-2.5">
+              <div className="p-12 text-center pv-glass-card pv-roundable-card glass-card rounded-2xl space-y-2.5">
                 <h4 className="text-sm font-semibold text-white">No Chart Screenshots Found</h4>
                 <p className="text-xs text-[#94a3b8] max-w-sm mx-auto">
                   Attach chart screenshots when logging trades to build your visual execution playbook.

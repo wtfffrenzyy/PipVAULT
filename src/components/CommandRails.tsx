@@ -123,10 +123,10 @@ const VerticalRail: React.FC<VerticalRailProps> = ({
                 aria-label={item.label}
                 aria-current={isActive ? 'page' : undefined}
                 tabIndex={isZenMode ? -1 : 0}
-                className={`relative w-11 h-11 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
+                className={`pv-nav-item relative w-11 h-11 rounded-[10px] flex items-center justify-center transition-colors cursor-pointer ${
                   isActive
-                    ? 'text-white'
-                    : 'text-[#7c8aa0] hover:text-white hover:bg-white/[0.045]'
+                    ? 'pv-nav-item-active text-slate-900 dark:text-white'
+                    : 'text-slate-600 dark:text-[#7c8aa0] hover:text-slate-900 dark:hover:text-white hover:bg-slate-900/[0.05] dark:hover:bg-white/[0.045]'
                 }`}
               >
                 {isActive && (
@@ -149,7 +149,7 @@ const VerticalRail: React.FC<VerticalRailProps> = ({
                   className={`w-[18px] h-[18px] relative z-10 transition-colors duration-150 ${
                     isActive
                       ? 'text-[var(--acc)]'
-                      : 'text-[#7c8aa0] group-hover:text-white'
+                      : 'text-slate-600 dark:text-[#7c8aa0] group-hover:text-slate-900 dark:group-hover:text-white'
                   }`}
                 />
               </motion.button>
@@ -164,15 +164,15 @@ const VerticalRail: React.FC<VerticalRailProps> = ({
                     : 'right-full mr-3 translate-x-1.5 group-hover:translate-x-0 group-focus-within:translate-x-0'
                 } opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-[transform,opacity] duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] z-50`}
               >
-                <div className="command-tooltip px-3 py-1.5 rounded-xl whitespace-nowrap flex items-center gap-2">
+                <div className="command-tooltip pv-glass-card px-3 py-1.5 rounded-xl whitespace-nowrap flex items-center gap-2">
                   <span
                     className={`text-xs font-semibold ${
-                      isActive ? 'text-[var(--acc)]' : 'text-white'
+                      isActive ? 'text-[var(--acc)]' : 'text-slate-900 dark:text-white'
                     }`}
                   >
                     {item.label}
                   </span>
-                  <span className="text-[10px] font-mono text-[#64748b]">· {groupTitle}</span>
+                  <span className="text-[10px] font-mono text-slate-500 dark:text-[#64748b]">· {groupTitle}</span>
                 </div>
               </div>
             </div>
@@ -242,10 +242,10 @@ export const CommandRails: React.FC<CommandRailsProps> = ({
                     aria-label={item.label}
                     aria-current={isActive ? 'page' : undefined}
                     tabIndex={isZenMode ? -1 : 0}
-                    className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
+                    className={`pv-nav-item relative w-10 h-10 rounded-[10px] flex items-center justify-center transition-colors cursor-pointer ${
                       isActive
-                        ? 'text-white'
-                        : 'text-[#7c8aa0] hover:text-white hover:bg-white/[0.045]'
+                        ? 'pv-nav-item-active text-slate-900 dark:text-white'
+                        : 'text-slate-600 dark:text-[#7c8aa0] hover:text-slate-900 dark:hover:text-white hover:bg-slate-900/[0.05] dark:hover:bg-white/[0.045]'
                     }`}
                   >
                     {isActive && (
@@ -266,7 +266,7 @@ export const CommandRails: React.FC<CommandRailsProps> = ({
                       className={`w-[17px] h-[17px] relative z-10 transition-colors duration-150 ${
                         isActive
                           ? 'text-[var(--acc)]'
-                          : 'text-[#7c8aa0] group-hover:text-white'
+                          : 'text-slate-600 dark:text-[#7c8aa0] group-hover:text-slate-900 dark:group-hover:text-white'
                       }`}
                     />
                   </motion.button>
@@ -275,10 +275,10 @@ export const CommandRails: React.FC<CommandRailsProps> = ({
                     role="tooltip"
                     className="pointer-events-none absolute top-1/2 -translate-y-1/2 left-full ml-3 -translate-x-1.5 group-hover:translate-x-0 group-focus-within:translate-x-0 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-[transform,opacity] duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] z-50"
                   >
-                    <div className="command-tooltip px-3 py-1.5 rounded-xl whitespace-nowrap">
+                    <div className="command-tooltip pv-glass-card px-3 py-1.5 rounded-xl whitespace-nowrap">
                       <span
                         className={`text-xs font-semibold ${
-                          isActive ? 'text-[var(--acc)]' : 'text-white'
+                          isActive ? 'text-[var(--acc)]' : 'text-slate-900 dark:text-white'
                         }`}
                       >
                         {item.label}
@@ -337,9 +337,9 @@ export const CommandRails: React.FC<CommandRailsProps> = ({
               animate={{ x: 0 }}
               exit={{ x: '-100%' }}
               transition={{ duration: 0.22, ease: EASE_OBSIDIAN }}
-              className="fixed top-0 bottom-0 left-0 w-[280px] max-w-[85vw] glass-sidebar pv-glass-card z-50 flex lg:hidden flex-col shadow-2xl pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
+              className="fixed top-0 bottom-0 left-0 w-[280px] max-w-[85vw] glass-sidebar pv-glass-card pv-sidebar pv-mobile-drawer z-50 flex lg:hidden flex-col shadow-2xl pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
             >
-              <div className="h-16 px-4 border-b border-white/[0.07] flex items-center justify-between shrink-0">
+              <div className="h-16 px-4 border-b border-slate-900/[0.08] dark:border-white/[0.07] flex items-center justify-between shrink-0">
                 <button
                   type="button"
                   onClick={() => handleSelect('overview')}
@@ -351,7 +351,7 @@ export const CommandRails: React.FC<CommandRailsProps> = ({
                   type="button"
                   onClick={onCloseMobileDrawer}
                   aria-label="Close navigation menu"
-                  className="p-2 rounded-xl text-[#94a3b8] hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
+                  className="pv-glass-icon w-8 h-8 flex items-center justify-center rounded-lg text-slate-600 dark:text-[#94a3b8] hover:text-slate-900 dark:hover:text-white hover:bg-slate-900/[0.05] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -364,7 +364,7 @@ export const CommandRails: React.FC<CommandRailsProps> = ({
                   { title: 'Workspace', items: RIGHT_RAIL_ITEMS },
                 ].map((section) => (
                   <div key={section.title} className="space-y-1">
-                    <div className="px-3 pb-1 text-[11px] font-medium text-[#64748b]">
+                    <div className="px-3 pb-1 text-[11px] font-medium text-slate-500 dark:text-[#64748b]">
                       {section.title}
                     </div>
                     {section.items.map((item) => {
@@ -378,15 +378,16 @@ export const CommandRails: React.FC<CommandRailsProps> = ({
                           key={item.id}
                           type="button"
                           onClick={() => handleSelect(item.id)}
-                          className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium transition-colors cursor-pointer relative ${
+                          aria-current={isActive ? 'page' : undefined}
+                          className={`pv-nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-[10px] text-xs font-medium transition-colors cursor-pointer relative ${
                             isActive
-                              ? 'text-white font-semibold command-active-pill'
-                              : 'text-[#94a3b8] hover:text-white hover:bg-white/[0.04]'
+                              ? 'pv-nav-item-active text-slate-900 dark:text-white font-semibold command-active-pill'
+                              : 'text-slate-600 dark:text-[#94a3b8] hover:text-slate-900 dark:hover:text-white hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.04]'
                           }`}
                         >
                           <Icon
                             className={`w-4 h-4 shrink-0 ${
-                              isActive ? 'text-[var(--acc)]' : 'text-[#7c8aa0]'
+                              isActive ? 'text-[var(--acc)]' : 'text-slate-500 dark:text-[#7c8aa0]'
                             }`}
                           />
                           <span className="truncate">{item.label}</span>

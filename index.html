@@ -25,6 +25,7 @@
           root.classList.toggle('dark', !isLight);
           root.classList.toggle('light', isLight);
           root.setAttribute('data-theme', isLight ? 'light' : 'dark');
+          root.setAttribute('data-theme-mode', isLight ? 'light' : 'dark');
           root.style.colorScheme = isLight ? 'light' : 'dark';
         } catch (e) {}
       })();

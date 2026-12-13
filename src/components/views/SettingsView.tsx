@@ -20,6 +20,8 @@ import {
   Film,
   Volume2,
   VolumeX,
+  Crosshair,
+  Move,
 } from 'lucide-react';
 import { AppMetadata, Trade, Account, Setup, TradingPlan } from '../../types';
 import { repository } from '../../services/repository';
@@ -31,12 +33,17 @@ import {
 } from '../../constants/communityLinks';
 import { useAppearance } from '../../context/AppearanceContext';
 import {
+  ATMOSPHERE_PRESETS,
   BG_GRADE_PRESETS,
   BgGradePreset,
   BgMotion,
   BgPosition,
   CardFinish,
+  CardRadius,
+  DEFAULT_BG_IMAGE_ADJUSTMENTS,
   SnowfallMode,
+  isImageAdjustmentDefault,
+  matchAtmospherePreset,
   resolveEffectiveBgDim,
   resolveEffectiveCardAlpha,
 } from '../../utils/appearanceTuning';
@@ -44,7 +51,18 @@ import { SnowfallOverlay } from '../SnowfallOverlay';
 import { PipSurgeonMascot } from '../PipSurgeonMascot';
 
 type ExpandableSectionId = 'appearance' | 'sync' | 'export' | 'profile' | 'community';
-type TuningSliderId = 'bgBlur' | 'bgDim' | 'bgVignette' | 'cardAlpha' | 'cardBlur';
+type TuningSliderId =
+  | 'bgBlur'
+  | 'bgDim'
+  | 'bgVignette'
+  | 'bgZoom'
+  | 'bgPosX'
+  | 'bgPosY'
+  | 'bgBrightness'
+  | 'bgContrast'
+  | 'bgSaturation'
+  | 'cardAlpha'
+  | 'cardBlur';
 type ThemePreference = 'dark' | 'light' | 'auto';
 
 export interface SettingsViewProps {
@@ -260,15 +278,42 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const bgBlurInputRef = useRef<HTMLInputElement | null>(null);
   const bgDimInputRef = useRef<HTMLInputElement | null>(null);
   const bgVignetteInputRef = useRef<HTMLInputElement | null>(null);
+  const bgZoomInputRef = useRef<HTMLInputElement | null>(null);
+  const bgPosXInputRef = useRef<HTMLInputElement | null>(null);
+  const bgPosYInputRef = useRef<HTMLInputElement | null>(null);
+  const bgBrightnessInputRef = useRef<HTMLInputElement | null>(null);
+  const bgContrastInputRef = useRef<HTMLInputElement | null>(null);
+  const bgSaturationInputRef = useRef<HTMLInputElement | null>(null);
   const cardAlphaInputRef = useRef<HTMLInputElement | null>(null);
   const cardBlurInputRef = useRef<HTMLInputElement | null>(null);
   const bgBlurOutRef = useRef<HTMLOutputElement | null>(null);
   const bgDimOutRef = useRef<HTMLOutputElement | null>(null);
   const bgVignetteOutRef = useRef<HTMLOutputElement | null>(null);
+  const bgZoomOutRef = useRef<HTMLOutputElement | null>(null);
+  const bgPosXOutRef = useRef<HTMLOutputElement | null>(null);
+  const bgPosYOutRef = useRef<HTMLOutputElement | null>(null);
+  const bgBrightnessOutRef = useRef<HTMLOutputElement | null>(null);
+  const bgContrastOutRef = useRef<HTMLOutputElement | null>(null);
+  const bgSaturationOutRef = useRef<HTMLOutputElement | null>(null);
   const cardAlphaOutRef = useRef<HTMLOutputElement | null>(null);
   const cardBlurOutRef = useRef<HTMLOutputElement | null>(null);
   const sliderRafRef = useRef<number | null>(null);
   const pendingSliderRef = useRef<{ id: TuningSliderId; value: number } | null>(null);
+
+  // Interactive pointer drag-to-reposition state for Live Studio Preview (Custom Image mode only)
+  const previewContainerRef = useRef<HTMLDivElement | null>(null);
+  const [isDraggingPreview, setIsDraggingPreview] = useState(false);
+  const previewDragRef = useRef<{
+    pointerId: number;
+    startClientX: number;
+    startClientY: number;
+    startPosX: number;
+    startPosY: number;
+    width: number;
+    height: number;
+  } | null>(null);
+  const previewDragRafRef = useRef<number | null>(null);
+  const pendingDragPosRef = useRef<{ bgPosX: number; bgPosY: number } | null>(null);
 
   const {
     bgType,
@@ -309,6 +354,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const vignettePct = Math.round(tuning.bgVignette * 100);
   const cardAlphaPct = Math.round(resolveEffectiveCardAlpha(tuning, theme) * 100);
   const videoVolumePct = Math.round(tuning.videoVolume * 100);
+  const activePresetId = useMemo(() => matchAtmospherePreset(tuning, theme), [tuning, theme]);
 
   const showToast = useCallback((message: string) => {
     setToastMsg(message);
@@ -337,6 +383,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         return { bgDim: Math.max(18, Math.min(82, Math.round(value))) / 100 };
       case 'bgVignette':
         return { bgVignette: Math.max(0, Math.min(100, Math.round(value))) / 100 };
+      case 'bgZoom':
+        return { bgZoom: Number(Math.max(1.0, Math.min(2.2, value)).toFixed(2)) };
+      case 'bgPosX':
+        return { bgPosX: Math.max(0, Math.min(100, Math.round(value))) };
+      case 'bgPosY':
+        return { bgPosY: Math.max(0, Math.min(100, Math.round(value))) };
+      case 'bgBrightness':
+        return { bgBrightness: Math.max(50, Math.min(150, Math.round(value))) };
+      case 'bgContrast':
+        return { bgContrast: Math.max(60, Math.min(150, Math.round(value))) };
+      case 'bgSaturation':
+        return { bgSaturation: Math.max(0, Math.min(180, Math.round(value))) };
       case 'cardAlpha':
         return { cardAlpha: Math.max(22, Math.min(90, Math.round(value))) / 100 };
       case 'cardBlur':
@@ -369,6 +427,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         bgDimOutRef.current.textContent = `${Math.round(value)}%`;
       } else if (id === 'bgVignette' && bgVignetteOutRef.current) {
         bgVignetteOutRef.current.textContent = `${Math.round(value)}%`;
+      } else if (id === 'bgZoom' && bgZoomOutRef.current) {
+        bgZoomOutRef.current.textContent = `${Math.round(value * 100)}%`;
+      } else if (id === 'bgPosX' && bgPosXOutRef.current) {
+        bgPosXOutRef.current.textContent = `${Math.round(value)}%`;
+      } else if (id === 'bgPosY' && bgPosYOutRef.current) {
+        bgPosYOutRef.current.textContent = `${Math.round(value)}%`;
+      } else if (id === 'bgBrightness' && bgBrightnessOutRef.current) {
+        bgBrightnessOutRef.current.textContent = `${Math.round(value)}%`;
+      } else if (id === 'bgContrast' && bgContrastOutRef.current) {
+        bgContrastOutRef.current.textContent = `${Math.round(value)}%`;
+      } else if (id === 'bgSaturation' && bgSaturationOutRef.current) {
+        bgSaturationOutRef.current.textContent = `${Math.round(value)}%`;
       } else if (id === 'cardAlpha' && cardAlphaOutRef.current) {
         cardAlphaOutRef.current.textContent = `${Math.round(value)}%`;
       } else if (id === 'cardBlur' && cardBlurOutRef.current) {
@@ -388,6 +458,109 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     [previewTuningCss, sliderPatchFromValue, theme]
   );
 
+  // Drag-to-reposition handlers for Live Studio Preview (Custom Image Mode ONLY)
+  const handlePreviewPointerDown = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (!isCustomBgActive) return;
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      const el = previewContainerRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+
+      e.preventDefault();
+      try {
+        el.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore if pointer capture is unsupported
+      }
+
+      previewDragRef.current = {
+        pointerId: e.pointerId,
+        startClientX: e.clientX,
+        startClientY: e.clientY,
+        startPosX: tuning.bgPosX,
+        startPosY: tuning.bgPosY,
+        width: rect.width,
+        height: rect.height,
+      };
+      pendingDragPosRef.current = { bgPosX: tuning.bgPosX, bgPosY: tuning.bgPosY };
+      setIsDraggingPreview(true);
+    },
+    [isCustomBgActive, tuning.bgPosX, tuning.bgPosY]
+  );
+
+  const handlePreviewPointerMove = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      const drag = previewDragRef.current;
+      if (!drag || drag.pointerId !== e.pointerId) return;
+      e.preventDefault();
+
+      const dx = e.clientX - drag.startClientX;
+      const dy = e.clientY - drag.startClientY;
+      // Natural grab-and-pan feel: dragging right shifts visible focal area left
+      const nextPosX = Math.max(
+        0,
+        Math.min(100, Math.round(drag.startPosX - (dx / drag.width) * 100))
+      );
+      const nextPosY = Math.max(
+        0,
+        Math.min(100, Math.round(drag.startPosY - (dy / drag.height) * 100))
+      );
+
+      pendingDragPosRef.current = { bgPosX: nextPosX, bgPosY: nextPosY };
+
+      if (bgPosXInputRef.current) bgPosXInputRef.current.value = String(nextPosX);
+      if (bgPosXOutRef.current) bgPosXOutRef.current.textContent = `${nextPosX}%`;
+      if (bgPosYInputRef.current) bgPosYInputRef.current.value = String(nextPosY);
+      if (bgPosYOutRef.current) bgPosYOutRef.current.textContent = `${nextPosY}%`;
+
+      if (previewDragRafRef.current === null) {
+        previewDragRafRef.current = requestAnimationFrame(() => {
+          previewDragRafRef.current = null;
+          const pos = pendingDragPosRef.current;
+          if (pos) {
+            previewTuningCss(pos, theme);
+          }
+        });
+      }
+    },
+    [previewTuningCss, theme]
+  );
+
+  const finishPreviewDrag = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      const drag = previewDragRef.current;
+      if (!drag || drag.pointerId !== e.pointerId) return;
+      previewDragRef.current = null;
+      setIsDraggingPreview(false);
+
+      const el = previewContainerRef.current;
+      if (el) {
+        try {
+          if (el.hasPointerCapture(e.pointerId)) {
+            el.releasePointerCapture(e.pointerId);
+          }
+        } catch {
+          // Ignore release errors
+        }
+      }
+
+      if (previewDragRafRef.current !== null) {
+        cancelAnimationFrame(previewDragRafRef.current);
+        previewDragRafRef.current = null;
+      }
+
+      const finalPos = pendingDragPosRef.current;
+      pendingDragPosRef.current = null;
+      if (finalPos) {
+        previewTuningCss(finalPos, theme);
+        updateTuning(finalPos);
+      }
+    },
+    [previewTuningCss, updateTuning, theme]
+  );
+
   // Sync uncontrolled slider DOM inputs & outputs whenever tuning, theme, or custom mode updates
   useEffect(() => {
     if (openSection !== 'appearance' || isDefaultBgActive) return;
@@ -397,6 +570,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     if (bgDimOutRef.current) bgDimOutRef.current.textContent = `${effectiveDimPct}%`;
     if (bgVignetteInputRef.current) bgVignetteInputRef.current.value = String(vignettePct);
     if (bgVignetteOutRef.current) bgVignetteOutRef.current.textContent = `${vignettePct}%`;
+    if (bgZoomInputRef.current) bgZoomInputRef.current.value = String(tuning.bgZoom);
+    if (bgZoomOutRef.current) bgZoomOutRef.current.textContent = `${Math.round(tuning.bgZoom * 100)}%`;
+    if (bgPosXInputRef.current) bgPosXInputRef.current.value = String(tuning.bgPosX);
+    if (bgPosXOutRef.current) bgPosXOutRef.current.textContent = `${tuning.bgPosX}%`;
+    if (bgPosYInputRef.current) bgPosYInputRef.current.value = String(tuning.bgPosY);
+    if (bgPosYOutRef.current) bgPosYOutRef.current.textContent = `${tuning.bgPosY}%`;
+    if (bgBrightnessInputRef.current) bgBrightnessInputRef.current.value = String(tuning.bgBrightness);
+    if (bgBrightnessOutRef.current) bgBrightnessOutRef.current.textContent = `${tuning.bgBrightness}%`;
+    if (bgContrastInputRef.current) bgContrastInputRef.current.value = String(tuning.bgContrast);
+    if (bgContrastOutRef.current) bgContrastOutRef.current.textContent = `${tuning.bgContrast}%`;
+    if (bgSaturationInputRef.current) bgSaturationInputRef.current.value = String(tuning.bgSaturation);
+    if (bgSaturationOutRef.current) bgSaturationOutRef.current.textContent = `${tuning.bgSaturation}%`;
     if (cardAlphaInputRef.current) cardAlphaInputRef.current.value = String(cardAlphaPct);
     if (cardAlphaOutRef.current) cardAlphaOutRef.current.textContent = `${cardAlphaPct}%`;
     if (cardBlurInputRef.current) cardBlurInputRef.current.value = String(tuning.cardBlur);
@@ -404,9 +589,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   }, [
     openSection,
     isDefaultBgActive,
+    isCustomBgActive,
     tuning.bgBlur,
     effectiveDimPct,
     vignettePct,
+    tuning.bgZoom,
+    tuning.bgPosX,
+    tuning.bgPosY,
+    tuning.bgBrightness,
+    tuning.bgContrast,
+    tuning.bgSaturation,
     cardAlphaPct,
     tuning.cardBlur,
   ]);
@@ -426,6 +618,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       }
       if (sliderRafRef.current !== null) {
         cancelAnimationFrame(sliderRafRef.current);
+      }
+      if (previewDragRafRef.current !== null) {
+        cancelAnimationFrame(previewDragRafRef.current);
       }
     };
   }, []);
@@ -653,7 +848,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       <div className="page">
         {/* LEFT COLUMN (Sticky on Desktop): Live Profile Hero + PipSurgeon Quick-Ask */}
         <div className="left">
-          <div className="hero glass pv-glass-card">
+          <div className="hero glass pv-glass-card pv-roundable-card">
             <div className="av">
               {metadata.userAvatar && !heroAvatarError ? (
                 <img
@@ -704,7 +899,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           </div>
 
-          <div className="ask glass pv-glass-card">
+          <div className="ask glass pv-glass-card pv-roundable-card">
             <form className="in" onSubmit={handleAskFormSubmit}>
               <PipSurgeonMascot size={24} />
               <input
@@ -739,7 +934,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <div className="right" id="right">
           {/* GROUP 1: PREFERENCES */}
           <h3>Preferences</h3>
-          <div className="list glass pv-glass-card">
+          <div className="list glass pv-glass-card pv-roundable-card">
             {/* 1. Appearance (Expandable #exp drawer right below) */}
             <button
               type="button"
@@ -1008,7 +1203,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
 
               <div className="flex items-center justify-between gap-2 -mt-1">
-                <span className="text-[11px]" style={{ color: 'var(--muted)' }}>
+                <span className="text-[11px] ap-helper-text" style={{ color: 'var(--muted)' }}>
                   Best results: 720p/1080p MP4 under 15MB (35MB max) · Stored locally
                 </span>
                 {isVideoBgActive && (
@@ -1098,11 +1293,28 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     </button>
                   </div>
 
-              {/* Live Mini Dashboard Preview (~136px tall) */}
+              {/* Live Mini Dashboard Preview (Interactive Drag-to-Reposition in Custom Image mode) */}
               <div
-                className="ap-preview"
-                aria-label="Live appearance preview"
+                ref={previewContainerRef}
+                className={`ap-preview select-none ${
+                  isCustomBgActive
+                    ? isDraggingPreview
+                      ? 'cursor-grabbing'
+                      : 'cursor-grab'
+                    : ''
+                }`}
+                aria-label={
+                  isCustomBgActive
+                    ? 'Live appearance preview — drag to reposition background image'
+                    : 'Live appearance preview'
+                }
+                onPointerDown={handlePreviewPointerDown}
+                onPointerMove={handlePreviewPointerMove}
+                onPointerUp={finishPreviewDrag}
+                onPointerCancel={finishPreviewDrag}
                 style={{
+                  touchAction: isCustomBgActive ? 'none' : undefined,
+                  paddingTop: isCustomBgActive ? 38 : undefined,
                   background:
                     theme === 'dark'
                       ? 'radial-gradient(ellipse 80% 75% at 20% 10%, rgba(16, 185, 129, 0.28), transparent 65%), radial-gradient(ellipse 75% 70% at 88% 95%, rgba(13, 148, 136, 0.24), transparent 68%), #050a08'
@@ -1118,6 +1330,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           src={customVideoPosterUrl}
                           alt=""
                           aria-hidden="true"
+                          draggable={false}
                           className="absolute inset-0 w-full h-full object-cover pointer-events-none"
                           style={{
                             filter: 'var(--pv-bg-video-filter, none)',
@@ -1126,21 +1339,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         />
                       ) : null
                     ) : customImageUrl ? (
-                      <img
-                        src={customImageUrl}
-                        alt=""
-                        className={`absolute inset-0 w-full h-full object-cover pointer-events-none ${
+                      <div
+                        className={`absolute inset-0 w-full h-full pointer-events-none ${
                           tuning.bgMotion === 'breathe' ? 'pv-bg-breathe-layer' : ''
                         }`}
-                        style={{
-                          filter: 'var(--pv-bg-image-filter, blur(4px))',
-                          objectPosition: 'var(--pv-bg-position, center center)',
-                          transform:
-                            tuning.bgMotion === 'breathe'
-                              ? undefined
-                              : 'scale(var(--pv-bg-scale, 1.05))',
-                        }}
-                      />
+                      >
+                        <img
+                          src={customImageUrl}
+                          alt=""
+                          draggable={false}
+                          className="w-full h-full object-cover pointer-events-none select-none will-change-transform"
+                          style={{
+                            objectFit: 'cover',
+                            objectPosition: 'var(--pv-bg-pos-x, 50%) var(--pv-bg-pos-y, 50%)',
+                            transform: 'scale(var(--pv-bg-zoom, 1))',
+                            transformOrigin: 'var(--pv-bg-pos-x, 50%) var(--pv-bg-pos-y, 50%)',
+                            filter: 'var(--pv-bg-img-filter, none)',
+                          }}
+                        />
+                      </div>
                     ) : null}
                     <div
                       className="absolute inset-0 pointer-events-none"
@@ -1179,8 +1396,60 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   />
                 )}
 
+                {/* Drag-to-Frame Badge + 1-Tap Center Button (Custom Image Only) */}
+                {isCustomBgActive && (
+                  <>
+                    <div
+                      className="absolute top-2 left-2 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-medium pointer-events-none backdrop-blur-md border"
+                      style={{
+                        background:
+                          theme === 'dark'
+                            ? 'rgba(9, 16, 13, 0.54)'
+                            : 'rgba(255, 255, 255, 0.74)',
+                        borderColor:
+                          theme === 'dark'
+                            ? 'rgba(255, 255, 255, 0.14)'
+                            : 'rgba(15, 23, 42, 0.12)',
+                        color: theme === 'dark' ? 'rgba(241, 245, 243, 0.86)' : '#0f172a',
+                      }}
+                    >
+                      <Move className="w-2.5 h-2.5 shrink-0" />
+                      <span>Drag to frame</span>
+                    </div>
+
+                    <button
+                      type="button"
+                      title="Center image (X: 50% · Y: 50% · Zoom: 100%)"
+                      aria-label="Center background image"
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        const centerPatch = { bgPosX: 50, bgPosY: 50, bgZoom: 1.0 };
+                        previewTuningCss(centerPatch, theme);
+                        updateTuning(centerPatch);
+                        showToast('Image centered');
+                      }}
+                      className="absolute top-2 right-2 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[9.5px] font-semibold cursor-pointer backdrop-blur-md border transition-transform active:scale-95"
+                      style={{
+                        background:
+                          theme === 'dark'
+                            ? 'rgba(9, 16, 13, 0.62)'
+                            : 'rgba(255, 255, 255, 0.82)',
+                        borderColor:
+                          theme === 'dark'
+                            ? 'rgba(255, 255, 255, 0.16)'
+                            : 'rgba(15, 23, 42, 0.14)',
+                        color: theme === 'dark' ? '#f1f5f3' : '#0f172a',
+                      }}
+                    >
+                      <Crosshair className="w-3 h-3 shrink-0" />
+                      <span>Center</span>
+                    </button>
+                  </>
+                )}
+
                 {/* Floating Mini PipVault Glass Card */}
-                <div className="ap-preview-card pv-glass-card">
+                <div className="ap-preview-card pv-glass-card pv-roundable-card pointer-events-none">
                   <div className="flex items-center justify-between gap-2 mb-1.5">
                     <div className="flex items-center gap-1.5">
                       <span
@@ -1216,7 +1485,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                   <div className="flex items-end justify-between gap-3">
                     <div>
-                      <div className="text-[17px] font-bold tracking-tight tabular-nums leading-none">
+                      <div className="text-[17.5px] font-bold tracking-[-0.025em] tabular-nums leading-none pv-balance-glow">
                         $104,280.00
                       </div>
                       <div className="mt-1.5 flex items-center gap-1.5">
@@ -1243,28 +1512,102 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     </div>
 
                     <div className="ap-preview-spark shrink-0" aria-hidden="true">
-                      <svg viewBox="0 0 72 24" className="pv-bot" width="72" height="24">
-                        <defs>
-                          <linearGradient id="pvPreviewSparkFill" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stopColor="var(--acc, #2ee6a6)" stopOpacity="0.32" />
-                            <stop offset="100%" stopColor="var(--acc, #2ee6a6)" stopOpacity="0" />
-                          </linearGradient>
-                        </defs>
+                      <svg viewBox="0 0 72 24" className="pv-bot overflow-visible" width="72" height="24">
                         <path
-                          d="M2 19 L12 16 L21 18 L32 11 L43 13 L55 6 L70 3 L70 23 L2 23 Z"
-                          fill="url(#pvPreviewSparkFill)"
-                        />
-                        <path
-                          d="M2 19 L12 16 L21 18 L32 11 L43 13 L55 6 L70 3"
+                          d="M3 19 C10 17, 15 15.5, 22 16.5 C30 17.5, 34 10.5, 44 11.5 C53 12.5, 60 6.5, 69 4"
                           fill="none"
-                          stroke="var(--acc, #2ee6a6)"
-                          strokeWidth="1.8"
+                          stroke="#0a0a0c"
+                          strokeWidth="2"
                           strokeLinecap="round"
                           strokeLinejoin="round"
                         />
+                        <circle cx="3" cy="19" r="1.9" fill="#0a0a0c" stroke="none" />
+                        <circle cx="69" cy="4" r="2.2" fill="#0a0a0c" stroke="none" />
                       </svg>
                     </div>
                   </div>
+
+                  {/* Subtle Start -> Current Preview Micro-Footer */}
+                  <div
+                    className="flex items-center justify-between gap-2 mt-2 pt-1.5 text-[9.5px] font-mono tabular-nums"
+                    style={{
+                      borderTop:
+                        theme === 'dark'
+                          ? '1px solid rgba(255, 255, 255, 0.08)'
+                          : '1px solid rgba(15, 23, 42, 0.09)',
+                    }}
+                  >
+                    <span
+                      style={{
+                        color:
+                          theme === 'dark'
+                            ? 'rgba(241, 245, 243, 0.68)'
+                            : 'rgba(30, 41, 59, 0.78)',
+                      }}
+                    >
+                      Start{' '}
+                      <strong
+                        style={{
+                          color: theme === 'dark' ? '#f1f5f3' : '#0f172a',
+                          fontWeight: 600,
+                        }}
+                      >
+                        $100k
+                      </strong>
+                    </span>
+                    <span
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-semibold"
+                      style={{
+                        background:
+                          theme === 'dark'
+                            ? 'rgba(16, 185, 129, 0.14)'
+                            : 'rgba(5, 150, 105, 0.11)',
+                        color: theme === 'dark' ? '#6ee7b7' : '#047857',
+                        border:
+                          theme === 'dark'
+                            ? '1px solid rgba(52, 211, 153, 0.24)'
+                            : '1px solid rgba(5, 150, 105, 0.24)',
+                      }}
+                    >
+                      <span style={{ opacity: 0.82 }}>Now</span>
+                      <span>+2.4R</span>
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* QUICK PRESETS (1-Tap Local Atmosphere Presets — Custom Mode Only) */}
+              <div className="ap-group">
+                <div className="ap-group-label">
+                  <span>Quick Presets</span>
+                  <span className="text-[10px] font-medium normal-case tracking-normal opacity-80">
+                    1-tap local look
+                  </span>
+                </div>
+                <div className="ap-preset-grid" role="group" aria-label="Quick atmosphere presets">
+                  {ATMOSPHERE_PRESETS.map((preset) => {
+                    const isActive = activePresetId === preset.id;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        aria-pressed={isActive}
+                        className={`ap-preset-btn${isActive ? ' on' : ''}`}
+                        onClick={() => {
+                          previewTuningCss(preset.values, theme);
+                          updateTuning(preset.values);
+                          showToast(`${preset.label} applied`);
+                        }}
+                      >
+                        <span
+                          className="ap-preset-dot"
+                          style={{ background: preset.swatch }}
+                          aria-hidden="true"
+                        />
+                        <span>{preset.label}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -1392,57 +1735,251 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                 {/* Framing & Motion Compact Row */}
                 <div className="ap-compact-row pt-0.5">
-                  <div className="flex items-center gap-2">
-                    <span className="text-[12px] font-medium" style={{ color: 'var(--muted)' }}>
-                      Focus
-                    </span>
-                    <div className="ap-mini-seg" role="radiogroup" aria-label="Image focus">
-                      {(
-                        [
-                          { id: 'top', label: 'Top' },
-                          { id: 'center', label: 'Center' },
-                          { id: 'bottom', label: 'Bottom' },
-                        ] as const
-                      ).map((opt) => (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          role="radio"
-                          aria-checked={tuning.bgPosition === opt.id}
-                          className={tuning.bgPosition === opt.id ? 'on' : ''}
-                          onClick={() => updateTuning({ bgPosition: opt.id as BgPosition })}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
+                  {isVideoBgActive && (
+                    <div className="flex items-center gap-2">
+                      <span className="text-[12px] font-medium" style={{ color: 'var(--muted)' }}>
+                        Focus
+                      </span>
+                      <div className="ap-mini-seg" role="radiogroup" aria-label="Video focus">
+                        {(
+                          [
+                            { id: 'top', label: 'Top' },
+                            { id: 'center', label: 'Center' },
+                            { id: 'bottom', label: 'Bottom' },
+                          ] as const
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            role="radio"
+                            aria-checked={tuning.bgPosition === opt.id}
+                            className={tuning.bgPosition === opt.id ? 'on' : ''}
+                            onClick={() => updateTuning({ bgPosition: opt.id as BgPosition })}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
                     </div>
-                  </div>
+                  )}
 
-                  <div className="flex items-center gap-2">
-                    <span className="text-[12px] font-medium" style={{ color: 'var(--muted)' }}>
-                      Motion
-                    </span>
-                    <div className="ap-mini-seg" role="radiogroup" aria-label="Backdrop motion">
-                      {(
-                        [
-                          { id: 'still', label: 'Still' },
-                          { id: 'breathe', label: 'Slow Breathe' },
-                        ] as const
-                      ).map((opt) => (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          role="radio"
-                          aria-checked={tuning.bgMotion === opt.id}
-                          className={tuning.bgMotion === opt.id ? 'on' : ''}
-                          onClick={() => updateTuning({ bgMotion: opt.id as BgMotion })}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
+                  {isCustomBgActive && (
+                    <div className="flex items-center gap-2">
+                      <span className="text-[12px] font-medium" style={{ color: 'var(--muted)' }}>
+                        Motion
+                      </span>
+                      <div className="ap-mini-seg" role="radiogroup" aria-label="Backdrop motion">
+                        {(
+                          [
+                            { id: 'still', label: 'Still' },
+                            { id: 'breathe', label: 'Slow Breathe' },
+                          ] as const
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            role="radio"
+                            aria-checked={tuning.bgMotion === opt.id}
+                            className={tuning.bgMotion === opt.id ? 'on' : ''}
+                            onClick={() => updateTuning({ bgMotion: opt.id as BgMotion })}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Compact "Adjust Image" Control Group (Custom Image Mode ONLY) */}
+                {isCustomBgActive && (
+                  <div
+                    className="flex flex-col gap-2.5 pt-2.5 mt-1 border-t"
+                    style={{ borderColor: 'var(--line)' }}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="ap-group-label" style={{ marginBottom: 0 }}>
+                        Adjust Image
+                      </span>
+                      <button
+                        type="button"
+                        className="ap-ghost-reset"
+                        disabled={isImageAdjustmentDefault(tuning)}
+                        onClick={() => {
+                          const resetPatch = { ...DEFAULT_BG_IMAGE_ADJUSTMENTS };
+                          previewTuningCss(resetPatch, theme);
+                          updateTuning(resetPatch);
+                          showToast('Image adjustments reset');
+                        }}
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        <span>Reset Image</span>
+                      </button>
+                    </div>
+
+                    <div className="rg">
+                      <span>Zoom</span>
+                      <output ref={bgZoomOutRef} htmlFor="rBgZoom">
+                        {Math.round(tuning.bgZoom * 100)}%
+                      </output>
+                      <input
+                        ref={bgZoomInputRef}
+                        type="range"
+                        id="rBgZoom"
+                        min={1.0}
+                        max={2.2}
+                        step={0.02}
+                        defaultValue={tuning.bgZoom}
+                        aria-label="Background image zoom"
+                        onInput={(e) => handleSliderInput('bgZoom', e.currentTarget.value)}
+                        onChange={(e) => {
+                          handleSliderInput('bgZoom', e.currentTarget.value);
+                          commitPendingSlider();
+                        }}
+                        onPointerUp={commitPendingSlider}
+                        onTouchEnd={commitPendingSlider}
+                        onMouseUp={commitPendingSlider}
+                        onKeyUp={commitPendingSlider}
+                        onBlur={commitPendingSlider}
+                      />
+                    </div>
+
+                    <div className="rg">
+                      <span>Horizontal (X)</span>
+                      <output ref={bgPosXOutRef} htmlFor="rBgPosX">
+                        {tuning.bgPosX}%
+                      </output>
+                      <input
+                        ref={bgPosXInputRef}
+                        type="range"
+                        id="rBgPosX"
+                        min={0}
+                        max={100}
+                        step={1}
+                        defaultValue={tuning.bgPosX}
+                        aria-label="Background image horizontal position"
+                        onInput={(e) => handleSliderInput('bgPosX', e.currentTarget.value)}
+                        onChange={(e) => {
+                          handleSliderInput('bgPosX', e.currentTarget.value);
+                          commitPendingSlider();
+                        }}
+                        onPointerUp={commitPendingSlider}
+                        onTouchEnd={commitPendingSlider}
+                        onMouseUp={commitPendingSlider}
+                        onKeyUp={commitPendingSlider}
+                        onBlur={commitPendingSlider}
+                      />
+                    </div>
+
+                    <div className="rg">
+                      <span>Vertical (Y)</span>
+                      <output ref={bgPosYOutRef} htmlFor="rBgPosY">
+                        {tuning.bgPosY}%
+                      </output>
+                      <input
+                        ref={bgPosYInputRef}
+                        type="range"
+                        id="rBgPosY"
+                        min={0}
+                        max={100}
+                        step={1}
+                        defaultValue={tuning.bgPosY}
+                        aria-label="Background image vertical position"
+                        onInput={(e) => handleSliderInput('bgPosY', e.currentTarget.value)}
+                        onChange={(e) => {
+                          handleSliderInput('bgPosY', e.currentTarget.value);
+                          commitPendingSlider();
+                        }}
+                        onPointerUp={commitPendingSlider}
+                        onTouchEnd={commitPendingSlider}
+                        onMouseUp={commitPendingSlider}
+                        onKeyUp={commitPendingSlider}
+                        onBlur={commitPendingSlider}
+                      />
+                    </div>
+
+                    <div className="rg">
+                      <span>Brightness</span>
+                      <output ref={bgBrightnessOutRef} htmlFor="rBgBrightness">
+                        {tuning.bgBrightness}%
+                      </output>
+                      <input
+                        ref={bgBrightnessInputRef}
+                        type="range"
+                        id="rBgBrightness"
+                        min={50}
+                        max={150}
+                        step={1}
+                        defaultValue={tuning.bgBrightness}
+                        aria-label="Background image brightness"
+                        onInput={(e) => handleSliderInput('bgBrightness', e.currentTarget.value)}
+                        onChange={(e) => {
+                          handleSliderInput('bgBrightness', e.currentTarget.value);
+                          commitPendingSlider();
+                        }}
+                        onPointerUp={commitPendingSlider}
+                        onTouchEnd={commitPendingSlider}
+                        onMouseUp={commitPendingSlider}
+                        onKeyUp={commitPendingSlider}
+                        onBlur={commitPendingSlider}
+                      />
+                    </div>
+
+                    <div className="rg">
+                      <span>Contrast</span>
+                      <output ref={bgContrastOutRef} htmlFor="rBgContrast">
+                        {tuning.bgContrast}%
+                      </output>
+                      <input
+                        ref={bgContrastInputRef}
+                        type="range"
+                        id="rBgContrast"
+                        min={60}
+                        max={150}
+                        step={1}
+                        defaultValue={tuning.bgContrast}
+                        aria-label="Background image contrast"
+                        onInput={(e) => handleSliderInput('bgContrast', e.currentTarget.value)}
+                        onChange={(e) => {
+                          handleSliderInput('bgContrast', e.currentTarget.value);
+                          commitPendingSlider();
+                        }}
+                        onPointerUp={commitPendingSlider}
+                        onTouchEnd={commitPendingSlider}
+                        onMouseUp={commitPendingSlider}
+                        onKeyUp={commitPendingSlider}
+                        onBlur={commitPendingSlider}
+                      />
+                    </div>
+
+                    <div className="rg">
+                      <span>Saturation</span>
+                      <output ref={bgSaturationOutRef} htmlFor="rBgSaturation">
+                        {tuning.bgSaturation}%
+                      </output>
+                      <input
+                        ref={bgSaturationInputRef}
+                        type="range"
+                        id="rBgSaturation"
+                        min={0}
+                        max={180}
+                        step={1}
+                        defaultValue={tuning.bgSaturation}
+                        aria-label="Background image saturation"
+                        onInput={(e) => handleSliderInput('bgSaturation', e.currentTarget.value)}
+                        onChange={(e) => {
+                          handleSliderInput('bgSaturation', e.currentTarget.value);
+                          commitPendingSlider();
+                        }}
+                        onPointerUp={commitPendingSlider}
+                        onTouchEnd={commitPendingSlider}
+                        onMouseUp={commitPendingSlider}
+                        onKeyUp={commitPendingSlider}
+                        onBlur={commitPendingSlider}
+                      />
                     </div>
                   </div>
-                </div>
+                )}
 
                 {/* Snowfall Atmospheric Overlay */}
                 <div className="flex flex-col gap-1.5 pt-0.5">
@@ -1608,6 +2145,34 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         onClick={() => {
                           updateTuning({ cardFinish: opt.id as CardFinish });
                           showToast(`${opt.label} surface`);
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Card Roundness Segmented Control (Content Cards Only) */}
+                <div className="flex flex-col gap-1.5 pt-0.5">
+                  <span className="text-[12px] font-medium">Card Roundness</span>
+                  <div className="ap-seg-full" role="radiogroup" aria-label="Card roundness">
+                    {(
+                      [
+                        { id: 'crisp', label: 'Crisp' },
+                        { id: 'default', label: 'Default' },
+                        { id: 'soft', label: 'Soft' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={tuning.cardRadius === opt.id}
+                        className={tuning.cardRadius === opt.id ? 'on' : ''}
+                        onClick={() => {
+                          updateTuning({ cardRadius: opt.id as CardRadius });
+                          showToast(`Roundness: ${opt.label}`);
                         }}
                       >
                         {opt.label}
@@ -2038,7 +2603,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           {/* GROUP 2: SUPPORT */}
           <h3>Support</h3>
-          <div className="list glass pv-glass-card">
+          <div className="list glass pv-glass-card pv-roundable-card">
             {/* 6. Support (Telegram, Instagram, Discord links) */}
             <button
               type="button"

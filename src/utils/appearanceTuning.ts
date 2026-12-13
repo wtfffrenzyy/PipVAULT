@@ -1,3 +1,5 @@
+import '../styles/appearanceGlass.css';
+
 export type ThemeMode = 'dark' | 'light';
 
 export type ActiveBgMediaType = 'default' | 'image' | 'video';
@@ -11,11 +13,28 @@ export type BgGradePreset =
 
 export type CardFinish = 'liquid' | 'hairline' | 'matte';
 
+export type CardRadius = 'crisp' | 'default' | 'soft';
+
 export type BgMotion = 'still' | 'breathe';
 
 export type BgPosition = 'center' | 'top' | 'bottom';
 
 export type SnowfallMode = 'off' | 'gentle' | 'heavy';
+
+export type AmbientEffectMode =
+  | 'off'
+  | 'snow_gentle'
+  | 'snow_heavy'
+  | 'soft_rain'
+  | 'embers';
+
+export function normalizeAmbientEffect(value: unknown): AmbientEffectMode {
+  if (value === 'snow_gentle' || value === 'gentle') return 'snow_gentle';
+  if (value === 'snow_heavy' || value === 'heavy') return 'snow_heavy';
+  if (value === 'soft_rain') return 'soft_rain';
+  if (value === 'embers') return 'embers';
+  return 'off';
+}
 
 export interface AppearanceTuning {
   /** Wallpaper blur in px (0..20) */
@@ -32,12 +51,28 @@ export interface AppearanceTuning {
   cardBlur: number;
   /** Glass card surface finish */
   cardFinish: CardFinish;
+  /** Dashboard content card corner roundness (strictly .pv-roundable-card) */
+  cardRadius: CardRadius;
   /** Subtle GPU ambient motion on custom media */
   bgMotion: BgMotion;
-  /** Focal alignment for uploaded custom media */
+  /** Focal alignment for uploaded custom media (legacy + video focus) */
   bgPosition: BgPosition;
+  /** Custom image horizontal framing position (0..100, default 50) */
+  bgPosX: number;
+  /** Custom image vertical framing position (0..100, default 50) */
+  bgPosY: number;
+  /** Custom image zoom scale (1.0..2.2, default 1.0) */
+  bgZoom: number;
+  /** Custom image brightness percentage (50..150, default 100) */
+  bgBrightness: number;
+  /** Custom image contrast percentage (60..150, default 100) */
+  bgContrast: number;
+  /** Custom image saturation percentage (0..180, default 100) */
+  bgSaturation: number;
   /** Lightweight 60fps canvas snowfall overlay */
   snowfall: SnowfallMode;
+  /** Unified ambient effect mode synchronized with snowfall */
+  ambientEffect: AmbientEffectMode;
   /** Ambient audio enabled for local video background (persisted in localStorage only) */
   videoSoundEnabled: boolean;
   /** Ambient audio volume (0..1, default 0.35) */
@@ -90,6 +125,82 @@ export const BG_GRADE_PRESETS: Array<{
   },
 ];
 
+export type AtmospherePresetId = 'cinema_dark' | 'apple_frost' | 'minimal_matte';
+
+export interface AtmospherePreset {
+  id: AtmospherePresetId;
+  label: string;
+  swatch: string;
+  values: Pick<
+    AppearanceTuning,
+    | 'bgBlur'
+    | 'bgDim'
+    | 'bgVignette'
+    | 'bgGrade'
+    | 'cardAlpha'
+    | 'cardBlur'
+    | 'cardFinish'
+    | 'cardRadius'
+  >;
+}
+
+export const ATMOSPHERE_PRESETS: AtmospherePreset[] = [
+  {
+    id: 'cinema_dark',
+    label: 'Cinema Dark',
+    swatch: 'linear-gradient(135deg, #065f46, #04120d)',
+    values: {
+      bgBlur: 3,
+      bgDim: 0.58,
+      bgVignette: 0.78,
+      bgGrade: 'obsidian_green',
+      cardAlpha: 0.52,
+      cardBlur: 18,
+      cardFinish: 'liquid',
+      cardRadius: 'default',
+    },
+  },
+  {
+    id: 'apple_frost',
+    label: 'Apple Frost',
+    swatch: 'linear-gradient(135deg, #e2e8f0, #94a3b8)',
+    values: {
+      bgBlur: 8,
+      bgDim: 0.34,
+      bgVignette: 0.35,
+      bgGrade: 'natural',
+      cardAlpha: 0.46,
+      cardBlur: 24,
+      cardFinish: 'liquid',
+      cardRadius: 'soft',
+    },
+  },
+  {
+    id: 'minimal_matte',
+    label: 'Minimal Matte',
+    swatch: 'linear-gradient(135deg, #3f3f46, #09090b)',
+    values: {
+      bgBlur: 6,
+      bgDim: 0.64,
+      bgVignette: 0.60,
+      bgGrade: 'noir',
+      cardAlpha: 0.74,
+      cardBlur: 12,
+      cardFinish: 'matte',
+      cardRadius: 'crisp',
+    },
+  },
+];
+
+export const DEFAULT_BG_IMAGE_ADJUSTMENTS = {
+  bgPosX: 50,
+  bgPosY: 50,
+  bgZoom: 1.0,
+  bgBrightness: 100,
+  bgContrast: 100,
+  bgSaturation: 100,
+} as const;
+
 export const DEFAULT_APPEARANCE_TUNING: AppearanceTuning = {
   bgBlur: 4,
   bgDim: null,
@@ -98,9 +209,12 @@ export const DEFAULT_APPEARANCE_TUNING: AppearanceTuning = {
   cardAlpha: null,
   cardBlur: 14,
   cardFinish: 'liquid',
+  cardRadius: 'default',
   bgMotion: 'still',
   bgPosition: 'center',
+  ...DEFAULT_BG_IMAGE_ADJUSTMENTS,
   snowfall: 'off',
+  ambientEffect: 'off',
   videoSoundEnabled: false,
   videoVolume: 0.35,
 };
@@ -113,6 +227,7 @@ const VALID_GRADES = new Set<BgGradePreset>([
   'noir',
 ]);
 const VALID_FINISHES = new Set<CardFinish>(['liquid', 'hairline', 'matte']);
+const VALID_RADII = new Set<CardRadius>(['crisp', 'default', 'soft']);
 const VALID_MOTIONS = new Set<BgMotion>(['still', 'breathe']);
 const VALID_POSITIONS = new Set<BgPosition>(['center', 'top', 'bottom']);
 const VALID_SNOWFALL = new Set<SnowfallMode>(['off', 'gentle', 'heavy']);
@@ -138,6 +253,12 @@ export function resolveEffectiveCardAlpha(tuning: AppearanceTuning, themeMode: T
   return clampNumber(tuning.cardAlpha, 0.22, 0.90);
 }
 
+export function resolveCardRadiusCss(radius: CardRadius): string {
+  if (radius === 'crisp') return '10px';
+  if (radius === 'soft') return '22px';
+  return '16px';
+}
+
 export function resolveBgPositionCss(position: BgPosition): string {
   if (position === 'top') return 'center top';
   if (position === 'bottom') return 'center bottom';
@@ -156,19 +277,24 @@ export function resolveBgGradeCss(
 export function resolveBgImageFilter(
   bgBlur: number,
   bgGrade: BgGradePreset,
-  themeMode: ThemeMode = detectDocumentThemeMode()
+  bgBrightness: number = DEFAULT_BG_IMAGE_ADJUSTMENTS.bgBrightness,
+  bgContrast: number = DEFAULT_BG_IMAGE_ADJUSTMENTS.bgContrast,
+  bgSaturation: number = DEFAULT_BG_IMAGE_ADJUSTMENTS.bgSaturation
 ): string {
   const safeBlur = clampNumber(Math.round(bgBlur), 0, 20);
-  const parts: string[] = [];
-  if (safeBlur > 0) {
-    parts.push(`blur(${safeBlur}px)`);
-  }
+  const safeBrightness = clampNumber(Math.round(bgBrightness), 50, 150);
+  const safeContrast = clampNumber(Math.round(bgContrast), 60, 150);
+  const safeSaturation = clampNumber(Math.round(bgSaturation), 0, 180);
+  const parts: string[] = [
+    `blur(${safeBlur}px)`,
+    `brightness(${safeBrightness}%)`,
+    `contrast(${safeContrast}%)`,
+    `saturate(${safeSaturation}%)`,
+  ];
   if (bgGrade === 'noir') {
-    parts.push(
-      themeMode === 'light' ? 'grayscale(85%) contrast(1.04)' : 'grayscale(85%) contrast(1.06)'
-    );
+    parts.push('grayscale(85%)');
   }
-  return parts.length > 0 ? parts.join(' ') : 'none';
+  return parts.join(' ');
 }
 
 /**
@@ -247,6 +373,11 @@ export function sanitizeAppearanceTuning(
       ? (raw.cardFinish as CardFinish)
       : DEFAULT_APPEARANCE_TUNING.cardFinish;
 
+  const cardRadius: CardRadius =
+    typeof raw.cardRadius === 'string' && VALID_RADII.has(raw.cardRadius as CardRadius)
+      ? (raw.cardRadius as CardRadius)
+      : DEFAULT_APPEARANCE_TUNING.cardRadius;
+
   const bgMotion: BgMotion =
     typeof raw.bgMotion === 'string' && VALID_MOTIONS.has(raw.bgMotion as BgMotion)
       ? (raw.bgMotion as BgMotion)
@@ -257,10 +388,70 @@ export function sanitizeAppearanceTuning(
       ? (raw.bgPosition as BgPosition)
       : DEFAULT_APPEARANCE_TUNING.bgPosition;
 
+  const migratedPosY =
+    bgPosition === 'top' ? 15 : bgPosition === 'bottom' ? 85 : DEFAULT_BG_IMAGE_ADJUSTMENTS.bgPosY;
+
+  const bgPosX = clampNumber(
+    typeof raw.bgPosX === 'number' && Number.isFinite(raw.bgPosX)
+      ? Math.round(raw.bgPosX)
+      : DEFAULT_BG_IMAGE_ADJUSTMENTS.bgPosX,
+    0,
+    100
+  );
+
+  const bgPosY = clampNumber(
+    typeof raw.bgPosY === 'number' && Number.isFinite(raw.bgPosY)
+      ? Math.round(raw.bgPosY)
+      : migratedPosY,
+    0,
+    100
+  );
+
+  const bgZoom = clampNumber(
+    typeof raw.bgZoom === 'number' && Number.isFinite(raw.bgZoom)
+      ? Number(raw.bgZoom.toFixed(2))
+      : DEFAULT_BG_IMAGE_ADJUSTMENTS.bgZoom,
+    1.0,
+    2.2
+  );
+
+  const bgBrightness = clampNumber(
+    typeof raw.bgBrightness === 'number' && Number.isFinite(raw.bgBrightness)
+      ? Math.round(raw.bgBrightness)
+      : DEFAULT_BG_IMAGE_ADJUSTMENTS.bgBrightness,
+    50,
+    150
+  );
+
+  const bgContrast = clampNumber(
+    typeof raw.bgContrast === 'number' && Number.isFinite(raw.bgContrast)
+      ? Math.round(raw.bgContrast)
+      : DEFAULT_BG_IMAGE_ADJUSTMENTS.bgContrast,
+    60,
+    150
+  );
+
+  const bgSaturation = clampNumber(
+    typeof raw.bgSaturation === 'number' && Number.isFinite(raw.bgSaturation)
+      ? Math.round(raw.bgSaturation)
+      : DEFAULT_BG_IMAGE_ADJUSTMENTS.bgSaturation,
+    0,
+    180
+  );
+
   const snowfall: SnowfallMode =
     typeof raw.snowfall === 'string' && VALID_SNOWFALL.has(raw.snowfall as SnowfallMode)
       ? (raw.snowfall as SnowfallMode)
-      : DEFAULT_APPEARANCE_TUNING.snowfall;
+      : raw.ambientEffect === 'snow_heavy'
+        ? 'heavy'
+        : raw.ambientEffect === 'snow_gentle'
+          ? 'gentle'
+          : DEFAULT_APPEARANCE_TUNING.snowfall;
+
+  const ambientEffect: AmbientEffectMode =
+    raw.ambientEffect !== undefined
+      ? normalizeAmbientEffect(raw.ambientEffect)
+      : normalizeAmbientEffect(snowfall);
 
   const videoSoundEnabled =
     typeof raw.videoSoundEnabled === 'boolean'
@@ -283,9 +474,17 @@ export function sanitizeAppearanceTuning(
     cardAlpha,
     cardBlur,
     cardFinish,
+    cardRadius,
     bgMotion,
     bgPosition,
+    bgPosX,
+    bgPosY,
+    bgZoom,
+    bgBrightness,
+    bgContrast,
+    bgSaturation,
     snowfall,
+    ambientEffect,
     videoSoundEnabled,
     videoVolume,
   };
@@ -321,7 +520,8 @@ export function detectDocumentThemeMode(): ThemeMode {
   if (
     root.classList.contains('light') ||
     root.dataset.theme === 'light' ||
-    root.getAttribute('data-theme-mode') === 'light'
+    root.getAttribute('data-theme-mode') === 'light' ||
+    !root.classList.contains('dark')
   ) {
     return 'light';
   }
@@ -331,6 +531,10 @@ export function detectDocumentThemeMode(): ThemeMode {
 const CUSTOM_APPEARANCE_CSS_PROPS = [
   '--pv-bg-blur',
   '--pv-bg-scale',
+  '--pv-bg-pos-x',
+  '--pv-bg-pos-y',
+  '--pv-bg-zoom',
+  '--pv-bg-img-filter',
   '--pv-bg-dim',
   '--pv-bg-vignette',
   '--pv-bg-grade',
@@ -344,6 +548,7 @@ const CUSTOM_APPEARANCE_CSS_PROPS = [
   '--pv-card-bg',
   '--pv-card-bg-elevated',
   '--pv-card-blur',
+  '--pv-card-radius',
 ] as const;
 
 export function clearCustomAppearanceCssVars(root: HTMLElement): void {
@@ -384,12 +589,13 @@ function applyLockedEmeraldTokens(root: HTMLElement, isLight: boolean): void {
  */
 export function applyAppearanceTuning(
   tuningInput: AppearanceTuning,
-  themeMode: ThemeMode = detectDocumentThemeMode(),
+  themeMode?: ThemeMode,
   bgMediaType?: ActiveBgMediaType
 ): void {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
-  const isLight = themeMode === 'light';
+  const resolvedThemeMode: ThemeMode = themeMode ?? detectDocumentThemeMode();
+  const isLight = resolvedThemeMode === 'light';
 
   // Always keep data-theme-mode synchronized on <html> for high-specificity CSS selectors
   root.setAttribute('data-theme-mode', isLight ? 'light' : 'dark');
@@ -417,8 +623,8 @@ export function applyAppearanceTuning(
   root.setAttribute('data-bg-mode', 'custom');
   root.setAttribute('data-bg-type', resolvedMediaType);
 
-  const effectiveDim = resolveEffectiveBgDim(tuning, themeMode);
-  const baseAlpha = resolveEffectiveCardAlpha(tuning, themeMode);
+  const effectiveDim = resolveEffectiveBgDim(tuning, resolvedThemeMode);
+  const baseAlpha = resolveEffectiveCardAlpha(tuning, resolvedThemeMode);
   const effectiveAlpha =
     tuning.cardFinish === 'matte'
       ? Math.min(0.95, baseAlpha + 0.20)
@@ -441,14 +647,33 @@ export function applyAppearanceTuning(
   root.style.setProperty('--pv-bg-scale', tuning.bgBlur > 0 ? '1.05' : '1');
   root.style.setProperty('--pv-bg-dim', effectiveDim.toFixed(3));
   root.style.setProperty('--pv-bg-vignette', tuning.bgVignette.toFixed(3));
-  root.style.setProperty('--pv-bg-grade', resolveBgGradeCss(tuning.bgGrade, themeMode));
-  root.style.setProperty(
-    '--pv-bg-image-filter',
-    resolveBgImageFilter(tuning.bgBlur, tuning.bgGrade, themeMode)
-  );
+  root.style.setProperty('--pv-bg-grade', resolveBgGradeCss(tuning.bgGrade, resolvedThemeMode));
+
+  if (resolvedMediaType === 'image') {
+    const safeImgZoom = tuning.bgBlur > 0 ? Math.max(tuning.bgZoom, 1.06) : tuning.bgZoom;
+    const imgFilter = resolveBgImageFilter(
+      tuning.bgBlur,
+      tuning.bgGrade,
+      tuning.bgBrightness,
+      tuning.bgContrast,
+      tuning.bgSaturation
+    );
+    root.style.setProperty('--pv-bg-pos-x', `${tuning.bgPosX}%`);
+    root.style.setProperty('--pv-bg-pos-y', `${tuning.bgPosY}%`);
+    root.style.setProperty('--pv-bg-zoom', String(Number(safeImgZoom.toFixed(3))));
+    root.style.setProperty('--pv-bg-img-filter', imgFilter);
+    root.style.setProperty('--pv-bg-image-filter', imgFilter);
+  } else {
+    root.style.removeProperty('--pv-bg-pos-x');
+    root.style.removeProperty('--pv-bg-pos-y');
+    root.style.removeProperty('--pv-bg-zoom');
+    root.style.removeProperty('--pv-bg-img-filter');
+    root.style.removeProperty('--pv-bg-image-filter');
+  }
+
   root.style.setProperty(
     '--pv-bg-video-filter',
-    resolveBgVideoFilter(tuning.bgBlur, tuning.bgGrade, themeMode)
+    resolveBgVideoFilter(tuning.bgBlur, tuning.bgGrade, resolvedThemeMode)
   );
   root.style.setProperty('--pv-bg-position', resolveBgPositionCss(tuning.bgPosition));
   root.style.setProperty('--pv-bg-motion', tuning.bgMotion);
@@ -459,10 +684,22 @@ export function applyAppearanceTuning(
   root.style.setProperty('--pv-card-bg', cardBg);
   root.style.setProperty('--pv-card-bg-elevated', cardBgElevated);
   root.style.setProperty('--pv-card-blur', `${effectiveBlur}px`);
+  root.style.setProperty('--pv-card-radius', resolveCardRadiusCss(tuning.cardRadius));
 
   root.setAttribute('data-card-finish', tuning.cardFinish);
   root.setAttribute('data-bg-grade', tuning.bgGrade);
   root.setAttribute('data-bg-motion', tuning.bgMotion);
+}
+
+export function isImageAdjustmentDefault(tuning: AppearanceTuning): boolean {
+  return (
+    tuning.bgPosX === DEFAULT_BG_IMAGE_ADJUSTMENTS.bgPosX &&
+    tuning.bgPosY === DEFAULT_BG_IMAGE_ADJUSTMENTS.bgPosY &&
+    Math.abs(tuning.bgZoom - DEFAULT_BG_IMAGE_ADJUSTMENTS.bgZoom) < 0.005 &&
+    tuning.bgBrightness === DEFAULT_BG_IMAGE_ADJUSTMENTS.bgBrightness &&
+    tuning.bgContrast === DEFAULT_BG_IMAGE_ADJUSTMENTS.bgContrast &&
+    tuning.bgSaturation === DEFAULT_BG_IMAGE_ADJUSTMENTS.bgSaturation
+  );
 }
 
 export function isTuningDefault(tuning: AppearanceTuning): boolean {
@@ -474,10 +711,40 @@ export function isTuningDefault(tuning: AppearanceTuning): boolean {
     tuning.cardAlpha === DEFAULT_APPEARANCE_TUNING.cardAlpha &&
     tuning.cardBlur === DEFAULT_APPEARANCE_TUNING.cardBlur &&
     tuning.cardFinish === DEFAULT_APPEARANCE_TUNING.cardFinish &&
+    tuning.cardRadius === DEFAULT_APPEARANCE_TUNING.cardRadius &&
     tuning.bgMotion === DEFAULT_APPEARANCE_TUNING.bgMotion &&
     tuning.bgPosition === DEFAULT_APPEARANCE_TUNING.bgPosition &&
+    isImageAdjustmentDefault(tuning) &&
     tuning.snowfall === DEFAULT_APPEARANCE_TUNING.snowfall &&
+    tuning.ambientEffect === DEFAULT_APPEARANCE_TUNING.ambientEffect &&
     tuning.videoSoundEnabled === DEFAULT_APPEARANCE_TUNING.videoSoundEnabled &&
     Math.abs(tuning.videoVolume - DEFAULT_APPEARANCE_TUNING.videoVolume) < 0.005
   );
+}
+
+export function matchAtmospherePreset(
+  tuning: AppearanceTuning,
+  themeMode: ThemeMode
+): AtmospherePresetId | null {
+  const effectiveDim = resolveEffectiveBgDim(tuning, themeMode);
+  const effectiveAlpha = resolveEffectiveCardAlpha(tuning, themeMode);
+
+  for (const preset of ATMOSPHERE_PRESETS) {
+    const v = preset.values;
+    const presetDim = v.bgDim ?? effectiveDim;
+    const presetAlpha = v.cardAlpha ?? effectiveAlpha;
+    if (
+      tuning.bgBlur === v.bgBlur &&
+      Math.abs(effectiveDim - presetDim) < 0.011 &&
+      Math.abs(tuning.bgVignette - v.bgVignette) < 0.011 &&
+      tuning.bgGrade === v.bgGrade &&
+      Math.abs(effectiveAlpha - presetAlpha) < 0.011 &&
+      tuning.cardBlur === v.cardBlur &&
+      tuning.cardFinish === v.cardFinish &&
+      tuning.cardRadius === v.cardRadius
+    ) {
+      return preset.id;
+    }
+  }
+  return null;
 }

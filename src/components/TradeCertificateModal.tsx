@@ -614,7 +614,7 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
             exit={{ opacity: 0, scale: 0.97, y: 8 }}
             transition={{ duration: 0.22, ease: EASE_OBSIDIAN }}
             onClick={(e) => e.stopPropagation()}
-            className="glass-modal w-[calc(100vw-24px)] max-w-[920px] max-h-[90dvh] flex flex-col overflow-hidden rounded-3xl shadow-2xl"
+            className="pv-glass-card glass-modal w-[calc(100vw-24px)] max-w-[920px] max-h-[90dvh] flex flex-col overflow-hidden rounded-3xl shadow-2xl"
           >
             {/* Compact Studio Header (shrink-0) */}
             <div className="shrink-0 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-white/[0.08] flex items-center justify-between gap-3">
@@ -1556,7 +1556,7 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
                     <button
                       type="button"
                       onClick={handleCancelVideoExport}
-                      className="h-10 px-3.5 rounded-full bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.12] text-[#F8FAFC] text-xs font-medium inline-flex items-center justify-center transition-colors cursor-pointer whitespace-nowrap"
+                      className="pv-glass-btn h-10 px-3.5 rounded-full bg-slate-900/[0.04] dark:bg-white/[0.04] hover:bg-slate-900/[0.08] dark:hover:bg-white/[0.09] border border-slate-900/[0.10] dark:border-white/[0.12] text-[#0F172A] dark:text-[#F8FAFC] text-xs font-medium inline-flex items-center justify-center transition-colors cursor-pointer whitespace-nowrap"
                     >
                       Cancel
                     </button>
@@ -1565,7 +1565,7 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
                     type="button"
                     disabled={isExporting !== null || (videoLoadFailed && !localVideoUrl)}
                     onClick={handleExportVideo}
-                    className="h-10 px-5 rounded-full btn-primary-obsidian text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+                    className="pv-glass-btn pv-glass-btn-primary h-10 px-5 rounded-full btn-primary-obsidian text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
                   >
                     {isExporting === 'video' ? (
                       <>
@@ -1590,7 +1590,7 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
                   type="button"
                   disabled={isExporting !== null}
                   onClick={handleDownloadPng}
-                  className="h-10 px-5 rounded-full btn-primary-obsidian text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                  className="pv-glass-btn pv-glass-btn-primary h-10 px-5 rounded-full btn-primary-obsidian text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 whitespace-nowrap"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>{isExporting === 'download' ? 'Exporting...' : 'Download PNG'}</span>

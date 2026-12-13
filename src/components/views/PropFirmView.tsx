@@ -198,7 +198,7 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({ account, trades, onU
       variants={containerVariants}
       initial="hidden"
       animate="show"
-      className="p-4 sm:p-6 lg:p-7 space-y-5 sm:space-y-6 max-w-7xl mx-auto font-sans text-[#f5f7fa]"
+      className="p-4 sm:p-6 lg:p-7 space-y-5 sm:space-y-6 max-w-7xl mx-auto font-sans text-[#0F172A] dark:text-[#f5f7fa]"
     >
       {/* Header Banner */}
       <SpotlightCard
@@ -206,19 +206,19 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({ account, trades, onU
         className="rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
       >
         <div className="relative z-10 space-y-1">
-          <div className="text-xs font-mono text-emerald-400">
+          <div className="text-xs font-mono text-emerald-600 dark:text-emerald-400">
             {account.type} Account · Initial {formatCurrency(account.initialBalance)}
           </div>
-          <h2 className="font-display text-xl sm:text-2xl font-bold text-white tracking-tight">
+          <h2 className="font-display text-xl sm:text-2xl font-bold text-[#0F172A] dark:text-white tracking-tight">
             {account.name}
           </h2>
         </div>
 
         <div className="relative z-10 flex items-center gap-5 w-full sm:w-auto justify-between sm:justify-end min-w-0">
           <div className="text-right font-mono tabular-nums min-w-0">
-            <div className="text-xs font-sans text-[#94a3b8] truncate">Current Balance</div>
+            <div className="text-xs font-sans text-[#475569] dark:text-[#94a3b8] truncate">Current Balance</div>
             <div
-              className="text-xl sm:text-2xl font-bold text-white mt-0.5 truncate"
+              className="text-xl sm:text-2xl font-bold text-[#0F172A] dark:text-white mt-0.5 truncate"
               title={formatCurrency(liveCurrentBalance)}
             >
               $
@@ -239,7 +239,7 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({ account, trades, onU
             whileHover={{ scale: 1.02 }}
             whileTap={{ scale: 0.97 }}
             onClick={handleOpenEdit}
-            className="shrink-0 px-3.5 py-2 bg-white/[0.025] hover:bg-white/[0.05] border border-white/[0.05] hover:border-emerald-500/25 text-[#F8FAFC] rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="pv-glass-btn shrink-0 px-3.5 py-2 bg-slate-900/[0.04] dark:bg-white/[0.025] hover:bg-slate-900/[0.08] dark:hover:bg-white/[0.05] border border-slate-900/[0.08] dark:border-white/[0.05] hover:border-emerald-500/25 text-[#0F172A] dark:text-[#F8FAFC] rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
             title="Edit Prop Firm Parameters"
           >
             <Edit3 className="w-3.5 h-3.5" /> Edit Parameters
@@ -408,7 +408,7 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({ account, trades, onU
               animate="visible"
               exit="exit"
               onClick={(e) => e.stopPropagation()}
-              className="glass-modal rounded-3xl p-6 w-full max-w-lg space-y-5 text-[#f5f7fa]"
+              className="pv-glass-card glass-modal rounded-3xl p-6 w-full max-w-lg space-y-5 text-[#f5f7fa]"
             >
               <div className="flex items-center justify-between border-b border-[rgba(255,255,255,0.07)] pb-4">
                 <h3 className="font-display text-lg font-bold text-white flex items-center gap-2">
@@ -584,13 +584,13 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({ account, trades, onU
                   </div>
                 </div>
 
-                <div className="pt-4 border-t border-white/[0.05] flex justify-end gap-3">
+                <div className="pt-4 border-t border-slate-900/[0.08] dark:border-white/[0.05] flex justify-end gap-3">
                   <motion.button
                     whileHover={{ scale: 1.02 }}
                     whileTap={{ scale: 0.97 }}
                     type="button"
                     onClick={() => setIsEditModalOpen(false)}
-                    className="px-4 py-2 rounded-xl bg-white/[0.025] hover:bg-white/[0.05] border border-white/[0.05] text-[#8B989E] hover:text-[#F8FAFC] font-semibold cursor-pointer transition-colors"
+                    className="pv-glass-btn px-4 py-2 rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.025] hover:bg-slate-900/[0.08] dark:hover:bg-white/[0.05] border border-slate-900/[0.08] dark:border-white/[0.05] text-[#475569] dark:text-[#8B989E] hover:text-[#0F172A] dark:hover:text-[#F8FAFC] font-semibold cursor-pointer transition-colors"
                   >
                     Cancel
                   </motion.button>
@@ -598,7 +598,7 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({ account, trades, onU
                     whileHover={{ scale: 1.02 }}
                     whileTap={{ scale: 0.97 }}
                     type="submit"
-                    className="px-5 py-2 rounded-xl btn-primary-obsidian cursor-pointer"
+                    className="pv-glass-btn pv-glass-btn-primary px-5 py-2 rounded-xl btn-primary-obsidian cursor-pointer"
                   >
                     Save Parameters
                   </motion.button>

@@ -60,7 +60,7 @@ export const ConfirmTradeModal: React.FC<ConfirmTradeModalProps> = ({
             transition={{ duration: 0.2, ease: EASE_OBSIDIAN }}
             style={{ willChange: 'transform, opacity' }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md glass-modal rounded-2xl shadow-2xl overflow-hidden relative flex flex-col max-h-[88vh]"
+            className="w-full max-w-md pv-glass-card glass-modal rounded-2xl shadow-2xl overflow-hidden relative flex flex-col max-h-[88vh]"
           >
             <div className="silk-shimmer-line" />
 
@@ -212,18 +212,18 @@ export const ConfirmTradeModal: React.FC<ConfirmTradeModalProps> = ({
             </div>
 
             {/* Action Buttons */}
-            <div className="px-5 py-3.5 border-t border-white/[0.08] bg-[#0a0d13]/80 flex items-center justify-end gap-2.5 shrink-0">
+            <div className="px-5 py-3.5 border-t border-slate-900/[0.08] dark:border-white/[0.08] bg-slate-900/[0.03] dark:bg-[#0a0d13]/80 flex items-center justify-end gap-2.5 shrink-0">
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-[#cbd5e1] hover:text-white font-semibold text-xs transition-colors border border-white/[0.08] cursor-pointer"
+                className="pv-glass-btn px-4 py-2 rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.04] hover:bg-slate-900/[0.08] dark:hover:bg-white/[0.08] text-[#334155] dark:text-[#cbd5e1] hover:text-[#0F172A] dark:hover:text-white font-semibold text-xs transition-colors border border-slate-900/[0.08] dark:border-white/[0.08] cursor-pointer"
               >
                 Edit
               </button>
               <button
                 type="button"
                 onClick={onConfirm}
-                className="px-4 py-2 rounded-xl btn-primary-obsidian text-xs flex items-center gap-1.5 cursor-pointer"
+                className="pv-glass-btn pv-glass-btn-primary px-4 py-2 rounded-xl btn-primary-obsidian text-xs flex items-center gap-1.5 cursor-pointer"
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 <span>Save to Journal</span>

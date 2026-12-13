@@ -160,7 +160,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             type="button"
             id="topbar-mobile-menu-btn"
             onClick={onToggleMobileSidebar}
-            className="h-9 w-9 lg:hidden flex items-center justify-center text-[#8B989E] hover:text-[#F8FAFC] rounded-xl bg-white/[0.03] border border-white/[0.06] hover:bg-white/[0.06] transition-colors flex-shrink-0 cursor-pointer"
+            className="pv-glass-icon h-9 w-9 lg:hidden flex items-center justify-center text-slate-600 dark:text-[#8B989E] hover:text-slate-900 dark:hover:text-[#F8FAFC] rounded-xl bg-white/[0.03] border border-white/[0.06] hover:bg-white/[0.06] transition-colors flex-shrink-0 cursor-pointer"
             title="Open Navigation"
             aria-label="Toggle Navigation"
           >
@@ -195,14 +195,14 @@ export const TopBar: React.FC<TopBarProps> = ({
                 setIsProfileMenuOpen(false);
                 setIsAccountMenuOpen((prev) => !prev);
               }}
-              className="h-9 w-full flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 rounded-xl bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.06] hover:border-white/[0.12] text-[#F8FAFC] text-xs font-medium transition-colors min-w-0 cursor-pointer"
+              className="pv-glass-btn h-9 w-full flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 rounded-xl bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.06] hover:border-white/[0.12] text-slate-900 dark:text-[#F8FAFC] text-xs font-medium transition-colors min-w-0 cursor-pointer"
             >
               <Wallet className="w-3.5 h-3.5 text-[var(--acc)] flex-shrink-0" />
               <span className="truncate max-w-[160px] flex-1 text-left font-semibold">
                 {activeAccount?.name || 'Primary Account'}
               </span>
               <ChevronDown
-                className={`w-3.5 h-3.5 text-[#94a3b8] flex-shrink-0 transition-transform duration-200 ${
+                className={`w-3.5 h-3.5 text-slate-500 dark:text-[#94a3b8] flex-shrink-0 transition-transform duration-200 ${
                   isAccountMenuOpen ? 'rotate-180' : ''
                 }`}
               />
@@ -216,9 +216,9 @@ export const TopBar: React.FC<TopBarProps> = ({
                   exit={{ opacity: 0, y: -6, scale: 0.97 }}
                   transition={{ duration: 0.18, ease: EASE_OBSIDIAN }}
                   style={{ willChange: 'transform, opacity' }}
-                  className="absolute left-0 top-full mt-2 w-64 sm:w-72 glass-modal rounded-2xl overflow-hidden py-1.5 z-50"
+                  className="absolute left-0 top-full mt-2 w-64 sm:w-72 pv-glass-card glass-modal rounded-2xl overflow-hidden py-1.5 z-50"
                 >
-                  <div className="px-3.5 py-2 text-[11px] font-medium text-[#94a3b8] border-b border-[rgba(255,255,255,0.07)]">
+                  <div className="px-3.5 py-2 text-[11px] font-medium text-slate-600 dark:text-[#94a3b8] border-b border-[rgba(255,255,255,0.07)]">
                     Switch Trading Account
                   </div>
                   <div className="max-h-60 overflow-y-auto py-1">
@@ -235,20 +235,20 @@ export const TopBar: React.FC<TopBarProps> = ({
                           }}
                           className={`w-full text-left px-3.5 py-2.5 text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                             isSelected
-                              ? 'bg-white/[0.06] text-white font-semibold'
-                              : 'text-[#94a3b8] hover:bg-white/[0.04] hover:text-white'
+                              ? 'bg-slate-900/[0.06] dark:bg-white/[0.06] text-slate-900 dark:text-white font-semibold'
+                              : 'text-slate-600 dark:text-[#94a3b8] hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.04] hover:text-slate-900 dark:hover:text-white'
                           }`}
                         >
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5 min-w-0">
-                              <span className="truncate text-[#f5f7fa]">{acc.name}</span>
+                              <span className="truncate text-slate-900 dark:text-[#f5f7fa]">{acc.name}</span>
                               {isBt && (
-                                <span className="px-1.5 py-0.5 rounded text-[9px] font-mono uppercase tracking-wider bg-sky-500/15 text-sky-300 border border-sky-400/25 shrink-0">
+                                <span className="px-1.5 py-0.5 rounded text-[9px] font-mono uppercase tracking-wider bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-400/25 shrink-0">
                                   Backtest
                                 </span>
                               )}
                             </div>
-                            <div className="text-[11px] text-[#94a3b8] font-mono tabular-nums mt-0.5">
+                            <div className="text-[11px] text-slate-600 dark:text-[#94a3b8] font-mono tabular-nums mt-0.5">
                               {acc.type} · {acc.currency} {acc.initialBalance.toLocaleString()}
                             </div>
                           </div>
@@ -268,7 +268,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             whileTap={{ scale: 0.97 }}
             type="button"
             onClick={() => setActiveView('accounts')}
-            className="h-9 flex items-center gap-1.5 px-3 rounded-xl bg-white/[0.03] border border-dashed border-white/[0.14] hover:border-white/[0.26] text-[#8B989E] hover:text-[#F8FAFC] text-xs font-medium transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+            className="pv-glass-btn h-9 flex items-center gap-1.5 px-3 rounded-xl bg-white/[0.03] border border-dashed border-white/[0.14] hover:border-white/[0.26] text-slate-600 dark:text-[#8B989E] hover:text-slate-900 dark:hover:text-[#F8FAFC] text-xs font-medium transition-colors cursor-pointer shrink-0 whitespace-nowrap"
           >
             <Plus className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Add Account</span>
@@ -281,7 +281,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         aria-label="Primary Navigation"
         className="hidden lg:flex items-center justify-center"
       >
-        <div className="command-dock inline-flex items-center gap-1 p-1 rounded-2xl">
+        <div className="command-dock pv-glass-btn inline-flex items-center gap-1 p-1 rounded-2xl">
           {PRIMARY_TOP_NAV.map((item) => {
             const Icon = item.icon;
             const isActive = activeView === item.id;
@@ -294,8 +294,8 @@ export const TopBar: React.FC<TopBarProps> = ({
                 aria-current={isActive ? 'page' : undefined}
                 className={`relative flex items-center gap-2 px-3 xl:px-3.5 py-2 rounded-xl text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 z-10 ${
                   isActive
-                    ? 'text-white font-semibold'
-                    : 'text-[#94a3b8] hover:text-white hover:bg-white/[0.035]'
+                    ? 'text-slate-900 dark:text-white font-semibold'
+                    : 'text-slate-600 dark:text-[#94a3b8] hover:text-slate-900 dark:hover:text-white hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.035]'
                 }`}
               >
                 {isActive && (
@@ -307,7 +307,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                 )}
                 <Icon
                   className={`w-3.5 h-3.5 shrink-0 transition-colors ${
-                    isActive ? 'text-[var(--acc)]' : 'text-[#7c8aa0]'
+                    isActive ? 'text-[var(--acc)]' : 'text-slate-500 dark:text-[#7c8aa0]'
                   }`}
                 />
                 <span>{item.label}</span>
@@ -329,11 +329,11 @@ export const TopBar: React.FC<TopBarProps> = ({
           id="topbar-search-trigger-btn"
           onClick={onOpenCommandPalette}
           title="Search trades & shortcuts (⌘K)"
-          className="hidden sm:flex h-9 w-9 xl:w-auto items-center justify-center xl:justify-start gap-2 px-0 xl:px-3 rounded-xl bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.06] hover:border-white/[0.12] text-[#8B989E] hover:text-[#F8FAFC] text-xs font-medium transition-colors flex-shrink-0 cursor-pointer whitespace-nowrap"
+          className="pv-glass-btn hidden sm:flex h-9 w-9 xl:w-auto items-center justify-center xl:justify-start gap-2 px-0 xl:px-3 rounded-xl bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.06] hover:border-white/[0.12] text-slate-600 dark:text-[#8B989E] hover:text-slate-900 dark:hover:text-[#F8FAFC] text-xs font-medium transition-colors flex-shrink-0 cursor-pointer whitespace-nowrap"
         >
           <Search className="w-3.5 h-3.5 shrink-0" />
           <span className="hidden xl:inline">Search...</span>
-          <kbd className="hidden 2xl:inline-block ml-0.5 px-1.5 py-0.5 text-[10px] bg-white/[0.04] text-[#8B989E] rounded-md border border-white/[0.06] font-mono leading-none">
+          <kbd className="hidden 2xl:inline-block ml-0.5 px-1.5 py-0.5 text-[10px] bg-slate-900/[0.05] dark:bg-white/[0.04] text-slate-600 dark:text-[#8B989E] rounded-md border border-slate-900/[0.08] dark:border-white/[0.06] font-mono leading-none">
             ⌘K
           </kbd>
         </motion.button>
@@ -345,7 +345,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             type="button"
             id="topbar-theme-toggle-btn"
             onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-            className="h-9 w-9 flex items-center justify-center rounded-xl bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.06] hover:border-white/[0.12] text-[#8B989E] hover:text-[#F8FAFC] transition-colors shrink-0 cursor-pointer overflow-hidden"
+            className="pv-glass-icon h-9 w-9 flex items-center justify-center rounded-xl bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.06] hover:border-white/[0.12] text-slate-700 dark:text-[#8B989E] hover:text-slate-900 dark:hover:text-[#F8FAFC] transition-colors shrink-0 cursor-pointer overflow-hidden"
             title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
             aria-label="Toggle Theme"
           >
@@ -368,7 +368,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                   exit={{ rotate: -65, opacity: 0, scale: 0.7 }}
                   transition={{ duration: 0.2, ease: EASE_OBSIDIAN }}
                 >
-                  <Moon className="w-4 h-4 text-[#475569]" />
+                  <Moon className="w-4 h-4 text-slate-800" />
                 </motion.span>
               )}
             </AnimatePresence>
@@ -383,7 +383,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             id="topbar-sync-refresh-btn"
             onClick={onTriggerSync}
             disabled={syncStatus === 'syncing'}
-            className="h-9 w-9 flex items-center justify-center rounded-xl bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.06] hover:border-white/[0.12] text-[#8B989E] hover:text-[var(--acc)] transition-colors shrink-0 cursor-pointer disabled:opacity-60"
+            className="pv-glass-icon h-9 w-9 flex items-center justify-center rounded-xl bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.06] hover:border-white/[0.12] text-slate-600 dark:text-[#8B989E] hover:text-[var(--acc)] transition-colors shrink-0 cursor-pointer disabled:opacity-60"
             title={
               metadata.lastSyncedAt
                 ? `Sync with Cloud (last synced ${metadata.lastSyncedAt})`
@@ -406,10 +406,10 @@ export const TopBar: React.FC<TopBarProps> = ({
             type="button"
             id="topbar-zen-mode-btn"
             onClick={onToggleZenMode}
-            className={`hidden lg:flex h-9 w-9 items-center justify-center rounded-xl border transition-colors shrink-0 cursor-pointer ${
+            className={`pv-glass-icon hidden lg:flex h-9 w-9 items-center justify-center rounded-xl border transition-colors shrink-0 cursor-pointer ${
               isZenMode
                 ? 'bg-[var(--acc-soft)] border-[var(--acc-border)] text-[var(--acc)]'
-                : 'bg-white/[0.03] hover:bg-white/[0.05] border-white/[0.06] hover:border-white/[0.12] text-[#8B989E] hover:text-[#F8FAFC]'
+                : 'bg-white/[0.03] hover:bg-white/[0.05] border-white/[0.06] hover:border-white/[0.12] text-slate-600 dark:text-[#8B989E] hover:text-slate-900 dark:hover:text-[#F8FAFC]'
             }`}
             title={isZenMode ? 'Exit Zen Focus Mode (F)' : 'Zen Focus Mode (F)'}
             aria-label="Toggle Zen Focus Mode"
@@ -432,7 +432,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               setIsAccountMenuOpen(false);
               setIsProfileMenuOpen((prev) => !prev);
             }}
-            className="h-9 flex items-center justify-center gap-2 px-2 sm:px-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.06] hover:border-white/[0.12] text-[#F8FAFC] text-xs font-medium transition-colors shrink-0 cursor-pointer whitespace-nowrap"
+            className="pv-glass-btn h-9 flex items-center justify-center gap-2 px-2 sm:px-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.06] hover:border-white/[0.12] text-slate-900 dark:text-[#F8FAFC] text-xs font-medium transition-colors shrink-0 cursor-pointer whitespace-nowrap"
           >
             {hasValidPhoto ? (
               <img
@@ -452,7 +452,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             )}
             <span className="hidden 2xl:inline max-w-[116px] truncate">{displayName}</span>
             <ChevronDown
-              className={`hidden 2xl:block w-3 h-3 text-[#8B989E] shrink-0 transition-transform duration-200 ${
+              className={`hidden 2xl:block w-3 h-3 text-slate-500 dark:text-[#8B989E] shrink-0 transition-transform duration-200 ${
                 isProfileMenuOpen ? 'rotate-180' : ''
               }`}
             />
@@ -467,7 +467,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                 exit={{ opacity: 0, y: -6, scale: 0.97 }}
                 transition={{ duration: 0.18, ease: EASE_OBSIDIAN }}
                 style={{ willChange: 'transform, opacity' }}
-                className="absolute right-0 top-full mt-2 w-64 glass-modal rounded-2xl overflow-hidden py-1.5 z-50"
+                className="absolute right-0 top-full mt-2 w-64 pv-glass-card glass-modal rounded-2xl overflow-hidden py-1.5 z-50"
               >
                 {/* User Identity Header */}
                 <div className="px-3.5 py-3 border-b border-[rgba(255,255,255,0.06)] flex items-center gap-3">
@@ -599,7 +599,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             id="topbar-quick-log-trade-btn"
             onClick={onOpenQuickLog}
             title="Quick-Log Trade Overlay"
-            className="hidden md:flex h-9 items-center justify-center gap-1.5 px-3 sm:px-3.5 rounded-xl btn-primary-obsidian text-xs whitespace-nowrap shrink-0 cursor-pointer"
+            className="pv-glass-btn pv-glass-btn-primary hidden md:flex h-9 items-center justify-center gap-1.5 px-3 sm:px-3.5 rounded-xl btn-primary-obsidian text-xs whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5 shrink-0" />
             <span>Add Trade</span>

@@ -84,33 +84,33 @@ export const TradeDetailModal: React.FC<TradeDetailModalProps> = ({
         animate="visible"
         exit="exit"
         onClick={(e) => e.stopPropagation()}
-        className="w-[calc(100vw-24px)] max-w-4xl glass-modal rounded-2xl overflow-hidden flex flex-col max-h-[88dvh]"
+        className="w-[calc(100vw-24px)] max-w-4xl pv-glass-card glass-modal rounded-2xl overflow-hidden flex flex-col max-h-[88dvh]"
       >
         {/* Header */}
-        <div className="shrink-0 p-4 sm:p-5 border-b border-[rgba(255,255,255,0.08)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="shrink-0 p-4 sm:p-5 border-b border-slate-900/[0.08] dark:border-[rgba(255,255,255,0.08)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center justify-between sm:justify-start gap-3">
             <div className="min-w-0">
               <div className="flex items-center gap-2.5">
                 <span
                   className={`font-mono text-xs font-bold ${
-                    trade.direction === 'BUY' ? 'text-emerald-400' : 'text-red-400'
+                    trade.direction === 'BUY' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'
                   }`}
                 >
                   {trade.direction}
                 </span>
                 <span className="text-[#64748b]" aria-hidden="true">·</span>
-                <h2 className="font-display text-lg sm:text-xl font-bold text-white tracking-tight truncate">
+                <h2 className="font-display text-lg sm:text-xl font-bold text-[#0F172A] dark:text-white tracking-tight truncate">
                   {trade.instrument}
                 </h2>
               </div>
-              <div className="text-xs text-[#94a3b8] font-mono mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <div className="text-xs text-[#475569] dark:text-[#94a3b8] font-mono mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
                 <span>{trade.date}</span>
                 <span className="text-[#64748b]" aria-hidden="true">·</span>
                 <span>{trade.session}</span>
                 <span className="text-[#64748b]" aria-hidden="true">·</span>
                 <span>{trade.assetClass}</span>
                 <span className="text-[#64748b]" aria-hidden="true">·</span>
-                <span className="text-[#f8fafc] font-sans font-medium">
+                <span className="text-[#0F172A] dark:text-[#f8fafc] font-sans font-medium">
                   {trade.setup} ({trade.timeframe})
                 </span>
               </div>
@@ -122,7 +122,7 @@ export const TradeDetailModal: React.FC<TradeDetailModalProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenCertificate(trade)}
-                  className="p-1.5 text-[#94a3b8] hover:text-emerald-400 rounded-lg transition-colors cursor-pointer"
+                  className="pv-glass-icon p-1.5 text-[#475569] dark:text-[#94a3b8] hover:text-emerald-600 dark:hover:text-emerald-400 rounded-lg transition-colors cursor-pointer"
                   title="Generate Trade Certificate"
                   aria-label="Generate Trade Certificate"
                 >
@@ -133,7 +133,7 @@ export const TradeDetailModal: React.FC<TradeDetailModalProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenEditModal(trade)}
-                  className="p-1.5 text-[#94a3b8] hover:text-emerald-400 rounded-lg transition-colors cursor-pointer"
+                  className="pv-glass-icon p-1.5 text-[#475569] dark:text-[#94a3b8] hover:text-emerald-600 dark:hover:text-emerald-400 rounded-lg transition-colors cursor-pointer"
                   title="Edit Trade"
                   aria-label="Edit Trade"
                 >
@@ -143,7 +143,7 @@ export const TradeDetailModal: React.FC<TradeDetailModalProps> = ({
               <button
                 type="button"
                 onClick={() => onDelete(trade.id)}
-                className="p-1.5 text-[#94a3b8] hover:text-red-400 rounded-lg transition-colors cursor-pointer"
+                className="pv-glass-icon p-1.5 text-[#475569] dark:text-[#94a3b8] hover:text-red-500 dark:hover:text-red-400 rounded-lg transition-colors cursor-pointer"
                 title="Delete Trade"
               >
                 <Trash2 className="w-4 h-4" />
@@ -151,7 +151,7 @@ export const TradeDetailModal: React.FC<TradeDetailModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="p-1.5 text-[#94a3b8] hover:text-white rounded-lg transition-colors cursor-pointer"
+                className="pv-glass-icon p-1.5 text-[#475569] dark:text-[#94a3b8] hover:text-[#0F172A] dark:hover:text-white rounded-lg transition-colors cursor-pointer"
                 aria-label="Close modal"
               >
                 <X className="w-5 h-5" />
@@ -163,24 +163,24 @@ export const TradeDetailModal: React.FC<TradeDetailModalProps> = ({
             <div className="text-right">
               <div
                 className={`text-xl sm:text-2xl font-bold font-mono tabular-nums ${
-                  trade.netPnL >= 0 ? 'text-emerald-400' : 'text-red-400'
+                  trade.netPnL >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'
                 }`}
               >
                 {trade.netPnL >= 0
                   ? `+$${trade.netPnL.toFixed(2)}`
                   : `-$${Math.abs(trade.netPnL).toFixed(2)}`}
               </div>
-              <div className="text-xs font-semibold text-[#94a3b8] font-mono tabular-nums">
+              <div className="text-xs font-semibold text-[#475569] dark:text-[#94a3b8] font-mono tabular-nums">
                 {trade.rMultiple >= 0 ? `+${trade.rMultiple}R` : `${trade.rMultiple}R`}
               </div>
             </div>
 
-            <div className="hidden sm:flex items-center gap-1 border-l border-[rgba(255,255,255,0.08)] pl-3">
+            <div className="hidden sm:flex items-center gap-1 border-l border-slate-900/[0.08] dark:border-[rgba(255,255,255,0.08)] pl-3">
               {onOpenCertificate && (
                 <button
                   type="button"
                   onClick={() => onOpenCertificate(trade)}
-                  className="p-2 text-[#94a3b8] hover:text-emerald-400 hover:bg-emerald-500/10 rounded-lg transition-colors cursor-pointer"
+                  className="pv-glass-icon p-2 text-[#475569] dark:text-[#94a3b8] hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-emerald-500/10 rounded-lg transition-colors cursor-pointer"
                   title="Generate Trade Certificate"
                   aria-label="Generate Trade Certificate"
                 >
@@ -191,7 +191,7 @@ export const TradeDetailModal: React.FC<TradeDetailModalProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenEditModal(trade)}
-                  className="p-2 text-[#94a3b8] hover:text-emerald-400 hover:bg-emerald-500/10 rounded-lg transition-colors cursor-pointer"
+                  className="pv-glass-icon p-2 text-[#475569] dark:text-[#94a3b8] hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-emerald-500/10 rounded-lg transition-colors cursor-pointer"
                   title="Edit Trade"
                   aria-label="Edit Trade"
                 >
@@ -201,7 +201,7 @@ export const TradeDetailModal: React.FC<TradeDetailModalProps> = ({
               <button
                 type="button"
                 onClick={() => onDelete(trade.id)}
-                className="p-2 text-[#94a3b8] hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors cursor-pointer"
+                className="pv-glass-icon p-2 text-[#475569] dark:text-[#94a3b8] hover:text-red-500 dark:hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors cursor-pointer"
                 title="Delete Trade"
               >
                 <Trash2 className="w-4 h-4" />
@@ -209,7 +209,7 @@ export const TradeDetailModal: React.FC<TradeDetailModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="p-2 text-[#94a3b8] hover:text-white hover:bg-white/[0.06] rounded-lg transition-colors cursor-pointer"
+                className="pv-glass-icon p-2 text-[#475569] dark:text-[#94a3b8] hover:text-[#0F172A] dark:hover:text-white hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.06] rounded-lg transition-colors cursor-pointer"
                 aria-label="Close modal"
               >
                 <X className="w-5 h-5" />
@@ -219,7 +219,7 @@ export const TradeDetailModal: React.FC<TradeDetailModalProps> = ({
         </div>
 
         {/* Modal Body */}
-        <div className="p-4 sm:p-6 flex-1 min-h-0 overflow-y-auto space-y-6 text-[#f8fafc] text-xs">
+        <div className="p-4 sm:p-6 flex-1 min-h-0 overflow-y-auto space-y-6 text-[#0F172A] dark:text-[#f8fafc] text-xs">
           {/* Execution Matrix */}
           <div className="space-y-3">
             <div className="text-xs font-semibold text-[#94a3b8] flex items-center gap-1.5">

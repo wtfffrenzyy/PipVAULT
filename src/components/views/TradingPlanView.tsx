@@ -94,7 +94,7 @@ export const TradingPlanView: React.FC<TradingPlanViewProps> = ({ plan, onSavePl
       {/* Header Banner - Standalone Header */}
       <motion.div
         variants={itemVariants}
-        className="flex items-center justify-between glass-card rounded-2xl p-4 sm:p-5"
+        className="flex items-center justify-between pv-glass-card glass-card rounded-2xl p-4 sm:p-5"
       >
         <h2 className="text-lg sm:text-xl font-bold text-[#F8FAFC] flex items-center gap-2">
           <FileCode className="w-5 h-5 text-[#8B989E]" /> Trading Plan & Risk Guidelines
@@ -104,7 +104,7 @@ export const TradingPlanView: React.FC<TradingPlanViewProps> = ({ plan, onSavePl
           whileHover={{ scale: 1.02 }}
           whileTap={{ scale: 0.97 }}
           onClick={handleSave}
-          className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#e5e5e5] hover:bg-white text-[#0a0a0b] text-xs font-semibold shadow-sm transition-all flex-shrink-0 cursor-pointer"
+          className="pv-glass-btn pv-glass-btn-primary flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#e5e5e5] hover:bg-white text-[#0a0a0b] text-xs font-semibold shadow-sm transition-all flex-shrink-0 cursor-pointer"
         >
           {saved ? <Check className="w-4 h-4 text-[#22c55e]" /> : <Save className="w-4 h-4" />}
           <span>{saved ? 'Plan Saved!' : 'Save Plan Changes'}</span>
@@ -115,7 +115,7 @@ export const TradingPlanView: React.FC<TradingPlanViewProps> = ({ plan, onSavePl
         {/* Risk Thresholds */}
         <motion.div
           variants={itemVariants}
-          className="glass-card rounded-2xl p-6 space-y-4"
+          className="pv-glass-card glass-card rounded-2xl p-6 space-y-4"
         >
           <h3 className="text-xs font-bold text-[#F8FAFC] uppercase tracking-wider">Risk Parameters</h3>
 
@@ -167,7 +167,7 @@ export const TradingPlanView: React.FC<TradingPlanViewProps> = ({ plan, onSavePl
         {/* Session Rules */}
         <motion.div
           variants={itemVariants}
-          className="glass-card rounded-2xl p-6 space-y-4"
+          className="pv-glass-card glass-card rounded-2xl p-6 space-y-4"
         >
           <h3 className="text-xs font-bold text-[#F8FAFC] uppercase tracking-wider">Allowed Killzones</h3>
           <div className="space-y-2">
@@ -179,7 +179,7 @@ export const TradingPlanView: React.FC<TradingPlanViewProps> = ({ plan, onSavePl
                   whileTap={{ scale: 0.98 }}
                   key={sess}
                   onClick={() => toggleSession(sess)}
-                  className={`w-full flex items-center justify-between p-3 rounded-xl border text-xs font-semibold transition-all duration-200 cursor-pointer ${
+                  className={`pv-glass-btn w-full flex items-center justify-between p-3 rounded-xl border text-xs font-semibold transition-all duration-200 cursor-pointer ${
                     active
                       ? 'bg-emerald-500/[0.06] border-emerald-500/25 text-[#F8FAFC]'
                       : 'bg-white/[0.025] border-white/[0.05] text-[#8B989E] hover:text-[#F8FAFC] hover:bg-white/[0.04]'
@@ -198,7 +198,7 @@ export const TradingPlanView: React.FC<TradingPlanViewProps> = ({ plan, onSavePl
         {/* Core Rules Checklist */}
         <motion.div
           variants={itemVariants}
-          className="glass-card rounded-2xl p-6 space-y-4"
+          className="pv-glass-card glass-card rounded-2xl p-6 space-y-4"
         >
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-bold text-[#F8FAFC] uppercase tracking-wider">Golden Execution Rules</h3>
@@ -227,7 +227,7 @@ export const TradingPlanView: React.FC<TradingPlanViewProps> = ({ plan, onSavePl
                     onClick={() => setRuleToDelete({ index: idx, text: rule })}
                     title="Delete rule"
                     aria-label={`Delete rule: ${rule}`}
-                    className="p-1.5 text-[#8B989E] hover:text-[#ef4444] hover:bg-[rgba(239,68,68,0.12)] rounded-lg transition-colors cursor-pointer flex-shrink-0"
+                    className="pv-glass-icon p-1.5 text-[#8B989E] hover:text-[#ef4444] hover:bg-[rgba(239,68,68,0.12)] rounded-lg transition-colors cursor-pointer flex-shrink-0"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -255,7 +255,7 @@ export const TradingPlanView: React.FC<TradingPlanViewProps> = ({ plan, onSavePl
               whileTap={{ scale: 0.95 }}
               type="button"
               onClick={addRule}
-              className="px-3.5 py-2 bg-[#e5e5e5] hover:bg-white text-[#0a0a0b] rounded-xl text-xs font-semibold transition-colors cursor-pointer shadow-sm"
+              className="pv-glass-btn pv-glass-btn-primary px-3.5 py-2 bg-[#e5e5e5] hover:bg-white text-[#0a0a0b] rounded-xl text-xs font-semibold transition-colors cursor-pointer shadow-sm"
             >
               Add
             </motion.button>

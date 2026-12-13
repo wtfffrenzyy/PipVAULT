@@ -45,7 +45,7 @@ const AnalyticsTooltip: React.FC<{
   if (!active || !payload || !payload.length) return null;
   const val = Number(payload[0].value || 0);
   return (
-    <div className="glass-modal rounded-xl px-3.5 py-2.5 text-xs shadow-2xl">
+    <div className="pv-glass-card glass-modal rounded-xl px-3.5 py-2.5 text-xs shadow-2xl">
       <div className="text-[11px] font-mono text-[#94a3b8] mb-0.5">{label}</div>
       <div className="text-sm font-bold font-mono tabular-nums text-white">
         ${val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
@@ -230,7 +230,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
       variants={containerVariants}
       initial="hidden"
       animate="show"
-      className="py-4 sm:py-6 lg:py-7 space-y-5 sm:space-y-6 w-full min-w-0 font-sans text-[#f8fafc]"
+      className="py-4 sm:py-6 lg:py-7 space-y-5 sm:space-y-6 w-full min-w-0 font-sans text-[#0F172A] dark:text-[#f8fafc]"
     >
       {/* Account Scope Switcher: Active Account vs Combined */}
       <motion.div
@@ -238,7 +238,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
         className="flex flex-col sm:flex-row sm:items-center sm:justify-end gap-2 sm:gap-3 min-w-0"
       >
         {analyticsScope === 'combined' && (
-          <span className="text-xs font-mono text-[#8B989E] tracking-tight text-center sm:text-left sm:mr-auto">
+          <span className="text-xs font-mono text-[#475569] dark:text-[#8B989E] tracking-tight text-center sm:text-left sm:mr-auto">
             {livePropCount} {livePropCount === 1 ? 'account' : 'accounts'} combined
           </span>
         )}
@@ -246,7 +246,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
         <div
           role="group"
           aria-label="Analytics account scope"
-          className="inline-flex w-full sm:w-auto items-center justify-center gap-1 p-1 rounded-xl bg-white/[0.03] border border-white/[0.06] backdrop-blur-md relative"
+          className="pv-glass-btn inline-flex w-full sm:w-auto items-center justify-center gap-1 p-1 rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.03] border border-slate-900/[0.08] dark:border-white/[0.06] backdrop-blur-md relative"
         >
           <button
             type="button"
@@ -298,14 +298,14 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
         className="flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3"
       >
         {/* Navigation Tabs */}
-        <div className="inline-flex items-center gap-1 bg-white/[0.03] p-1 rounded-xl border border-white/[0.05] overflow-x-auto relative">
+        <div className="pv-glass-btn inline-flex items-center gap-1 bg-slate-900/[0.04] dark:bg-white/[0.03] p-1 rounded-xl border border-slate-900/[0.08] dark:border-white/[0.05] overflow-x-auto relative">
           {(['Overview', 'Mistakes', 'Time'] as const).map((tab) => (
             <button
               key={tab}
               type="button"
               onClick={() => setSubTab(tab)}
               className={`relative px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors flex items-center gap-1.5 cursor-pointer z-10 ${
-                subTab === tab ? 'text-[var(--acc-fg)]' : 'text-[#8B989E] hover:text-[#F8FAFC]'
+                subTab === tab ? 'text-[var(--acc-fg)]' : 'text-[#475569] dark:text-[#8B989E] hover:text-[#0F172A] dark:hover:text-[#F8FAFC]'
               }`}
             >
               {subTab === tab && (
@@ -325,14 +325,14 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
 
         {/* Timeframe Segmented Selector + PDF Export */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-          <div className="inline-flex items-center gap-1 bg-white/[0.03] p-1 rounded-xl border border-white/[0.05] overflow-x-auto justify-center relative">
+          <div className="pv-glass-btn inline-flex items-center gap-1 bg-slate-900/[0.04] dark:bg-white/[0.03] p-1 rounded-xl border border-slate-900/[0.08] dark:border-white/[0.05] overflow-x-auto justify-center relative">
             {(['1W', '1M', '3M', '6M', 'YTD', 'ALL'] as const).map((tf) => (
               <button
                 key={tf}
                 type="button"
                 onClick={() => setTimeframe(tf)}
                 className={`relative px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-mono font-semibold transition-colors cursor-pointer z-10 whitespace-nowrap ${
-                  timeframe === tf ? 'text-[var(--acc-fg)]' : 'text-[#8B989E] hover:text-[#F8FAFC]'
+                  timeframe === tf ? 'text-[var(--acc-fg)]' : 'text-[#475569] dark:text-[#8B989E] hover:text-[#0F172A] dark:hover:text-[#F8FAFC]'
                 }`}
               >
                 {timeframe === tf && (
@@ -352,13 +352,13 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
               type="button"
               whileTap={{ scale: 0.97 }}
               onClick={wrappedTrigger.onOpen}
-              className="h-10 flex items-center justify-center gap-2 px-3.5 rounded-xl bg-[var(--acc-soft)] hover:bg-[var(--acc-muted)] border border-[var(--acc-border)] text-[#F8FAFC] font-semibold text-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer backdrop-blur-md"
+              className="pv-glass-btn h-10 flex items-center justify-center gap-2 px-3.5 rounded-xl bg-[var(--acc-soft)] hover:bg-[var(--acc-muted)] border border-[var(--acc-border)] text-[#0F172A] dark:text-[#F8FAFC] font-semibold text-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer backdrop-blur-md"
               title={`${wrappedTrigger.label} · ${wrappedTrigger.subLabel}`}
             >
               <span className="w-1.5 h-1.5 rounded-full bg-[var(--acc)] pv-wrap-trigger-dot shrink-0" />
               <Sparkles className="w-3.5 h-3.5 text-[var(--acc)] shrink-0" />
               <span>{wrappedTrigger.label}</span>
-              <span className="hidden 2xl:inline text-[11px] font-mono text-[var(--acc)] opacity-85 border-l border-white/10 pl-2">
+              <span className="hidden 2xl:inline text-[11px] font-mono text-[var(--acc)] opacity-85 border-l border-slate-900/15 dark:border-white/10 pl-2">
                 {wrappedTrigger.subLabel}
               </span>
             </motion.button>
@@ -369,13 +369,13 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
             whileTap={{ scale: 0.97 }}
             onClick={handleDownloadPdf}
             disabled={isGeneratingPdf}
-            className="h-10 flex items-center justify-center gap-2 px-4 rounded-xl bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.05] hover:border-[var(--acc-border)] text-[#F8FAFC] font-semibold text-xs transition-colors disabled:opacity-55 disabled:cursor-wait whitespace-nowrap cursor-pointer"
+            className="pv-glass-btn h-10 flex items-center justify-center gap-2 px-4 rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.03] hover:bg-slate-900/[0.08] dark:hover:bg-white/[0.05] border border-slate-900/[0.08] dark:border-white/[0.05] hover:border-[var(--acc-border)] text-[#0F172A] dark:text-[#F8FAFC] font-semibold text-xs transition-colors disabled:opacity-55 disabled:cursor-wait whitespace-nowrap cursor-pointer"
             title={`Download ${timeframe} Obsidian PDF Performance Report`}
           >
             {isGeneratingPdf ? (
               <Loader2 className="w-4 h-4 text-[var(--acc)] animate-spin" />
             ) : (
-              <Download className="w-4 h-4 text-[#8B989E]" />
+              <Download className="w-4 h-4 text-[#475569] dark:text-[#8B989E]" />
             )}
             <span>{isGeneratingPdf ? 'Exporting...' : `PDF Report (${timeframe})`}</span>
           </motion.button>

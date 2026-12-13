@@ -403,7 +403,7 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: 8 }}
             transition={{ duration: 0.2, ease: EASE_OBSIDIAN }}
-            className="w-[calc(100vw-24px)] max-w-md glass-modal rounded-2xl shadow-2xl overflow-hidden relative flex flex-col max-h-[88dvh]"
+            className="w-[calc(100vw-24px)] max-w-md pv-glass-card glass-modal rounded-2xl shadow-2xl overflow-hidden relative flex flex-col max-h-[88dvh]"
           >
             <div className="silk-shimmer-line" />
 
@@ -636,7 +636,7 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
               </div>
 
               {/* Live Read-Only Auto-Calculated Summary Bar */}
-              <div className="rounded-xl bg-[#0a0d13]/90 border border-white/[0.08] px-3.5 py-2.5 flex items-center justify-between gap-3">
+              <div className="rounded-xl pv-glass-subtile bg-[#0a0d13]/90 border border-white/[0.08] px-3.5 py-2.5 flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <div className="text-[10px] font-medium text-[#94a3b8]">
                     Calculated Net P&amp;L
@@ -677,12 +677,12 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
               </div>
 
               {/* Locked Footer */}
-              <div className="shrink-0 px-4 sm:px-5 py-3 border-t border-white/[0.07] flex items-center justify-end gap-2 bg-[#0a0d13]/60">
+              <div className="shrink-0 px-4 sm:px-5 py-3 border-t border-slate-900/[0.08] dark:border-white/[0.07] flex items-center justify-end gap-2 bg-slate-900/[0.03] dark:bg-[#0a0d13]/60">
                 {hasDraftContent && (
                   <button
                     type="button"
                     onClick={resetQuickLogForm}
-                    className="mr-auto px-2.5 py-2 rounded-xl bg-transparent hover:bg-white/[0.05] text-[#94a3b8] hover:text-white font-medium text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                    className="pv-glass-btn mr-auto px-2.5 py-2 rounded-xl bg-transparent hover:bg-slate-900/[0.05] dark:hover:bg-white/[0.05] text-[#475569] dark:text-[#94a3b8] hover:text-[#0F172A] dark:hover:text-white font-medium text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                     title="Clear unsaved draft"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
@@ -692,13 +692,13 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-3.5 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-[#cbd5e1] hover:text-white font-semibold text-xs border border-white/[0.08] transition-colors cursor-pointer"
+                  className="pv-glass-btn px-3.5 py-2 rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.04] hover:bg-slate-900/[0.08] dark:hover:bg-white/[0.08] text-[#334155] dark:text-[#cbd5e1] hover:text-[#0F172A] dark:hover:text-white font-semibold text-xs border border-slate-900/[0.08] dark:border-white/[0.08] transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl btn-primary-obsidian text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                  className="pv-glass-btn pv-glass-btn-primary px-4 py-2 rounded-xl btn-primary-obsidian text-xs inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <CheckCircle2 className="w-3.5 h-3.5" />
                   <span>Log Trade</span>

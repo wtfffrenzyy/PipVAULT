@@ -152,17 +152,17 @@ const TradeLogRow = React.memo<TradeLogRowProps>(
             ? `+$${trade.netPnL.toFixed(2)}`
             : `-$${Math.abs(trade.netPnL).toFixed(2)}`}
         </td>
-        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#f8fafc]">
+        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#0F172A] dark:text-[#f8fafc]">
           {formatRMultiple(displayR)}
         </td>
         <td className="py-2.5 px-3">
           <span
             className={`text-[11px] font-semibold ${
               trade.result === 'WIN'
-                ? 'text-emerald-400'
+                ? 'text-emerald-600 dark:text-emerald-400'
                 : trade.result === 'LOSS'
-                ? 'text-red-400'
-                : 'text-[#94a3b8]'
+                ? 'text-red-600 dark:text-red-400'
+                : 'text-[#475569] dark:text-[#94a3b8]'
             }`}
           >
             {trade.result}
@@ -177,7 +177,7 @@ const TradeLogRow = React.memo<TradeLogRowProps>(
               <button
                 type="button"
                 onClick={() => onOpenCertificate(trade)}
-                className="p-1.5 text-[#94a3b8] hover:text-[var(--acc)] hover:bg-[var(--acc-soft)] rounded-lg transition-colors cursor-pointer"
+                className="pv-glass-icon p-1.5 text-[#475569] dark:text-[#94a3b8] hover:text-[var(--acc)] hover:bg-[var(--acc-soft)] rounded-lg transition-colors cursor-pointer"
                 title="Generate Trade Certificate"
                 aria-label={`Generate Trade Certificate for ${trade.instrument}`}
               >
@@ -187,7 +187,7 @@ const TradeLogRow = React.memo<TradeLogRowProps>(
             <button
               type="button"
               onClick={() => onSelectTrade(trade)}
-              className="p-1.5 text-[#94a3b8] hover:text-white hover:bg-white/[0.06] rounded-lg transition-colors cursor-pointer"
+              className="pv-glass-icon p-1.5 text-[#475569] dark:text-[#94a3b8] hover:text-[#0F172A] dark:hover:text-white hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.06] rounded-lg transition-colors cursor-pointer"
               title="Inspect trade"
               aria-label={`Inspect ${trade.instrument}`}
             >
@@ -197,7 +197,7 @@ const TradeLogRow = React.memo<TradeLogRowProps>(
               <button
                 type="button"
                 onClick={() => onEditTrade(trade)}
-                className="p-1.5 text-[#94a3b8] hover:text-[var(--acc)] hover:bg-[var(--acc-soft)] rounded-lg transition-colors cursor-pointer"
+                className="pv-glass-icon p-1.5 text-[#475569] dark:text-[#94a3b8] hover:text-[var(--acc)] hover:bg-[var(--acc-soft)] rounded-lg transition-colors cursor-pointer"
                 title="Edit trade"
                 aria-label={`Edit ${trade.instrument}`}
               >
@@ -208,7 +208,7 @@ const TradeLogRow = React.memo<TradeLogRowProps>(
               <button
                 type="button"
                 onClick={() => onCopyTrade(trade)}
-                className="p-1.5 text-[#94a3b8] hover:text-[var(--acc)] hover:bg-[var(--acc-soft)] rounded-lg transition-colors cursor-pointer"
+                className="pv-glass-icon p-1.5 text-[#475569] dark:text-[#94a3b8] hover:text-[var(--acc)] hover:bg-[var(--acc-soft)] rounded-lg transition-colors cursor-pointer"
                 title="Copy to accounts"
                 aria-label={`Copy ${trade.instrument} to accounts`}
               >
@@ -218,7 +218,7 @@ const TradeLogRow = React.memo<TradeLogRowProps>(
             <button
               type="button"
               onClick={() => onDeleteTrade(trade.id)}
-              className="p-1.5 text-[#94a3b8] hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors cursor-pointer"
+              className="pv-glass-icon p-1.5 text-[#475569] dark:text-[#94a3b8] hover:text-red-500 dark:hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors cursor-pointer"
               title="Delete trade"
               aria-label={`Delete ${trade.instrument}`}
             >
@@ -430,7 +430,7 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
             </div>
 
             {/* Spring Segmented Result Filter */}
-            <div className="inline-flex items-center bg-white/[0.025] p-1 rounded-xl border border-white/[0.05] relative shrink-0">
+            <div className="pv-glass-btn inline-flex items-center bg-slate-900/[0.04] dark:bg-white/[0.025] p-1 rounded-xl border border-slate-900/[0.08] dark:border-white/[0.05] relative shrink-0">
               {(
                 [
                   { id: 'ALL', label: 'All' },
@@ -449,7 +449,7 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
                   className={`relative px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer z-10 whitespace-nowrap ${
                     resultFilter === opt.id
                       ? 'text-[var(--acc-fg)]'
-                      : 'text-[#94a3b8] hover:text-white'
+                      : 'text-[#475569] dark:text-[#94a3b8] hover:text-[#0F172A] dark:hover:text-white'
                   }`}
                 >
                   {resultFilter === opt.id && (
@@ -473,7 +473,7 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
               onClick={handleExportExcel}
               disabled={isExportingExcel}
               title="Export filtered trades as styled Excel (.xlsx)"
-              className="h-9 flex items-center gap-1.5 px-3 rounded-xl bg-white/[0.025] hover:bg-white/[0.04] border border-white/[0.05] hover:border-[var(--acc-border)] text-[#8B989E] hover:text-[#F8FAFC] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap disabled:opacity-55 disabled:cursor-wait"
+              className="pv-glass-btn h-9 flex items-center gap-1.5 px-3 rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.025] hover:bg-slate-900/[0.08] dark:hover:bg-white/[0.04] border border-slate-900/[0.08] dark:border-white/[0.05] hover:border-[var(--acc-border)] text-[#334155] dark:text-[#8B989E] hover:text-[#0F172A] dark:hover:text-[#F8FAFC] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap disabled:opacity-55 disabled:cursor-wait"
             >
               {isExportingExcel ? (
                 <Loader2 className="w-3.5 h-3.5 text-[var(--acc)] animate-spin" />
@@ -489,12 +489,12 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
               onClick={handleExportPDF}
               disabled={isExportingPdf}
               title="Export filtered trades as Obsidian PDF report"
-              className="h-9 flex items-center gap-1.5 px-3 rounded-xl bg-white/[0.025] hover:bg-white/[0.04] border border-white/[0.05] hover:border-[var(--acc-border)] text-[#8B989E] hover:text-[#F8FAFC] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap disabled:opacity-55 disabled:cursor-wait"
+              className="pv-glass-btn h-9 flex items-center gap-1.5 px-3 rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.025] hover:bg-slate-900/[0.08] dark:hover:bg-white/[0.04] border border-slate-900/[0.08] dark:border-white/[0.05] hover:border-[var(--acc-border)] text-[#334155] dark:text-[#8B989E] hover:text-[#0F172A] dark:hover:text-[#F8FAFC] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap disabled:opacity-55 disabled:cursor-wait"
             >
               {isExportingPdf ? (
                 <Loader2 className="w-3.5 h-3.5 text-[var(--acc)] animate-spin" />
               ) : (
-                <FileText className="w-3.5 h-3.5 text-red-400" />
+                <FileText className="w-3.5 h-3.5 text-red-500 dark:text-red-400" />
               )}
               <span>{isExportingPdf ? 'Exporting...' : 'PDF'}</span>
             </motion.button>
@@ -504,7 +504,7 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.97 }}
               onClick={onNavigateAddTrade}
-              className="h-9 flex items-center gap-1.5 px-3.5 rounded-xl btn-primary-obsidian text-xs cursor-pointer whitespace-nowrap"
+              className="pv-glass-btn pv-glass-btn-primary h-9 flex items-center gap-1.5 px-3.5 rounded-xl btn-primary-obsidian text-xs cursor-pointer whitespace-nowrap"
             >
               <Plus className="w-4 h-4" />
               <span>Add Trade</span>
@@ -793,15 +793,15 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
               ) : (
                 <tr>
                   <td colSpan={12} className="py-14 text-center">
-                    <p className="text-sm font-semibold text-white">No trades match these filters</p>
-                    <p className="text-xs text-[#94a3b8] mt-1">
+                    <p className="text-sm font-semibold text-[#0F172A] dark:text-white">No trades match these filters</p>
+                    <p className="text-xs text-[#475569] dark:text-[#94a3b8] mt-1">
                       Try broadening your search or clearing active filters.
                     </p>
                     {hasActiveFilters && (
                       <button
                         type="button"
                         onClick={resetFilters}
-                        className="mt-4 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/[0.025] border border-white/[0.05] text-xs font-semibold text-[#F8FAFC] hover:bg-white/[0.04] transition-colors cursor-pointer"
+                        className="pv-glass-btn mt-4 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.025] border border-slate-900/[0.08] dark:border-white/[0.05] text-xs font-semibold text-[#0F172A] dark:text-[#F8FAFC] hover:bg-slate-900/[0.08] dark:hover:bg-white/[0.04] transition-colors cursor-pointer"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
                         <span>Reset all filters</span>
@@ -815,9 +815,9 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
         </div>
 
         {/* Pagination Footer */}
-        <div className="px-5 py-3.5 border-t border-[rgba(255,255,255,0.04)] flex items-center justify-between text-xs text-[#8B989E]">
+        <div className="px-5 py-3.5 border-t border-slate-900/[0.08] dark:border-[rgba(255,255,255,0.04)] flex items-center justify-between text-xs text-[#475569] dark:text-[#8B989E]">
           <div className="font-mono tabular-nums">
-            <strong className="text-[#F8FAFC]">{filtered.length}</strong> trade
+            <strong className="text-[#0F172A] dark:text-[#F8FAFC]">{filtered.length}</strong> trade
             {filtered.length === 1 ? '' : 's'}
           </div>
           <div className="flex items-center gap-2.5">
@@ -825,19 +825,19 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
               type="button"
               disabled={safePage === 1}
               onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              className="p-1.5 rounded-lg bg-white/[0.025] border border-white/[0.05] disabled:opacity-40 hover:bg-white/[0.04] hover:border-[var(--acc-border)] text-[#F8FAFC] transition-colors cursor-pointer"
+              className="pv-glass-icon p-1.5 rounded-lg bg-slate-900/[0.04] dark:bg-white/[0.025] border border-slate-900/[0.08] dark:border-white/[0.05] disabled:opacity-40 hover:bg-slate-900/[0.08] dark:hover:bg-white/[0.04] hover:border-[var(--acc-border)] text-[#0F172A] dark:text-[#F8FAFC] transition-colors cursor-pointer"
               aria-label="Previous page"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
-            <span className="font-mono tabular-nums text-[#F8FAFC]">
+            <span className="font-mono tabular-nums text-[#0F172A] dark:text-[#F8FAFC]">
               {safePage} / {totalPages}
             </span>
             <button
               type="button"
               disabled={safePage === totalPages}
               onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-              className="p-1.5 rounded-lg bg-white/[0.025] border border-white/[0.05] disabled:opacity-40 hover:bg-white/[0.04] hover:border-[var(--acc-border)] text-[#F8FAFC] transition-colors cursor-pointer"
+              className="pv-glass-icon p-1.5 rounded-lg bg-slate-900/[0.04] dark:bg-white/[0.025] border border-slate-900/[0.08] dark:border-white/[0.05] disabled:opacity-40 hover:bg-slate-900/[0.08] dark:hover:bg-white/[0.04] hover:border-[var(--acc-border)] text-[#0F172A] dark:text-[#F8FAFC] transition-colors cursor-pointer"
               aria-label="Next page"
             >
               <ChevronRight className="w-4 h-4" />
@@ -854,16 +854,16 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 16, scale: 0.96 }}
             transition={{ duration: 0.2, ease: EASE_OBSIDIAN }}
-            className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-40 glass-modal rounded-2xl px-4 py-2.5 flex items-center gap-3 shadow-2xl"
+            className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-40 pv-glass-card glass-modal rounded-2xl px-4 py-2.5 flex items-center gap-3 shadow-2xl"
           >
-            <span className="text-xs font-mono tabular-nums font-semibold text-white whitespace-nowrap">
+            <span className="text-xs font-mono tabular-nums font-semibold text-[#0F172A] dark:text-white whitespace-nowrap">
               {selectedTradeIds.size} selected
             </span>
-            <span className="h-4 w-px bg-[rgba(255,255,255,0.12)]" aria-hidden="true" />
+            <span className="h-4 w-px bg-slate-900/15 dark:bg-[rgba(255,255,255,0.12)]" aria-hidden="true" />
             <button
               type="button"
               onClick={() => setSelectedTradeIds(new Set())}
-              className="text-xs text-[#94a3b8] hover:text-white inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+              className="pv-glass-btn px-2 py-1 rounded-lg text-xs text-[#475569] dark:text-[#94a3b8] hover:text-[#0F172A] dark:hover:text-white inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
             >
               <X className="w-3.5 h-3.5" /> Clear
             </button>
@@ -871,7 +871,7 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
               <button
                 type="button"
                 onClick={handleOpenBulkCopy}
-                className="px-3 py-1.5 rounded-xl bg-[var(--acc-soft)] border border-[var(--acc-border)] hover:bg-[var(--acc-muted)] text-[var(--acc)] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                className="pv-glass-btn px-3 py-1.5 rounded-xl bg-[var(--acc-soft)] border border-[var(--acc-border)] hover:bg-[var(--acc-muted)] text-[var(--acc)] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
               >
                 <Copy className="w-3.5 h-3.5" />
                 <span>Copy to Accounts</span>
@@ -880,7 +880,7 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
             <button
               type="button"
               onClick={() => setIsBulkDeleteModalOpen(true)}
-              className="px-3 py-1.5 rounded-xl bg-red-500/15 border border-red-500/30 hover:bg-red-500/25 text-red-400 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+              className="pv-glass-btn px-3 py-1.5 rounded-xl bg-red-500/15 border border-red-500/30 hover:bg-red-500/25 text-red-600 dark:text-red-400 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
             >
               <Trash2 className="w-3.5 h-3.5" />
               <span>Delete</span>
