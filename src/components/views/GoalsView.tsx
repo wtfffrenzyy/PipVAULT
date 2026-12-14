@@ -202,7 +202,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
               exit={{ scale: 0.97, opacity: 0, y: 8 }}
               transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
               style={{ willChange: 'transform, opacity' }}
-              className="pv-glass-card glass-modal rounded-2xl p-6 max-w-md w-full space-y-4 text-[#F8FAFC]"
+              className="pv-locked-frost rounded-2xl p-6 max-w-md w-full space-y-4 text-[#F8FAFC]"
             >
               <div className="flex items-center justify-between border-b border-[rgba(255,255,255,0.06)] pb-3">
                 <h3 className="text-base font-bold text-[#F8FAFC] flex items-center gap-2">

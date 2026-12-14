@@ -408,7 +408,7 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({ account, trades, onU
               animate="visible"
               exit="exit"
               onClick={(e) => e.stopPropagation()}
-              className="pv-glass-card glass-modal rounded-3xl p-6 w-full max-w-lg space-y-5 text-[#f5f7fa]"
+              className="pv-locked-frost rounded-3xl p-6 w-full max-w-lg space-y-5 text-[#f5f7fa]"
             >
               <div className="flex items-center justify-between border-b border-[rgba(255,255,255,0.07)] pb-4">
                 <h3 className="font-display text-lg font-bold text-white flex items-center gap-2">

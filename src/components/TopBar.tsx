@@ -160,7 +160,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             type="button"
             id="topbar-mobile-menu-btn"
             onClick={onToggleMobileSidebar}
-            className="pv-glass-icon h-9 w-9 lg:hidden flex items-center justify-center text-slate-600 dark:text-[#8B989E] hover:text-slate-900 dark:hover:text-[#F8FAFC] rounded-xl bg-white/[0.03] border border-white/[0.06] hover:bg-white/[0.06] transition-colors flex-shrink-0 cursor-pointer"
+            className="pv-glass-icon h-9 w-9 hidden md:flex lg:hidden items-center justify-center text-slate-600 dark:text-[#8B989E] hover:text-slate-900 dark:hover:text-[#F8FAFC] rounded-xl bg-white/[0.03] border border-white/[0.06] hover:bg-white/[0.06] transition-colors flex-shrink-0 cursor-pointer"
             title="Open Navigation"
             aria-label="Toggle Navigation"
           >
@@ -202,8 +202,8 @@ export const TopBar: React.FC<TopBarProps> = ({
                 {activeAccount?.name || 'Primary Account'}
               </span>
               <ChevronDown
-                className={`w-3.5 h-3.5 text-slate-500 dark:text-[#94a3b8] flex-shrink-0 transition-transform duration-200 ${
-                  isAccountMenuOpen ? 'rotate-180' : ''
+                className={`w-3.5 h-3.5 text-slate-500 dark:text-[#94a3b8] flex-shrink-0 transition-transform duration-200 ease-out ${
+                  isAccountMenuOpen ? 'rotate-180' : 'rotate-0'
                 }`}
               />
             </motion.button>
@@ -216,7 +216,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                   exit={{ opacity: 0, y: -6, scale: 0.97 }}
                   transition={{ duration: 0.18, ease: EASE_OBSIDIAN }}
                   style={{ willChange: 'transform, opacity' }}
-                  className="absolute left-0 top-full mt-2 w-64 sm:w-72 pv-glass-card glass-modal rounded-2xl overflow-hidden py-1.5 z-50"
+                  className="absolute left-0 top-full mt-2 w-64 sm:w-72 pv-locked-frost rounded-2xl overflow-hidden py-1.5 z-50"
                 >
                   <div className="px-3.5 py-2 text-[11px] font-medium text-slate-600 dark:text-[#94a3b8] border-b border-[rgba(255,255,255,0.07)]">
                     Switch Trading Account
@@ -353,20 +353,22 @@ export const TopBar: React.FC<TopBarProps> = ({
               {theme === 'dark' ? (
                 <motion.span
                   key="sun"
-                  initial={{ rotate: -65, opacity: 0, scale: 0.7 }}
+                  initial={{ rotate: -90, opacity: 0, scale: 0.62 }}
                   animate={{ rotate: 0, opacity: 1, scale: 1 }}
-                  exit={{ rotate: 65, opacity: 0, scale: 0.7 }}
-                  transition={{ duration: 0.2, ease: EASE_OBSIDIAN }}
+                  exit={{ rotate: 90, opacity: 0, scale: 0.62 }}
+                  transition={{ duration: 0.32, ease: [0.34, 1.4, 0.64, 1] }}
+                  className="inline-flex items-center justify-center will-change-transform"
                 >
                   <Sun className="w-4 h-4 text-[#f5f7fa]" />
                 </motion.span>
               ) : (
                 <motion.span
                   key="moon"
-                  initial={{ rotate: 65, opacity: 0, scale: 0.7 }}
+                  initial={{ rotate: 90, opacity: 0, scale: 0.62 }}
                   animate={{ rotate: 0, opacity: 1, scale: 1 }}
-                  exit={{ rotate: -65, opacity: 0, scale: 0.7 }}
-                  transition={{ duration: 0.2, ease: EASE_OBSIDIAN }}
+                  exit={{ rotate: -90, opacity: 0, scale: 0.62 }}
+                  transition={{ duration: 0.32, ease: [0.34, 1.4, 0.64, 1] }}
+                  className="inline-flex items-center justify-center will-change-transform"
                 >
                   <Moon className="w-4 h-4 text-slate-800" />
                 </motion.span>
@@ -467,7 +469,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                 exit={{ opacity: 0, y: -6, scale: 0.97 }}
                 transition={{ duration: 0.18, ease: EASE_OBSIDIAN }}
                 style={{ willChange: 'transform, opacity' }}
-                className="absolute right-0 top-full mt-2 w-64 pv-glass-card glass-modal rounded-2xl overflow-hidden py-1.5 z-50"
+                className="absolute right-0 top-full mt-2 w-64 pv-locked-frost rounded-2xl overflow-hidden py-1.5 z-50"
               >
                 {/* User Identity Header */}
                 <div className="px-3.5 py-3 border-b border-[rgba(255,255,255,0.06)] flex items-center gap-3">

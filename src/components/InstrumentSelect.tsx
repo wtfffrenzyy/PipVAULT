@@ -115,10 +115,10 @@ export const InstrumentSelect: React.FC<InstrumentSelectProps> = ({
       {isOpen && (
         <div
           role="listbox"
-          className="absolute left-0 right-0 top-full mt-1.5 z-50 rounded-xl pv-glass-card bg-[#0c0f15] border border-white/[0.1] shadow-2xl overflow-hidden min-w-[240px]"
+          className="absolute left-0 right-0 top-full mt-1.5 z-50 rounded-xl pv-locked-frost shadow-2xl overflow-hidden min-w-[240px]"
         >
           {/* Search Bar */}
-          <div className="p-2 border-b border-white/[0.07] bg-[#0a0d13] pv-glass-subtile">
+          <div className="pv-locked-frost-bar p-2 border-b border-white/[0.10]">
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-[#64748b] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input

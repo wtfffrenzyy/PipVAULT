@@ -72,6 +72,88 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
   const [screenshots, setScreenshots] = useState<string[]>(initialDraft?.screenshots || []);
   const [error, setError] = useState<string | null>(null);
 
+  // Responsive mobile sheet detection (< 768px) + header swipe-down gesture state
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(max-width: 767px)').matches : false
+  );
+  const [dragOffsetY, setDragOffsetY] = useState(0);
+  const [isDraggingSheet, setIsDraggingSheet] = useState(false);
+  const dragStartYRef = useRef<number | null>(null);
+  const dragLastYRef = useRef<number>(0);
+  const dragLastTimeRef = useRef<number>(0);
+  const dragVelocityRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(max-width: 767px)');
+    const sync = () => setIsMobileViewport(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen) {
+      setDragOffsetY(0);
+      setIsDraggingSheet(false);
+      dragStartYRef.current = null;
+      return;
+    }
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
+  const handleSheetDragDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isMobileViewport) return;
+    if ((e.target as HTMLElement).closest('button')) return;
+    dragStartYRef.current = e.clientY;
+    dragLastYRef.current = e.clientY;
+    dragLastTimeRef.current = performance.now();
+    dragVelocityRef.current = 0;
+    setIsDraggingSheet(true);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore capture errors
+    }
+  };
+
+  const handleSheetDragMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragStartYRef.current === null) return;
+    const now = performance.now();
+    const dy = Math.max(0, e.clientY - dragStartYRef.current);
+    const dt = Math.max(1, now - dragLastTimeRef.current);
+    dragVelocityRef.current = (e.clientY - dragLastYRef.current) / dt;
+    dragLastYRef.current = e.clientY;
+    dragLastTimeRef.current = now;
+    setDragOffsetY(dy);
+  };
+
+  const handleSheetDragEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragStartYRef.current === null) return;
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore release errors
+    }
+    const shouldDismiss = dragOffsetY > 75 || dragVelocityRef.current > 0.5;
+    dragStartYRef.current = null;
+    setIsDraggingSheet(false);
+    if (shouldDismiss) {
+      onClose();
+    } else {
+      setDragOffsetY(0);
+    }
+  };
+
   const prevPropAccountIdRef = useRef<string | undefined>(account?.id);
   useEffect(() => {
     const propAccountChanged =
@@ -395,51 +477,85 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.16 }}
-          className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 glass-overlay font-sans"
+          transition={{ duration: 0.2 }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) onClose();
+          }}
+          className="fixed inset-0 z-[100] flex items-end justify-center p-0 md:items-center md:p-4 glass-overlay font-sans"
         >
           <motion.div
-            initial={{ opacity: 0, scale: 0.96, y: 10 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: 8 }}
-            transition={{ duration: 0.2, ease: EASE_OBSIDIAN }}
-            className="w-[calc(100vw-24px)] max-w-md pv-glass-card glass-modal rounded-2xl shadow-2xl overflow-hidden relative flex flex-col max-h-[88dvh]"
+            initial={
+              isMobileViewport
+                ? { y: '100%' }
+                : { opacity: 0, scale: 0.97, y: 8 }
+            }
+            animate={
+              isMobileViewport
+                ? { y: dragOffsetY }
+                : { opacity: 1, scale: 1, y: 0 }
+            }
+            exit={
+              isMobileViewport
+                ? { y: '100%' }
+                : { opacity: 0, scale: 0.97, y: 8 }
+            }
+            transition={
+              isDraggingSheet
+                ? { duration: 0 }
+                : isMobileViewport
+                  ? { duration: 0.3, ease: [0.22, 1, 0.36, 1] }
+                  : { duration: 0.22, ease: EASE_OBSIDIAN }
+            }
+            className="pv-locked-frost pv-bottom-sheet pv-mobile-sheet-responsive w-full md:w-[calc(100vw-24px)] md:max-w-md shadow-2xl overflow-hidden relative flex flex-col max-h-[90dvh] md:max-h-[88dvh]"
           >
             <div className="silk-shimmer-line" />
 
-            {/* Header */}
-            <div className="shrink-0 px-4 sm:px-5 py-3.5 sm:py-4 border-b border-white/[0.07] flex items-center justify-between gap-2 bg-[#0a0d13]/80">
-              <div className="min-w-0">
-                <h3
-                  id="quick-log-trade-title"
-                  className="font-display text-sm sm:text-base font-bold text-white tracking-tight truncate"
-                >
-                  Quick-Log Trade
-                </h3>
-                <p className="text-[11px] text-[#94a3b8] mt-0.5 truncate">
-                  Auto-calculates Net P&amp;L from entry, exit, and lot size.
-                </p>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onOpenFullForm();
-                  }}
-                  className="px-2.5 py-1.5 rounded-lg text-[11px] font-medium text-[#94a3b8] hover:text-white hover:bg-white/[0.06] inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <span>Full Form</span>
-                  <ArrowUpRight className="w-3 h-3" />
-                </button>
-                <button
-                  type="button"
-                  onClick={onClose}
-                  aria-label="Close Quick-Log overlay"
-                  className="p-1.5 text-[#94a3b8] hover:text-white rounded-xl hover:bg-white/[0.06] transition-colors cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+            {/* Swipe-Down Drag Pill (Mobile Only) + Header */}
+            <div
+              onPointerDown={handleSheetDragDown}
+              onPointerMove={handleSheetDragMove}
+              onPointerUp={handleSheetDragEnd}
+              onPointerCancel={handleSheetDragEnd}
+              style={isMobileViewport ? { touchAction: 'none' } : undefined}
+              className="pv-locked-frost-bar shrink-0 px-4 sm:px-5 pt-2.5 md:pt-4 pb-3.5 sm:pb-4 border-b border-slate-900/[0.08] dark:border-white/[0.10] select-none md:select-auto"
+            >
+              <div
+                aria-hidden="true"
+                className="md:hidden w-10 h-1 rounded-full bg-slate-900/20 dark:bg-white/25 mx-auto mb-3"
+              />
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <h3
+                    id="quick-log-trade-title"
+                    className="font-display text-sm sm:text-base font-bold text-slate-900 dark:text-white tracking-tight truncate"
+                  >
+                    Quick-Log Trade
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-[#94a3b8] mt-0.5 truncate">
+                    Auto-calculates Net P&amp;L from entry, exit, and lot size.
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenFullForm();
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg text-[11px] font-medium text-slate-600 dark:text-[#94a3b8] hover:text-slate-900 dark:hover:text-white hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.06] inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <span>Full Form</span>
+                    <ArrowUpRight className="w-3 h-3" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    aria-label="Close Quick-Log overlay"
+                    className="p-1.5 text-slate-600 dark:text-[#94a3b8] hover:text-slate-900 dark:hover:text-white rounded-xl hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -677,7 +793,7 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
               </div>
 
               {/* Locked Footer */}
-              <div className="shrink-0 px-4 sm:px-5 py-3 border-t border-slate-900/[0.08] dark:border-white/[0.07] flex items-center justify-end gap-2 bg-slate-900/[0.03] dark:bg-[#0a0d13]/60">
+              <div className="pv-locked-frost-bar shrink-0 px-4 sm:px-5 pt-3 pb-[max(0.95rem,env(safe-area-inset-bottom))] md:py-3 border-t border-slate-900/[0.08] dark:border-white/[0.10] flex items-center justify-end gap-2">
                 {hasDraftContent && (
                   <button
                     type="button"

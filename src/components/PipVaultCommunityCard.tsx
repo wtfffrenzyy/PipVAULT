@@ -122,7 +122,7 @@ export const PipVaultCommunityCard: React.FC<PipVaultCommunityCardProps> = ({
   return (
     <div
       className={`pv-comm-card ${
-        variant === 'modal' ? 'pv-comm-card--modal' : 'pv-comm-card--inline'
+        variant === 'modal' ? 'pv-comm-card--modal pv-locked-frost' : 'pv-comm-card--inline'
       }${activeOpen ? ' pv-comm-open' : ''}${isDragging ? ' pv-comm-dragging' : ''}`}
       style={cardStyle}
       onClick={variant === 'modal' ? (e) => e.stopPropagation() : undefined}

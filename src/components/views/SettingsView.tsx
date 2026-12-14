@@ -1516,13 +1516,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         <path
                           d="M3 19 C10 17, 15 15.5, 22 16.5 C30 17.5, 34 10.5, 44 11.5 C53 12.5, 60 6.5, 69 4"
                           fill="none"
-                          stroke="#0a0a0c"
+                          stroke={theme === 'dark' ? '#f8fafc' : '#0a0a0c'}
                           strokeWidth="2"
                           strokeLinecap="round"
                           strokeLinejoin="round"
                         />
-                        <circle cx="3" cy="19" r="1.9" fill="#0a0a0c" stroke="none" />
-                        <circle cx="69" cy="4" r="2.2" fill="#0a0a0c" stroke="none" />
+                        <circle
+                          cx="3"
+                          cy="19"
+                          r="1.9"
+                          fill={theme === 'dark' ? '#f8fafc' : '#0a0a0c'}
+                          stroke="none"
+                        />
+                        <circle
+                          cx="69"
+                          cy="4"
+                          r="2.2"
+                          fill={theme === 'dark' ? '#f8fafc' : '#0a0a0c'}
+                          stroke="none"
+                        />
                       </svg>
                     </div>
                   </div>

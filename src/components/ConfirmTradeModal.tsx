@@ -60,7 +60,7 @@ export const ConfirmTradeModal: React.FC<ConfirmTradeModalProps> = ({
             transition={{ duration: 0.2, ease: EASE_OBSIDIAN }}
             style={{ willChange: 'transform, opacity' }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md pv-glass-card glass-modal rounded-2xl shadow-2xl overflow-hidden relative flex flex-col max-h-[88vh]"
+            className="w-full max-w-md pv-locked-frost rounded-2xl shadow-2xl overflow-hidden relative flex flex-col max-h-[88vh]"
           >
             <div className="silk-shimmer-line" />
 

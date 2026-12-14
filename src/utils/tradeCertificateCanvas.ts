@@ -4,6 +4,12 @@ import {
   renderF1TelemetryCertificateCanvas,
   renderVerstappenStillCanvas,
 } from './f1CertificateRenderer';
+import {
+  CertificateOrientation,
+  renderPortraitCertificateCanvas,
+} from './portraitCertificateCanvas';
+
+export type { CertificateOrientation };
 
 export type CertificateImagePresetId =
   | 'silver-surfer'
@@ -115,6 +121,7 @@ export function getCertificateImagePresetUrl(filename: string): string {
 export interface CertificateRenderOptions {
   trade: Trade;
   accountBalance?: number;
+  accountLabel?: string;
   userName?: string;
   userEmail?: string;
   userAvatar?: string;
@@ -125,6 +132,7 @@ export interface CertificateRenderOptions {
   hideDollarPnL: boolean;
   showBacktestBadge?: boolean;
   videoElement?: HTMLVideoElement | null;
+  orientation?: CertificateOrientation;
 }
 
 export interface ScrimStops {
@@ -291,12 +299,14 @@ export function getCertificateInitials(userName?: string, userEmail?: string): s
   return name.slice(0, 2).toUpperCase() || 'PV';
 }
 
-export function buildCertificateFilename(trade: Trade): string {
+export function buildCertificateFilename(
+  trade: Trade,
+  orientation: CertificateOrientation = 'landscape'
+): string {
   const sym = (trade.instrument || 'TRADE')
     .toUpperCase()
     .replace(/[^A-Z0-9_-]/g, '');
-  const datePart = (trade.date || new Date().toISOString().split('T')[0]).replace(/[^0-9-]/g, '');
-  return `PipVault-${sym || 'TRADE'}-${datePart || 'export'}.png`;
+  return `pipvault-${sym || 'TRADE'}-${orientation}.png`;
 }
 
 // --- Offscreen 1600x900 HTML5 Canvas Renderer ---
@@ -367,6 +377,10 @@ function measureTrackedText(
 export async function renderTradeCertificateCanvas(
   options: CertificateRenderOptions
 ): Promise<HTMLCanvasElement> {
+  if (options.orientation === 'portrait') {
+    return renderPortraitCertificateCanvas(options);
+  }
+
   if (!options.customImageUrl && options.preset === 'f1-telemetry') {
     return renderF1TelemetryCertificateCanvas({
       trade: options.trade,

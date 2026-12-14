@@ -854,7 +854,7 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 16, scale: 0.96 }}
             transition={{ duration: 0.2, ease: EASE_OBSIDIAN }}
-            className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-40 pv-glass-card glass-modal rounded-2xl px-4 py-2.5 flex items-center gap-3 shadow-2xl"
+            className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-40 pv-locked-frost rounded-2xl px-4 py-2.5 flex items-center gap-3 shadow-2xl"
           >
             <span className="text-xs font-mono tabular-nums font-semibold text-[#0F172A] dark:text-white whitespace-nowrap">
               {selectedTradeIds.size} selected

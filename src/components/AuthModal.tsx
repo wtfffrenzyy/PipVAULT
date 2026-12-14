@@ -150,7 +150,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         exit={{ scale: 0.97, y: 6, opacity: 0 }}
         transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
         style={{ willChange: 'transform, opacity' }}
-        className="w-[calc(100vw-24px)] max-w-md max-h-[88dvh] flex flex-col pv-glass-card glass-modal border border-[rgba(255,255,255,0.18)] rounded-2xl shadow-2xl overflow-hidden relative"
+        className="w-[calc(100vw-24px)] max-w-md max-h-[88dvh] flex flex-col pv-locked-frost rounded-2xl shadow-2xl overflow-hidden relative"
       >
         {/* Close Button */}
         <button

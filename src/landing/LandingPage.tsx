@@ -6,6 +6,7 @@ import { FloatingNavbar } from './components/FloatingNavbar';
 import { HeroSection } from './components/HeroSection';
 import { CommandCenterShowcase } from './components/CommandCenterShowcase';
 import { PrecisionShowcaseSection } from './components/PrecisionShowcaseSection';
+import { AboutCommunitySection } from './components/AboutCommunitySection';
 import { PhilosophyAndCta, type ComplianceRoutePath } from './components/PhilosophyAndCta';
 import type { PrismWarmupState } from './components/three/HeroVaultCanvas';
 import {
@@ -128,7 +129,7 @@ export function LandingPage({
   // Track visible section, auto-pause offscreen section animations, run one-shot scroll reveals,
   // and toggle binary 24px scrolled navbar class + active-scroll aurora pause with ZERO setState on scroll
   useEffect(() => {
-    const ids = ['workspace', 'precision', 'philosophy'];
+    const ids = ['workspace', 'precision', 'about', 'philosophy'];
     const elements = ids
       .map((id) => document.getElementById(id))
       .filter((el): el is HTMLElement => Boolean(el));
@@ -269,6 +270,8 @@ export function LandingPage({
           accountBalance={workspace.balance}
           onLogTradeToWorkspace={handleLogTradeToWorkspace}
         />
+
+        <AboutCommunitySection onOpenApp={onOpenApp} />
 
         <PhilosophyAndCta
           introActiveRef={introActiveRef}

@@ -353,7 +353,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         animate="visible"
         exit="exit"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl pv-glass-card glass-modal rounded-2xl overflow-hidden flex flex-col border border-white/[0.1]"
+        className="w-full max-w-2xl pv-locked-frost rounded-2xl overflow-hidden flex flex-col"
       >
         <div className="silk-shimmer-line" />
 

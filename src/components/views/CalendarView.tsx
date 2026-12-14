@@ -258,7 +258,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               exit={{ scale: 0.97, opacity: 0, y: 8 }}
               transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
               style={{ willChange: 'transform, opacity' }}
-              className="w-[calc(100vw-24px)] max-w-2xl max-h-[88dvh] flex flex-col glass-modal rounded-2xl overflow-hidden"
+              className="w-[calc(100vw-24px)] max-w-2xl max-h-[88dvh] flex flex-col pv-locked-frost rounded-2xl overflow-hidden"
             >
               <div className="shrink-0 flex items-center justify-between border-b border-[rgba(255,255,255,0.06)] px-4 sm:px-6 py-4 gap-3">
                 <div className="min-w-0">

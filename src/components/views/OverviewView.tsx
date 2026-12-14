@@ -1,6 +1,5 @@
-import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   ArrowUpRight,
@@ -42,6 +41,8 @@ import {
   SPRING_SNAPPY,
   EASE_OBSIDIAN,
 } from '../../utils/motionVariants';
+import { useSlidingPill } from '../../hooks/useSlidingPill';
+import { detectDocumentThemeMode } from '../../utils/appearanceTuning';
 
 const overviewTabVariants = {
   hidden: { opacity: 0, y: 8 },
@@ -73,6 +74,7 @@ interface OverviewViewProps {
   onNavigateAddTrade: () => void;
   onNavigateTrades: () => void;
   onNavigatePipSurgeon?: () => void;
+  theme?: 'dark' | 'light';
   isPrivacyMode?: boolean;
   onTogglePrivacyMode?: () => void;
   initialTab?: 'overview' | 'screenshots';
@@ -88,111 +90,127 @@ interface OverviewViewProps {
     subLabel: string;
     onOpen: () => void;
   };
+  lastSavedTradeOutcome?: { type: 'win' | 'loss'; ts: number } | null;
 }
-
-interface CustomTooltipProps {
-  active?: boolean;
-  payload?: Array<{ value: number }>;
-  label?: string;
-  initialBalance: number;
-  isPrivacyMode?: boolean;
-}
-
-const CustomEquityTooltip: React.FC<CustomTooltipProps> = ({
-  active,
-  payload,
-  label,
-  initialBalance,
-  isPrivacyMode = false,
-}) => {
-  if (!active || !payload || !payload.length) return null;
-  const equity = Number(payload[0].value || 0);
-  const delta = equity - initialBalance;
-  const deltaPct = initialBalance > 0 ? (delta / initialBalance) * 100 : 0;
-
-  return (
-    <div className="glass-modal rounded-xl px-3.5 py-2.5 text-xs shadow-2xl min-w-[168px] border border-white/[0.1]">
-      <div className="text-[11px] text-[#94a3b8] font-mono tabular-nums mb-1">{label}</div>
-      <div className="text-sm font-bold font-mono tabular-nums text-white">
-        {isPrivacyMode
-          ? '$••••••'
-          : `$${equity.toLocaleString('en-US', {
-              minimumFractionDigits: 2,
-              maximumFractionDigits: 2,
-            })}`}
-      </div>
-      <div className="flex items-center gap-1.5 text-[11px] font-mono tabular-nums font-semibold mt-0.5">
-        <span className={delta >= 0 ? 'text-emerald-400' : 'text-red-400'}>
-          {isPrivacyMode
-            ? '$••••••'
-            : `${delta >= 0 ? '+' : '-'}$${Math.abs(delta).toLocaleString('en-US', {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2,
-              })}`}
-        </span>
-        <span className={delta >= 0 ? 'text-emerald-400' : 'text-red-400'}>
-          ({deltaPct >= 0 ? '+' : ''}
-          {deltaPct.toFixed(2)}%)
-        </span>
-      </div>
-    </div>
-  );
-};
-
-interface ActiveBlackDotProps {
-  cx?: number;
-  cy?: number;
-}
-
-const renderActiveBlackDot = (props: ActiveBlackDotProps) => {
-  if (typeof props.cx !== 'number' || typeof props.cy !== 'number') return null;
-  return (
-    <circle
-      cx={props.cx}
-      cy={props.cy}
-      r={4.5}
-      fill="#0a0a0c"
-      stroke="#ffffff"
-      strokeWidth={1.5}
-    />
-  );
-};
-
-const EQUITY_CHART_MARGIN = { top: 10, right: 12, left: -8, bottom: 0 };
-const AXIS_TICK_STYLE = { fill: '#94a3b8', fontSize: 11, fontFamily: 'JetBrains Mono' };
-const Y_AXIS_DOMAIN: ['auto', 'auto'] = ['auto', 'auto'];
-const TOOLTIP_CURSOR = { stroke: 'rgba(148, 163, 184, 0.35)', strokeWidth: 1, strokeDasharray: '4 4' };
-const formatYAxisTick = (v: number | string) => `$${Number(v).toLocaleString()}`;
-const formatMaskedYAxisTick = () => '$••••';
 
 const formatUsd2 = (v: number) =>
   v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+const formatSignedUsd2 = (v: number) =>
+  v < 0 ? `-$${formatUsd2(Math.abs(v))}` : `+$${formatUsd2(Math.abs(v))}`;
+
+/**
+ * Fritsch-Carlson monotone cubic spline SVG path generator.
+ * Produces a silky, overshoot-free curve matching Recharts' monotone interpolation.
+ */
+function buildMonotoneCubicPath(points: Array<{ x: number; y: number }>): string {
+  const n = points.length;
+  if (n === 0) return '';
+  if (n === 1) return `M ${points[0].x.toFixed(2)} ${points[0].y.toFixed(2)}`;
+  if (n === 2) {
+    return `M ${points[0].x.toFixed(2)} ${points[0].y.toFixed(2)} L ${points[1].x.toFixed(2)} ${points[1].y.toFixed(2)}`;
+  }
+
+  const dx: number[] = [];
+  const dy: number[] = [];
+  const slopes: number[] = [];
+
+  for (let i = 0; i < n - 1; i++) {
+    const deltaX = points[i + 1].x - points[i].x;
+    const deltaY = points[i + 1].y - points[i].y;
+    dx.push(deltaX);
+    dy.push(deltaY);
+    slopes.push(deltaX !== 0 ? deltaY / deltaX : 0);
+  }
+
+  const tangents: number[] = new Array(n).fill(0);
+  tangents[0] = slopes[0];
+  tangents[n - 1] = slopes[n - 2];
+
+  for (let i = 1; i < n - 1; i++) {
+    if (slopes[i - 1] * slopes[i] <= 0) {
+      tangents[i] = 0;
+    } else {
+      const w1 = dx[i - 1] + 2 * dx[i];
+      const w2 = 2 * dx[i - 1] + dx[i];
+      tangents[i] = (w1 + w2) / (w1 / slopes[i - 1] + w2 / slopes[i]);
+    }
+  }
+
+  // Clamp tangents to preserve strict monotonicity
+  for (let i = 0; i < n - 1; i++) {
+    if (Math.abs(slopes[i]) < 1e-6) {
+      tangents[i] = 0;
+      tangents[i + 1] = 0;
+    } else {
+      const a = tangents[i] / slopes[i];
+      const b = tangents[i + 1] / slopes[i];
+      const hypot = Math.hypot(a, b);
+      if (hypot > 3) {
+        const factor = 3 / hypot;
+        tangents[i] = factor * a * slopes[i];
+        tangents[i + 1] = factor * b * slopes[i];
+      }
+    }
+  }
+
+  let d = `M ${points[0].x.toFixed(2)} ${points[0].y.toFixed(2)}`;
+  for (let i = 0; i < n - 1; i++) {
+    const segDx = dx[i] / 3;
+    const cp1x = points[i].x + segDx;
+    const cp1y = points[i].y + tangents[i] * segDx;
+    const cp2x = points[i + 1].x - segDx;
+    const cp2y = points[i + 1].y - tangents[i + 1] * segDx;
+    d += ` C ${cp1x.toFixed(2)} ${cp1y.toFixed(2)}, ${cp2x.toFixed(2)} ${cp2y.toFixed(2)}, ${points[i + 1].x.toFixed(2)} ${points[i + 1].y.toFixed(2)}`;
+  }
+  return d;
+}
+
 interface OverviewEquityChartProps {
-  chartKey: string;
+  accountId: string;
+  timeframe: '1W' | '1M' | '3M' | '6M' | 'ALL';
   equityPoints: Array<{ date: string; equity: number }>;
   initialBalance: number;
   currentBalance: number;
+  theme?: 'dark' | 'light';
   isPrivacyMode?: boolean;
 }
 
 const OverviewEquityChart = React.memo<OverviewEquityChartProps>(
   ({
-    chartKey,
+    accountId,
+    timeframe,
     equityPoints,
     initialBalance,
     currentBalance,
+    theme,
     isPrivacyMode = false,
   }) => {
-    const tooltipContent = useMemo(
-      () => (
-        <CustomEquityTooltip
-          initialBalance={initialBalance}
-          isPrivacyMode={isPrivacyMode}
-        />
-      ),
-      [initialBalance, isPrivacyMode]
+    const plotContainerRef = useRef<HTMLDivElement | null>(null);
+    const [plotSize, setPlotSize] = useState<{ width: number; height: number }>({
+      width: 640,
+      height: 220,
+    });
+    const [activeIndex, setActiveIndex] = useState<number | null>(null);
+    const [detectedTheme, setDetectedTheme] = useState<'dark' | 'light'>(() =>
+      theme ?? detectDocumentThemeMode()
     );
+
+    useEffect(() => {
+      if (theme) {
+        setDetectedTheme(theme);
+        return;
+      }
+      if (typeof document === 'undefined') return;
+      const sync = () => setDetectedTheme(detectDocumentThemeMode());
+      sync();
+      const observer = new MutationObserver(sync);
+      observer.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['class', 'data-theme', 'data-theme-mode'],
+      });
+      return () => observer.disconnect();
+    }, [theme]);
 
     const safePoints = useMemo(() => {
       const startBal = Number.isFinite(initialBalance) ? Number(initialBalance.toFixed(2)) : 0;
@@ -233,30 +251,178 @@ const OverviewEquityChart = React.memo<OverviewEquityChartProps>(
       return safePoints.every((p) => Math.abs(p.equity) < 0.005);
     }, [currentBalance, safePoints]);
 
-    const lastIndex = safePoints.length - 1;
+    // Track exact plot container dimensions for razor-sharp, non-distorted SVG coordinates
+    useEffect(() => {
+      if (isZeroBalance) return;
+      const el = plotContainerRef.current;
+      if (!el) return;
 
-    const renderEndpointDot = useCallback(
-      (dotProps: { cx?: number; cy?: number; index?: number }) => {
-        const { cx, cy, index } = dotProps;
-        if (typeof cx !== 'number' || typeof cy !== 'number') return null;
-        if (index !== 0 && index !== lastIndex) return null;
-        return (
-          <circle
-            key={`pv-eq-dot-${index}`}
-            cx={cx}
-            cy={cy}
-            r={index === 0 ? 3 : 3.5}
-            fill="#0a0a0c"
-            stroke="none"
-          />
-        );
+      const updateSize = () => {
+        const rect = el.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          setPlotSize((prev) =>
+            Math.abs(prev.width - rect.width) < 1 && Math.abs(prev.height - rect.height) < 1
+              ? prev
+              : { width: Math.round(rect.width), height: Math.round(rect.height) }
+          );
+        }
+      };
+
+      updateSize();
+      if (typeof ResizeObserver === 'undefined') return;
+      const ro = new ResizeObserver(updateSize);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }, [isZeroBalance]);
+
+    // Reset active crosshair when account or timeframe switches
+    useEffect(() => {
+      setActiveIndex(null);
+    }, [accountId, timeframe]);
+
+    const dataSignature = useMemo(() => {
+      const sum = safePoints.reduce((acc, p) => acc + p.equity, 0);
+      return `${safePoints.length}:${safePoints[0]?.equity ?? 0}:${safePoints[safePoints.length - 1]?.equity ?? 0}:${sum.toFixed(2)}`;
+    }, [safePoints]);
+
+    const animKey = `${accountId}-${timeframe}-${dataSignature}`;
+
+    const chartGeometry = useMemo(() => {
+      const width = Math.max(220, plotSize.width);
+      const height = Math.max(160, plotSize.height);
+      const isCompact = width < 440;
+      const padLeft = isCompact ? 50 : 62;
+      const padRight = 14;
+      const padTop = 18;
+      const padBottom = 26;
+
+      const plotWidth = Math.max(40, width - padLeft - padRight);
+      const plotHeight = Math.max(40, height - padTop - padBottom);
+
+      const values = safePoints.map((p) => p.equity);
+      const rawMin = Math.min(...values);
+      const rawMax = Math.max(...values);
+      const rawSpan = rawMax - rawMin;
+
+      // Add subtle vertical headroom so flat or tight curves sit comfortably centered
+      const paddingVal = rawSpan > 0.01 ? rawSpan * 0.14 : Math.max(Math.abs(rawMax) * 0.05, 50);
+      const minVal = rawMin - paddingVal;
+      const maxVal = rawMax + paddingVal;
+      const span = Math.max(0.01, maxVal - minVal);
+
+      const coords = safePoints.map((pt, idx) => {
+        const ratioX = safePoints.length > 1 ? idx / (safePoints.length - 1) : 0.5;
+        const ratioY = (pt.equity - minVal) / span;
+        return {
+          ...pt,
+          x: padLeft + ratioX * plotWidth,
+          y: padTop + (1 - ratioY) * plotHeight,
+        };
+      });
+
+      const yTicks = [0, 0.5, 1].map((t) => {
+        const val = maxVal - t * span;
+        return {
+          val,
+          y: padTop + t * plotHeight,
+        };
+      });
+
+      const xTickIndices =
+        coords.length <= 2
+          ? coords.map((_, i) => i)
+          : [0, Math.floor((coords.length - 1) / 2), coords.length - 1];
+
+      const linePath = buildMonotoneCubicPath(coords);
+      const baselineY = padTop + plotHeight;
+      const areaPath =
+        coords.length >= 2
+          ? `${linePath} L ${coords[coords.length - 1].x.toFixed(2)} ${baselineY.toFixed(2)} L ${coords[0].x.toFixed(2)} ${baselineY.toFixed(2)} Z`
+          : '';
+
+      return {
+        width,
+        height,
+        padLeft,
+        padRight,
+        padTop,
+        padBottom,
+        plotWidth,
+        plotHeight,
+        coords,
+        yTicks,
+        xTickIndices,
+        linePath,
+        areaPath,
+      };
+    }, [plotSize, safePoints]);
+
+    const updatePointerIndex = useCallback(
+      (clientX: number) => {
+        const el = plotContainerRef.current;
+        if (!el || chartGeometry.coords.length === 0) return;
+        const rect = el.getBoundingClientRect();
+        const relX = clientX - rect.left;
+
+        let nearestIdx = 0;
+        let nearestDist = Infinity;
+        for (let i = 0; i < chartGeometry.coords.length; i++) {
+          const dist = Math.abs(chartGeometry.coords[i].x - relX);
+          if (dist < nearestDist) {
+            nearestDist = dist;
+            nearestIdx = i;
+          }
+        }
+        setActiveIndex((prev) => (prev === nearestIdx ? prev : nearestIdx));
       },
-      [lastIndex]
+      [chartGeometry.coords]
     );
+
+    const handlePointerDown = useCallback(
+      (e: React.PointerEvent<HTMLDivElement>) => {
+        if (e.pointerType === 'touch') {
+          try {
+            e.currentTarget.setPointerCapture(e.pointerId);
+          } catch {
+            // Ignore capture errors
+          }
+        }
+        updatePointerIndex(e.clientX);
+      },
+      [updatePointerIndex]
+    );
+
+    const handlePointerMove = useCallback(
+      (e: React.PointerEvent<HTMLDivElement>) => {
+        if (e.pointerType === 'touch' && activeIndex === null) return;
+        updatePointerIndex(e.clientX);
+      },
+      [activeIndex, updatePointerIndex]
+    );
+
+    const handlePointerEnd = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+      if (e.pointerType === 'touch') {
+        try {
+          if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+            e.currentTarget.releasePointerCapture(e.pointerId);
+          }
+        } catch {
+          // Ignore release errors
+        }
+      }
+      setActiveIndex(null);
+    }, []);
 
     if (isZeroBalance) {
       return null;
     }
+
+    const isDark = detectedTheme === 'dark';
+    const lineColor = isDark ? '#f8fafc' : '#0a0a0c';
+    const crosshairColor = isDark ? 'rgba(248, 250, 252, 0.36)' : 'rgba(15, 23, 42, 0.30)';
+    const gridStroke = isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(15, 23, 42, 0.08)';
+    const axisLabelColor = isDark ? '#94a3b8' : '#64748b';
+    const crosshairGradId = `pv-xhair-${accountId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
 
     const safeStartBal = Number.isFinite(initialBalance) ? initialBalance : 0;
     const safeCurrentBal = Number.isFinite(currentBalance) ? currentBalance : 0;
@@ -275,6 +441,14 @@ const OverviewEquityChart = React.memo<OverviewEquityChartProps>(
       })}`;
     };
 
+    const formatYAxisLabel = (val: number) => {
+      if (isPrivacyMode) return '$••••';
+      const absVal = Math.abs(val);
+      if (absVal >= 1000000) return `${val < 0 ? '-' : ''}$${(absVal / 1000000).toFixed(1)}M`;
+      if (absVal >= 10000) return `${val < 0 ? '-' : ''}$${(absVal / 1000).toFixed(1)}k`;
+      return `${val < 0 ? '-' : ''}$${Math.round(absVal).toLocaleString('en-US')}`;
+    };
+
     const startLabelValue = isPrivacyMode ? '•••••' : formatCompactUsd(safeStartBal);
     const nowLabelValue = hasNonZeroStart
       ? `${pctDelta >= 0 ? '+' : ''}${pctDelta.toFixed(1)}%`
@@ -282,49 +456,218 @@ const OverviewEquityChart = React.memo<OverviewEquityChartProps>(
         ? '•••••'
         : formatCompactUsd(safeCurrentBal);
 
+    const firstCoord = chartGeometry.coords[0];
+    const lastCoord = chartGeometry.coords[chartGeometry.coords.length - 1];
+    const activePoint =
+      activeIndex !== null && chartGeometry.coords[activeIndex]
+        ? chartGeometry.coords[activeIndex]
+        : null;
+
+    const activeDelta = activePoint ? activePoint.equity - safeStartBal : 0;
+    const activeDeltaPct =
+      activePoint && hasNonZeroStart
+        ? (activeDelta / Math.abs(safeStartBal)) * 100
+        : 0;
+
+    const tooltipWidth = 166;
+    const clampedTooltipLeft = activePoint
+      ? Math.max(8, Math.min(chartGeometry.width - tooltipWidth - 8, activePoint.x - tooltipWidth / 2))
+      : 8;
+    const placeTooltipBelow = activePoint ? activePoint.y < 86 : false;
+    const tooltipTop = activePoint
+      ? placeTooltipBelow
+        ? Math.min(chartGeometry.height - 68, activePoint.y + 14)
+        : Math.max(4, activePoint.y - 68)
+      : 8;
+
     return (
       <div className="relative z-10 w-full min-w-0 mt-5 sm:mt-6 pt-4 border-t border-[rgba(255,255,255,0.06)]">
-        <div className="h-[205px] min-h-[205px] sm:h-[260px] sm:min-h-[260px] lg:h-[300px] lg:min-h-[300px] w-full min-w-0">
-          <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={190}>
-            <LineChart key={chartKey} data={safePoints} margin={EQUITY_CHART_MARGIN}>
-              <CartesianGrid
-                strokeDasharray="3 3"
-                stroke="rgba(255,255,255,0.05)"
-                vertical={false}
-              />
-              <XAxis
-                dataKey="date"
-                stroke="#64748b"
-                tick={AXIS_TICK_STYLE}
-                tickLine={false}
-                axisLine={false}
-              />
-              <YAxis
-                stroke="#64748b"
-                tick={AXIS_TICK_STYLE}
-                tickLine={false}
-                axisLine={false}
-                domain={Y_AXIS_DOMAIN}
-                tickFormatter={isPrivacyMode ? formatMaskedYAxisTick : formatYAxisTick}
-              />
-              <Tooltip content={tooltipContent} cursor={TOOLTIP_CURSOR} />
-              <Line
-                type="monotone"
-                dataKey="equity"
+        <div
+          ref={plotContainerRef}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerEnd}
+          onPointerLeave={handlePointerEnd}
+          onPointerCancel={handlePointerEnd}
+          style={{ touchAction: 'pan-y' }}
+          className="relative h-[205px] min-h-[205px] sm:h-[260px] sm:min-h-[260px] lg:h-[300px] lg:min-h-[300px] w-full min-w-0 select-none cursor-crosshair"
+        >
+          <svg
+            width={chartGeometry.width}
+            height={chartGeometry.height}
+            viewBox={`0 0 ${chartGeometry.width} ${chartGeometry.height}`}
+            className="block w-full h-full overflow-visible"
+            role="img"
+            aria-label="Account equity curve from Start Balance to Current Balance"
+          >
+            <defs>
+              <linearGradient id="pv-eq-fill-dark" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#ffffff" stopOpacity="0.22" />
+                <stop offset="48%" stopColor="#ffffff" stopOpacity="0.08" />
+                <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+              </linearGradient>
+              <linearGradient id="pv-eq-fill-light" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#0a0a0c" stopOpacity="0.20" />
+                <stop offset="50%" stopColor="#0a0a0c" stopOpacity="0.06" />
+                <stop offset="100%" stopColor="#0a0a0c" stopOpacity="0" />
+              </linearGradient>
+              <linearGradient id={crosshairGradId} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={crosshairColor} stopOpacity="0.1" />
+                <stop offset="22%" stopColor={crosshairColor} stopOpacity="1" />
+                <stop offset="78%" stopColor={crosshairColor} stopOpacity="1" />
+                <stop offset="100%" stopColor={crosshairColor} stopOpacity="0.1" />
+              </linearGradient>
+            </defs>
+
+            {/* Subtle Horizontal Gridlines + Y-Axis Labels */}
+            {chartGeometry.yTicks.map((tick, idx) => (
+              <g key={`y-tick-${idx}`}>
+                <line
+                  x1={chartGeometry.padLeft}
+                  x2={chartGeometry.width - chartGeometry.padRight}
+                  y1={tick.y}
+                  y2={tick.y}
+                  stroke={gridStroke}
+                  strokeDasharray="3 3"
+                  strokeWidth={1}
+                />
+                <text
+                  x={chartGeometry.padLeft - 8}
+                  y={tick.y + 3.5}
+                  textAnchor="end"
+                  fill={axisLabelColor}
+                  fontSize="10.5"
+                  fontFamily="JetBrains Mono, ui-monospace, monospace"
+                >
+                  {formatYAxisLabel(tick.val)}
+                </text>
+              </g>
+            ))}
+
+            {/* Clean X-Axis Date Labels */}
+            {chartGeometry.xTickIndices.map((ptIdx, idx) => {
+              const pt = chartGeometry.coords[ptIdx];
+              if (!pt) return null;
+              const anchor =
+                idx === 0
+                  ? 'start'
+                  : idx === chartGeometry.xTickIndices.length - 1
+                    ? 'end'
+                    : 'middle';
+              return (
+                <text
+                  key={`x-tick-${ptIdx}-${idx}`}
+                  x={pt.x}
+                  y={chartGeometry.height - 6}
+                  textAnchor={anchor}
+                  fill={axisLabelColor}
+                  fontSize="10.5"
+                  fontFamily="JetBrains Mono, ui-monospace, monospace"
+                >
+                  {pt.date}
+                </text>
+              );
+            })}
+
+            {/* Adaptive Self-Drawing Equity Curve + Soft Monochrome Vertical Gradient Area Fill */}
+            <g key={animKey}>
+              {chartGeometry.areaPath && (
+                <path
+                  d={chartGeometry.areaPath}
+                  fill={isDark ? 'url(#pv-eq-fill-dark)' : 'url(#pv-eq-fill-light)'}
+                  stroke="none"
+                  className="pv-area-fade"
+                />
+              )}
+              <path
+                d={chartGeometry.linePath}
+                pathLength={1}
+                strokeDasharray="1"
                 fill="none"
-                stroke="#0a0a0c"
+                stroke={lineColor}
                 strokeWidth={2.25}
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                dot={renderEndpointDot}
-                activeDot={renderActiveBlackDot}
-                isAnimationActive={true}
-                animationBegin={20}
-                animationDuration={420}
-                animationEasing="ease-out"
+                className="pv-equity-draw"
               />
-            </LineChart>
-          </ResponsiveContainer>
+              {firstCoord && (
+                <circle
+                  cx={firstCoord.x}
+                  cy={firstCoord.y}
+                  r={3}
+                  fill={lineColor}
+                  stroke="none"
+                  className="pv-dot-start"
+                />
+              )}
+              {lastCoord && (
+                <circle
+                  cx={lastCoord.x}
+                  cy={lastCoord.y}
+                  r={4}
+                  fill={lineColor}
+                  stroke="none"
+                  className="pv-dot-pop"
+                />
+              )}
+            </g>
+
+            {/* Live Glide Crosshair Hairline & Tracking Circle */}
+            {activePoint && (
+              <g className="pointer-events-none">
+                <line
+                  x1={activePoint.x}
+                  x2={activePoint.x}
+                  y1={chartGeometry.padTop - 4}
+                  y2={chartGeometry.height - chartGeometry.padBottom + 2}
+                  stroke={`url(#${crosshairGradId})`}
+                  strokeWidth={1}
+                  strokeDasharray="3 3"
+                />
+                <circle
+                  cx={activePoint.x}
+                  cy={activePoint.y}
+                  r={4.5}
+                  fill={lineColor}
+                  stroke={isDark ? '#09100d' : '#ffffff'}
+                  strokeWidth={2}
+                />
+              </g>
+            )}
+          </svg>
+
+          {/* Compact Floating Glass Crosshair Tooltip */}
+          {activePoint && (
+            <div
+              className="pointer-events-none absolute z-20 pv-locked-frost rounded-xl px-3 py-2 text-xs shadow-xl"
+              style={{
+                width: `${tooltipWidth}px`,
+                transform: `translate3d(${clampedTooltipLeft}px, ${tooltipTop}px, 0)`,
+                top: 0,
+                left: 0,
+                transition: 'transform 75ms ease-out',
+                willChange: 'transform',
+              }}
+            >
+              <div className="text-[10.5px] text-slate-500 dark:text-[#94a3b8] font-mono tabular-nums truncate">
+                {activePoint.date}
+              </div>
+              <div className="text-[13px] font-bold font-mono tabular-nums text-slate-900 dark:text-white mt-0.5">
+                {isPrivacyMode ? '$••••••' : `$${formatUsd2(activePoint.equity)}`}
+              </div>
+              <div className="flex items-center gap-1.5 text-[10.5px] font-mono tabular-nums font-semibold mt-0.5">
+                <span className={activeDelta >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}>
+                  {isPrivacyMode ? '$••••' : formatSignedUsd2(activeDelta)}
+                </span>
+                {hasNonZeroStart && (
+                  <span className={activeDelta >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}>
+                    ({activeDeltaPct >= 0 ? '+' : ''}
+                    {activeDeltaPct.toFixed(1)}%)
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Subtle Start -> Current Micro-Footer */}
@@ -603,15 +946,33 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
   onNavigateAddTrade,
   onNavigateTrades,
   onNavigatePipSurgeon,
+  theme,
   isPrivacyMode = false,
   onTogglePrivacyMode,
   initialTab = 'overview',
   resetTabSignal = 0,
   onOverviewRoboContextChange,
   wrappedTrigger,
+  lastSavedTradeOutcome = null,
 }) => {
   const [activeTab, setActiveTab] = useState<'overview' | 'screenshots'>(initialTab);
   const [timeframe, setTimeframe] = useState<'1W' | '1M' | '3M' | '6M' | 'ALL'>('ALL');
+
+  // Shared GPU sliding pills for Overview/Screenshots & Timeframe selectors
+  const tabPill = useSlidingPill<'overview' | 'screenshots'>(activeTab);
+  const tfPill = useSlidingPill<'1W' | '1M' | '3M' | '6M' | 'ALL'>(
+    activeTab === 'overview' ? timeframe : null
+  );
+
+  // Track Privacy Mode toggle ONLY (never fires on account switch or trade add)
+  const prevPrivacyModeRef = useRef<boolean>(isPrivacyMode);
+  const [privacyMorphTick, setPrivacyMorphTick] = useState<number>(0);
+  useEffect(() => {
+    if (prevPrivacyModeRef.current !== isPrivacyMode) {
+      prevPrivacyModeRef.current = isPrivacyMode;
+      setPrivacyMorphTick((t) => t + 1);
+    }
+  }, [isPrivacyMode]);
 
   const [screenshotFilter, setScreenshotFilter] = useState<'ALL' | 'WIN' | 'LOSS'>('ALL');
   const [selectedImageModal, setSelectedImageModal] = useState<{
@@ -799,6 +1160,36 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
 
   const isAmbientNegative = todayPnL < 0;
 
+  // Smooth GPU scaleX fill for Daily Loss Guardrail bar on mount, account switch, or today's P&L update
+  const guardrailTargetScale = Math.max(0.03, dailyDrawdownUsageRatio);
+  const [guardrailScale, setGuardrailScale] = useState<number>(0);
+  const prevGuardrailAccountRef = useRef<string>(account.id);
+
+  useEffect(() => {
+    let raf1 = 0;
+    let raf2 = 0;
+    const isAccountSwitch = prevGuardrailAccountRef.current !== account.id;
+    prevGuardrailAccountRef.current = account.id;
+
+    if (isAccountSwitch) {
+      setGuardrailScale(0);
+      raf1 = requestAnimationFrame(() => {
+        raf2 = requestAnimationFrame(() => {
+          setGuardrailScale(guardrailTargetScale);
+        });
+      });
+    } else {
+      raf1 = requestAnimationFrame(() => {
+        setGuardrailScale(guardrailTargetScale);
+      });
+    }
+
+    return () => {
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
+    };
+  }, [account.id, guardrailTargetScale]);
+
   const recentDisplayTrades = accountTrades.slice(0, 5);
   const timeframeLabel = timeframe === 'ALL' ? 'All-Time Growth' : `${timeframe} Period Growth`;
 
@@ -814,40 +1205,36 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
         variants={itemVariants}
         className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3"
       >
-        {/* View Switcher */}
-        <div className="pv-glass-subtile inline-flex items-center gap-1 bg-white/[0.03] p-1 rounded-xl border border-white/[0.05] w-full sm:w-auto relative">
+        {/* View Switcher (Shared GPU Sliding Highlight Pill) */}
+        <div
+          ref={tabPill.containerRef}
+          className="pv-glass-subtile inline-flex items-center gap-1 bg-white/[0.03] p-1 rounded-xl border border-white/[0.05] w-full sm:w-auto relative"
+        >
+          <span
+            aria-hidden="true"
+            className={`${tabPill.pillClassName} bg-[var(--acc)] rounded-lg shadow-[0_4px_14px_-4px_var(--acc-glow)] z-0`}
+            style={tabPill.pillStyle}
+          />
           <button
+            ref={tabPill.registerItem('overview')}
             type="button"
             onClick={() => handleSwitchTab('overview')}
-            className={`relative flex-1 sm:flex-none flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer z-10 ${
+            className={`relative flex-1 sm:flex-none flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors transition-transform duration-150 active:scale-[0.96] whitespace-nowrap cursor-pointer z-10 ${
               activeTab === 'overview' ? 'text-[var(--acc-fg)]' : 'text-[#8B989E] hover:text-[#F8FAFC]'
             }`}
           >
-            {activeTab === 'overview' && (
-              <motion.div
-                layoutId="overviewTabBg"
-                className="absolute inset-0 bg-[var(--acc)] rounded-lg shadow-[0_4px_14px_-4px_var(--acc-glow)] -z-10"
-                transition={SPRING_SNAPPY}
-              />
-            )}
             <LayoutDashboard className="w-3.5 h-3.5" />
             <span>Overview</span>
           </button>
 
           <button
+            ref={tabPill.registerItem('screenshots')}
             type="button"
             onClick={() => handleSwitchTab('screenshots')}
-            className={`relative flex-1 sm:flex-none flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer z-10 ${
+            className={`relative flex-1 sm:flex-none flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors transition-transform duration-150 active:scale-[0.96] whitespace-nowrap cursor-pointer z-10 ${
               activeTab === 'screenshots' ? 'text-[var(--acc-fg)]' : 'text-[#8B989E] hover:text-[#F8FAFC]'
             }`}
           >
-            {activeTab === 'screenshots' && (
-              <motion.div
-                layoutId="overviewTabBg"
-                className="absolute inset-0 bg-[var(--acc)] rounded-lg shadow-[0_4px_14px_-4px_var(--acc-glow)] -z-10"
-                transition={SPRING_SNAPPY}
-              />
-            )}
             <ImageIcon className="w-3.5 h-3.5" />
             <span>Screenshots · {allScreenshots.length}</span>
           </button>
@@ -873,23 +1260,25 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
               </motion.button>
             )}
 
-            <div className="pv-glass-subtile inline-flex items-center gap-1 bg-white/[0.03] p-1 rounded-xl border border-white/[0.05] w-full sm:w-auto justify-center relative">
+            <div
+              ref={tfPill.containerRef}
+              className="pv-glass-subtile inline-flex items-center gap-1 bg-white/[0.03] p-1 rounded-xl border border-white/[0.05] w-full sm:w-auto justify-center relative"
+            >
+              <span
+                aria-hidden="true"
+                className={`${tfPill.pillClassName} bg-[var(--acc)] shadow-[0_2px_10px_-2px_var(--acc-glow)] rounded-lg z-0`}
+                style={tfPill.pillStyle}
+              />
               {(['1W', '1M', '3M', '6M', 'ALL'] as const).map((tf) => (
                 <button
                   key={tf}
+                  ref={tfPill.registerItem(tf)}
                   type="button"
                   onClick={() => setTimeframe(tf)}
-                  className={`relative flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-xs font-mono font-semibold whitespace-nowrap transition-colors cursor-pointer z-10 ${
+                  className={`relative flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-xs font-mono font-semibold whitespace-nowrap transition-colors transition-transform duration-150 active:scale-[0.96] cursor-pointer z-10 ${
                     timeframe === tf ? 'text-[var(--acc-fg)]' : 'text-[#8B989E] hover:text-[#F8FAFC]'
                   }`}
                 >
-                  {timeframe === tf && (
-                    <motion.div
-                      layoutId="overviewTfBg"
-                      className="absolute inset-0 bg-[var(--acc)] shadow-[0_2px_10px_-2px_var(--acc-glow)] rounded-lg -z-10"
-                      transition={SPRING_SNAPPY}
-                    />
-                  )}
                   {tf}
                 </button>
               ))}
@@ -963,7 +1352,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
               />
 
               <SpotlightCard variants={itemVariants} className="pv-overview-hero relative z-10 rounded-2xl p-5 sm:p-6">
-                <div className="relative z-10 flex flex-col items-center text-center">
+                <div className="relative z-10 flex flex-col items-center text-center overflow-visible">
                   {/* Centered Account & Balance Hero Block */}
                   <div className="text-xs font-medium text-[#94a3b8] flex flex-wrap items-center justify-center gap-2">
                     <span className="truncate max-w-[260px] sm:max-w-none text-[#f8fafc] font-semibold">
@@ -982,24 +1371,15 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                     </span>
                   </div>
 
-                  {/* Centered Large Balance + Privacy Eye Toggle */}
-                  <div className="mt-2 flex items-center justify-center gap-2.5 sm:gap-3 max-w-full min-w-0">
-                    <div className="text-[27px] sm:text-[39px] lg:text-[45px] leading-tight font-bold font-mono tabular-nums text-white tracking-[-0.025em] pv-balance-glow truncate">
-                      {isPrivacyMode ? (
-                        '$••••••'
-                      ) : (
-                        <>
-                          $
-                          <CountUpText
-                            value={account.currentBalance}
-                            tier="hero"
-                            decimals={2}
-                            replayKey={countReplayKey}
-                            delay={0}
-                            format={formatUsd2}
-                          />
-                        </>
-                      )}
+                  {/* Centered Large Balance + Privacy Eye Toggle (Static Instant Value + Privacy Cross-Dissolve) */}
+                  <div className="mt-2 flex items-center justify-center gap-2.5 sm:gap-3 max-w-full min-w-0 overflow-visible">
+                    <div className="text-[27px] sm:text-[39px] lg:text-[45px] leading-tight font-bold font-mono tabular-nums text-white tracking-[-0.025em] pv-balance-glow whitespace-nowrap overflow-visible">
+                      <span
+                        key={privacyMorphTick}
+                        className={privacyMorphTick > 0 ? 'pv-privacy-morph' : undefined}
+                      >
+                        {isPrivacyMode ? '$••••••' : `$${formatUsd2(account.currentBalance)}`}
+                      </span>
                     </div>
 
                     {onTogglePrivacyMode && (
@@ -1073,8 +1453,19 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                   {/* Centered Symmetrical Today's P&L & Daily Loss Guardrail Strip */}
                   <div
                     id="overview-today-pnl-widget"
-                    className="mt-4 inline-flex flex-col md:flex-row items-center justify-center gap-3 md:gap-5 px-4 sm:px-5 py-2.5 rounded-2xl frosted-pill pv-glass-subtile max-w-full"
+                    className="relative overflow-hidden mt-4 inline-flex flex-col md:flex-row items-center justify-center gap-3 md:gap-5 px-4 sm:px-5 py-2.5 rounded-2xl frosted-pill pv-glass-subtile max-w-full"
                   >
+                    {lastSavedTradeOutcome && (
+                      <span
+                        key={`today-pnl-strip-shine-${lastSavedTradeOutcome.ts}`}
+                        aria-hidden="true"
+                        className={
+                          lastSavedTradeOutcome.type === 'win'
+                            ? 'pv-pnl-shine-win'
+                            : 'pv-pnl-shine-loss'
+                        }
+                      />
+                    )}
                     {/* Today's P&L Segment */}
                     <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs">
                       <span className="text-[#94a3b8] font-medium inline-flex items-center gap-1.5">
@@ -1090,19 +1481,16 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                             : 'text-[#f8fafc]'
                         }`}
                       >
-                        {isPrivacyMode ? (
-                          '$••••••'
-                        ) : todayPnL !== 0 ? (
-                          <AnimatedCounter
-                            value={todayPnL}
-                            type="currency"
-                            decimals={2}
-                            showSign
-                            replayKey={countReplayKey}
-                          />
-                        ) : (
-                          '$0.00'
-                        )}
+                        <span
+                          key={privacyMorphTick}
+                          className={privacyMorphTick > 0 ? 'pv-privacy-morph' : undefined}
+                        >
+                          {isPrivacyMode
+                            ? '$••••••'
+                            : todayPnL !== 0
+                              ? formatSignedUsd2(todayPnL)
+                              : '$0.00'}
+                        </span>
                       </span>
                       <span className="text-[#64748b]" aria-hidden="true">·</span>
                       <span
@@ -1114,13 +1502,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                             : 'text-[#94a3b8]'
                         }`}
                       >
-                        <AnimatedCounter
-                          value={todayPercent}
-                          type="percentage"
-                          decimals={2}
-                          showSign
-                          replayKey={countReplayKey}
-                        />
+                        {`${todayPercent >= 0 ? '+' : ''}${todayPercent.toFixed(2)}%`}
                       </span>
                       <span className="text-[#64748b]" aria-hidden="true">·</span>
                       <span className="text-[11px] font-mono tabular-nums text-[#94a3b8]">
@@ -1134,17 +1516,9 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                           todayTotalR >= 0 ? 'text-emerald-400' : 'text-red-400'
                         }`}
                       >
-                        <CountUpText
-                          value={todayTotalR}
-                          decimals={2}
-                          replayKey={countReplayKey}
-                          delay={0}
-                          format={(v) =>
-                            v < 0
-                              ? `-${Math.abs(v).toFixed(2)}R`
-                              : `+${Math.abs(v).toFixed(2)}R`
-                          }
-                        />
+                        {todayTotalR < 0
+                          ? `-${Math.abs(todayTotalR).toFixed(2)}R`
+                          : `+${Math.abs(todayTotalR).toFixed(2)}R`}
                       </span>
                     </div>
 
@@ -1158,7 +1532,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                       aria-hidden="true"
                     />
 
-                    {/* Daily Loss Guardrail Segment */}
+                    {/* Daily Loss Guardrail Segment (Smooth GPU scaleX Fill) */}
                     <div className="flex flex-col justify-center gap-1.5 min-w-[210px]">
                       <div className="flex items-center justify-center md:justify-between gap-2 text-[11px] font-mono tabular-nums">
                         <span className="text-[#94a3b8] font-sans font-medium whitespace-nowrap">
@@ -1170,23 +1544,23 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                         </span>
                       </div>
                       <div className="h-1.5 w-full rounded-full bg-white/[0.04] border border-white/[0.05] overflow-hidden">
-                        <motion.div
-                          initial={{ scaleX: 0 }}
-                          animate={{ scaleX: Math.max(0.03, dailyDrawdownUsageRatio) }}
-                          transition={{ duration: 0.45, ease: EASE_OBSIDIAN }}
-                          className={`h-full w-full origin-left rounded-full bg-gradient-to-r ${dailyGuardrailBarColor}`}
+                        <div
+                          style={{ transform: `scaleX(${guardrailScale})` }}
+                          className={`pv-guardrail-fill h-full w-full origin-left rounded-full bg-gradient-to-r ${dailyGuardrailBarColor}`}
                         />
                       </div>
                     </div>
                   </div>
                 </div>
 
-                {/* Equity Curve Chart (Memoized to prevent Recharts v3 update-depth issues) */}
+                {/* Adaptive Self-Drawing SVG Equity Line + Live Glide Crosshair */}
                 <OverviewEquityChart
-                  chartKey={`${account.id}-${timeframe}-${activeTab}`}
+                  accountId={account.id}
+                  timeframe={timeframe}
                   equityPoints={equityPoints}
                   initialBalance={account.initialBalance}
                   currentBalance={account.currentBalance}
+                  theme={theme}
                   isPrivacyMode={isPrivacyMode}
                 />
               </SpotlightCard>
@@ -1217,8 +1591,19 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
               <SpotlightCard
                 id="overview-today-performance-card"
                 variants={itemVariants}
-                className="pv-overview-hero rounded-2xl p-4 sm:p-5 flex flex-col justify-between min-w-0"
+                className="relative overflow-hidden pv-overview-hero rounded-2xl p-4 sm:p-5 flex flex-col justify-between min-w-0"
               >
+                {lastSavedTradeOutcome && (
+                  <span
+                    key={`today-session-card-shine-${lastSavedTradeOutcome.ts}`}
+                    aria-hidden="true"
+                    className={
+                      lastSavedTradeOutcome.type === 'win'
+                        ? 'pv-pnl-shine-win'
+                        : 'pv-pnl-shine-loss'
+                    }
+                  />
+                )}
                 <div className="relative z-10 min-w-0">
                   <div className="flex items-center justify-between text-xs gap-2">
                     <span className="font-semibold text-[#f8fafc] flex items-center gap-2 truncate">
@@ -1234,22 +1619,16 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                         todayPnL >= 0 ? 'text-emerald-400' : 'text-red-400'
                       }`}
                     >
-                      {isPrivacyMode ? (
-                        '$••••••'
-                      ) : (
-                        <CountUpText
-                          value={todayPnL}
-                          tier="hero"
-                          decimals={2}
-                          replayKey={countReplayKey}
-                          delay={0}
-                          format={(v) =>
-                            v < 0
-                              ? `-$${formatUsd2(Math.abs(v))}`
-                              : `+$${formatUsd2(Math.abs(v))}`
-                          }
-                        />
-                      )}
+                      <span
+                        key={privacyMorphTick}
+                        className={privacyMorphTick > 0 ? 'pv-privacy-morph' : undefined}
+                      >
+                        {isPrivacyMode
+                          ? '$••••••'
+                          : todayPnL !== 0
+                            ? formatSignedUsd2(todayPnL)
+                            : '$0.00'}
+                      </span>
                     </span>
                     <span
                       className={`text-xs font-mono tabular-nums font-semibold ${
@@ -1606,7 +1985,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                   exit={{ scale: 0.96, opacity: 0, y: 8 }}
                   transition={{ duration: 0.2, ease: EASE_OBSIDIAN }}
                   onClick={(e) => e.stopPropagation()}
-                  className="w-[calc(100vw-24px)] max-w-4xl glass-modal rounded-2xl overflow-hidden flex flex-col max-h-[88dvh]"
+                  className="w-[calc(100vw-24px)] max-w-4xl pv-locked-frost rounded-2xl overflow-hidden flex flex-col max-h-[88dvh]"
                 >
                   <div className="p-4 border-b border-[rgba(255,255,255,0.08)] flex items-center justify-between gap-4 shrink-0">
                     <div className="min-w-0">

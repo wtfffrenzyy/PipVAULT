@@ -260,7 +260,7 @@ export const SetupsView: React.FC<SetupsViewProps> = ({
               exit={{ opacity: 0, scale: 0.97, y: 6 }}
               transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
               style={{ willChange: 'transform, opacity' }}
-              className="pv-glass-card glass-modal rounded-2xl p-6 w-full max-w-lg space-y-4 text-[#F8FAFC]"
+              className="pv-locked-frost rounded-2xl p-6 w-full max-w-lg space-y-4 text-[#F8FAFC]"
             >
               <div className="flex items-center justify-between border-b border-[rgba(255,255,255,0.08)] pb-4">
                 <h3 className="text-lg font-bold text-white flex items-center gap-2">

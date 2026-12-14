@@ -7,6 +7,13 @@ import {
   getCertificateReturnInfo,
   getCertificateDisplayName,
 } from './tradeCertificateCanvas';
+import {
+  CertificateOrientation,
+  PORTRAIT_CERT_WIDTH,
+  PORTRAIT_CERT_HEIGHT,
+  buildPortraitCertificateModel,
+  drawPortraitVerstappenVideoFrame,
+} from './portraitCertificateCanvas';
 
 export const F1_VIDEO_FILENAME = 'max-verstappen-f1.mp4';
 export const F1_VIDEO_WIDTH = 1280;
@@ -291,9 +298,13 @@ function getFilmGrainPattern(ctx: CanvasRenderingContext2D): CanvasPattern | nul
 export interface F1StaticRenderOptions {
   trade: Trade;
   accountBalance?: number;
+  accountLabel?: string;
   userName?: string;
   userEmail?: string;
+  userAvatar?: string;
   hideDollarPnL: boolean;
+  showBacktestBadge?: boolean;
+  orientation?: CertificateOrientation;
 }
 
 export async function renderF1TelemetryCertificateCanvas(
@@ -1301,12 +1312,13 @@ function rasterizeDomOverlayToCanvas(
 
 export function buildVerstappenVideoFilename(
   trade: Trade,
-  ext: 'mp4' | 'webm'
+  ext: 'mp4' | 'webm',
+  orientation: CertificateOrientation = 'landscape'
 ): string {
   const sym = (trade.instrument || 'TRADE')
-    .toLowerCase()
-    .replace(/[^a-z0-9_-]/g, '');
-  return `pipvault-verstappen-${sym || 'trade'}.${ext}`;
+    .toUpperCase()
+    .replace(/[^A-Z0-9_-]/g, '');
+  return `pipvault-${sym || 'TRADE'}-${orientation}.${ext}`;
 }
 
 /**
@@ -1503,8 +1515,11 @@ async function resolveMod16WebCodecsConfig(
   const { VideoEncoderCtor, VideoFrameCtor } = getWebCodecsVideoCtors();
   if (!VideoEncoderCtor || !VideoFrameCtor) return null;
 
-  // Probe H.264 Level 3.1 codecs in exact order: Baseline -> Main -> High
-  const codecs = ['avc1.42001f', 'avc1.4D401F', 'avc1.64001F'];
+  // Probe H.264 codecs matching resolution level: Level 4.0/4.2 for 1080x1920 HD, Level 3.1 for 720p/480p
+  const isFullHd = width * height > 921_600;
+  const codecs = isFullHd
+    ? ['avc1.640028', 'avc1.4D4028', 'avc1.420028', 'avc1.64002A', 'avc1.64001F']
+    : ['avc1.42001f', 'avc1.4D401F', 'avc1.64001F'];
   const accelModes: Array<'prefer-hardware' | 'no-preference'> = [
     'prefer-hardware',
     'no-preference',
@@ -1550,6 +1565,7 @@ async function runPathAWebCodecsExport(
   isMobile: boolean,
   config: WebCodecsVideoConfigLike,
   trade: Trade,
+  orientation: CertificateOrientation,
   onProgress?: (pct: number) => void,
   signal?: AbortSignal
 ): Promise<ExportedVideoCertificateResult> {
@@ -1813,7 +1829,7 @@ async function runPathAWebCodecsExport(
 
     muxer.finalize();
     const blob = new Blob([target.buffer], { type: 'video/mp4' });
-    const filename = buildVerstappenVideoFilename(trade, 'mp4');
+    const filename = buildVerstappenVideoFilename(trade, 'mp4', orientation);
     onProgress?.(100);
 
     return {
@@ -1858,6 +1874,7 @@ async function runPathBMediaRecorderExport(
   duration: number,
   bitrate: number,
   trade: Trade,
+  orientation: CertificateOrientation,
   onProgress?: (pct: number) => void,
   signal?: AbortSignal
 ): Promise<ExportedVideoCertificateResult> {
@@ -1963,7 +1980,7 @@ async function runPathBMediaRecorderExport(
         const finalMime = recorder.mimeType || chosenMime || 'video/webm';
         const extension: 'mp4' | 'webm' = finalMime.includes('mp4') ? 'mp4' : 'webm';
         const blob = new Blob(chunks, { type: finalMime });
-        const filename = buildVerstappenVideoFilename(trade, extension);
+        const filename = buildVerstappenVideoFilename(trade, extension, orientation);
         onProgress?.(100);
         resolve({
           blob,
@@ -2045,24 +2062,55 @@ export async function exportVerstappenVideoCertificate(
 
   onProgress?.(0);
 
-  const { width, height, fps, bitrate, isMobile } = getMod16ExportProfile();
+  const orientation: CertificateOrientation = options.orientation === 'portrait' ? 'portrait' : 'landscape';
+  const isPortrait = orientation === 'portrait';
 
-  // Measure live preview geometry & clone live preview DOM overlays BEFORE mounting export layers
+  const landscapeProfile = getMod16ExportProfile();
+  const width = isPortrait ? PORTRAIT_CERT_WIDTH : landscapeProfile.width;
+  const height = isPortrait ? PORTRAIT_CERT_HEIGHT : landscapeProfile.height;
+  const fps = 30;
+  const bitrate = isPortrait
+    ? landscapeProfile.isMobile
+      ? 4_200_000
+      : 6_000_000
+    : landscapeProfile.bitrate;
+  const isMobile = landscapeProfile.isMobile;
+
+  // Landscape: measure live preview DOM overlays. Portrait: render crisp vector 1080x1920 HUD directly.
   const stageRect = stageContainer.getBoundingClientRect();
   const domScaleY = stageRect.height > 0 ? height / stageRect.height : height / 720;
 
-  const staticOverlayCanvas = rasterizeDomOverlayToCanvas(
-    topOverlayEl,
-    stageRect,
-    width,
-    height
-  );
-  const heroTextCanvas = rasterizeDomOverlayToCanvas(
-    heroOverlayEl,
-    stageRect,
-    width,
-    height
-  );
+  const staticOverlayCanvas = !isPortrait
+    ? rasterizeDomOverlayToCanvas(topOverlayEl, stageRect, width, height)
+    : null;
+  const heroTextCanvas = !isPortrait
+    ? rasterizeDomOverlayToCanvas(heroOverlayEl, stageRect, width, height)
+    : null;
+
+  let portraitAvatarImg: HTMLImageElement | null = null;
+  if (isPortrait && options.userAvatar) {
+    portraitAvatarImg = await new Promise<HTMLImageElement | null>((resolve) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = options.userAvatar!;
+    });
+  }
+
+  const portraitModel = isPortrait
+    ? buildPortraitCertificateModel({
+        trade: options.trade,
+        accountBalance: options.accountBalance,
+        accountLabel: options.accountLabel,
+        userName: options.userName,
+        userEmail: options.userEmail,
+        preset: 'max-verstappen-f1',
+        customImageUrl: null,
+        hideDollarPnL: options.hideDollarPnL,
+        showBacktestBadge: options.showBacktestBadge,
+      })
+    : null;
 
   // Mount completely isolated imperative export layer inside stageContainer:
   // 1) Visible live <canvas> (z-index: 20) showing the exact rendered export frames
@@ -2114,17 +2162,19 @@ export async function exportVerstappenVideoCertificate(
     await resetVideoToZero(exportVideo, signal);
     if (signal?.aborted) throw new Error('Export cancelled');
 
-    // 2. Compute exact source crop directly from live preview stage & video bounding rects
+    // 2. Compute exact source crop for Landscape (Portrait uses drawMediaCover inside drawPortraitVerstappenVideoFrame)
     const vw = exportVideo.videoWidth || 1920;
     const vh = exportVideo.videoHeight || 1080;
-    const { sx, sy, sw, sh } = computeDomVideoCropRect(
-      stageContainer,
-      previewVideoEl,
-      vw,
-      vh,
-      width,
-      height
-    );
+    const { sx, sy, sw, sh } = !isPortrait
+      ? computeDomVideoCropRect(
+          stageContainer,
+          previewVideoEl,
+          vw,
+          vh,
+          width,
+          height
+        )
+      : { sx: 0, sy: 0, sw: vw, sh: vh };
 
     // Match live preview 14px slide distance & emerald bottom progress bar thickness 1:1
     const slidePx = 14 * domScaleY;
@@ -2133,6 +2183,20 @@ export async function exportVerstappenVideoCertificate(
 
     // 1:1 per-frame composite matching live preview brightness, framing, timing, and overlays
     const drawFrame = (t: number) => {
+      if (isPortrait && portraitModel) {
+        drawPortraitVerstappenVideoFrame(
+          ctx,
+          exportVideo,
+          width,
+          height,
+          t,
+          duration,
+          portraitModel,
+          portraitAvatarImg
+        );
+        return;
+      }
+
       // Reset canvas state cleanly every tick so alpha/shadow never bleeds onto the video frame
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.globalAlpha = 1;
@@ -2144,9 +2208,11 @@ export async function exportVerstappenVideoCertificate(
       ctx.shadowOffsetY = 0;
 
       ctx.drawImage(exportVideo, sx, sy, sw, sh, 0, 0, width, height);
-      ctx.drawImage(staticOverlayCanvas, 0, 0);
+      if (staticOverlayCanvas) {
+        ctx.drawImage(staticOverlayCanvas, 0, 0);
+      }
 
-      if (t >= 3.2) {
+      if (t >= 3.2 && heroTextCanvas) {
         const eased = easePreviewEditorialBezier(clamp01((t - 3.2) / 0.65));
         if (eased > 0.002) {
           ctx.globalAlpha = eased;
@@ -2167,7 +2233,7 @@ export async function exportVerstappenVideoCertificate(
     // Paint Frame 0 immediately onto the visible export canvas
     drawFrame(0);
 
-    // 3. Path A (Primary): Zero-Drop WebCodecs VideoEncoder (Level 3.1) + mp4-muxer
+    // 3. Path A (Primary): Zero-Drop WebCodecs VideoEncoder + mp4-muxer
     const webCodecsConfig = await resolveMod16WebCodecsConfig(width, height, bitrate, fps);
     if (webCodecsConfig) {
       try {
@@ -2181,6 +2247,7 @@ export async function exportVerstappenVideoCertificate(
           isMobile,
           webCodecsConfig,
           options.trade,
+          orientation,
           onProgress,
           signal
         );
@@ -2208,6 +2275,7 @@ export async function exportVerstappenVideoCertificate(
       duration,
       bitrate,
       options.trade,
+      orientation,
       onProgress,
       signal
     );

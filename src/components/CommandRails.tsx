@@ -327,17 +327,17 @@ export const CommandRails: React.FC<CommandRailsProps> = ({
               exit={{ opacity: 0 }}
               transition={{ duration: 0.18 }}
               onClick={onCloseMobileDrawer}
-              className="fixed inset-0 glass-overlay z-50 lg:hidden"
+              className="fixed inset-0 glass-overlay z-50 hidden md:block lg:hidden"
               aria-hidden="true"
             />
             <motion.aside
               key="command-drawer-panel"
-              aria-label="Mobile Navigation Menu"
+              aria-label="Tablet Navigation Menu"
               initial={{ x: '-100%' }}
               animate={{ x: 0 }}
               exit={{ x: '-100%' }}
               transition={{ duration: 0.22, ease: EASE_OBSIDIAN }}
-              className="fixed top-0 bottom-0 left-0 w-[280px] max-w-[85vw] glass-sidebar pv-glass-card pv-sidebar pv-mobile-drawer z-50 flex lg:hidden flex-col shadow-2xl pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
+              className="fixed top-0 bottom-0 left-0 w-[280px] max-w-[85vw] glass-sidebar pv-glass-card pv-sidebar pv-mobile-drawer z-50 hidden md:flex lg:hidden flex-col shadow-2xl pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
             >
               <div className="h-16 px-4 border-b border-slate-900/[0.08] dark:border-white/[0.07] flex items-center justify-between shrink-0">
                 <button

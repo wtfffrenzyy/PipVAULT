@@ -120,7 +120,7 @@ export const CopyTradeModal: React.FC<CopyTradeModalProps> = ({
             exit={{ opacity: 0, scale: 0.96, y: 8 }}
             transition={{ duration: 0.2, ease: EASE_OBSIDIAN }}
             onClick={(e) => e.stopPropagation()}
-            className="glass-modal w-[calc(100vw-28px)] max-w-[420px] max-h-[85dvh] flex flex-col overflow-hidden rounded-2xl shadow-2xl"
+            className="pv-locked-frost w-[calc(100vw-28px)] max-w-[420px] max-h-[85dvh] flex flex-col overflow-hidden rounded-2xl shadow-2xl"
           >
             {/* Header */}
             <div className="px-5 py-4 border-b border-white/[0.06] flex items-center justify-between gap-3 shrink-0">

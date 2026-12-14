@@ -94,11 +94,11 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
       onClick={isLoading ? undefined : onCancel}
     >
       <div
-        className="w-[calc(100vw-24px)] max-w-md max-h-[88dvh] flex flex-col bg-[#18181b] border border-[rgba(255,255,255,0.08)] rounded-2xl shadow-2xl overflow-hidden transform transition-all"
+        className="w-[calc(100vw-24px)] max-w-md max-h-[88dvh] flex flex-col pv-locked-frost rounded-2xl shadow-2xl overflow-hidden transform transition-all"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="shrink-0 p-4 sm:p-5 border-b border-[rgba(255,255,255,0.08)] flex items-start gap-3.5 bg-[#131315]">
+        <div className="pv-locked-frost-bar shrink-0 p-4 sm:p-5 border-b border-[rgba(255,255,255,0.10)] flex items-start gap-3.5">
           <div className="flex-1 min-w-0">
             <h3 id="confirmation-modal-title" className="text-base font-bold text-white leading-snug">
               {title}
@@ -128,7 +128,7 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
         </div>
 
         {/* Actions Footer */}
-        <div className="shrink-0 p-3.5 sm:p-4 bg-[#131315] border-t border-[rgba(255,255,255,0.08)] flex flex-wrap items-center justify-end gap-2.5">
+        <div className="pv-locked-frost-bar shrink-0 p-3.5 sm:p-4 border-t border-[rgba(255,255,255,0.10)] flex flex-wrap items-center justify-end gap-2.5">
           <button
             type="button"
             onClick={onCancel}

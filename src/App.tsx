@@ -55,9 +55,11 @@ import { repository, AccountPurgeState, LoginStatusBanner } from './services/rep
 import { exportTradesToExcel } from './utils/excelExport';
 import { filterTradesForAccount } from './utils/calculations';
 import { ActiveView, Trade, Account } from './types';
-import { LayoutDashboard, List, Plus, BarChart3, Calendar, CheckCircle2, AlertCircle, RefreshCw, X } from 'lucide-react';
+import { LayoutDashboard, List, Plus, BarChart3, LayoutGrid, CheckCircle2, AlertCircle, RefreshCw, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { pageTransitionVariants, SPRING_SNAPPY, EASE_OBSIDIAN } from './utils/motionVariants';
+import { SPRING_SNAPPY, EASE_OBSIDIAN } from './utils/motionVariants';
+import { useSlidingPill } from './hooks/useSlidingPill';
+import { MobileMoreSheet, MOBILE_MORE_VIEWS } from './components/MobileMoreSheet';
 
 const VALID_VIEWS: ActiveView[] = [
   'overview',
@@ -136,9 +138,15 @@ function PipVaultWorkspace({
   const [selectedTrade, setSelectedTrade] = useState<Trade | null>(null);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const [isMobileMoreOpen, setIsMobileMoreOpen] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isAboutModalOpen, setIsAboutModalOpen] = useState(false);
   const [isQuickLogOpen, setIsQuickLogOpen] = useState(false);
+  const [lastSavedTradeOutcome, setLastSavedTradeOutcome] = useState<{
+    type: 'win' | 'loss';
+    ts: number;
+  } | null>(null);
+  const tradeOutcomeTimerRef = useRef<number | null>(null);
   const [isZenMode, setIsZenMode] = useState(false);
   const [isPrivacyMode, setIsPrivacyMode] = useState<boolean>(() => repository.getPrivacyMode());
   const [toast, setToast] = useState<{ type: 'info' | 'success' | 'error'; message: string } | null>(null);
@@ -182,8 +190,44 @@ function PipVaultWorkspace({
   const isMobileSidebarOpenRef = useRef(isMobileSidebarOpen);
   isMobileSidebarOpenRef.current = isMobileSidebarOpen;
 
+  const isMobileMoreOpenRef = useRef(isMobileMoreOpen);
+  isMobileMoreOpenRef.current = isMobileMoreOpen;
+
   const isWrappedOpenRef = useRef(isWrappedOpen);
   isWrappedOpenRef.current = isWrappedOpen;
+
+  useEffect(() => {
+    return () => {
+      if (tradeOutcomeTimerRef.current !== null) {
+        window.clearTimeout(tradeOutcomeTimerRef.current);
+      }
+    };
+  }, []);
+
+  const triggerTradeOutcomeShine = useCallback((netPnL: number) => {
+    if (!Number.isFinite(netPnL) || netPnL === 0) return;
+    if (tradeOutcomeTimerRef.current !== null) {
+      window.clearTimeout(tradeOutcomeTimerRef.current);
+    }
+    setLastSavedTradeOutcome({
+      type: netPnL > 0 ? 'win' : 'loss',
+      ts: Date.now(),
+    });
+    tradeOutcomeTimerRef.current = window.setTimeout(() => {
+      setLastSavedTradeOutcome(null);
+      tradeOutcomeTimerRef.current = null;
+    }, 900);
+  }, []);
+
+  const handleToggleMobileMore = useCallback(() => {
+    setIsQuickLogOpen(false);
+    setIsMobileMoreOpen((prev) => !prev);
+  }, []);
+
+  const handleToggleQuickLogMobile = useCallback(() => {
+    setIsMobileMoreOpen(false);
+    setIsQuickLogOpen((prev) => !prev);
+  }, []);
 
   const [overviewResetTick, setOverviewResetTick] = useState(0);
   const [calendarResetTick, setCalendarResetTick] = useState(0);
@@ -222,6 +266,7 @@ function PipVaultWorkspace({
     if (newView === 'ai-coach') {
       setPipSurgeonLaunchNonce((n) => n + 1);
     }
+    if (isMobileMoreOpenRef.current) setIsMobileMoreOpen(false);
     if (newView === 'overview' && activeViewRef.current === 'overview') {
       if (selectedTradeRef.current) setSelectedTrade(null);
       if (typeof document !== 'undefined') {
@@ -243,6 +288,7 @@ function PipVaultWorkspace({
     if (isAuthModalOpenRef.current) setIsAuthModalOpen(false);
     if (isAboutModalOpenRef.current) setIsAboutModalOpen(false);
     if (isMobileSidebarOpenRef.current) setIsMobileSidebarOpen(false);
+    if (isMobileMoreOpenRef.current) setIsMobileMoreOpen(false);
     if (typeof document !== 'undefined') {
       document.body.style.overflow = '';
     }
@@ -333,6 +379,10 @@ function PipVaultWorkspace({
       setIsAboutModalOpen(false);
       return;
     }
+    if (isMobileMoreOpenRef.current) {
+      setIsMobileMoreOpen(false);
+      return;
+    }
     if (isMobileSidebarOpenRef.current) {
       setIsMobileSidebarOpen(false);
       return;
@@ -384,6 +434,10 @@ function PipVaultWorkspace({
       }
       if (isAboutModalOpenRef.current) {
         setIsAboutModalOpen(false);
+        return;
+      }
+      if (isMobileMoreOpenRef.current) {
+        setIsMobileMoreOpen(false);
         return;
       }
       if (isMobileSidebarOpenRef.current) {
@@ -722,6 +776,7 @@ function PipVaultWorkspace({
       isAuthModalOpen ||
       isCommandPaletteOpen ||
       isQuickLogOpen ||
+      isMobileMoreOpen ||
       Boolean(selectedTrade) ||
       Boolean(editingTrade) ||
       Boolean(certificateTrade) ||
@@ -753,6 +808,7 @@ function PipVaultWorkspace({
     isAuthModalOpen,
     isCommandPaletteOpen,
     isQuickLogOpen,
+    isMobileMoreOpen,
     selectedTrade,
     editingTrade,
     certificateTrade,
@@ -848,6 +904,7 @@ function PipVaultWorkspace({
         });
         return;
       }
+      triggerTradeOutcomeShine(stampedTrade.netPnL);
       setToast({
         type: 'success',
         message:
@@ -859,6 +916,7 @@ function PipVaultWorkspace({
     }
 
     repository.addTrade(stampedTrade);
+    triggerTradeOutcomeShine(stampedTrade.netPnL);
     setToast({
       type: 'success',
       message: `Trade for ${stampedTrade.instrument} saved successfully!`,
@@ -1075,6 +1133,17 @@ function PipVaultWorkspace({
     return res;
   }, []);
 
+  const activeMobileDockTab: 'overview' | 'trades' | 'analytics' | 'more' | null =
+    isMobileMoreOpen || MOBILE_MORE_VIEWS.has(activeView)
+      ? 'more'
+      : activeView === 'overview' || activeView === 'trades' || activeView === 'analytics'
+        ? activeView
+        : null;
+  const mobileDockPill = useSlidingPill<
+    'overview' | 'trades' | 'analytics' | 'more',
+    HTMLElement
+  >(activeMobileDockTab);
+
   if (accountPurgeState) {
     return (
       <AccountPurgeOverlay
@@ -1162,7 +1231,7 @@ function PipVaultWorkspace({
             className="fixed top-20 right-4 sm:right-6 z-50"
           >
             <div
-              className={`flex items-center gap-3 px-4 py-3 rounded-2xl shadow-2xl border text-xs font-semibold glass-modal ${
+              className={`flex items-center gap-3 px-4 py-3 rounded-2xl shadow-2xl border text-xs font-semibold pv-locked-frost ${
                 toast.type === 'success'
                   ? 'border-emerald-500/35 text-emerald-400'
                   : toast.type === 'error'
@@ -1204,7 +1273,10 @@ function PipVaultWorkspace({
         setTheme={setTheme}
         isZenMode={isZenMode}
         onToggleZenMode={() => setIsZenMode((prev) => !prev)}
-        onOpenQuickLog={() => setIsQuickLogOpen(true)}
+        onOpenQuickLog={() => {
+          setIsMobileMoreOpen(false);
+          setIsQuickLogOpen(true);
+        }}
         onOpenCommandPalette={handleOpenCommandPalette}
         onToggleMobileSidebar={() => setIsMobileSidebarOpen((prev) => !prev)}
         onOpenAuthModal={handleOpenAuthModal}
@@ -1236,21 +1308,14 @@ function PipVaultWorkspace({
         }`}
       >
         <div className="w-full max-w-[1440px] mx-auto px-3 sm:px-5 lg:px-8 min-w-0">
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={activeView}
-              variants={pageTransitionVariants}
-              initial="initial"
-              animate="animate"
-              exit="exit"
-              className="w-full min-w-0"
-            >
+          <div key={activeView} className="w-full min-w-0 pv-screen-enter">
               {activeView === 'overview' && (
                 <OverviewView
                   trades={activeAccountTrades}
                   account={activeAccount}
                   primaryAccountId={primaryAccountId}
                   psychLogs={psychLogs}
+                  theme={theme}
                   isPrivacyMode={isPrivacyMode}
                   onTogglePrivacyMode={handleTogglePrivacyMode}
                   onSelectTrade={handleSelectTrade}
@@ -1260,6 +1325,7 @@ function PipVaultWorkspace({
                   onOverviewRoboContextChange={setOverviewRoboCtx}
                   wrappedTrigger={wrappedTrigger}
                   resetTabSignal={overviewResetTick}
+                  lastSavedTradeOutcome={lastSavedTradeOutcome}
                 />
               )}
 
@@ -1321,6 +1387,8 @@ function PipVaultWorkspace({
                   accounts={accounts}
                   onSelectTrade={handleSelectTrade}
                   traderName={metadata.userName}
+                  theme={theme}
+                  isPrivacyMode={isPrivacyMode}
                   wrappedTrigger={wrappedTrigger}
                 />
               )}
@@ -1533,14 +1601,14 @@ function PipVaultWorkspace({
                   setThemePreference={setThemePreference}
                 />
               )}
-            </motion.div>
-          </AnimatePresence>
+            </div>
         </div>
       </main>
 
       {/* Mobile Floating Obsidian Glass Dock (Smoothly slides down off-screen on Settings) */}
       {!showWelcomeSplash && (
       <nav
+        ref={mobileDockPill.containerRef}
         aria-label="Mobile Navigation"
         aria-hidden={activeView === 'settings'}
         style={{
@@ -1554,8 +1622,15 @@ function PipVaultWorkspace({
             'transform 340ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease-out',
           willChange: 'transform, opacity',
         }}
-        className="md:hidden fixed bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-3 right-3 h-14 liquid-bottom-dock pv-glass-card rounded-2xl px-2 z-40 flex items-center justify-around"
+        className="md:hidden fixed bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-3 right-3 h-14 liquid-bottom-dock pv-bottom-nav pv-glass-card rounded-2xl px-2 z-40 flex items-center justify-around"
       >
+        {/* Shared GPU Sliding Active Tab Highlight Pill (skips center + button) */}
+        <span
+          aria-hidden="true"
+          className={`${mobileDockPill.pillClassName} rounded-xl glass-pill-indicator z-0`}
+          style={mobileDockPill.pillStyle}
+        />
+
         {(
           [
             { id: 'overview', label: 'Home', icon: LayoutDashboard },
@@ -1563,73 +1638,75 @@ function PipVaultWorkspace({
           ] as const
         ).map((tab) => {
           const Icon = tab.icon;
-          const isActive = activeView === tab.id;
+          const isActive = activeMobileDockTab === tab.id;
           return (
             <button
               key={tab.id}
+              ref={mobileDockPill.registerItem(tab.id)}
               type="button"
               onClick={() => handleNavigateView(tab.id)}
-              className={`pv-glass-icon relative flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition-colors cursor-pointer ${
+              className={`pv-glass-icon relative z-10 flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition-transform duration-150 active:scale-[0.96] cursor-pointer ${
                 isActive
                   ? 'text-[var(--acc)] font-semibold'
                   : 'text-slate-600 dark:text-[#94a3b8]'
               }`}
             >
-              {isActive && (
-                <motion.div
-                  layoutId="mobile-dock-active"
-                  className="absolute inset-0 rounded-xl glass-pill-indicator -z-10"
-                  transition={SPRING_SNAPPY}
-                />
-              )}
               <Icon className={`w-4 h-4 ${isActive ? 'text-[var(--acc)]' : ''}`} />
               <span className="text-[10px]">{tab.label}</span>
             </button>
           );
         })}
 
-        {/* Elevated Center Add Trade Action */}
-        <motion.button
+        {/* Elevated Center Add Trade Action (Tactile Spring + 45deg Icon Rotation) */}
+        <button
           type="button"
-          whileTap={{ scale: 0.92 }}
-          onClick={() => handleNavigateView('add-trade')}
-          aria-label="Add Trade"
-          className="pv-glass-btn pv-glass-btn-primary pv-glass-icon flex items-center justify-center w-11 h-11 rounded-2xl btn-primary-obsidian shadow-xl -mt-3 cursor-pointer"
+          onClick={handleToggleQuickLogMobile}
+          aria-label={isQuickLogOpen ? 'Close Add Trade' : 'Add Trade'}
+          aria-expanded={isQuickLogOpen}
+          className="pv-glass-btn pv-glass-btn-primary pv-glass-icon relative z-10 flex items-center justify-center w-11 h-11 rounded-2xl btn-primary-obsidian shadow-xl -mt-3 transition-transform duration-150 active:scale-[0.91] cursor-pointer"
         >
-          <Plus className="w-5 h-5" />
-        </motion.button>
+          <Plus
+            className={`w-5 h-5 transition-transform duration-[250ms] ease-[cubic-bezier(0.34,1.35,0.64,1)] ${
+              isQuickLogOpen ? 'rotate-45' : 'rotate-0'
+            }`}
+          />
+        </button>
 
-        {(
-          [
-            { id: 'analytics', label: 'Analytics', icon: BarChart3 },
-            { id: 'calendar', label: 'Calendar', icon: Calendar },
-          ] as const
-        ).map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activeView === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => handleNavigateView(tab.id)}
-              className={`pv-glass-icon relative flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition-colors cursor-pointer ${
-                isActive
-                  ? 'text-[var(--acc)] font-semibold'
-                  : 'text-slate-600 dark:text-[#94a3b8]'
-              }`}
-            >
-              {isActive && (
-                <motion.div
-                  layoutId="mobile-dock-active"
-                  className="absolute inset-0 rounded-xl glass-pill-indicator -z-10"
-                  transition={SPRING_SNAPPY}
-                />
-              )}
-              <Icon className={`w-4 h-4 ${isActive ? 'text-[var(--acc)]' : ''}`} />
-              <span className="text-[10px]">{tab.label}</span>
-            </button>
-          );
-        })}
+        {/* Analytics Tab */}
+        <button
+          ref={mobileDockPill.registerItem('analytics')}
+          type="button"
+          onClick={() => handleNavigateView('analytics')}
+          className={`pv-glass-icon relative z-10 flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition-transform duration-150 active:scale-[0.96] cursor-pointer ${
+            activeMobileDockTab === 'analytics'
+              ? 'text-[var(--acc)] font-semibold'
+              : 'text-slate-600 dark:text-[#94a3b8]'
+          }`}
+        >
+          <BarChart3
+            className={`w-4 h-4 ${activeMobileDockTab === 'analytics' ? 'text-[var(--acc)]' : ''}`}
+          />
+          <span className="text-[10px]">Analytics</span>
+        </button>
+
+        {/* More Sheet Trigger (Replaces Calendar & Mobile Left Sidebar) */}
+        <button
+          ref={mobileDockPill.registerItem('more')}
+          type="button"
+          onClick={handleToggleMobileMore}
+          aria-label="Open More Navigation"
+          aria-expanded={isMobileMoreOpen}
+          className={`pv-glass-icon relative z-10 flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition-transform duration-150 active:scale-[0.96] cursor-pointer ${
+            activeMobileDockTab === 'more'
+              ? 'text-[var(--acc)] font-semibold'
+              : 'text-slate-600 dark:text-[#94a3b8]'
+          }`}
+        >
+          <LayoutGrid
+            className={`w-4 h-4 ${activeMobileDockTab === 'more' ? 'text-[var(--acc)]' : ''}`}
+          />
+          <span className="text-[10px]">More</span>
+        </button>
       </nav>
       )}
 
@@ -1650,7 +1727,16 @@ function PipVaultWorkspace({
         onNavigateLegal={onNavigateLegal}
       />
 
-      {/* Quick-Log Trade Floating Overlay */}
+      {/* Flush-Bottom Mobile "More" Vertical Slides Sheet */}
+      <MobileMoreSheet
+        isOpen={isMobileMoreOpen}
+        activeView={activeView}
+        theme={theme}
+        onClose={() => setIsMobileMoreOpen(false)}
+        onNavigate={handleNavigateView}
+      />
+
+      {/* Quick-Log Trade Floating Overlay (Bottom Sheet on Mobile, Centered Modal on Desktop) */}
       <QuickLogTradeModal
         isOpen={isQuickLogOpen}
         onClose={() => setIsQuickLogOpen(false)}
@@ -1722,7 +1808,7 @@ function PipVaultWorkspace({
         onOpenCertificate={(t) => setCertificateTrade(t)}
       />
 
-      {/* Editorial 16:9 Trade Certificate (Share Card) Generator Modal */}
+      {/* Editorial 16:9 & 9:16 Trade Certificate (Share Card) Generator Modal */}
       <TradeCertificateModal
         trade={certificateTrade}
         accountBalance={
@@ -1730,10 +1816,19 @@ function PipVaultWorkspace({
             ? accounts.find((a) => a.id === certificateTrade.accountId)?.currentBalance
             : undefined) ?? activeAccount?.currentBalance
         }
+        accountLabel={
+          (certificateTrade
+            ? accounts.find((a) => a.id === certificateTrade.accountId)?.type ||
+              accounts.find((a) => a.id === certificateTrade.accountId)?.name
+            : undefined) ??
+          activeAccount?.type ??
+          activeAccount?.name
+        }
         isBacktestSession={Boolean(
           certificateTrade &&
             accounts.find((a) => a.id === certificateTrade.accountId)?.type === 'Backtest'
         )}
+        isPrivacyMode={isPrivacyMode}
         userName={metadata.userName}
         userEmail={metadata.userEmail}
         userAvatar={metadata.userAvatar}
@@ -1805,6 +1900,7 @@ function PipVaultWorkspace({
           isAuthModalOpen ||
           isCommandPaletteOpen ||
           isQuickLogOpen ||
+          isMobileMoreOpen ||
           isCommunityModalOpen ||
           Boolean(selectedTrade) ||
           Boolean(editingTrade) ||

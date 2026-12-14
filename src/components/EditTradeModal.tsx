@@ -255,12 +255,12 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
             exit={{ opacity: 0, scale: 0.96, y: 8 }}
             transition={{ duration: 0.2, ease: EASE_OBSIDIAN }}
             onClick={(e) => e.stopPropagation()}
-            className="w-[calc(100vw-24px)] max-w-lg pv-glass-card glass-modal rounded-2xl shadow-2xl overflow-hidden relative flex flex-col max-h-[88dvh]"
+            className="w-[calc(100vw-24px)] max-w-lg pv-locked-frost rounded-2xl shadow-2xl overflow-hidden relative flex flex-col max-h-[88dvh]"
           >
             <div className="silk-shimmer-line" />
 
             {/* Header */}
-            <div className="shrink-0 px-4 sm:px-5 py-3.5 sm:py-4 border-b border-white/[0.07] flex items-center justify-between gap-2 bg-[#0a0d13]/80">
+            <div className="pv-locked-frost-bar shrink-0 px-4 sm:px-5 py-3.5 sm:py-4 border-b border-white/[0.10] flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <h3
                   id="edit-trade-modal-title"

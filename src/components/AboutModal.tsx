@@ -44,7 +44,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
             exit={{ scale: 0.97, y: 8, opacity: 0 }}
             transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
             onClick={(e) => e.stopPropagation()}
-            className="w-[calc(100vw-24px)] max-w-[840px] max-h-[90dvh] flex flex-col overflow-hidden rounded-3xl relative glass-modal pv-glass-card border border-[rgba(15,23,42,0.09)] dark:border-[rgba(16,185,129,0.20)] shadow-[0_24px_64px_rgba(15,23,42,0.14)] dark:shadow-[0_28px_72px_rgba(0,0,0,0.62)]"
+            className="w-[calc(100vw-24px)] max-w-[840px] max-h-[90dvh] flex flex-col overflow-hidden rounded-3xl relative pv-locked-frost"
           >
             {/* Ambient top glow */}
             <div

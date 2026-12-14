@@ -16,10 +16,13 @@ import {
   Film,
   Loader2,
   Share2,
+  RectangleHorizontal,
+  RectangleVertical,
 } from 'lucide-react';
 import { Trade } from '../types';
 import { EASE_OBSIDIAN } from '../utils/motionVariants';
 import {
+  CertificateOrientation,
   CertificatePreset,
   CERTIFICATE_IMAGE_PRESETS,
   CERTIFICATE_PRESET_DEFAULTS,
@@ -47,14 +50,17 @@ import {
   getCachedVerstappenVideoUrl,
   exportVerstappenVideoCertificate,
 } from '../utils/f1CertificateRenderer';
+import { PortraitTradeCertificatePreview } from './PortraitTradeCertificatePreview';
 
 interface TradeCertificateModalProps {
   trade: Trade | null;
   accountBalance?: number;
+  accountLabel?: string;
   userName?: string;
   userEmail?: string;
   userAvatar?: string;
   isBacktestSession?: boolean;
+  isPrivacyMode?: boolean;
   onClose: () => void;
   onNotify?: (message: string, type: 'success' | 'info' | 'error') => void;
 }
@@ -62,6 +68,7 @@ interface TradeCertificateModalProps {
 const ACCEPTED_MIME_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
 const MAX_UPLOAD_BYTES = 18 * 1024 * 1024;
 const PRESET_STORAGE_KEY = 'pipvault_certificate_preset';
+const ORIENTATION_STORAGE_KEY = 'pv_cert_orientation_v1';
 
 const FILM_GRAIN_SVG =
   "url(\"data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E\")";
@@ -77,16 +84,32 @@ function readStoredCertificatePreset(): CertificatePreset {
   return 'obsidian-aurora';
 }
 
+function readStoredCertificateOrientation(): CertificateOrientation {
+  if (typeof window === 'undefined') return 'landscape';
+  try {
+    const raw = window.localStorage.getItem(ORIENTATION_STORAGE_KEY);
+    if (raw === 'portrait' || raw === 'landscape') return raw;
+  } catch {
+    // Ignore storage read issues in restricted contexts
+  }
+  return 'landscape';
+}
+
 export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
   trade,
   accountBalance,
+  accountLabel,
   userName,
   userEmail,
   userAvatar,
   isBacktestSession = false,
+  isPrivacyMode = false,
   onClose,
   onNotify,
 }) => {
+  const [orientation, setOrientation] = useState<CertificateOrientation>(() =>
+    readStoredCertificateOrientation()
+  );
   const [preset, setPreset] = useState<CertificatePreset>(() => readStoredCertificatePreset());
   const [customImageUrl, setCustomImageUrl] = useState<string | null>(null);
   const [imageYOffset, setImageYOffset] = useState<number>(
@@ -95,7 +118,7 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
   const [overlayDimness, setOverlayDimness] = useState<number>(
     () => CERTIFICATE_PRESET_DEFAULTS[readStoredCertificatePreset()].dimness
   );
-  const [hideDollarPnL, setHideDollarPnL] = useState<boolean>(false);
+  const [hideDollarPnL, setHideDollarPnL] = useState<boolean>(() => Boolean(isPrivacyMode));
   const isTradeBacktest = Boolean(
     isBacktestSession ||
       trade?.tags?.some((t) => t.toLowerCase() === '#backtest')
@@ -146,6 +169,21 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
   useEffect(() => {
     setShowBacktestBadge(isTradeBacktest);
   }, [trade?.id, isTradeBacktest]);
+
+  useEffect(() => {
+    if (trade) {
+      setHideDollarPnL(Boolean(isPrivacyMode));
+    }
+  }, [trade?.id, isPrivacyMode]);
+
+  const handleSelectOrientation = useCallback((next: CertificateOrientation) => {
+    setOrientation(next);
+    try {
+      window.localStorage.setItem(ORIENTATION_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage write issues
+    }
+  }, []);
 
   // Revoke object URLs & abort export on unmount
   useEffect(() => {
@@ -330,6 +368,7 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
     const canvas = await renderTradeCertificateCanvas({
       trade,
       accountBalance,
+      accountLabel,
       userName,
       userEmail,
       userAvatar,
@@ -339,15 +378,11 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
       overlayDimness,
       hideDollarPnL,
       showBacktestBadge,
+      orientation,
       videoElement: isVerstappenVideoPreset ? previewVideoRef.current : null,
     });
     const blob = await canvasToPngBlob(canvas);
-    const symSlug = (trade.instrument || 'trade').toLowerCase().replace(/[^a-z0-9_-]/g, '');
-    const filename = isVerstappenVideoPreset
-      ? `pipvault-verstappen-${symSlug || 'trade'}.png`
-      : isMonolithF1Preset
-      ? `pipvault-monolith-${symSlug || 'trade'}.png`
-      : buildCertificateFilename(trade);
+    const filename = buildCertificateFilename(trade, orientation);
     return { blob, filename };
   };
 
@@ -431,9 +466,13 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
         {
           trade,
           accountBalance,
+          accountLabel,
           userName,
           userEmail,
+          userAvatar,
           hideDollarPnL,
+          showBacktestBadge,
+          orientation,
         },
         {
           stageEl,
@@ -614,47 +653,89 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
             exit={{ opacity: 0, scale: 0.97, y: 8 }}
             transition={{ duration: 0.22, ease: EASE_OBSIDIAN }}
             onClick={(e) => e.stopPropagation()}
-            className="pv-glass-card glass-modal w-[calc(100vw-24px)] max-w-[920px] max-h-[90dvh] flex flex-col overflow-hidden rounded-3xl shadow-2xl"
+            className="pv-locked-frost w-[calc(100vw-24px)] max-w-[920px] max-h-[90dvh] flex flex-col overflow-hidden rounded-3xl shadow-2xl"
           >
-            {/* Compact Studio Header (shrink-0) */}
-            <div className="shrink-0 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-white/[0.08] flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
+            {/* Compact Studio Header with 1-Tap Orientation Toggle (shrink-0) */}
+            <div className="shrink-0 px-4 sm:px-6 py-3 sm:py-3.5 border-b border-slate-900/10 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
                 <h2
                   id="trade-certificate-modal-title"
-                  className="font-display text-sm sm:text-base font-bold text-[#F8FAFC] tracking-tight shrink-0"
+                  className="font-display text-sm sm:text-base font-bold text-[#0b1310] dark:text-[#F8FAFC] tracking-tight shrink-0"
                 >
                   Trade Certificate
                 </h2>
-                <span className="h-3.5 w-px bg-white/[0.12] shrink-0" aria-hidden="true" />
-                <span className="font-mono tabular-nums text-[11px] sm:text-xs text-[#8B989E] truncate">
+                <span className="h-3.5 w-px bg-slate-900/15 dark:bg-white/[0.12] shrink-0" aria-hidden="true" />
+                <span className="font-mono tabular-nums text-[11px] sm:text-xs text-[#475569] dark:text-[#8B989E] truncate">
                   {symbol}
                   <span className="mx-1.5 opacity-45">•</span>
                   <span
                     className={
                       trade.netPnL > 0
-                        ? 'text-emerald-400 font-semibold'
+                        ? 'text-emerald-700 dark:text-emerald-400 font-semibold'
                         : trade.netPnL < 0
-                        ? 'text-red-400 font-semibold'
-                        : 'text-[#F8FAFC]'
+                        ? 'text-rose-600 dark:text-red-400 font-semibold'
+                        : 'text-[#0b1310] dark:text-[#F8FAFC]'
                     }
                   >
-                    {formatCertificatePnL(trade.netPnL)}
+                    {hideDollarPnL
+                      ? returnInfo?.heroPrivacyText || trade.result
+                      : formatCertificatePnL(trade.netPnL)}
                   </span>
                 </span>
               </div>
 
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Close Trade Certificate modal"
-                className="w-8 h-8 rounded-full bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-[#8B989E] hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <div className="flex items-center gap-2 ml-auto">
+                {/* 1-Tap Landscape (16:9) | Portrait (9:16) Segmented Toggle */}
+                <div
+                  role="group"
+                  aria-label="Certificate orientation"
+                  className="inline-flex items-center p-0.5 rounded-xl bg-slate-900/[0.06] dark:bg-white/[0.05] border border-slate-900/10 dark:border-white/[0.09]"
+                >
+                  <button
+                    type="button"
+                    disabled={isExporting === 'video'}
+                    aria-pressed={orientation === 'landscape'}
+                    onClick={() => handleSelectOrientation('landscape')}
+                    className={`h-7 px-2.5 rounded-[10px] text-[11px] font-medium inline-flex items-center gap-1.5 transition-all active:scale-[0.96] cursor-pointer whitespace-nowrap disabled:opacity-50 ${
+                      orientation === 'landscape'
+                        ? 'bg-emerald-500/[0.16] text-emerald-800 dark:text-[#2DE5A0] border border-emerald-500/40 font-semibold shadow-xs'
+                        : 'text-[#475569] dark:text-[#8B989E] hover:text-[#0b1310] dark:hover:text-[#F8FAFC] border border-transparent'
+                    }`}
+                  >
+                    <RectangleHorizontal className="w-3.5 h-3.5 shrink-0" />
+                    <span className="hidden xs:inline sm:inline">Landscape</span>
+                    <span className="text-[9.5px] font-mono opacity-75">16:9</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isExporting === 'video'}
+                    aria-pressed={orientation === 'portrait'}
+                    onClick={() => handleSelectOrientation('portrait')}
+                    className={`h-7 px-2.5 rounded-[10px] text-[11px] font-medium inline-flex items-center gap-1.5 transition-all active:scale-[0.96] cursor-pointer whitespace-nowrap disabled:opacity-50 ${
+                      orientation === 'portrait'
+                        ? 'bg-emerald-500/[0.16] text-emerald-800 dark:text-[#2DE5A0] border border-emerald-500/40 font-semibold shadow-xs'
+                        : 'text-[#475569] dark:text-[#8B989E] hover:text-[#0b1310] dark:hover:text-[#F8FAFC] border border-transparent'
+                    }`}
+                  >
+                    <RectangleVertical className="w-3.5 h-3.5 shrink-0" />
+                    <span className="hidden xs:inline sm:inline">Portrait</span>
+                    <span className="text-[9.5px] font-mono opacity-75">9:16</span>
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close Trade Certificate modal"
+                  className="w-8 h-8 rounded-full bg-slate-900/[0.06] hover:bg-slate-900/[0.12] dark:bg-white/[0.04] dark:hover:bg-white/[0.09] border border-slate-900/10 dark:border-white/[0.08] text-[#475569] dark:text-[#8B989E] hover:text-[#0b1310] dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
 
-            {/* Hero Preview Stage (flex-1 min-h-0, Generous Studio Framing) */}
-            <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 pt-4 sm:pt-6 pb-3 flex flex-col items-center justify-center">
+            {/* Hero Preview Stage (flex-1 min-h-0, Responsive Landscape 16:9 / Portrait 9:16) */}
+            <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-3 sm:py-5 flex flex-col items-center justify-center">
               <div
                 onDragOver={(e) => {
                   e.preventDefault();
@@ -667,10 +748,14 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
                   setIsDraggingFile(false);
                 }}
                 onDrop={handleDrop}
-                className={`pv-dark-isolated relative w-full max-w-[780px] aspect-video rounded-2xl overflow-hidden select-none shadow-2xl border transition-colors ${
+                className={`pv-dark-isolated pv-cert-stage-frame relative rounded-2xl overflow-hidden select-none shadow-2xl border ${
+                  orientation === 'portrait'
+                    ? 'pv-cert-portrait-stage h-[min(52dvh,450px)] sm:h-[min(60dvh,550px)] lg:h-[min(64dvh,590px)] w-auto max-w-[calc(100vw-48px)]'
+                    : 'w-full max-w-[780px] aspect-video'
+                } ${
                   isDraggingFile
                     ? 'border-emerald-400/80 ring-2 ring-emerald-400/30'
-                    : 'border-white/[0.10]'
+                    : 'border-slate-900/15 dark:border-white/[0.10]'
                 }`}
               >
                 <input
@@ -681,7 +766,53 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
                   className="hidden"
                 />
 
-                {isMonolithF1Preset && monolithData ? (
+                {orientation === 'portrait' ? (
+                  <PortraitTradeCertificatePreview
+                    trade={trade}
+                    accountBalance={accountBalance}
+                    accountLabel={accountLabel}
+                    userName={userName}
+                    userEmail={userEmail}
+                    userAvatar={userAvatar}
+                    avatarFailed={avatarFailed}
+                    onAvatarError={() => setAvatarFailed(true)}
+                    preset={preset}
+                    customImageUrl={customImageUrl}
+                    activeImagePreset={activeImagePreset}
+                    activeImagePresetUrl={activeImagePresetUrl}
+                    failedPresets={failedPresets}
+                    onMarkPresetFailed={markPresetFailed}
+                    imageYOffset={imageYOffset}
+                    overlayDimness={overlayDimness}
+                    hideDollarPnL={hideDollarPnL}
+                    showBacktestBadge={showBacktestBadge}
+                    isDraggingFile={isDraggingFile}
+                    previewStageRef={previewStageRef}
+                    previewVideoRef={previewVideoRef}
+                    previewProgressBarRef={previewProgressBarRef}
+                    exportProgressTextRef={exportProgressTextRef}
+                    exportProgressBarRef={exportProgressBarRef}
+                    activeVerstappenVideoSrc={activeVerstappenVideoSrc}
+                    localVideoUrl={localVideoUrl}
+                    videoLoadFailed={videoLoadFailed}
+                    onVideoError={() => {
+                      if (!localVideoUrl) setVideoLoadFailed(true);
+                    }}
+                    onVideoLoadedData={(e) => {
+                      if (isExportingRef.current === 'video') return;
+                      setVideoLoadFailed(false);
+                      const d = e.currentTarget.duration;
+                      if (Number.isFinite(d) && d > 0.5) setVideoDurationSec(d);
+                    }}
+                    isVideoMuted={isVideoMuted}
+                    onToggleVideoMute={() => setIsVideoMuted((m) => !m)}
+                    onClickLoadLocalVideo={() => localVideoInputRef.current?.click()}
+                    isExportingVideo={isExporting === 'video'}
+                    onCancelVideoExport={handleCancelVideoExport}
+                    progressPct={progressPct}
+                    isTitleCardVisible={isTitleCardVisible}
+                  />
+                ) : isMonolithF1Preset && monolithData ? (
                   /* ============================================================
                    * PRESET #7: MONOLITH // F1 — Porsche Design × PipVault Obsidian
                    * ============================================================ */
@@ -1340,7 +1471,7 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
             </div>
 
             {/* Sleek Horizontal Preset Strip + Quiet Studio Controls (shrink-0) */}
-            <div className="shrink-0 px-4 sm:px-6 pt-2 pb-3 space-y-2.5 border-t border-white/[0.06]">
+            <div className="shrink-0 px-4 sm:px-6 pt-2 pb-3 space-y-2.5 border-t border-slate-900/10 dark:border-white/[0.06]">
               {/* Single-Row Horizontally Scrollable Pill Tab Strip */}
               <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
                 {presetTabs.map((tab) => {
@@ -1351,10 +1482,10 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
                       type="button"
                       onClick={() => handleSelectPreset(tab.id)}
                       aria-pressed={isActive}
-                      className={`h-8 px-3 rounded-full text-[11px] font-medium inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 border ${
+                      className={`h-8 px-3 rounded-full text-[11px] font-medium inline-flex items-center gap-1.5 transition-all active:scale-[0.96] cursor-pointer whitespace-nowrap shrink-0 border ${
                         isActive
-                          ? 'bg-emerald-500/[0.14] border-emerald-400/50 text-[#F8FAFC] font-semibold'
-                          : 'bg-white/[0.03] hover:bg-white/[0.06] border-white/[0.07] text-[#8B989E] hover:text-[#F8FAFC]'
+                          ? 'bg-emerald-500/[0.16] border-emerald-500/45 dark:border-emerald-400/50 text-emerald-900 dark:text-[#F8FAFC] font-semibold'
+                          : 'bg-slate-900/[0.04] hover:bg-slate-900/[0.08] dark:bg-white/[0.03] dark:hover:bg-white/[0.06] border-slate-900/10 dark:border-white/[0.07] text-[#475569] dark:text-[#8B989E] hover:text-[#0b1310] dark:hover:text-[#F8FAFC]'
                       }`}
                     >
                       {tab.microTag === 'F1' && (
@@ -1365,13 +1496,13 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
                       )}
                       {tab.microTag === 'VIDEO' && (
                         <span
-                          className="w-1.5 h-1.5 rounded-full bg-[#2DE5A0] shrink-0"
+                          className="w-1.5 h-1.5 rounded-full bg-emerald-600 dark:bg-[#2DE5A0] shrink-0"
                           aria-hidden="true"
                         />
                       )}
                       <span>{tab.label}</span>
                       {tab.microTag === 'VIDEO' && (
-                        <span className="text-[9px] font-mono tracking-wider uppercase text-emerald-400/90">
+                        <span className="text-[9px] font-mono tracking-wider uppercase text-emerald-700 dark:text-emerald-400/90">
                           VIDEO
                         </span>
                       )}
@@ -1395,11 +1526,11 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
                     onClick={() => fileInputRef.current?.click()}
                     className={`h-8 px-3 rounded-full border text-[11px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
                       customImageUrl
-                        ? 'bg-emerald-500/15 border-emerald-400/50 text-[#F8FAFC]'
-                        : 'bg-white/[0.03] hover:bg-white/[0.06] border-white/[0.08] text-[#8B989E] hover:text-[#F8FAFC]'
+                        ? 'bg-emerald-500/15 border-emerald-500/45 dark:border-emerald-400/50 text-emerald-900 dark:text-[#F8FAFC]'
+                        : 'bg-slate-900/[0.04] hover:bg-slate-900/[0.08] dark:bg-white/[0.03] dark:hover:bg-white/[0.06] border-slate-900/10 dark:border-white/[0.08] text-[#475569] dark:text-[#8B989E] hover:text-[#0b1310] dark:hover:text-[#F8FAFC]'
                     }`}
                   >
-                    <Upload className="w-3 h-3 text-emerald-400" />
+                    <Upload className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
                     <span>{customImageUrl ? 'Custom Photo' : 'Upload Photo'}</span>
                   </button>
 
@@ -1407,7 +1538,7 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
                     <button
                       type="button"
                       onClick={handleResetBackground}
-                      className="h-8 px-2.5 rounded-full bg-white/[0.03] hover:bg-white/[0.06] border border-white/[0.08] text-[#8B989E] hover:text-[#F8FAFC] text-[11px] font-medium inline-flex items-center gap-1 transition-colors cursor-pointer"
+                      className="h-8 px-2.5 rounded-full bg-slate-900/[0.04] hover:bg-slate-900/[0.08] dark:bg-white/[0.03] dark:hover:bg-white/[0.06] border border-slate-900/10 dark:border-white/[0.08] text-[#475569] dark:text-[#8B989E] hover:text-[#0b1310] dark:hover:text-[#F8FAFC] text-[11px] font-medium inline-flex items-center gap-1 transition-colors cursor-pointer"
                     >
                       <RotateCcw className="w-3 h-3" />
                       <span>Reset</span>
@@ -1421,8 +1552,8 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
                       aria-expanded={showAdjustments}
                       className={`h-8 px-3 rounded-full border text-[11px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
                         showAdjustments
-                          ? 'bg-white/[0.08] border-white/[0.16] text-[#F8FAFC]'
-                          : 'bg-white/[0.03] hover:bg-white/[0.06] border-white/[0.08] text-[#8B989E] hover:text-[#F8FAFC]'
+                          ? 'bg-slate-900/[0.10] dark:bg-white/[0.08] border-slate-900/20 dark:border-white/[0.16] text-[#0b1310] dark:text-[#F8FAFC]'
+                          : 'bg-slate-900/[0.04] hover:bg-slate-900/[0.08] dark:bg-white/[0.03] dark:hover:bg-white/[0.06] border-slate-900/10 dark:border-white/[0.08] text-[#475569] dark:text-[#8B989E] hover:text-[#0b1310] dark:hover:text-[#F8FAFC]'
                       }`}
                     >
                       <SlidersHorizontal className="w-3 h-3" />
@@ -1440,8 +1571,8 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
                       onClick={() => setShowBacktestBadge((prev) => !prev)}
                       className={`h-8 px-3 rounded-full border text-[11px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
                         showBacktestBadge
-                          ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300'
-                          : 'bg-white/[0.03] hover:bg-white/[0.06] border-white/[0.08] text-[#8B989E] hover:text-[#F8FAFC]'
+                          ? 'bg-emerald-500/15 border-emerald-500/40 dark:border-emerald-400/40 text-emerald-800 dark:text-emerald-300'
+                          : 'bg-slate-900/[0.04] hover:bg-slate-900/[0.08] dark:bg-white/[0.03] dark:hover:bg-white/[0.06] border-slate-900/10 dark:border-white/[0.08] text-[#475569] dark:text-[#8B989E] hover:text-[#0b1310] dark:hover:text-[#F8FAFC]'
                       }`}
                     >
                       <span>Backtest Badge</span>
@@ -1454,8 +1585,8 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
                     onClick={() => setHideDollarPnL((prev) => !prev)}
                     className={`h-8 px-3 rounded-full border text-[11px] font-medium inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
                       hideDollarPnL
-                        ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300'
-                        : 'bg-white/[0.03] hover:bg-white/[0.06] border-white/[0.08] text-[#8B989E] hover:text-[#F8FAFC]'
+                        ? 'bg-emerald-500/15 border-emerald-500/40 dark:border-emerald-400/40 text-emerald-800 dark:text-emerald-300'
+                        : 'bg-slate-900/[0.04] hover:bg-slate-900/[0.08] dark:bg-white/[0.03] dark:hover:bg-white/[0.06] border-slate-900/10 dark:border-white/[0.08] text-[#475569] dark:text-[#8B989E] hover:text-[#0b1310] dark:hover:text-[#F8FAFC]'
                     }`}
                   >
                     <EyeOff className="w-3 h-3" />
@@ -1466,11 +1597,11 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
 
               {/* Optional Framing Sliders for Custom/Image Presets */}
               {supportsSurfaceAdjustments && showAdjustments && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2 border-t border-white/[0.06]">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2 border-t border-slate-900/10 dark:border-white/[0.06]">
                   <label className="space-y-1 block">
                     <div className="flex items-center justify-between text-[10.5px]">
-                      <span className="text-[#8B989E]">Image Position</span>
-                      <span className="font-mono tabular-nums text-[#F8FAFC]">{imageYOffset}%</span>
+                      <span className="text-[#475569] dark:text-[#8B989E]">Image Position</span>
+                      <span className="font-mono tabular-nums text-[#0b1310] dark:text-[#F8FAFC]">{imageYOffset}%</span>
                     </div>
                     <input
                       type="range"
@@ -1480,14 +1611,14 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
                       value={imageYOffset}
                       disabled={!isImageFramingEnabled}
                       onChange={(e) => setImageYOffset(Number(e.target.value))}
-                      className="w-full accent-emerald-400 cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                      className="w-full accent-emerald-500 dark:accent-emerald-400 cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
                     />
                   </label>
 
                   <label className="space-y-1 block">
                     <div className="flex items-center justify-between text-[10.5px]">
-                      <span className="text-[#8B989E]">Overlay Dimness</span>
-                      <span className="font-mono tabular-nums text-[#F8FAFC]">{overlayDimness}%</span>
+                      <span className="text-[#475569] dark:text-[#8B989E]">Overlay Dimness</span>
+                      <span className="font-mono tabular-nums text-[#0b1310] dark:text-[#F8FAFC]">{overlayDimness}%</span>
                     </div>
                     <input
                       type="range"
@@ -1496,7 +1627,7 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
                       step={1}
                       value={overlayDimness}
                       onChange={(e) => setOverlayDimness(Number(e.target.value))}
-                      className="w-full accent-emerald-400 cursor-pointer"
+                      className="w-full accent-emerald-500 dark:accent-emerald-400 cursor-pointer"
                     />
                   </label>
                 </div>
@@ -1504,15 +1635,15 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
             </div>
 
             {/* Clean Action Footer (shrink-0) */}
-            <div className="shrink-0 px-4 sm:px-6 py-3.5 border-t border-white/[0.08] flex flex-wrap items-center justify-between gap-2.5">
+            <div className="shrink-0 px-4 sm:px-6 py-3 sm:py-3.5 border-t border-slate-900/10 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2.5">
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   disabled={isExporting !== null}
                   onClick={handleShareCertificate}
-                  className="h-10 px-4 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.10] text-[#F8FAFC] text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-45 whitespace-nowrap"
+                  className="h-10 px-4 rounded-full bg-slate-900/[0.05] hover:bg-slate-900/[0.09] dark:bg-white/[0.04] dark:hover:bg-white/[0.08] border border-slate-900/12 dark:border-white/[0.10] text-[#0b1310] dark:text-[#F8FAFC] text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-45 whitespace-nowrap"
                 >
-                  <Share2 className="w-3.5 h-3.5 text-[#8B989E]" />
+                  <Share2 className="w-3.5 h-3.5 text-[#475569] dark:text-[#8B989E]" />
                   <span>{isExporting === 'share' ? 'Preparing...' : 'Share'}</span>
                 </button>
 
@@ -1521,16 +1652,16 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
                     type="button"
                     disabled={isExporting !== null}
                     onClick={handleCopyImage}
-                    className="h-10 px-4 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.10] text-[#F8FAFC] text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-45 whitespace-nowrap"
+                    className="h-10 px-4 rounded-full bg-slate-900/[0.05] hover:bg-slate-900/[0.09] dark:bg-white/[0.04] dark:hover:bg-white/[0.08] border border-slate-900/12 dark:border-white/[0.10] text-[#0b1310] dark:text-[#F8FAFC] text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-45 whitespace-nowrap"
                   >
                     {copiedRecently ? (
                       <>
-                        <Check className="w-3.5 h-3.5 text-emerald-400" />
-                        <span className="text-emerald-400">Copied</span>
+                        <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                        <span className="text-emerald-700 dark:text-emerald-400">Copied</span>
                       </>
                     ) : (
                       <>
-                        <Copy className="w-3.5 h-3.5 text-[#8B989E]" />
+                        <Copy className="w-3.5 h-3.5 text-[#475569] dark:text-[#8B989E]" />
                         <span>{isExporting === 'copy' ? 'Copying...' : 'Copy'}</span>
                       </>
                     )}
@@ -1542,9 +1673,9 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
                     type="button"
                     disabled={isExporting !== null}
                     onClick={handleDownloadPng}
-                    className="h-10 px-4 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.10] text-[#F8FAFC] text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-45 whitespace-nowrap"
+                    className="h-10 px-4 rounded-full bg-slate-900/[0.05] hover:bg-slate-900/[0.09] dark:bg-white/[0.04] dark:hover:bg-white/[0.08] border border-slate-900/12 dark:border-white/[0.10] text-[#0b1310] dark:text-[#F8FAFC] text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-45 whitespace-nowrap"
                   >
-                    <Download className="w-3.5 h-3.5 text-[#8B989E]" />
+                    <Download className="w-3.5 h-3.5 text-[#475569] dark:text-[#8B989E]" />
                     <span>{isExporting === 'download' ? 'Saving...' : 'Save Still'}</span>
                   </button>
                 )}
@@ -1580,7 +1711,9 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
                     ) : (
                       <>
                         <Film className="w-3.5 h-3.5" />
-                        <span>Export Video</span>
+                        <span>
+                          {orientation === 'portrait' ? 'Export 9:16 Video' : 'Export Video'}
+                        </span>
                       </>
                     )}
                   </button>
@@ -1593,7 +1726,13 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
                   className="pv-glass-btn pv-glass-btn-primary h-10 px-5 rounded-full btn-primary-obsidian text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 whitespace-nowrap"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>{isExporting === 'download' ? 'Exporting...' : 'Download PNG'}</span>
+                  <span>
+                    {isExporting === 'download'
+                      ? 'Exporting...'
+                      : orientation === 'portrait'
+                      ? 'Download 9:16 PNG'
+                      : 'Download PNG'}
+                  </span>
                 </button>
               )}
             </div>

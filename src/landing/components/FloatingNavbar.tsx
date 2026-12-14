@@ -10,6 +10,7 @@ export interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { id: 'workspace', label: 'Workspace' },
   { id: 'precision', label: 'Precision' },
+  { id: 'about', label: 'About' },
   { id: 'philosophy', label: 'Philosophy' },
 ];
 
