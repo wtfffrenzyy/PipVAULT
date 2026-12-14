@@ -31,10 +31,16 @@ export const AnalyticsEdgeRows: React.FC<AnalyticsEdgeRowsProps> = ({
   const activeRadar =
     activeSetupKey === 'ALL' ? summary.allRadar : summary.setupRadars[activeSetupKey];
 
-  const trackStroke = isDark ? 'rgba(255,255,255,0.09)' : 'rgba(15,23,42,0.10)';
+  const trackStroke = isDark ? 'rgba(255,255,255,0.09)' : 'rgba(15,23,42,0.09)';
   const emeraldStroke = isDark ? '#2ee6a6' : '#059669';
+  const payoffStroke = isDark ? '#2ee6a6' : '#10b981';
   const cyanStroke = isDark ? '#22d3ee' : '#0284c7';
   const amberStroke = isDark ? '#fbbf24' : '#d97706';
+  const ruleFollowedStroke = isDark
+    ? summary.ruleFollowedPct >= 80
+      ? emeraldStroke
+      : amberStroke
+    : '#0f172a';
 
   // Gross & Avg Win vs Loss ratios
   const grossTotal = summary.grossWin + summary.grossLoss;
@@ -141,7 +147,7 @@ export const AnalyticsEdgeRows: React.FC<AnalyticsEdgeRowsProps> = ({
           />
         ),
       progress: summary.totalTrades > 0 ? Math.min(1, summary.payoffRatio / 3) : 0,
-      color: emeraldStroke,
+      color: payoffStroke,
     },
     {
       label: 'Rule-Followed',
@@ -157,7 +163,7 @@ export const AnalyticsEdgeRows: React.FC<AnalyticsEdgeRowsProps> = ({
           />
         ),
       progress: summary.totalTrades > 0 ? summary.ruleFollowedPct / 100 : 0,
-      color: summary.ruleFollowedPct >= 80 ? emeraldStroke : amberStroke,
+      color: ruleFollowedStroke,
     },
   ];
 
@@ -493,8 +499,8 @@ export const AnalyticsEdgeRows: React.FC<AnalyticsEdgeRowsProps> = ({
               onClick={() => setSelectedSetup('ALL')}
               className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-all duration-150 active:scale-[0.96] cursor-pointer ${
                 activeSetupKey === 'ALL'
-                  ? 'bg-emerald-600 dark:bg-[#2ee6a6] text-white dark:text-[#04130d] font-semibold'
-                  : 'bg-slate-900/[0.05] dark:bg-white/[0.06] text-[#475569] dark:text-[#cbd5e1] hover:text-[#0b1310] dark:hover:text-white'
+                  ? 'bg-emerald-600 dark:bg-[#2ee6a6] text-white dark:text-[#04130d] font-semibold shadow-xs'
+                  : 'bg-slate-900/[0.06] dark:bg-white/[0.06] text-[#0f172a] dark:text-[#cbd5e1] hover:bg-slate-900/[0.10] dark:hover:text-white'
               }`}
             >
               All ({summary.totalTrades})
@@ -509,8 +515,8 @@ export const AnalyticsEdgeRows: React.FC<AnalyticsEdgeRowsProps> = ({
                   onClick={() => setSelectedSetup(setup)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-all duration-150 active:scale-[0.96] cursor-pointer ${
                     isSelected
-                      ? 'bg-emerald-600 dark:bg-[#2ee6a6] text-white dark:text-[#04130d] font-semibold'
-                      : 'bg-slate-900/[0.05] dark:bg-white/[0.06] text-[#475569] dark:text-[#cbd5e1] hover:text-[#0b1310] dark:hover:text-white'
+                      ? 'bg-emerald-600 dark:bg-[#2ee6a6] text-white dark:text-[#04130d] font-semibold shadow-xs'
+                      : 'bg-slate-900/[0.06] dark:bg-white/[0.06] text-[#0f172a] dark:text-[#cbd5e1] hover:bg-slate-900/[0.10] dark:hover:text-white'
                   }`}
                 >
                   {setup} · {count}
@@ -533,8 +539,8 @@ export const AnalyticsEdgeRows: React.FC<AnalyticsEdgeRowsProps> = ({
             >
               <defs>
                 <radialGradient id="pv-an-radar-fill" cx="50%" cy="50%" r="60%">
-                  <stop offset="0%" stopColor={emeraldStroke} stopOpacity="0.34" />
-                  <stop offset="100%" stopColor={cyanStroke} stopOpacity="0.10" />
+                  <stop offset="0%" stopColor={emeraldStroke} stopOpacity={isDark ? '0.34' : '0.20'} />
+                  <stop offset="100%" stopColor={isDark ? cyanStroke : emeraldStroke} stopOpacity={isDark ? '0.10' : '0.12'} />
                 </radialGradient>
               </defs>
 
@@ -544,7 +550,7 @@ export const AnalyticsEdgeRows: React.FC<AnalyticsEdgeRowsProps> = ({
                   key={`hex-${i}`}
                   points={pts}
                   fill="none"
-                  stroke={isDark ? 'rgba(255,255,255,0.09)' : 'rgba(15,23,42,0.10)'}
+                  stroke={isDark ? 'rgba(255,255,255,0.09)' : 'rgba(15,23,42,0.12)'}
                   strokeWidth={i === 3 ? 1.2 : 0.9}
                 />
               ))}
@@ -559,7 +565,7 @@ export const AnalyticsEdgeRows: React.FC<AnalyticsEdgeRowsProps> = ({
                       y1={cy}
                       x2={sp.edge.x}
                       y2={sp.edge.y}
-                      stroke={isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.09)'}
+                      stroke={isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.07)'}
                       strokeWidth={1}
                     />
                     <text
@@ -581,7 +587,7 @@ export const AnalyticsEdgeRows: React.FC<AnalyticsEdgeRowsProps> = ({
                 <polygon
                   points={radarGeometry.refPolygon}
                   fill="none"
-                  stroke={isDark ? 'rgba(148,163,184,0.55)' : 'rgba(71,85,105,0.48)'}
+                  stroke={isDark ? 'rgba(148,163,184,0.55)' : '#64748b'}
                   strokeWidth={1.35}
                   strokeDasharray="4 3"
                 />
@@ -595,7 +601,7 @@ export const AnalyticsEdgeRows: React.FC<AnalyticsEdgeRowsProps> = ({
                 >
                   <polygon
                     points={radarGeometry.activePolygon}
-                    fill="url(#pv-an-radar-fill)"
+                    fill={isDark ? 'url(#pv-an-radar-fill)' : 'rgba(5, 150, 105, 0.16)'}
                     stroke={emeraldStroke}
                     strokeWidth={2}
                     strokeLinejoin="round"

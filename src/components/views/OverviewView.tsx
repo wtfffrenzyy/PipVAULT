@@ -638,7 +638,7 @@ const OverviewEquityChart = React.memo<OverviewEquityChartProps>(
           {/* Compact Floating Glass Crosshair Tooltip */}
           {activePoint && (
             <div
-              className="pointer-events-none absolute z-20 pv-locked-frost rounded-xl px-3 py-2 text-xs shadow-xl"
+              className="pointer-events-none absolute z-20 pv-locked-frost pv-chart-tooltip rounded-xl px-3 py-2 text-xs shadow-xl"
               style={{
                 width: `${tooltipWidth}px`,
                 transform: `translate3d(${clampedTooltipLeft}px, ${tooltipTop}px, 0)`,
@@ -1207,7 +1207,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
         {/* View Switcher (Shared GPU Sliding Highlight Pill) */}
         <div
           ref={tabPill.containerRef}
-          className="pv-glass-subtile inline-flex items-center gap-1 bg-white/[0.03] p-1 rounded-xl border border-white/[0.05] w-full sm:w-auto relative"
+          className="pv-glass-subtile pv-seg-tray inline-flex items-center gap-1 bg-white/[0.03] p-1 rounded-xl border border-white/[0.05] w-full sm:w-auto relative"
         >
           <span
             aria-hidden="true"
@@ -1219,7 +1219,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
             type="button"
             onClick={() => handleSwitchTab('overview')}
             className={`relative flex-1 sm:flex-none flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors transition-transform duration-150 active:scale-[0.96] whitespace-nowrap cursor-pointer z-10 ${
-              activeTab === 'overview' ? 'text-[var(--acc-fg)]' : 'text-[#8B989E] hover:text-[#F8FAFC]'
+              activeTab === 'overview' ? 'pv-seg-active text-[var(--acc-fg)]' : 'text-[#8B989E] hover:text-[#F8FAFC]'
             }`}
           >
             <LayoutDashboard className="w-3.5 h-3.5" />
@@ -1231,7 +1231,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
             type="button"
             onClick={() => handleSwitchTab('screenshots')}
             className={`relative flex-1 sm:flex-none flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors transition-transform duration-150 active:scale-[0.96] whitespace-nowrap cursor-pointer z-10 ${
-              activeTab === 'screenshots' ? 'text-[var(--acc-fg)]' : 'text-[#8B989E] hover:text-[#F8FAFC]'
+              activeTab === 'screenshots' ? 'pv-seg-active text-[var(--acc-fg)]' : 'text-[#8B989E] hover:text-[#F8FAFC]'
             }`}
           >
             <ImageIcon className="w-3.5 h-3.5" />
@@ -1261,7 +1261,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
 
             <div
               ref={tfPill.containerRef}
-              className="pv-glass-subtile inline-flex items-center gap-1 bg-white/[0.03] p-1 rounded-xl border border-white/[0.05] w-full sm:w-auto justify-center relative"
+              className="pv-glass-subtile pv-seg-tray inline-flex items-center gap-1 bg-white/[0.03] p-1 rounded-xl border border-white/[0.05] w-full sm:w-auto justify-center relative"
             >
               <span
                 aria-hidden="true"
@@ -1275,7 +1275,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                   type="button"
                   onClick={() => setTimeframe(tf)}
                   className={`relative flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-xs font-mono font-semibold whitespace-nowrap transition-colors transition-transform duration-150 active:scale-[0.96] cursor-pointer z-10 ${
-                    timeframe === tf ? 'text-[var(--acc-fg)]' : 'text-[#8B989E] hover:text-[#F8FAFC]'
+                    timeframe === tf ? 'pv-seg-active text-[var(--acc-fg)]' : 'text-[#8B989E] hover:text-[#F8FAFC]'
                   }`}
                 >
                   {tf}
@@ -1291,14 +1291,14 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
             <span className="text-xs font-medium text-[#8B989E] flex items-center gap-1.5 shrink-0">
               <Filter className="w-3.5 h-3.5" /> Outcome
             </span>
-            <div className="pv-glass-subtile inline-flex bg-white/[0.03] p-1 rounded-xl border border-white/[0.05] relative">
+            <div className="pv-glass-subtile pv-seg-tray inline-flex bg-white/[0.03] p-1 rounded-xl border border-white/[0.05] relative">
               {(['ALL', 'WIN', 'LOSS'] as const).map((f) => (
                 <button
                   key={f}
                   type="button"
                   onClick={() => setScreenshotFilter(f)}
                   className={`relative px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer z-10 ${
-                    screenshotFilter === f ? 'text-[var(--acc-fg)]' : 'text-[#8B989E] hover:text-[#F8FAFC]'
+                    screenshotFilter === f ? 'pv-seg-active text-[var(--acc-fg)]' : 'text-[#8B989E] hover:text-[#F8FAFC]'
                   }`}
                 >
                   {screenshotFilter === f && (
@@ -1542,7 +1542,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                           {dailyDrawdownUsagePct}% used
                         </span>
                       </div>
-                      <div className="h-1.5 w-full rounded-full bg-white/[0.04] border border-white/[0.05] overflow-hidden">
+                      <div className="pv-track-bg h-1.5 w-full rounded-full bg-white/[0.04] border border-white/[0.05] overflow-hidden">
                         <div
                           style={{ transform: `scaleX(${guardrailScale})` }}
                           className={`pv-guardrail-fill h-full w-full origin-left rounded-full bg-gradient-to-r ${dailyGuardrailBarColor}`}
@@ -1727,7 +1727,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                       </span>
                     </div>
 
-                    <div className="w-full bg-white/[0.04] border border-white/[0.05] rounded-full h-1.5 overflow-hidden">
+                    <div className="pv-track-bg w-full bg-white/[0.04] border border-white/[0.05] rounded-full h-1.5 overflow-hidden">
                       <motion.div
                         initial={{ scaleX: 0 }}
                         animate={{

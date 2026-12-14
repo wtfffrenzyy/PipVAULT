@@ -244,11 +244,12 @@ export const AnalyticsHeroRow: React.FC<AnalyticsHeroRowProps> = ({
   const showTradeDots = summary.totalTrades > 0 && summary.totalTrades <= 80;
 
   const axisColor = isDark ? '#94a3b8' : '#475569';
-  const gridStroke = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.08)';
+  const gridStroke = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.09)';
   const startLineStroke = isDark ? 'rgba(148,163,184,0.34)' : 'rgba(71,85,105,0.34)';
   const strokeStart = isDark ? '#10B981' : '#059669';
   const strokeMid = isDark ? '#00E676' : '#10B981';
-  const strokeEnd = isDark ? '#22D3EE' : '#0EA5E9';
+  const strokeEnd = isDark ? '#22D3EE' : '#0284C7';
+  const markerAccent = isDark ? strokeEnd : '#059669';
   const ddStroke = isDark ? '#fb7185' : '#e11d48';
 
   const kpis: Array<{
@@ -622,7 +623,7 @@ export const AnalyticsHeroRow: React.FC<AnalyticsHeroRowProps> = ({
                           cx={peakCoord.x}
                           cy={peakCoord.y}
                           r={4}
-                          fill={strokeEnd}
+                          fill={markerAccent}
                           stroke={isDark ? '#07100c' : '#ffffff'}
                           strokeWidth={1.75}
                         />
@@ -630,7 +631,7 @@ export const AnalyticsHeroRow: React.FC<AnalyticsHeroRowProps> = ({
                           x={Math.min(geometry.width - geometry.padRight - 36, Math.max(geometry.padLeft + 18, peakCoord.x))}
                           y={Math.max(12, peakCoord.y - 9)}
                           textAnchor="middle"
-                          fill={strokeEnd}
+                          fill={markerAccent}
                           fontSize="9.5"
                           fontWeight={600}
                           fontFamily="JetBrains Mono, ui-monospace, monospace"
@@ -647,14 +648,14 @@ export const AnalyticsHeroRow: React.FC<AnalyticsHeroRowProps> = ({
                           cx={lastCoord.x}
                           cy={lastCoord.y}
                           r={6}
-                          fill={strokeEnd}
+                          fill={markerAccent}
                           className="pv-analytics-beacon-ring"
                         />
                         <circle
                           cx={lastCoord.x}
                           cy={lastCoord.y}
                           r={4.2}
-                          fill={strokeEnd}
+                          fill={markerAccent}
                           stroke={isDark ? '#07100c' : '#ffffff'}
                           strokeWidth={1.75}
                         />
@@ -771,10 +772,10 @@ export const AnalyticsHeroRow: React.FC<AnalyticsHeroRowProps> = ({
               summary.totalTrades > 0
                 ? isDark
                   ? 'rgba(244, 63, 94, 0.28)'
-                  : 'rgba(225, 29, 72, 0.20)'
+                  : 'rgba(225, 29, 72, 0.72)'
                 : isDark
                   ? 'rgba(255,255,255,0.08)'
-                  : 'rgba(15,23,42,0.08)'
+                  : 'rgba(15,23,42,0.09)'
             }
           >
             <div className="text-3xl sm:text-[34px] font-bold font-mono tabular-nums tracking-tight text-[#0b1310] dark:text-[#f8fafc]">

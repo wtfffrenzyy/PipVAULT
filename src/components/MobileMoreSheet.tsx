@@ -335,7 +335,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                   {calendarActive && (
                     <span
                       aria-hidden="true"
-                      className="w-1.5 h-1.5 rounded-full bg-[#2ee6a6] shrink-0"
+                      className="w-1.5 h-1.5 rounded-full bg-emerald-600 dark:bg-[#2ee6a6] shrink-0"
                     />
                   )}
                 </button>
@@ -376,7 +376,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                   {coachActive && (
                     <span
                       aria-hidden="true"
-                      className="w-1.5 h-1.5 rounded-full bg-[#2ee6a6] shrink-0"
+                      className="w-1.5 h-1.5 rounded-full bg-emerald-600 dark:bg-[#2ee6a6] shrink-0"
                     />
                   )}
                 </button>
@@ -427,7 +427,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                       {isActive && (
                         <span
                           aria-hidden="true"
-                          className="w-1.5 h-1.5 rounded-full bg-[#2ee6a6]"
+                          className="w-1.5 h-1.5 rounded-full bg-emerald-600 dark:bg-[#2ee6a6]"
                         />
                       )}
                       <ChevronRight
@@ -487,7 +487,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                       {isActive && (
                         <span
                           aria-hidden="true"
-                          className="w-1.5 h-1.5 rounded-full bg-[#2ee6a6]"
+                          className="w-1.5 h-1.5 rounded-full bg-emerald-600 dark:bg-[#2ee6a6]"
                         />
                       )}
                       <ChevronRight

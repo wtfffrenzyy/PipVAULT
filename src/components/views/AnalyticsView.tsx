@@ -208,7 +208,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
           {livePropCount > 1 && (
             <div
               ref={scopePill.containerRef}
-              className="relative inline-flex items-center p-1 rounded-xl bg-slate-900/[0.06] dark:bg-white/[0.05] border border-slate-900/10 dark:border-white/[0.08]"
+              className="pv-analytics-pill-tray relative inline-flex items-center p-1 rounded-xl bg-slate-900/[0.06] dark:bg-white/[0.05] border border-slate-900/10 dark:border-white/[0.08]"
               role="group"
               aria-label="Analytics account scope"
             >
@@ -248,7 +248,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
           {/* Timeframe Selector with Shared Sliding Highlight Pill */}
           <div
             ref={tfPill.containerRef}
-            className="relative inline-flex items-center p-1 rounded-xl bg-slate-900/[0.06] dark:bg-white/[0.05] border border-slate-900/10 dark:border-white/[0.08]"
+            className="pv-analytics-pill-tray relative inline-flex items-center p-1 rounded-xl bg-slate-900/[0.06] dark:bg-white/[0.05] border border-slate-900/10 dark:border-white/[0.08]"
             role="group"
             aria-label="Analytics timeframe"
           >

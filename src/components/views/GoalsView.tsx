@@ -171,7 +171,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                         / {goal.unit === '$' ? `$${goal.targetValue.toLocaleString()}` : `${goal.targetValue} ${goal.unit}`}
                       </span>
                     </div>
-                    <div className="w-full h-2 rounded-full bg-white/[0.04] overflow-hidden border border-white/[0.05]">
+                    <div className="pv-track-bg w-full h-2 rounded-full bg-white/[0.04] overflow-hidden border border-white/[0.05]">
                       <div
                         className={`h-full w-full origin-left rounded-full transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                           goal.completed ? 'bg-[#22c55e]' : 'bg-emerald-400'

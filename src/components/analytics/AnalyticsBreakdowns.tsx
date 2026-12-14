@@ -47,8 +47,8 @@ function getHeatmapTileStyle(
 ): { backgroundColor: string; borderColor: string } {
   if (cell.count === 0) {
     return {
-      backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : 'rgba(15,23,42,0.04)',
-      borderColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.07)',
+      backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : 'rgba(15,23,42,0.06)',
+      borderColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.09)',
     };
   }
   const intensity = Math.max(0.12, Math.min(1, cell.intensity));
@@ -56,25 +56,25 @@ function getHeatmapTileStyle(
     return {
       backgroundColor: isDark
         ? `rgba(46, 230, 166, ${(0.1 + intensity * 0.36).toFixed(3)})`
-        : `rgba(5, 150, 105, ${(0.09 + intensity * 0.30).toFixed(3)})`,
+        : `rgba(5, 150, 105, ${(0.12 + intensity * 0.30).toFixed(3)})`,
       borderColor: isDark
         ? `rgba(46, 230, 166, ${(0.22 + intensity * 0.32).toFixed(3)})`
-        : `rgba(5, 150, 105, ${(0.2 + intensity * 0.28).toFixed(3)})`,
+        : `rgba(5, 150, 105, ${(0.24 + intensity * 0.28).toFixed(3)})`,
     };
   }
   if (cell.netPnL < -0.004) {
     return {
       backgroundColor: isDark
         ? `rgba(244, 63, 94, ${(0.1 + intensity * 0.36).toFixed(3)})`
-        : `rgba(225, 29, 72, ${(0.08 + intensity * 0.28).toFixed(3)})`,
+        : `rgba(225, 29, 72, ${(0.12 + intensity * 0.30).toFixed(3)})`,
       borderColor: isDark
         ? `rgba(244, 63, 94, ${(0.22 + intensity * 0.3).toFixed(3)})`
-        : `rgba(225, 29, 72, ${(0.18 + intensity * 0.26).toFixed(3)})`,
+        : `rgba(225, 29, 72, ${(0.22 + intensity * 0.26).toFixed(3)})`,
     };
   }
   return {
-    backgroundColor: isDark ? 'rgba(148,163,184,0.12)' : 'rgba(100,116,139,0.12)',
-    borderColor: isDark ? 'rgba(148,163,184,0.22)' : 'rgba(100,116,139,0.2)',
+    backgroundColor: isDark ? 'rgba(148,163,184,0.12)' : 'rgba(100,116,139,0.14)',
+    borderColor: isDark ? 'rgba(148,163,184,0.22)' : 'rgba(100,116,139,0.24)',
   };
 }
 
@@ -85,13 +85,13 @@ function getDailySquareStyle(
   if (sq.isFuture) {
     return {
       backgroundColor: 'transparent',
-      borderColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.07)',
+      borderColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.08)',
     };
   }
   if (sq.count === 0) {
     return {
-      backgroundColor: isDark ? 'rgba(255,255,255,0.045)' : 'rgba(15,23,42,0.055)',
-      borderColor: isDark ? 'rgba(255,255,255,0.07)' : 'rgba(15,23,42,0.08)',
+      backgroundColor: isDark ? 'rgba(255,255,255,0.045)' : 'rgba(15,23,42,0.06)',
+      borderColor: isDark ? 'rgba(255,255,255,0.07)' : 'rgba(15,23,42,0.09)',
     };
   }
   const intensity = Math.max(0.16, Math.min(1, sq.intensity));
@@ -569,7 +569,7 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
                       </div>
                       <div className="h-1.5 w-full rounded-full bg-slate-900/[0.08] dark:bg-white/[0.07] overflow-hidden">
                         <div
-                          className="h-full rounded-full pv-analytics-bar-x bg-gradient-to-r from-emerald-500 to-cyan-500 dark:from-[#2ee6a6] dark:to-cyan-400"
+                          className="h-full rounded-full pv-analytics-bar-x bg-gradient-to-r from-[#059669] to-[#0ea5e9] dark:from-[#2ee6a6] dark:to-cyan-400"
                           style={{
                             transform: `scaleX(${row4Revealed ? ratio : 0})`,
                             transitionDelay: `${idx * 50}ms`,
@@ -855,8 +855,8 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
                         <div
                           className={`h-full rounded-full pv-analytics-bar-x ${
                             isPos
-                              ? 'bg-emerald-600 dark:bg-[#2ee6a6]'
-                              : 'bg-rose-500 dark:bg-rose-400'
+                              ? 'bg-gradient-to-r from-[#059669] to-[#0ea5e9] dark:bg-none dark:bg-[#2ee6a6]'
+                              : 'bg-gradient-to-r from-[#e11d48] to-[#f43f5e] dark:bg-none dark:bg-rose-400'
                           }`}
                           style={{
                             transform: `scaleX(${row5Revealed ? ratio : 0})`,
@@ -1151,15 +1151,15 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
                                 <div
                                   className={`text-[11px] font-mono font-semibold tabular-nums truncate ${
                                     cell.netPnL > 0.004
-                                      ? 'text-emerald-900 dark:text-[#d1fae5]'
+                                      ? 'text-[#064e3b] dark:text-[#d1fae5]'
                                       : cell.netPnL < -0.004
-                                        ? 'text-rose-900 dark:text-rose-100'
+                                        ? 'text-[#881337] dark:text-rose-100'
                                         : 'text-[#0b1310] dark:text-[#f8fafc]'
                                   }`}
                                 >
                                   {fmtCompactMoney(cell.netPnL, isPrivacyMode, true)}
                                 </div>
-                                <div className="text-[9.5px] font-mono text-[#475569] dark:text-white/65 mt-0.5">
+                                <div className="text-[9.5px] font-mono text-[#1e293b]/80 dark:text-white/65 mt-0.5">
                                   {cell.count}t · {Math.round(cell.winRate)}%
                                 </div>
                               </>
@@ -1563,14 +1563,14 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
 
             <div className="h-2.5 w-full rounded-full bg-slate-900/[0.08] dark:bg-white/[0.07] overflow-hidden flex gap-0.5">
               <div
-                className="h-full bg-emerald-600 dark:bg-[#2ee6a6] pv-analytics-bar-x"
+                className="h-full bg-[#059669] dark:bg-[#2ee6a6] pv-analytics-bar-x"
                 style={{
                   width: `${Math.max(0, Math.min(100, summary.longStats.sharePct))}%`,
                   transform: `scaleX(${row7Revealed ? 1 : 0})`,
                 }}
               />
               <div
-                className="h-full bg-slate-500 dark:bg-sky-400/80 pv-analytics-bar-x"
+                className="h-full bg-[#64748b] dark:bg-sky-400/80 pv-analytics-bar-x"
                 style={{
                   width: `${Math.max(0, Math.min(100, summary.shortStats.sharePct))}%`,
                   transform: `scaleX(${row7Revealed ? 1 : 0})`,
@@ -1581,7 +1581,7 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
 
             <div className="mt-2.5 grid grid-cols-2 gap-3 text-xs font-mono tabular-nums">
               <div className="flex flex-col">
-                <span className="text-[10.5px] text-[#64748b] dark:text-[#94a3b8]">
+                <span className="text-[10.5px] text-[#0b1310] dark:text-[#94a3b8]">
                   Long ({summary.longStats.count}t ·{' '}
                   <AnalyticsCountUp
                     value={summary.longStats.winRate}
@@ -1608,7 +1608,7 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
                 </span>
               </div>
               <div className="flex flex-col items-end text-right">
-                <span className="text-[10.5px] text-[#64748b] dark:text-[#94a3b8]">
+                <span className="text-[10.5px] text-[#0b1310] dark:text-[#94a3b8]">
                   Short ({summary.shortStats.count}t ·{' '}
                   <AnalyticsCountUp
                     value={summary.shortStats.winRate}
@@ -1862,7 +1862,7 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
                       return (
                         <div
                           key={dIdx}
-                          className="h-6 sm:h-7 rounded-[6px] bg-slate-900/[0.04] dark:bg-white/[0.03]"
+                          className="h-6 sm:h-7 rounded-[6px] bg-slate-900/[0.06] dark:bg-white/[0.03]"
                         />
                       );
                     }

@@ -273,7 +273,7 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({ account, trades, onU
             </span>
           </div>
 
-          <div className="relative z-10 w-full bg-white/[0.04] border border-white/[0.05] rounded-full h-2 overflow-hidden">
+          <div className="pv-track-bg relative z-10 w-full bg-white/[0.04] border border-white/[0.05] rounded-full h-2 overflow-hidden">
             <motion.div
               initial={{ scaleX: 0 }}
               animate={{ scaleX: Math.max(0.02, targetPercent / 100) }}
@@ -309,7 +309,7 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({ account, trades, onU
             </span>
           </div>
 
-          <div className="relative z-10 w-full bg-white/[0.04] border border-white/[0.05] rounded-full h-2 overflow-hidden">
+          <div className="pv-track-bg relative z-10 w-full bg-white/[0.04] border border-white/[0.05] rounded-full h-2 overflow-hidden">
             <motion.div
               initial={{ scaleX: 0 }}
               animate={{ scaleX: 0.08 }}
@@ -347,7 +347,7 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({ account, trades, onU
             </span>
           </div>
 
-          <div className="relative z-10 w-full bg-white/[0.04] border border-white/[0.05] rounded-full h-2 overflow-hidden">
+          <div className="pv-track-bg relative z-10 w-full bg-white/[0.04] border border-white/[0.05] rounded-full h-2 overflow-hidden">
             <motion.div
               initial={{ scaleX: 0 }}
               animate={{ scaleX: overallDDUsageRatio }}

@@ -366,7 +366,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Jump to page, switch account, toggle Privacy/Zen, or search trades..."
-            className="w-full bg-transparent text-white text-sm focus:outline-none placeholder-[#64748b] font-medium"
+            className="pv-cmd-input w-full bg-transparent text-white text-sm focus:outline-none placeholder-[#64748b] font-medium"
           />
           <button
             type="button"
@@ -432,7 +432,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         </div>
 
         {/* Footer Hints */}
-        <div className="px-4 py-2.5 border-t border-white/[0.06] bg-[#0a0d13]/70 flex items-center justify-between text-[10px] font-mono text-[#64748b]">
+        <div className="pv-locked-frost-bar px-4 py-2.5 border-t border-white/[0.06] bg-[#0a0d13]/70 flex items-center justify-between text-[10px] font-mono text-[#64748b]">
           <div className="flex items-center gap-3">
             <span>↑↓ Navigate</span>
             <span>↵ Select</span>

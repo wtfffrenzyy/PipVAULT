@@ -315,7 +315,7 @@ export const FloatingAnalyticsTooltip: React.FC<{
   return createPortal(
     <div
       role="tooltip"
-      className="pointer-events-none fixed z-[140] pv-locked-frost rounded-xl px-3.5 py-2.5 text-xs shadow-2xl"
+      className="pointer-events-none fixed z-[140] pv-locked-frost pv-analytics-tooltip rounded-xl px-3.5 py-2.5 text-xs shadow-2xl"
       style={{
         left: 0,
         top: 0,
