@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion } from 'motion/react';
-import { Plus, Calculator, CheckCircle2, AlertTriangle, ArrowRight, ShieldCheck, ShieldAlert, LogIn, Tag, Hash, X, RotateCcw, Copy, Check, Scale } from 'lucide-react';
+import { Plus, Calculator, AlertTriangle, LogIn, Tag, Hash, X, RotateCcw, Copy, Check, Scale } from 'lucide-react';
 import { Trade, AssetClass, TradeDirection, SessionName, TimeFrame, Account, TradingPlan, Setup } from '../../types';
 import { generateUUID } from '../../utils/uuid';
 import { UnifiedScreenshotUploader } from '../UnifiedScreenshotUploader';

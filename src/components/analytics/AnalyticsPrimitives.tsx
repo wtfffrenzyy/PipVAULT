@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 
 export interface FloatingTooltipState {
@@ -41,6 +41,131 @@ export function fmtCompactMoney(val: number, isPrivacyMode: boolean, signed = fa
   }
   return val < -0.004 ? `-$${body}` : `$${body}`;
 }
+
+export interface AnalyticsCountUpProps {
+  value: number;
+  revealed: boolean;
+  replayKey?: string | number;
+  duration?: number;
+  delay?: number;
+  isPrivacyMode?: boolean;
+  format: (v: number) => string;
+  className?: string;
+}
+
+const prefersReducedMotion = (): boolean =>
+  typeof window !== 'undefined' &&
+  typeof window.matchMedia === 'function' &&
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/**
+ * Ref-driven Analytics count-up number.
+ * Writes directly to spanRef.current.textContent inside requestAnimationFrame
+ * so React performs ZERO re-renders per frame while numbers land in exact sync
+ * with --pv-dur-data (850ms) charts, rings, and bars.
+ */
+export const AnalyticsCountUp: React.FC<AnalyticsCountUpProps> = React.memo(
+  ({
+    value,
+    revealed,
+    replayKey,
+    duration = 850,
+    delay = 0,
+    isPrivacyMode = false,
+    format,
+    className,
+  }) => {
+    const spanRef = useRef<HTMLSpanElement | null>(null);
+    const formatRef = useRef(format);
+    formatRef.current = format;
+
+    const prevPrivacyRef = useRef(isPrivacyMode);
+    const hasCompletedOnceRef = useRef(false);
+    const lastReplayKeyRef = useRef(replayKey);
+    const lastValueRef = useRef(value);
+
+    useLayoutEffect(() => {
+      const el = spanRef.current;
+      if (!el) return;
+
+      const safeTarget = Number.isFinite(value) ? value : 0;
+      const reduced = prefersReducedMotion();
+      const privacyJustChanged = prevPrivacyRef.current !== isPrivacyMode;
+      prevPrivacyRef.current = isPrivacyMode;
+
+      const replayChanged = lastReplayKeyRef.current !== replayKey;
+      const valueChanged = lastValueRef.current !== safeTarget;
+      lastReplayKeyRef.current = replayKey;
+      lastValueRef.current = safeTarget;
+
+      // Privacy mode or reduced motion: snap immediately
+      if (isPrivacyMode || reduced) {
+        el.textContent = formatRef.current(safeTarget);
+        if (revealed) hasCompletedOnceRef.current = true;
+        return;
+      }
+
+      // If only privacy toggled off after already revealed, snap cleanly without re-counting
+      if (privacyJustChanged && revealed && hasCompletedOnceRef.current && !replayChanged && !valueChanged) {
+        el.textContent = formatRef.current(safeTarget);
+        return;
+      }
+
+      // Waiting for scroll reveal: display zero baseline
+      if (!revealed) {
+        hasCompletedOnceRef.current = false;
+        el.textContent = formatRef.current(0);
+        return;
+      }
+
+      // Zero target needs no RAF loop
+      if (Math.abs(safeTarget) < 1e-9 || duration <= 0) {
+        el.textContent = formatRef.current(safeTarget);
+        hasCompletedOnceRef.current = true;
+        return;
+      }
+
+      let rafId = 0;
+      let startTime: number | null = null;
+      el.textContent = formatRef.current(0);
+
+      const tick = (now: number) => {
+        if (startTime === null) startTime = now + Math.max(0, delay);
+        const elapsed = now - startTime;
+
+        if (elapsed < 0) {
+          rafId = requestAnimationFrame(tick);
+          return;
+        }
+
+        const t = Math.min(1, elapsed / duration);
+        // Matches --pv-ease-smooth (cubic-bezier(0.22, 1, 0.36, 1))
+        const eased = 1 - Math.pow(1 - t, 3.6);
+        const current = t >= 1 ? safeTarget : safeTarget * eased;
+        el.textContent = formatRef.current(current);
+
+        if (t < 1) {
+          rafId = requestAnimationFrame(tick);
+        } else {
+          hasCompletedOnceRef.current = true;
+        }
+      };
+
+      rafId = requestAnimationFrame(tick);
+      return () => {
+        if (rafId) cancelAnimationFrame(rafId);
+      };
+    }, [value, revealed, replayKey, duration, delay, isPrivacyMode]);
+
+    return (
+      <span
+        ref={spanRef}
+        className={className ? `tabular-nums ${className}` : 'tabular-nums'}
+      />
+    );
+  }
+);
+AnalyticsCountUp.displayName = 'AnalyticsCountUp';
 
 /**
  * Fritsch-Carlson monotone cubic spline SVG path generator (overshoot-free).

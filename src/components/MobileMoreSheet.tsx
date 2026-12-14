@@ -244,7 +244,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
         style={{
           backgroundColor: backdropBg,
           opacity: isEntered ? 1 : 0,
-          transition: 'opacity 220ms ease-out',
+          transition: 'opacity var(--pv-dur-ui) var(--pv-ease-smooth)',
           willChange: 'opacity',
         }}
         className="pv-sheet-scrim fixed inset-0"
@@ -257,8 +257,8 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
           transition: isDragging
             ? 'none'
             : isEntered
-              ? 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)'
-              : 'transform 240ms cubic-bezier(0.32, 0.72, 0, 1)',
+              ? 'transform var(--pv-dur-sheet) var(--pv-ease-smooth)'
+              : 'transform var(--pv-dur-ui) var(--pv-ease-exit)',
           willChange: 'transform',
           paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))',
         }}

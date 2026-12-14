@@ -477,7 +477,7 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.2 }}
+          transition={{ duration: 0.26, ease: EASE_OBSIDIAN }}
           onClick={(e) => {
             if (e.target === e.currentTarget) onClose();
           }}
@@ -503,8 +503,8 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
               isDraggingSheet
                 ? { duration: 0 }
                 : isMobileViewport
-                  ? { duration: 0.3, ease: [0.22, 1, 0.36, 1] }
-                  : { duration: 0.22, ease: EASE_OBSIDIAN }
+                  ? { duration: 0.32, ease: EASE_OBSIDIAN }
+                  : { duration: 0.26, ease: EASE_OBSIDIAN }
             }
             className="pv-locked-frost pv-bottom-sheet pv-mobile-sheet-responsive w-full md:w-[calc(100vw-24px)] md:max-w-md shadow-2xl overflow-hidden relative flex flex-col max-h-[90dvh] md:max-h-[88dvh]"
           >

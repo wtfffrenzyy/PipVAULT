@@ -7,7 +7,6 @@ import {
   Trash2,
   X,
   Loader2,
-  Image as ImageIcon,
 } from 'lucide-react';
 import { compressScreenshot } from '../utils/compressScreenshot';
 import { estimateDataUrlBytes, formatBytesKB } from '../utils/screenshots';

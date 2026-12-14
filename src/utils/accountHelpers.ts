@@ -1,5 +1,4 @@
 import { Account, AccountCategory, AccountType } from '../types';
-import { generateUUID } from './uuid';
 
 /**
  * Resolves the normalized category ('live' | 'prop' | 'backtest') for any PipVault account,
@@ -34,41 +33,3 @@ export function mapAccountTypeToCategory(type: AccountType): AccountCategory {
 }
 
 export const MAX_BACKTEST_ACCOUNTS = 3;
-
-export interface CreateBacktestAccountInput {
-  name: string;
-  initialBalance: number;
-  riskLimitPerTradePercent?: number;
-  currency?: string;
-  backtestConfig?: Account['backtestConfig'];
-}
-
-export function buildNewBacktestAccount(input: CreateBacktestAccountInput): Account {
-  const now = new Date().toISOString();
-  const safeBalance =
-    Number.isFinite(input.initialBalance) && input.initialBalance > 0
-      ? Number(input.initialBalance.toFixed(2))
-      : 100000;
-  const safeRisk =
-    typeof input.riskLimitPerTradePercent === 'number' &&
-    Number.isFinite(input.riskLimitPerTradePercent) &&
-    input.riskLimitPerTradePercent > 0
-      ? Number(input.riskLimitPerTradePercent.toFixed(2))
-      : 1;
-
-  return {
-    id: generateUUID(),
-    name: input.name.trim() || 'Strategy Backtest',
-    type: 'Backtest',
-    accountType: 'backtest',
-    currency: (input.currency || 'USD').trim().toUpperCase(),
-    initialBalance: safeBalance,
-    currentBalance: safeBalance,
-    riskLimitPerTradePercent: safeRisk,
-    ...(input.backtestConfig ? { backtestConfig: input.backtestConfig } : {}),
-    active: false,
-    createdAt: now,
-    updatedAt: now,
-    updatedAtMs: Date.now(),
-  };
-}

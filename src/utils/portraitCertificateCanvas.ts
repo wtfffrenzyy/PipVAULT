@@ -603,7 +603,6 @@ export function drawPortraitCertificateForeground(
   ctx.scale(scaleX, scaleY);
 
   const DW = PORTRAIT_CERT_WIDTH; // 1080
-  const DH = PORTRAIT_CERT_HEIGHT; // 1920
   const cx = DW / 2;
   const padX = 80;
 

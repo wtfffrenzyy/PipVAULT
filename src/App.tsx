@@ -57,7 +57,7 @@ import { filterTradesForAccount } from './utils/calculations';
 import { ActiveView, Trade, Account } from './types';
 import { LayoutDashboard, List, Plus, BarChart3, LayoutGrid, CheckCircle2, AlertCircle, RefreshCw, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { SPRING_SNAPPY, EASE_OBSIDIAN } from './utils/motionVariants';
+import { EASE_OBSIDIAN } from './utils/motionVariants';
 import { useSlidingPill } from './hooks/useSlidingPill';
 import { MobileMoreSheet, MOBILE_MORE_VIEWS } from './components/MobileMoreSheet';
 
@@ -244,15 +244,6 @@ function PipVaultWorkspace({
   const [pendingCoachPrompt, setPendingCoachPrompt] = useState<{ text: string; id: number } | null>(
     null
   );
-  const [coachQuota, setCoachQuota] = useState<{ remaining: number; limit: number } | null>(null);
-
-  const handleCoachQuotaChange = useCallback((remaining: number, limit: number) => {
-    setCoachQuota((prev) =>
-      prev && prev.remaining === remaining && prev.limit === limit
-        ? prev
-        : { remaining, limit }
-    );
-  }, []);
 
   const handleConsumeInitialPrompt = useCallback(() => {
     setPendingCoachPrompt(null);
@@ -360,41 +351,6 @@ function PipVaultWorkspace({
       `#${activeViewRef.current}?about=1`
     );
   }, []);
-
-  const handleGoBack = useCallback(() => {
-    // If any modal/drawer is open, back closes it
-    if (selectedTradeRef.current) {
-      setSelectedTrade(null);
-      return;
-    }
-    if (isCommandPaletteOpenRef.current) {
-      setIsCommandPaletteOpen(false);
-      return;
-    }
-    if (isAuthModalOpenRef.current) {
-      setIsAuthModalOpen(false);
-      return;
-    }
-    if (isAboutModalOpenRef.current) {
-      setIsAboutModalOpen(false);
-      return;
-    }
-    if (isMobileMoreOpenRef.current) {
-      setIsMobileMoreOpen(false);
-      return;
-    }
-    if (isMobileSidebarOpenRef.current) {
-      setIsMobileSidebarOpen(false);
-      return;
-    }
-
-    // Otherwise navigate back in browser history
-    if (window.history.length > 1) {
-      window.history.back();
-    } else if (activeViewRef.current !== 'overview') {
-      handleNavigateView('overview');
-    }
-  }, [handleNavigateView]);
 
   // Set up popstate and initial hash/pathname router (supporting /app, /app#view, /app/backtest, and /backtest)
   useEffect(() => {
@@ -1556,7 +1512,6 @@ function PipVaultWorkspace({
                   theme={theme}
                   initialPrompt={pendingCoachPrompt}
                   onConsumeInitialPrompt={handleConsumeInitialPrompt}
-                  onQuotaChange={handleCoachQuotaChange}
                   onOpenAuthModal={handleOpenAuthModal}
                 />
               )}

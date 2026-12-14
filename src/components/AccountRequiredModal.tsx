@@ -31,7 +31,7 @@ export const AccountRequiredModal: React.FC<AccountRequiredModalProps> = ({
   // Quick Account Form State
   const [accountName, setAccountName] = useState('Primary Funding Account');
   const [accountType, setAccountType] = useState<AccountType>('Personal');
-  const [currency, setCurrency] = useState('USD');
+  const currency = 'USD';
   const [initialBalance, setInitialBalance] = useState('10000');
 
   const trimmedAccountName = accountName.trim();

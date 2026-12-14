@@ -1,16 +1,37 @@
 /* =========================================================================
-   PIPVAULT CUSTOM APPEARANCE GLASS ENGINE (UNLAYERED PRODUCTION STYLESHEET)
-   Single source of truth for Custom Image / Custom Video Glass Frost,
-   Card Opacity, Card Surface Finishes, Nested Sub-Tiles, and Borderless
-   Top Deck in BOTH Dark Mode and Light Mode.
+   PIPVAULT APPEARANCE GLASS & UNIFIED MOTION ENGINE (UNLAYERED STYLESHEET)
+   Imported via JS/TS after Tailwind CSS so specificity & cascade remain
+   deterministic in production Vite/Vercel builds.
 
    STRICT DEFAULT MODE LOCK:
-   Custom glass / roundness rules are strictly scoped to html[data-bg-mode="custom"].
-   When data-bg-mode="default", PipVault renders 100% identically to its original
-   untouched Dark & Light card styling.
+   All custom glass, frost, card opacity, surface finish, roundness, and
+   locked-frost rules are strictly scoped to html[data-bg-mode="custom"].
+   When data-bg-mode="default", PipVault renders 100% solid & untouched.
+
+   SECTIONS:
+   1. Motion Tokens
+   2. Custom Mode Glass & Presets
+   3. Custom Mode Locked Frost Overlays
+   4. Default Mode Solid Locks
+   5. Synchronized Keyframes & Charts
+   6. 3D Cubes Grid & About Pills
+   7. Reduced Motion
    ========================================================================= */
 
-/* 0. Overview Overall Balance Feathered Glow (Dark & Light, Default & Custom — Zero Box Edge) */
+/* =========================================================================
+   1. MOTION TOKENS & HERO BALANCE FEATHERED GLOW
+   ========================================================================= */
+:root {
+  --pv-ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+  --pv-ease-spring: cubic-bezier(0.34, 1.22, 0.64, 1);
+  --pv-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --pv-dur-micro: 180ms;
+  --pv-dur-ui: 260ms;
+  --pv-dur-sheet: 320ms;
+  --pv-dur-data: 850ms;
+}
+
+/* Overview Overall Balance Feathered Glow (Dark & Light, Default & Custom — Zero Box Edge) */
 .pv-balance-glow {
   position: relative;
   display: inline-block;
@@ -64,7 +85,11 @@ html.light .pv-balance-glow::before {
   inset: -12px -20px;
 }
 
-/* 1. Transparent Page & Layout Wrappers in Custom Mode (Dark & Light) */
+/* =========================================================================
+   2. CUSTOM MODE GLASS & PRESETS (Strictly html[data-bg-mode="custom"])
+   ========================================================================= */
+
+/* Transparent Page & Layout Wrappers in Custom Mode */
 html[data-bg-mode="custom"],
 html[data-bg-mode="custom"] body,
 html[data-bg-mode="custom"] #root,
@@ -75,7 +100,7 @@ html[data-bg-mode="custom"] main {
   background-image: none !important;
 }
 
-/* Prevent parent stacking-context filters from blanking child backdrop-filter in Chrome/Safari */
+/* Prevent parent stacking-context filters from blanking child backdrop-filter */
 html[data-bg-mode="custom"] .pv-app-shell,
 html[data-bg-mode="custom"] main {
   backdrop-filter: none !important;
@@ -83,13 +108,10 @@ html[data-bg-mode="custom"] main {
   filter: none !important;
 }
 
-/* 2. High-Specificity Glass Frost & Card Opacity (Both Dark & Light Mode)
-   Paired with :root selectors so specificity (0,4,1) strictly beats legacy
-   .light .bg-* utility harmonization rules in production Vite builds. */
+/* High-Specificity Glass Frost & Card Opacity (Dark & Light Custom Mode) */
 html[data-bg-mode="custom"] .pv-glass-card:not(.pv-top-deck):not(.pv-bottom-nav),
 html[data-bg-mode="custom"] .pv-overview-hero:not(.pv-top-deck):not(.pv-bottom-nav),
 html[data-bg-mode="custom"] .glass-card:not(.pv-top-deck):not(.pv-bottom-nav),
-html[data-bg-mode="custom"] .ios-glass-card:not(.pv-top-deck):not(.pv-bottom-nav),
 html[data-bg-mode="custom"] .command-rail:not(.pv-top-deck):not(.pv-bottom-nav),
 html[data-bg-mode="custom"] .liquid-bottom-dock:not(.pv-top-deck):not(.pv-bottom-nav),
 html[data-bg-mode="custom"] .ps-composer-shell:not(.pv-top-deck):not(.pv-bottom-nav),
@@ -100,7 +122,6 @@ html[data-bg-mode="custom"] .ap-preview-card,
 html[data-bg-mode="custom"][data-theme-mode="dark"]:root .pv-glass-card:not(.pv-top-deck):not(.pv-bottom-nav),
 html[data-bg-mode="custom"][data-theme-mode="dark"]:root .pv-overview-hero:not(.pv-top-deck):not(.pv-bottom-nav),
 html[data-bg-mode="custom"][data-theme-mode="dark"]:root .glass-card:not(.pv-top-deck):not(.pv-bottom-nav),
-html[data-bg-mode="custom"][data-theme-mode="dark"]:root .ios-glass-card:not(.pv-top-deck):not(.pv-bottom-nav),
 html[data-bg-mode="custom"][data-theme-mode="dark"]:root .command-rail:not(.pv-top-deck):not(.pv-bottom-nav),
 html[data-bg-mode="custom"][data-theme-mode="dark"]:root .liquid-bottom-dock:not(.pv-top-deck):not(.pv-bottom-nav),
 html[data-bg-mode="custom"][data-theme-mode="dark"]:root .ps-composer-shell:not(.pv-top-deck):not(.pv-bottom-nav),
@@ -111,7 +132,6 @@ html[data-bg-mode="custom"][data-theme-mode="dark"]:root .ap-preview-card,
 html[data-bg-mode="custom"][data-theme-mode="light"]:root .pv-glass-card:not(.pv-top-deck):not(.pv-bottom-nav),
 html[data-bg-mode="custom"][data-theme-mode="light"]:root .pv-overview-hero:not(.pv-top-deck):not(.pv-bottom-nav),
 html[data-bg-mode="custom"][data-theme-mode="light"]:root .glass-card:not(.pv-top-deck):not(.pv-bottom-nav),
-html[data-bg-mode="custom"][data-theme-mode="light"]:root .ios-glass-card:not(.pv-top-deck):not(.pv-bottom-nav),
 html[data-bg-mode="custom"][data-theme-mode="light"]:root .command-rail:not(.pv-top-deck):not(.pv-bottom-nav),
 html[data-bg-mode="custom"][data-theme-mode="light"]:root .liquid-bottom-dock:not(.pv-top-deck):not(.pv-bottom-nav),
 html[data-bg-mode="custom"][data-theme-mode="light"]:root .ps-composer-shell:not(.pv-top-deck):not(.pv-bottom-nav),
@@ -125,14 +145,11 @@ html[data-bg-mode="custom"][data-theme-mode="light"]:root .ap-preview-card {
   -webkit-backdrop-filter: blur(var(--pv-card-blur, 14px)) !important;
 }
 
-/* Elevated surfaces (sidebars, tooltips) use slightly denser elevated alpha — strictly excludes .pv-locked-frost overlays */
-html[data-bg-mode="custom"] .glass-modal:not(.pv-top-deck):not(.pv-locked-frost),
+/* Elevated surfaces (sidebars, tooltips) — strictly excludes .pv-locked-frost overlays */
 html[data-bg-mode="custom"] .glass-sidebar:not(.pv-top-deck):not(.pv-locked-frost),
 html[data-bg-mode="custom"] .command-tooltip:not(.pv-top-deck):not(.pv-locked-frost),
-html[data-bg-mode="custom"][data-theme-mode="dark"]:root .glass-modal:not(.pv-top-deck):not(.pv-locked-frost),
 html[data-bg-mode="custom"][data-theme-mode="dark"]:root .glass-sidebar:not(.pv-top-deck):not(.pv-locked-frost),
 html[data-bg-mode="custom"][data-theme-mode="dark"]:root .command-tooltip:not(.pv-top-deck):not(.pv-locked-frost),
-html[data-bg-mode="custom"][data-theme-mode="light"]:root .glass-modal:not(.pv-top-deck):not(.pv-locked-frost),
 html[data-bg-mode="custom"][data-theme-mode="light"]:root .glass-sidebar:not(.pv-top-deck):not(.pv-locked-frost),
 html[data-bg-mode="custom"][data-theme-mode="light"]:root .command-tooltip:not(.pv-top-deck):not(.pv-locked-frost) {
   background-color: var(--pv-card-bg-elevated, var(--pv-card-bg)) !important;
@@ -141,11 +158,10 @@ html[data-bg-mode="custom"][data-theme-mode="light"]:root .command-tooltip:not(.
   -webkit-backdrop-filter: blur(var(--pv-card-blur, 14px)) !important;
 }
 
-/* 3. Distinct Card Surface Finishes — DARK MODE (strictly excludes .pv-top-deck & .pv-bottom-nav) */
+/* Card Surface Finishes — DARK CUSTOM MODE */
 html[data-bg-mode="custom"][data-theme-mode="dark"][data-card-finish="liquid"] .pv-glass-card:not(.pv-top-deck):not(.pv-bottom-nav),
 html[data-bg-mode="custom"][data-theme-mode="dark"][data-card-finish="liquid"] .pv-overview-hero:not(.pv-top-deck):not(.pv-bottom-nav),
 html[data-bg-mode="custom"][data-theme-mode="dark"][data-card-finish="liquid"] .glass-card:not(.pv-top-deck):not(.pv-bottom-nav),
-html[data-bg-mode="custom"][data-theme-mode="dark"][data-card-finish="liquid"] .ios-glass-card:not(.pv-top-deck):not(.pv-bottom-nav),
 html[data-bg-mode="custom"][data-theme-mode="dark"][data-card-finish="liquid"] .pv-s2-root .glass:not(.pv-top-deck):not(.pv-bottom-nav),
 html[data-bg-mode="custom"][data-theme-mode="dark"][data-card-finish="liquid"] .ap-preview-card {
   border: 1px solid rgba(255, 255, 255, 0.14) !important;
@@ -157,7 +173,6 @@ html[data-bg-mode="custom"][data-theme-mode="dark"][data-card-finish="liquid"] .
 html[data-bg-mode="custom"][data-theme-mode="dark"][data-card-finish="hairline"] .pv-glass-card:not(.pv-top-deck):not(.pv-bottom-nav),
 html[data-bg-mode="custom"][data-theme-mode="dark"][data-card-finish="hairline"] .pv-overview-hero:not(.pv-top-deck):not(.pv-bottom-nav),
 html[data-bg-mode="custom"][data-theme-mode="dark"][data-card-finish="hairline"] .glass-card:not(.pv-top-deck):not(.pv-bottom-nav),
-html[data-bg-mode="custom"][data-theme-mode="dark"][data-card-finish="hairline"] .ios-glass-card:not(.pv-top-deck):not(.pv-bottom-nav),
 html[data-bg-mode="custom"][data-theme-mode="dark"][data-card-finish="hairline"] .pv-s2-root .glass:not(.pv-top-deck):not(.pv-bottom-nav),
 html[data-bg-mode="custom"][data-theme-mode="dark"][data-card-finish="hairline"] .ap-preview-card {
   border: 1px solid rgba(255, 255, 255, 0.12) !important;
@@ -167,18 +182,16 @@ html[data-bg-mode="custom"][data-theme-mode="dark"][data-card-finish="hairline"]
 html[data-bg-mode="custom"][data-theme-mode="dark"][data-card-finish="matte"] .pv-glass-card:not(.pv-top-deck):not(.pv-bottom-nav),
 html[data-bg-mode="custom"][data-theme-mode="dark"][data-card-finish="matte"] .pv-overview-hero:not(.pv-top-deck):not(.pv-bottom-nav),
 html[data-bg-mode="custom"][data-theme-mode="dark"][data-card-finish="matte"] .glass-card:not(.pv-top-deck):not(.pv-bottom-nav),
-html[data-bg-mode="custom"][data-theme-mode="dark"][data-card-finish="matte"] .ios-glass-card:not(.pv-top-deck):not(.pv-bottom-nav),
 html[data-bg-mode="custom"][data-theme-mode="dark"][data-card-finish="matte"] .pv-s2-root .glass:not(.pv-top-deck):not(.pv-bottom-nav),
 html[data-bg-mode="custom"][data-theme-mode="dark"][data-card-finish="matte"] .ap-preview-card {
   border: 1px solid rgba(255, 255, 255, 0.07) !important;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.24) !important;
 }
 
-/* 4. Distinct Card Surface Finishes — LIGHT MODE (strictly excludes .pv-top-deck & .pv-bottom-nav) */
+/* Card Surface Finishes — LIGHT CUSTOM MODE */
 html[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="liquid"] .pv-glass-card:not(.pv-top-deck):not(.pv-bottom-nav),
 html[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="liquid"] .pv-overview-hero:not(.pv-top-deck):not(.pv-bottom-nav),
 html[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="liquid"] .glass-card:not(.pv-top-deck):not(.pv-bottom-nav),
-html[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="liquid"] .ios-glass-card:not(.pv-top-deck):not(.pv-bottom-nav),
 html[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="liquid"] .pv-s2-root .glass:not(.pv-top-deck):not(.pv-bottom-nav),
 html[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="liquid"] .ap-preview-card {
   border: 1px solid rgba(255, 255, 255, 0.82) !important;
@@ -190,7 +203,6 @@ html[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="liquid"] 
 html[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="hairline"] .pv-glass-card:not(.pv-top-deck):not(.pv-bottom-nav),
 html[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="hairline"] .pv-overview-hero:not(.pv-top-deck):not(.pv-bottom-nav),
 html[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="hairline"] .glass-card:not(.pv-top-deck):not(.pv-bottom-nav),
-html[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="hairline"] .ios-glass-card:not(.pv-top-deck):not(.pv-bottom-nav),
 html[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="hairline"] .pv-s2-root .glass:not(.pv-top-deck):not(.pv-bottom-nav),
 html[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="hairline"] .ap-preview-card {
   border: 1px solid rgba(15, 23, 42, 0.22) !important;
@@ -200,15 +212,13 @@ html[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="hairline"
 html[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="matte"] .pv-glass-card:not(.pv-top-deck):not(.pv-bottom-nav),
 html[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="matte"] .pv-overview-hero:not(.pv-top-deck):not(.pv-bottom-nav),
 html[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="matte"] .glass-card:not(.pv-top-deck):not(.pv-bottom-nav),
-html[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="matte"] .ios-glass-card:not(.pv-top-deck):not(.pv-bottom-nav),
 html[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="matte"] .pv-s2-root .glass:not(.pv-top-deck):not(.pv-bottom-nav),
 html[data-bg-mode="custom"][data-theme-mode="light"][data-card-finish="matte"] .ap-preview-card {
   border: 1px solid rgba(15, 23, 42, 0.10) !important;
   box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06) !important;
 }
 
-/* 5. Nested Sub-Tiles Inside Overview Hero / Today's P&L Card
-   Subtly translucent in Custom Mode instead of opaque solid blocks. */
+/* Nested Sub-Tiles in Custom Mode */
 html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-glass-subtile,
 html[data-bg-mode="custom"][data-theme-mode="dark"]:root .pv-glass-subtile {
   background-color: rgba(255, 255, 255, 0.05) !important;
@@ -223,10 +233,9 @@ html[data-bg-mode="custom"][data-theme-mode="light"]:root .pv-glass-subtile {
   border-color: rgba(15, 23, 42, 0.09) !important;
 }
 
-/* 6. Navigation Chrome Borders in Custom Mode (never touches .pv-top-deck, .pv-bottom-nav, or .pv-locked-frost) */
+/* Navigation Chrome Borders in Custom Mode */
 html[data-bg-mode="custom"] .command-rail:not(.pv-top-deck):not(.pv-bottom-nav):not(.pv-locked-frost),
 html[data-bg-mode="custom"] .liquid-bottom-dock:not(.pv-top-deck):not(.pv-bottom-nav):not(.pv-locked-frost),
-html[data-bg-mode="custom"] .glass-modal:not(.pv-top-deck):not(.pv-bottom-nav):not(.pv-locked-frost),
 html[data-bg-mode="custom"] .ps-composer-shell:not(.pv-top-deck):not(.pv-bottom-nav):not(.pv-locked-frost) {
   border-color: color-mix(in srgb, var(--acc, #2ee6a6) 22%, var(--line));
 }
@@ -235,9 +244,7 @@ html[data-bg-mode="custom"] .glass-sidebar:not(.pv-top-deck):not(.pv-bottom-nav)
   border-right-color: color-mix(in srgb, var(--acc, #2ee6a6) 18%, var(--line));
 }
 
-/* 7. Borderless Frosted Top Deck & Flush Mobile Bottom Dock Lock (Custom Mode Only — Dark & Light)
-   Dedicated frosted backing ensures scrolled content glides cleanly behind PipVault.
-   and behind the bottom dock even when Card Opacity is dialed low, while keeping both strictly borderless. */
+/* Borderless Frosted Top Deck & Flush Mobile Bottom Dock (Custom Mode Only) */
 html[data-bg-mode="custom"] .pv-top-deck,
 html[data-bg-mode="custom"]:root .pv-top-deck,
 html[data-bg-mode="custom"] #app-topbar-header.pv-top-deck {
@@ -300,17 +307,16 @@ html[data-bg-mode="custom"][data-theme-mode="dark"]:root .pv-bottom-nav {
   background-image: none !important;
 }
 
-/* 8. Card Roundness (Custom Mode Only — Strictly Opt-In Dashboard Content Cards) */
+/* Card Roundness (Custom Mode Only — Opt-In Content Cards) */
 html[data-bg-mode="custom"] .pv-roundable-card {
   border-radius: var(--pv-card-radius, 16px) !important;
 }
 
 html[data-bg-mode="custom"] .ap-preview-card.pv-roundable-card {
-  transition: border-radius 180ms ease;
+  transition: border-radius var(--pv-dur-micro) var(--pv-ease-smooth);
 }
 
-/* 9. Custom Mode Readability & Frosted Pill Contrast (Settings & Glass Cards)
-   Strictly scoped to html[data-bg-mode="custom"] — Default Mode stays 100% untouched. */
+/* Custom Mode Readability & Frosted Pill Contrast (Settings & Glass Cards) */
 html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root {
   --text: #0f172a;
   --muted: rgba(30, 41, 59, 0.82);
@@ -326,7 +332,6 @@ html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .ap-group {
   border-color: rgba(15, 23, 42, 0.13);
 }
 
-/* Primary & Secondary Ink + Ultra-Subtle Light Halo in Light Custom Mode */
 html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root h1,
 html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root h3,
 html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .t,
@@ -363,7 +368,6 @@ html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root [class*="text-[
   text-shadow: 0 1px 6px rgba(255, 255, 255, 0.55);
 }
 
-/* Unselected Pills & Segmented Controls — Light Custom Mode */
 html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .ap-pill:not(.on),
 html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .ap-preset-btn:not(.on),
 html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .ap-sound-pill:not(.on) {
@@ -390,7 +394,6 @@ html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .seg button:not
   background-color: transparent !important;
 }
 
-/* Active/Selected Pills & Segmented Controls — Light Custom Mode */
 html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .ap-pill.on,
 html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .ap-preset-btn.on,
 html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .ap-sound-pill.on {
@@ -408,7 +411,6 @@ html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .seg button.on 
   box-shadow: 0 2px 10px -2px rgba(5, 150, 105, 0.42);
 }
 
-/* Unselected Pills & Segmented Controls — Dark Custom Mode */
 html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-s2-root .ap-pill:not(.on),
 html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-s2-root .ap-preset-btn:not(.on),
 html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-s2-root .ap-sound-pill:not(.on) {
@@ -435,7 +437,6 @@ html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-s2-root .seg button:not(
   background-color: transparent !important;
 }
 
-/* Active/Selected Pills & Segmented Controls — Dark Custom Mode */
 html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-s2-root .ap-pill.on,
 html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-s2-root .ap-preset-btn.on,
 html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-s2-root .ap-sound-pill.on {
@@ -453,8 +454,296 @@ html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-s2-root .seg button.on {
   box-shadow: 0 2px 10px -2px rgba(46, 230, 166, 0.42);
 }
 
-/* 10. GPU-Composited UI Motion Keyframes & Utilities (Default & Custom Mode)
-   Strictly animates transform, opacity, and stroke-dashoffset for 60fps Video/Glass safety. */
+/* =========================================================================
+   3. CUSTOM MODE LOCKED FROST OVERLAYS (~58% Frosted Glass — Slider-Immune)
+   ========================================================================= */
+
+/* Flush-Bottom Sheet Geometry (Both Default & Custom Mode — Rounded Top Corners Only) */
+.pv-locked-frost.pv-bottom-sheet,
+html[data-theme-mode="dark"]:root .pv-locked-frost.pv-bottom-sheet,
+html[data-theme-mode="light"]:root .pv-locked-frost.pv-bottom-sheet {
+  border-top-left-radius: 26px !important;
+  border-top-right-radius: 26px !important;
+  border-bottom-left-radius: 0 !important;
+  border-bottom-right-radius: 0 !important;
+  border-left: none !important;
+  border-right: none !important;
+  border-bottom: none !important;
+}
+
+/* Consistent Backdrop Scrim Behind Sheets & Modals */
+html[data-theme-mode="dark"] .pv-sheet-scrim,
+html.dark .pv-sheet-scrim,
+html[data-theme-mode="dark"] .glass-overlay,
+html.dark .glass-overlay {
+  background-color: rgba(0, 0, 0, 0.44) !important;
+}
+
+html[data-theme-mode="light"] .pv-sheet-scrim,
+html.light .pv-sheet-scrim,
+html:not(.dark) .pv-sheet-scrim,
+html[data-theme-mode="light"] .glass-overlay,
+html.light .glass-overlay,
+html:not(.dark) .glass-overlay {
+  background-color: rgba(15, 23, 42, 0.24) !important;
+}
+
+html[data-bg-mode="custom"] .pv-locked-frost {
+  backdrop-filter: blur(24px) saturate(150%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(150%) !important;
+  background-image: none !important;
+}
+
+html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-locked-frost,
+html[data-bg-mode="custom"][data-theme-mode="dark"]:root .pv-locked-frost,
+html[data-bg-mode="custom"].dark .pv-locked-frost {
+  background-color: rgba(11, 17, 15, 0.58) !important;
+  border: 1px solid rgba(255, 255, 255, 0.13) !important;
+  box-shadow:
+    0 -10px 36px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.10) !important;
+  color: #f8fafc !important;
+}
+
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-locked-frost,
+html[data-bg-mode="custom"][data-theme-mode="light"]:root .pv-locked-frost,
+html[data-bg-mode="custom"].light .pv-locked-frost,
+html[data-bg-mode="custom"]:not(.dark) .pv-locked-frost {
+  background-color: rgba(255, 255, 255, 0.58) !important;
+  border: 1px solid rgba(255, 255, 255, 0.72) !important;
+  box-shadow:
+    0 -10px 36px rgba(15, 23, 42, 0.14),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.90) !important;
+  color: #0b1310 !important;
+}
+
+@media (min-width: 768px) {
+  html[data-bg-mode="custom"] .pv-locked-frost.pv-bottom-sheet.pv-mobile-sheet-responsive,
+  html[data-bg-mode="custom"][data-theme-mode="dark"]:root .pv-locked-frost.pv-bottom-sheet.pv-mobile-sheet-responsive {
+    border-radius: 16px !important;
+    border: 1px solid rgba(255, 255, 255, 0.13) !important;
+  }
+
+  html[data-bg-mode="custom"][data-theme-mode="light"] .pv-locked-frost.pv-bottom-sheet.pv-mobile-sheet-responsive,
+  html[data-bg-mode="custom"][data-theme-mode="light"]:root .pv-locked-frost.pv-bottom-sheet.pv-mobile-sheet-responsive,
+  html[data-bg-mode="custom"].light .pv-locked-frost.pv-bottom-sheet.pv-mobile-sheet-responsive,
+  html[data-bg-mode="custom"]:not(.dark) .pv-locked-frost.pv-bottom-sheet.pv-mobile-sheet-responsive {
+    border-radius: 16px !important;
+    border: 1px solid rgba(255, 255, 255, 0.72) !important;
+  }
+}
+
+/* Inner Form Controls, Sub-Tiles, Header/Footer Bars & "More" Sheet Tiles (Custom Mode) */
+html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-locked-frost input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-locked-frost select,
+html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-locked-frost textarea,
+html[data-bg-mode="custom"].dark .pv-locked-frost input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+html[data-bg-mode="custom"].dark .pv-locked-frost select,
+html[data-bg-mode="custom"].dark .pv-locked-frost textarea {
+  background-color: rgba(255, 255, 255, 0.08) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  color: #f8fafc !important;
+}
+
+html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-locked-frost input::placeholder,
+html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-locked-frost textarea::placeholder,
+html[data-bg-mode="custom"].dark .pv-locked-frost input::placeholder,
+html[data-bg-mode="custom"].dark .pv-locked-frost textarea::placeholder {
+  color: #94a3b8 !important;
+}
+
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-locked-frost input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-locked-frost select,
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-locked-frost textarea,
+html[data-bg-mode="custom"].light .pv-locked-frost input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+html[data-bg-mode="custom"].light .pv-locked-frost select,
+html[data-bg-mode="custom"].light .pv-locked-frost textarea,
+html[data-bg-mode="custom"]:not(.dark) .pv-locked-frost input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+html[data-bg-mode="custom"]:not(.dark) .pv-locked-frost select,
+html[data-bg-mode="custom"]:not(.dark) .pv-locked-frost textarea {
+  background-color: rgba(255, 255, 255, 0.68) !important;
+  border: 1px solid rgba(15, 23, 42, 0.14) !important;
+  color: #0b1310 !important;
+}
+
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-locked-frost input::placeholder,
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-locked-frost textarea::placeholder,
+html[data-bg-mode="custom"].light .pv-locked-frost input::placeholder,
+html[data-bg-mode="custom"].light .pv-locked-frost textarea::placeholder,
+html[data-bg-mode="custom"]:not(.dark) .pv-locked-frost input::placeholder,
+html[data-bg-mode="custom"]:not(.dark) .pv-locked-frost textarea::placeholder {
+  color: #475569 !important;
+}
+
+html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-locked-frost .pv-locked-frost-bar,
+html[data-bg-mode="custom"].dark .pv-locked-frost .pv-locked-frost-bar {
+  background-color: rgba(8, 13, 11, 0.30) !important;
+  border-color: rgba(255, 255, 255, 0.10) !important;
+}
+
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-locked-frost .pv-locked-frost-bar,
+html[data-bg-mode="custom"].light .pv-locked-frost .pv-locked-frost-bar,
+html[data-bg-mode="custom"]:not(.dark) .pv-locked-frost .pv-locked-frost-bar {
+  background-color: rgba(255, 255, 255, 0.42) !important;
+  border-color: rgba(15, 23, 42, 0.10) !important;
+}
+
+html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-locked-frost .pv-glass-subtile,
+html[data-bg-mode="custom"][data-theme-mode="dark"]:root .pv-locked-frost .pv-glass-subtile,
+html[data-bg-mode="custom"].dark .pv-locked-frost .pv-glass-subtile {
+  background-color: rgba(255, 255, 255, 0.08) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-locked-frost .pv-glass-subtile,
+html[data-bg-mode="custom"][data-theme-mode="light"]:root .pv-locked-frost .pv-glass-subtile,
+html[data-bg-mode="custom"].light .pv-locked-frost .pv-glass-subtile,
+html[data-bg-mode="custom"]:not(.dark) .pv-locked-frost .pv-glass-subtile {
+  background-color: rgba(255, 255, 255, 0.62) !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+}
+
+html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-locked-frost .pv-more-tile,
+html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-locked-frost .pv-more-row,
+html[data-bg-mode="custom"].dark .pv-locked-frost .pv-more-tile,
+html[data-bg-mode="custom"].dark .pv-locked-frost .pv-more-row {
+  background-color: rgba(255, 255, 255, 0.07) !important;
+  border: 1px solid rgba(255, 255, 255, 0.11) !important;
+  color: #f8fafc;
+}
+
+html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-locked-frost .pv-more-tile.pv-more-active,
+html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-locked-frost .pv-more-row.pv-more-active,
+html[data-bg-mode="custom"].dark .pv-locked-frost .pv-more-tile.pv-more-active,
+html[data-bg-mode="custom"].dark .pv-locked-frost .pv-more-row.pv-more-active {
+  background-color: rgba(46, 230, 166, 0.16) !important;
+  border-color: rgba(46, 230, 166, 0.42) !important;
+}
+
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-locked-frost .pv-more-tile,
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-locked-frost .pv-more-row,
+html[data-bg-mode="custom"].light .pv-locked-frost .pv-more-tile,
+html[data-bg-mode="custom"].light .pv-locked-frost .pv-more-row,
+html[data-bg-mode="custom"]:not(.dark) .pv-locked-frost .pv-more-tile,
+html[data-bg-mode="custom"]:not(.dark) .pv-locked-frost .pv-more-row {
+  background-color: rgba(255, 255, 255, 0.52) !important;
+  border: 1px solid rgba(15, 23, 42, 0.10) !important;
+  color: #0b1310;
+}
+
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-locked-frost .pv-more-tile.pv-more-active,
+html[data-bg-mode="custom"][data-theme-mode="light"] .pv-locked-frost .pv-more-row.pv-more-active,
+html[data-bg-mode="custom"].light .pv-locked-frost .pv-more-tile.pv-more-active,
+html[data-bg-mode="custom"].light .pv-locked-frost .pv-more-row.pv-more-active,
+html[data-bg-mode="custom"]:not(.dark) .pv-locked-frost .pv-more-tile.pv-more-active,
+html[data-bg-mode="custom"]:not(.dark) .pv-locked-frost .pv-more-row.pv-more-active {
+  background-color: rgba(16, 185, 129, 0.16) !important;
+  border-color: rgba(16, 185, 129, 0.44) !important;
+}
+
+/* =========================================================================
+   4. DEFAULT MODE SOLID LOCKS (Zero Frost / Zero Transparency Leakage)
+   ========================================================================= */
+html[data-bg-mode="default"] .pv-glass-card,
+html[data-bg-mode="default"] .pv-overview-hero,
+html[data-bg-mode="default"] .pv-roundable-card,
+html[data-bg-mode="default"] .pv-locked-frost,
+html:not([data-bg-mode="custom"]) .pv-locked-frost {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html[data-bg-mode="default"][data-theme-mode="dark"] .pv-locked-frost,
+html[data-bg-mode="default"].dark .pv-locked-frost,
+html:not([data-bg-mode="custom"]).dark .pv-locked-frost {
+  background-color: #0e1512 !important;
+  background-image: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
+  box-shadow: 0 -10px 36px rgba(0, 0, 0, 0.55) !important;
+  color: #f8fafc !important;
+}
+
+html[data-bg-mode="default"][data-theme-mode="light"] .pv-locked-frost,
+html[data-bg-mode="default"].light .pv-locked-frost,
+html[data-bg-mode="default"]:not(.dark) .pv-locked-frost,
+html:not([data-bg-mode="custom"]):not(.dark) .pv-locked-frost {
+  background-color: #ffffff !important;
+  background-image: none !important;
+  border: 1px solid rgba(15, 23, 42, 0.12) !important;
+  box-shadow: 0 -10px 32px rgba(15, 23, 42, 0.14) !important;
+  color: #0b1310 !important;
+}
+
+html[data-bg-mode="default"][data-theme-mode="dark"] .pv-locked-frost .pv-locked-frost-bar,
+html[data-bg-mode="default"].dark .pv-locked-frost .pv-locked-frost-bar {
+  background-color: #0c1210 !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+html[data-bg-mode="default"][data-theme-mode="light"] .pv-locked-frost .pv-locked-frost-bar,
+html[data-bg-mode="default"].light .pv-locked-frost .pv-locked-frost-bar,
+html[data-bg-mode="default"]:not(.dark) .pv-locked-frost .pv-locked-frost-bar {
+  background-color: #f8fafc !important;
+  border-color: rgba(15, 23, 42, 0.09) !important;
+}
+
+html[data-bg-mode="default"][data-theme-mode="dark"] .pv-locked-frost .pv-more-tile,
+html[data-bg-mode="default"][data-theme-mode="dark"] .pv-locked-frost .pv-more-row,
+html[data-bg-mode="default"].dark .pv-locked-frost .pv-more-tile,
+html[data-bg-mode="default"].dark .pv-locked-frost .pv-more-row {
+  background-color: #131d19 !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  color: #f8fafc;
+}
+
+html[data-bg-mode="default"][data-theme-mode="dark"] .pv-locked-frost .pv-more-tile.pv-more-active,
+html[data-bg-mode="default"][data-theme-mode="dark"] .pv-locked-frost .pv-more-row.pv-more-active,
+html[data-bg-mode="default"].dark .pv-locked-frost .pv-more-tile.pv-more-active,
+html[data-bg-mode="default"].dark .pv-locked-frost .pv-more-row.pv-more-active {
+  background-color: rgba(46, 230, 166, 0.14) !important;
+  border-color: rgba(46, 230, 166, 0.40) !important;
+}
+
+html[data-bg-mode="default"][data-theme-mode="light"] .pv-locked-frost .pv-more-tile,
+html[data-bg-mode="default"][data-theme-mode="light"] .pv-locked-frost .pv-more-row,
+html[data-bg-mode="default"].light .pv-locked-frost .pv-more-tile,
+html[data-bg-mode="default"].light .pv-locked-frost .pv-more-row,
+html[data-bg-mode="default"]:not(.dark) .pv-locked-frost .pv-more-tile,
+html[data-bg-mode="default"]:not(.dark) .pv-locked-frost .pv-more-row {
+  background-color: #f8fafc !important;
+  border: 1px solid rgba(15, 23, 42, 0.09) !important;
+  color: #0b1310;
+}
+
+html[data-bg-mode="default"][data-theme-mode="light"] .pv-locked-frost .pv-more-tile.pv-more-active,
+html[data-bg-mode="default"][data-theme-mode="light"] .pv-locked-frost .pv-more-row.pv-more-active,
+html[data-bg-mode="default"].light .pv-locked-frost .pv-more-tile.pv-more-active,
+html[data-bg-mode="default"].light .pv-locked-frost .pv-more-row.pv-more-active,
+html[data-bg-mode="default"]:not(.dark) .pv-locked-frost .pv-more-tile.pv-more-active,
+html[data-bg-mode="default"]:not(.dark) .pv-locked-frost .pv-more-row.pv-more-active {
+  background-color: rgba(5, 150, 105, 0.10) !important;
+  border-color: rgba(5, 150, 105, 0.36) !important;
+}
+
+@media (min-width: 768px) {
+  html[data-bg-mode="default"][data-theme-mode="dark"] .pv-locked-frost.pv-bottom-sheet.pv-mobile-sheet-responsive,
+  html[data-bg-mode="default"].dark .pv-locked-frost.pv-bottom-sheet.pv-mobile-sheet-responsive {
+    border-radius: 16px !important;
+    border: 1px solid rgba(255, 255, 255, 0.09) !important;
+  }
+
+  html[data-bg-mode="default"][data-theme-mode="light"] .pv-locked-frost.pv-bottom-sheet.pv-mobile-sheet-responsive,
+  html[data-bg-mode="default"].light .pv-locked-frost.pv-bottom-sheet.pv-mobile-sheet-responsive,
+  html[data-bg-mode="default"]:not(.dark) .pv-locked-frost.pv-bottom-sheet.pv-mobile-sheet-responsive {
+    border-radius: 16px !important;
+    border: 1px solid rgba(15, 23, 42, 0.12) !important;
+  }
+}
+
+/* =========================================================================
+   5. SYNCHRONIZED KEYFRAMES & CHARTS (Overview, Analytics, Certificates)
+   Strictly GPU-composited properties for 60fps Video/Glass safety.
+   ========================================================================= */
 @keyframes pvLineDraw {
   from {
     stroke-dashoffset: 1;
@@ -547,396 +836,6 @@ html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-s2-root .seg button.on {
   }
 }
 
-.pv-equity-draw {
-  stroke-dashoffset: 1;
-  animation: pvLineDraw 950ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
-  will-change: stroke-dashoffset;
-}
-
-.pv-area-fade {
-  opacity: 0;
-  animation: pvAreaFadeIn 650ms ease-out 160ms forwards;
-  will-change: opacity;
-}
-
-.pv-dot-start {
-  opacity: 0;
-  animation: pvDotFade 220ms ease-out forwards;
-}
-
-.pv-dot-pop {
-  opacity: 0;
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: pvDotPop 300ms cubic-bezier(0.34, 1.35, 0.64, 1) 780ms forwards;
-  will-change: transform, opacity;
-}
-
-.pv-privacy-morph {
-  display: inline-block;
-  animation: pvPrivacyMorph 180ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
-  will-change: transform, opacity;
-}
-
-.pv-screen-enter {
-  animation: pvScreenEnter 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  will-change: transform, opacity;
-}
-
-.pv-slide-stagger {
-  opacity: 0;
-  animation: pvSlideStagger 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  will-change: transform, opacity;
-}
-
-.pv-pnl-shine-win,
-.pv-pnl-shine-loss {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 20;
-  animation: pvPnlShine 750ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
-  will-change: transform, opacity;
-}
-
-.pv-pnl-shine-win {
-  background: linear-gradient(
-    108deg,
-    transparent 20%,
-    rgba(46, 230, 166, 0.22) 50%,
-    transparent 80%
-  );
-}
-
-.pv-pnl-shine-loss {
-  background: linear-gradient(
-    108deg,
-    transparent 20%,
-    rgba(244, 63, 94, 0.22) 50%,
-    transparent 80%
-  );
-}
-
-.pv-sliding-pill {
-  position: absolute;
-  left: 0;
-  pointer-events: none;
-  will-change: transform, width;
-}
-
-.pv-sliding-pill-animated {
-  transition:
-    transform 280ms cubic-bezier(0.34, 1.35, 0.64, 1),
-    width 280ms cubic-bezier(0.34, 1.35, 0.64, 1),
-    opacity 160ms ease-out;
-}
-
-.pv-guardrail-fill {
-  transform-origin: left center;
-  transition: transform 650ms cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: transform;
-}
-
-/* 11. Locked ~58% Frosted Glass Overlay System (STRICTLY Custom Mode Only — Immune to User Sliders)
-   In Custom Mode, guarantees More sheet, Add Trade, Edit Trade, Dropdowns, Dialogs, and Popovers stay
-   consistently frosted and legible even when Card Opacity is 22% and Glass Frost is 0px.
-   In Default Mode (html[data-bg-mode="default"]), ALL overlays & dashboard cards remain 100% solid
-   with backdrop-filter: none !important. */
-
-/* 11A. STRICT DEFAULT MODE SOLID LOCK (Zero Frost / Zero Transparency Leakage) */
-html[data-bg-mode="default"] .pv-glass-card,
-html[data-bg-mode="default"] .pv-overview-hero,
-html[data-bg-mode="default"] .pv-roundable-card,
-html[data-bg-mode="default"] .pv-locked-frost,
-html:not([data-bg-mode="custom"]) .pv-locked-frost {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-}
-
-html[data-bg-mode="default"][data-theme-mode="dark"] .pv-locked-frost,
-html[data-bg-mode="default"].dark .pv-locked-frost,
-html:not([data-bg-mode="custom"]).dark .pv-locked-frost {
-  background-color: #0e1512 !important;
-  background-image: none !important;
-  border: 1px solid rgba(255, 255, 255, 0.09) !important;
-  box-shadow: 0 -10px 36px rgba(0, 0, 0, 0.55) !important;
-  color: #f8fafc !important;
-}
-
-html[data-bg-mode="default"][data-theme-mode="light"] .pv-locked-frost,
-html[data-bg-mode="default"].light .pv-locked-frost,
-html[data-bg-mode="default"]:not(.dark) .pv-locked-frost,
-html:not([data-bg-mode="custom"]):not(.dark) .pv-locked-frost {
-  background-color: #ffffff !important;
-  background-image: none !important;
-  border: 1px solid rgba(15, 23, 42, 0.12) !important;
-  box-shadow: 0 -10px 32px rgba(15, 23, 42, 0.14) !important;
-  color: #0b1310 !important;
-}
-
-html[data-bg-mode="default"][data-theme-mode="dark"] .pv-locked-frost .pv-locked-frost-bar,
-html[data-bg-mode="default"].dark .pv-locked-frost .pv-locked-frost-bar {
-  background-color: #0c1210 !important;
-  border-color: rgba(255, 255, 255, 0.08) !important;
-}
-
-html[data-bg-mode="default"][data-theme-mode="light"] .pv-locked-frost .pv-locked-frost-bar,
-html[data-bg-mode="default"].light .pv-locked-frost .pv-locked-frost-bar,
-html[data-bg-mode="default"]:not(.dark) .pv-locked-frost .pv-locked-frost-bar {
-  background-color: #f8fafc !important;
-  border-color: rgba(15, 23, 42, 0.09) !important;
-}
-
-html[data-bg-mode="default"][data-theme-mode="dark"] .pv-locked-frost .pv-more-tile,
-html[data-bg-mode="default"][data-theme-mode="dark"] .pv-locked-frost .pv-more-row,
-html[data-bg-mode="default"].dark .pv-locked-frost .pv-more-tile,
-html[data-bg-mode="default"].dark .pv-locked-frost .pv-more-row {
-  background-color: #131d19 !important;
-  border: 1px solid rgba(255, 255, 255, 0.08) !important;
-  color: #f8fafc;
-}
-
-html[data-bg-mode="default"][data-theme-mode="dark"] .pv-locked-frost .pv-more-tile.pv-more-active,
-html[data-bg-mode="default"][data-theme-mode="dark"] .pv-locked-frost .pv-more-row.pv-more-active,
-html[data-bg-mode="default"].dark .pv-locked-frost .pv-more-tile.pv-more-active,
-html[data-bg-mode="default"].dark .pv-locked-frost .pv-more-row.pv-more-active {
-  background-color: rgba(46, 230, 166, 0.14) !important;
-  border-color: rgba(46, 230, 166, 0.40) !important;
-}
-
-html[data-bg-mode="default"][data-theme-mode="light"] .pv-locked-frost .pv-more-tile,
-html[data-bg-mode="default"][data-theme-mode="light"] .pv-locked-frost .pv-more-row,
-html[data-bg-mode="default"].light .pv-locked-frost .pv-more-tile,
-html[data-bg-mode="default"].light .pv-locked-frost .pv-more-row,
-html[data-bg-mode="default"]:not(.dark) .pv-locked-frost .pv-more-tile,
-html[data-bg-mode="default"]:not(.dark) .pv-locked-frost .pv-more-row {
-  background-color: #f8fafc !important;
-  border: 1px solid rgba(15, 23, 42, 0.09) !important;
-  color: #0b1310;
-}
-
-html[data-bg-mode="default"][data-theme-mode="light"] .pv-locked-frost .pv-more-tile.pv-more-active,
-html[data-bg-mode="default"][data-theme-mode="light"] .pv-locked-frost .pv-more-row.pv-more-active,
-html[data-bg-mode="default"].light .pv-locked-frost .pv-more-tile.pv-more-active,
-html[data-bg-mode="default"].light .pv-locked-frost .pv-more-row.pv-more-active,
-html[data-bg-mode="default"]:not(.dark) .pv-locked-frost .pv-more-tile.pv-more-active,
-html[data-bg-mode="default"]:not(.dark) .pv-locked-frost .pv-more-row.pv-more-active {
-  background-color: rgba(5, 150, 105, 0.10) !important;
-  border-color: rgba(5, 150, 105, 0.36) !important;
-}
-
-/* Flush-Bottom Sheet Geometry (Both Default & Custom Mode — Rounded Top Corners Only) */
-.pv-locked-frost.pv-bottom-sheet,
-html[data-theme-mode="dark"]:root .pv-locked-frost.pv-bottom-sheet,
-html[data-theme-mode="light"]:root .pv-locked-frost.pv-bottom-sheet {
-  border-top-left-radius: 26px !important;
-  border-top-right-radius: 26px !important;
-  border-bottom-left-radius: 0 !important;
-  border-bottom-right-radius: 0 !important;
-  border-left: none !important;
-  border-right: none !important;
-  border-bottom: none !important;
-}
-
-@media (min-width: 768px) {
-  html[data-bg-mode="default"][data-theme-mode="dark"] .pv-locked-frost.pv-bottom-sheet.pv-mobile-sheet-responsive,
-  html[data-bg-mode="default"].dark .pv-locked-frost.pv-bottom-sheet.pv-mobile-sheet-responsive {
-    border-radius: 16px !important;
-    border: 1px solid rgba(255, 255, 255, 0.09) !important;
-  }
-
-  html[data-bg-mode="default"][data-theme-mode="light"] .pv-locked-frost.pv-bottom-sheet.pv-mobile-sheet-responsive,
-  html[data-bg-mode="default"].light .pv-locked-frost.pv-bottom-sheet.pv-mobile-sheet-responsive,
-  html[data-bg-mode="default"]:not(.dark) .pv-locked-frost.pv-bottom-sheet.pv-mobile-sheet-responsive {
-    border-radius: 16px !important;
-    border: 1px solid rgba(15, 23, 42, 0.12) !important;
-  }
-}
-
-/* 11B. CUSTOM MODE LOCKED FROST (~58% Frosted Glass — Strictly html[data-bg-mode="custom"]) */
-html[data-bg-mode="custom"] .pv-locked-frost {
-  backdrop-filter: blur(24px) saturate(150%) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(150%) !important;
-  background-image: none !important;
-}
-
-/* Dark Custom Mode Locked Frost (58% opacity obsidian glass) */
-html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-locked-frost,
-html[data-bg-mode="custom"][data-theme-mode="dark"]:root .pv-locked-frost,
-html[data-bg-mode="custom"].dark .pv-locked-frost {
-  background-color: rgba(11, 17, 15, 0.58) !important;
-  border: 1px solid rgba(255, 255, 255, 0.13) !important;
-  box-shadow:
-    0 -10px 36px rgba(0, 0, 0, 0.42),
-    inset 0 1px 0 rgba(255, 255, 255, 0.10) !important;
-  color: #f8fafc !important;
-}
-
-/* Light Custom Mode Locked Frost (58% opacity frosted white glass) */
-html[data-bg-mode="custom"][data-theme-mode="light"] .pv-locked-frost,
-html[data-bg-mode="custom"][data-theme-mode="light"]:root .pv-locked-frost,
-html[data-bg-mode="custom"].light .pv-locked-frost,
-html[data-bg-mode="custom"]:not(.dark) .pv-locked-frost {
-  background-color: rgba(255, 255, 255, 0.58) !important;
-  border: 1px solid rgba(255, 255, 255, 0.72) !important;
-  box-shadow:
-    0 -10px 36px rgba(15, 23, 42, 0.14),
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.90) !important;
-  color: #0b1310 !important;
-}
-
-@media (min-width: 768px) {
-  html[data-bg-mode="custom"] .pv-locked-frost.pv-bottom-sheet.pv-mobile-sheet-responsive,
-  html[data-bg-mode="custom"][data-theme-mode="dark"]:root .pv-locked-frost.pv-bottom-sheet.pv-mobile-sheet-responsive {
-    border-radius: 16px !important;
-    border: 1px solid rgba(255, 255, 255, 0.13) !important;
-  }
-
-  html[data-bg-mode="custom"][data-theme-mode="light"] .pv-locked-frost.pv-bottom-sheet.pv-mobile-sheet-responsive,
-  html[data-bg-mode="custom"][data-theme-mode="light"]:root .pv-locked-frost.pv-bottom-sheet.pv-mobile-sheet-responsive,
-  html[data-bg-mode="custom"].light .pv-locked-frost.pv-bottom-sheet.pv-mobile-sheet-responsive,
-  html[data-bg-mode="custom"]:not(.dark) .pv-locked-frost.pv-bottom-sheet.pv-mobile-sheet-responsive {
-    border-radius: 16px !important;
-    border: 1px solid rgba(255, 255, 255, 0.72) !important;
-  }
-}
-
-/* Consistent Backdrop Scrim Behind Sheets & Modals */
-html[data-theme-mode="dark"] .pv-sheet-scrim,
-html.dark .pv-sheet-scrim,
-html[data-theme-mode="dark"] .glass-overlay,
-html.dark .glass-overlay {
-  background-color: rgba(0, 0, 0, 0.44) !important;
-}
-
-html[data-theme-mode="light"] .pv-sheet-scrim,
-html.light .pv-sheet-scrim,
-html:not(.dark) .pv-sheet-scrim,
-html[data-theme-mode="light"] .glass-overlay,
-html.light .glass-overlay,
-html:not(.dark) .glass-overlay {
-  background-color: rgba(15, 23, 42, 0.24) !important;
-}
-
-/* Crisp Inner Form Controls, Sub-Tiles & Header/Footer Bars Inside Custom Mode .pv-locked-frost */
-html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-locked-frost input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
-html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-locked-frost select,
-html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-locked-frost textarea,
-html[data-bg-mode="custom"].dark .pv-locked-frost input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
-html[data-bg-mode="custom"].dark .pv-locked-frost select,
-html[data-bg-mode="custom"].dark .pv-locked-frost textarea {
-  background-color: rgba(255, 255, 255, 0.08) !important;
-  border: 1px solid rgba(255, 255, 255, 0.12) !important;
-  color: #f8fafc !important;
-}
-
-html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-locked-frost input::placeholder,
-html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-locked-frost textarea::placeholder,
-html[data-bg-mode="custom"].dark .pv-locked-frost input::placeholder,
-html[data-bg-mode="custom"].dark .pv-locked-frost textarea::placeholder {
-  color: #94a3b8 !important;
-}
-
-html[data-bg-mode="custom"][data-theme-mode="light"] .pv-locked-frost input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
-html[data-bg-mode="custom"][data-theme-mode="light"] .pv-locked-frost select,
-html[data-bg-mode="custom"][data-theme-mode="light"] .pv-locked-frost textarea,
-html[data-bg-mode="custom"].light .pv-locked-frost input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
-html[data-bg-mode="custom"].light .pv-locked-frost select,
-html[data-bg-mode="custom"].light .pv-locked-frost textarea,
-html[data-bg-mode="custom"]:not(.dark) .pv-locked-frost input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
-html[data-bg-mode="custom"]:not(.dark) .pv-locked-frost select,
-html[data-bg-mode="custom"]:not(.dark) .pv-locked-frost textarea {
-  background-color: rgba(255, 255, 255, 0.68) !important;
-  border: 1px solid rgba(15, 23, 42, 0.14) !important;
-  color: #0b1310 !important;
-}
-
-html[data-bg-mode="custom"][data-theme-mode="light"] .pv-locked-frost input::placeholder,
-html[data-bg-mode="custom"][data-theme-mode="light"] .pv-locked-frost textarea::placeholder,
-html[data-bg-mode="custom"].light .pv-locked-frost input::placeholder,
-html[data-bg-mode="custom"].light .pv-locked-frost textarea::placeholder,
-html[data-bg-mode="custom"]:not(.dark) .pv-locked-frost input::placeholder,
-html[data-bg-mode="custom"]:not(.dark) .pv-locked-frost textarea::placeholder {
-  color: #475569 !important;
-}
-
-html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-locked-frost .pv-locked-frost-bar,
-html[data-bg-mode="custom"].dark .pv-locked-frost .pv-locked-frost-bar {
-  background-color: rgba(8, 13, 11, 0.30) !important;
-  border-color: rgba(255, 255, 255, 0.10) !important;
-}
-
-html[data-bg-mode="custom"][data-theme-mode="light"] .pv-locked-frost .pv-locked-frost-bar,
-html[data-bg-mode="custom"].light .pv-locked-frost .pv-locked-frost-bar,
-html[data-bg-mode="custom"]:not(.dark) .pv-locked-frost .pv-locked-frost-bar {
-  background-color: rgba(255, 255, 255, 0.42) !important;
-  border-color: rgba(15, 23, 42, 0.10) !important;
-}
-
-html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-locked-frost .pv-glass-subtile,
-html[data-bg-mode="custom"][data-theme-mode="dark"]:root .pv-locked-frost .pv-glass-subtile,
-html[data-bg-mode="custom"].dark .pv-locked-frost .pv-glass-subtile {
-  background-color: rgba(255, 255, 255, 0.08) !important;
-  border-color: rgba(255, 255, 255, 0.12) !important;
-}
-
-html[data-bg-mode="custom"][data-theme-mode="light"] .pv-locked-frost .pv-glass-subtile,
-html[data-bg-mode="custom"][data-theme-mode="light"]:root .pv-locked-frost .pv-glass-subtile,
-html[data-bg-mode="custom"].light .pv-locked-frost .pv-glass-subtile,
-html[data-bg-mode="custom"]:not(.dark) .pv-locked-frost .pv-glass-subtile {
-  background-color: rgba(255, 255, 255, 0.62) !important;
-  border-color: rgba(15, 23, 42, 0.12) !important;
-}
-
-/* Inner Quick-Tiles & Vertical Slide Rows Inside Custom Mode "More" Sheet */
-html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-locked-frost .pv-more-tile,
-html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-locked-frost .pv-more-row,
-html[data-bg-mode="custom"].dark .pv-locked-frost .pv-more-tile,
-html[data-bg-mode="custom"].dark .pv-locked-frost .pv-more-row {
-  background-color: rgba(255, 255, 255, 0.07) !important;
-  border: 1px solid rgba(255, 255, 255, 0.11) !important;
-  color: #f8fafc;
-}
-
-html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-locked-frost .pv-more-tile.pv-more-active,
-html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-locked-frost .pv-more-row.pv-more-active,
-html[data-bg-mode="custom"].dark .pv-locked-frost .pv-more-tile.pv-more-active,
-html[data-bg-mode="custom"].dark .pv-locked-frost .pv-more-row.pv-more-active {
-  background-color: rgba(46, 230, 166, 0.16) !important;
-  border-color: rgba(46, 230, 166, 0.42) !important;
-}
-
-html[data-bg-mode="custom"][data-theme-mode="light"] .pv-locked-frost .pv-more-tile,
-html[data-bg-mode="custom"][data-theme-mode="light"] .pv-locked-frost .pv-more-row,
-html[data-bg-mode="custom"].light .pv-locked-frost .pv-more-tile,
-html[data-bg-mode="custom"].light .pv-locked-frost .pv-more-row,
-html[data-bg-mode="custom"]:not(.dark) .pv-locked-frost .pv-more-tile,
-html[data-bg-mode="custom"]:not(.dark) .pv-locked-frost .pv-more-row {
-  background-color: rgba(255, 255, 255, 0.52) !important;
-  border: 1px solid rgba(15, 23, 42, 0.10) !important;
-  color: #0b1310;
-}
-
-html[data-bg-mode="custom"][data-theme-mode="light"] .pv-locked-frost .pv-more-tile.pv-more-active,
-html[data-bg-mode="custom"][data-theme-mode="light"] .pv-locked-frost .pv-more-row.pv-more-active,
-html[data-bg-mode="custom"].light .pv-locked-frost .pv-more-tile.pv-more-active,
-html[data-bg-mode="custom"].light .pv-locked-frost .pv-more-row.pv-more-active,
-html[data-bg-mode="custom"]:not(.dark) .pv-locked-frost .pv-more-tile.pv-more-active,
-html[data-bg-mode="custom"]:not(.dark) .pv-locked-frost .pv-more-row.pv-more-active {
-  background-color: rgba(16, 185, 129, 0.16) !important;
-  border-color: rgba(16, 185, 129, 0.44) !important;
-}
-
-/* 12. Open-Flow Institutional Analytics Motion & Surfaces (60fps GPU-Composited) */
-@keyframes pvAnalyticsLineDraw {
-  from {
-    stroke-dashoffset: 1;
-  }
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-
 @keyframes pvBeaconPulse {
   0% {
     transform: scale(0.95);
@@ -974,47 +873,170 @@ html[data-bg-mode="custom"]:not(.dark) .pv-locked-frost .pv-more-row.pv-more-act
   }
 }
 
+@keyframes pvCandleGrow {
+  from {
+    transform: scaleY(0);
+    opacity: 0;
+  }
+  to {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+/* Overview & Shared UI Motion Classes */
+.pv-equity-draw,
 .pv-analytics-line-draw {
   stroke-dashoffset: 1;
-  animation: pvAnalyticsLineDraw 1150ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: pvLineDraw var(--pv-dur-data) var(--pv-ease-smooth) forwards;
   will-change: stroke-dashoffset;
 }
 
+.pv-area-fade {
+  opacity: 0;
+  animation: pvAreaFadeIn calc(var(--pv-dur-data) * 0.72) var(--pv-ease-smooth) 140ms forwards;
+  will-change: opacity;
+}
+
+.pv-dot-start {
+  opacity: 0;
+  animation: pvDotFade var(--pv-dur-micro) var(--pv-ease-smooth) forwards;
+}
+
+.pv-dot-pop {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pvDotPop var(--pv-dur-ui) var(--pv-ease-spring) calc(var(--pv-dur-data) - 100ms) forwards;
+  will-change: transform, opacity;
+}
+
+.pv-privacy-morph {
+  display: inline-block;
+  animation: pvPrivacyMorph var(--pv-dur-micro) var(--pv-ease-smooth) forwards;
+  will-change: transform, opacity;
+}
+
+.pv-screen-enter {
+  animation: pvScreenEnter var(--pv-dur-ui) var(--pv-ease-smooth) both;
+  will-change: transform, opacity;
+}
+
+.pv-slide-stagger {
+  opacity: 0;
+  animation: pvSlideStagger var(--pv-dur-ui) var(--pv-ease-smooth) both;
+  will-change: transform, opacity;
+}
+
+.pv-pnl-shine-win,
+.pv-pnl-shine-loss {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 20;
+  animation: pvPnlShine var(--pv-dur-data) var(--pv-ease-smooth) forwards;
+  will-change: transform, opacity;
+}
+
+.pv-pnl-shine-win {
+  background: linear-gradient(
+    108deg,
+    transparent 20%,
+    rgba(46, 230, 166, 0.22) 50%,
+    transparent 80%
+  );
+}
+
+.pv-pnl-shine-loss {
+  background: linear-gradient(
+    108deg,
+    transparent 20%,
+    rgba(244, 63, 94, 0.22) 50%,
+    transparent 80%
+  );
+}
+
+.pv-sliding-pill {
+  position: absolute;
+  left: 0;
+  pointer-events: none;
+  will-change: transform, width;
+}
+
+.pv-sliding-pill-animated {
+  transition:
+    transform var(--pv-dur-ui) var(--pv-ease-spring),
+    width var(--pv-dur-ui) var(--pv-ease-spring),
+    opacity var(--pv-dur-micro) var(--pv-ease-smooth);
+}
+
+.pv-guardrail-fill {
+  transform-origin: left center;
+  transition: transform var(--pv-dur-data) var(--pv-ease-smooth);
+  will-change: transform;
+}
+
+/* Open-Flow Analytics Motion, Candlesticks & Surfaces */
 .pv-analytics-beacon-ring {
   transform-box: fill-box;
   transform-origin: center;
-  animation: pvBeaconPulse 2200ms cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  animation: pvBeaconPulse 2200ms var(--pv-ease-smooth) infinite;
   will-change: transform, opacity;
 }
 
 .pv-analytics-radar-bloom {
   transform-box: fill-box;
   transform-origin: center;
-  animation: pvAnalyticsRadarBloom 550ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: pvAnalyticsRadarBloom calc(var(--pv-dur-data) * 0.72) var(--pv-ease-smooth) forwards;
   will-change: transform, opacity;
 }
 
 .pv-analytics-cell-wave {
   opacity: 0;
-  animation: pvAnalyticsCellWave 360ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: pvAnalyticsCellWave var(--pv-dur-sheet) var(--pv-ease-smooth) forwards;
   will-change: transform, opacity;
 }
 
 .pv-analytics-bar-x {
   transform-origin: left center;
-  transition: transform 850ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: transform var(--pv-dur-data) var(--pv-ease-smooth);
   will-change: transform;
 }
 
 .pv-analytics-bar-y {
   transform-origin: bottom center;
-  transition: transform 780ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: transform var(--pv-dur-data) var(--pv-ease-smooth);
   will-change: transform;
 }
 
 .pv-analytics-ring {
-  transition: stroke-dashoffset 950ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: stroke-dashoffset var(--pv-dur-data) var(--pv-ease-smooth);
   will-change: stroke-dashoffset;
+}
+
+.pv-candle-col {
+  transform-box: fill-box;
+  transform-origin: bottom;
+  animation: pvCandleGrow var(--pv-dur-data) var(--pv-ease-smooth) backwards;
+}
+
+.pv-analytics-badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: 10px;
+  line-height: 1.2;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  background: rgba(0, 230, 118, 0.12);
+  border: 1px solid rgba(0, 230, 118, 0.32);
+  color: #00E676;
+}
+
+html:not(.dark) .pv-analytics-badge,
+html[data-theme-mode="light"] .pv-analytics-badge {
+  background: rgba(5, 150, 105, 0.1);
+  border-color: rgba(5, 150, 105, 0.3);
+  color: #047857;
 }
 
 .pv-analytics-open {
@@ -1029,7 +1051,7 @@ html[data-theme-mode="light"] .pv-analytics-open {
 }
 
 .pv-analytics-card {
-  transition: border-color 180ms ease-out;
+  transition: border-color var(--pv-dur-micro) var(--pv-ease-smooth);
 }
 
 .pv-analytics-card:hover {
@@ -1042,7 +1064,7 @@ html[data-theme-mode="light"] .pv-analytics-card:hover {
 }
 
 .pv-analytics-row {
-  transition: background-color 150ms ease-out;
+  transition: background-color var(--pv-dur-micro) var(--pv-ease-smooth);
 }
 
 .pv-analytics-row:hover {
@@ -1070,6 +1092,91 @@ html[data-theme-mode="light"] .pv-analytics-grid-bg {
     linear-gradient(to bottom, rgba(15, 23, 42, 0.06) 1px, transparent 1px);
 }
 
+/* Trade Certificate Studio — Portrait (9:16) Proportional Stage */
+.pv-cert-portrait-stage {
+  container-type: size;
+  aspect-ratio: 9 / 16;
+}
+
+.pv-cert-stage-frame {
+  transition:
+    width var(--pv-dur-ui) var(--pv-ease-smooth),
+    height var(--pv-dur-ui) var(--pv-ease-smooth),
+    border-color var(--pv-dur-micro) var(--pv-ease-smooth);
+}
+
+/* =========================================================================
+   6. 3D CUBES GRID & ABOUT PILLS (Landing Page <about>)
+   ========================================================================= */
+.pv-cubes-perspective {
+  perspective: 900px;
+}
+
+.pv-cubes-plane {
+  width: 145%;
+  height: 145%;
+  min-width: 960px;
+  min-height: 760px;
+  transform: rotateX(58deg) rotateZ(-24deg) scale(1.45);
+  transform-style: preserve-3d;
+}
+
+.pv-cube-tile {
+  border: 1px solid rgba(255, 255, 255, 0.055);
+  background-color: rgba(255, 255, 255, 0.012);
+  transition:
+    background-color var(--pv-dur-micro) var(--pv-ease-smooth),
+    border-color var(--pv-dur-micro) var(--pv-ease-smooth);
+}
+
+@media (hover: hover) {
+  .pv-cube-tile:hover {
+    background-color: rgba(16, 185, 129, 0.12);
+    border-color: rgba(16, 185, 129, 0.34);
+  }
+}
+
+@keyframes pvCubePulse {
+  0%,
+  100% {
+    background-color: rgba(255, 255, 255, 0.012);
+    border-color: rgba(255, 255, 255, 0.055);
+  }
+  50% {
+    background-color: rgba(16, 185, 129, 0.14);
+    border-color: rgba(16, 185, 129, 0.28);
+  }
+}
+
+.pv-cube-tile-pulse {
+  animation: pvCubePulse 5.4s ease-in-out infinite;
+}
+
+.pv-section-offscreen .pv-cube-tile-pulse {
+  animation-play-state: paused;
+}
+
+@keyframes pvPillReveal {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+    filter: blur(0);
+  }
+}
+
+.pv-pill-reveal {
+  animation: pvPillReveal calc(var(--pv-dur-sheet) * 1.8) var(--pv-ease-smooth) backwards;
+  will-change: transform, opacity, filter;
+}
+
+/* =========================================================================
+   7. REDUCED MOTION
+   ========================================================================= */
 @media (prefers-reduced-motion: reduce) {
   .pv-equity-draw,
   .pv-analytics-line-draw {
@@ -1115,121 +1222,3 @@ html[data-theme-mode="light"] .pv-analytics-grid-bg {
     transition: none !important;
   }
 }
-
-/* 13. Trade Certificate Studio — Portrait (9:16) Proportional Stage & Controls */
-.pv-cert-portrait-stage {
-  container-type: size;
-  aspect-ratio: 9 / 16;
-}
-
-.pv-cert-stage-frame {
-  transition:
-    width 240ms cubic-bezier(0.22, 1, 0.36, 1),
-    height 240ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 180ms ease-out;
-}
-
-/* 14. Strategy Win Rate Candlestick Rising Animation & Footer Badges */
-@keyframes pvCandleGrow {
-  from {
-    transform: scaleY(0);
-    opacity: 0;
-  }
-  to {
-    transform: scaleY(1);
-    opacity: 1;
-  }
-}
-
-.pv-candle-col {
-  transform-box: fill-box;
-  transform-origin: bottom;
-  animation: pvCandleGrow 0.9s cubic-bezier(0.22, 1, 0.36, 1) backwards;
-}
-
-.pv-analytics-badge {
-  display: inline-flex;
-  align-items: center;
-  font-size: 10px;
-  line-height: 1.2;
-  padding: 2px 8px;
-  border-radius: 9999px;
-  background: rgba(0, 230, 118, 0.12);
-  border: 1px solid rgba(0, 230, 118, 0.32);
-  color: #00E676;
-}
-
-html:not(.dark) .pv-analytics-badge,
-html[data-theme-mode="light"] .pv-analytics-badge {
-  background: rgba(5, 150, 105, 0.1);
-  border-color: rgba(5, 150, 105, 0.3);
-  color: #047857;
-}
-
-/* 15. Landing Page <about> — 3D Perspective Cubes Grid & Animated Inline Social Pills */
-.pv-cubes-perspective {
-  perspective: 900px;
-}
-
-.pv-cubes-plane {
-  width: 145%;
-  height: 145%;
-  min-width: 960px;
-  min-height: 760px;
-  transform: rotateX(58deg) rotateZ(-24deg) scale(1.45);
-  transform-style: preserve-3d;
-}
-
-.pv-cube-tile {
-  border: 1px solid rgba(255, 255, 255, 0.055);
-  background-color: rgba(255, 255, 255, 0.012);
-  transition: background-color 220ms ease, border-color 220ms ease;
-}
-
-@media (hover: hover) {
-  .pv-cube-tile:hover {
-    background-color: rgba(16, 185, 129, 0.12);
-    border-color: rgba(16, 185, 129, 0.34);
-  }
-}
-
-@keyframes pvCubePulse {
-  0%,
-  100% {
-    background-color: rgba(255, 255, 255, 0.012);
-    border-color: rgba(255, 255, 255, 0.055);
-  }
-  50% {
-    background-color: rgba(16, 185, 129, 0.14);
-    border-color: rgba(16, 185, 129, 0.28);
-  }
-}
-
-.pv-cube-tile-pulse {
-  animation: pvCubePulse 5.4s ease-in-out infinite;
-}
-
-.pv-section-offscreen .pv-cube-tile-pulse {
-  animation-play-state: paused;
-}
-
-@keyframes pvPillReveal {
-  from {
-    opacity: 0;
-    transform: translate3d(0, 8px, 0);
-    filter: blur(4px);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-    filter: blur(0);
-  }
-}
-
-.pv-pill-reveal {
-  animation: pvPillReveal 600ms cubic-bezier(0.215, 0.61, 0.355, 1) backwards;
-  will-change: transform, opacity, filter;
-}
-
-
-

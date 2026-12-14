@@ -7,7 +7,12 @@ import {
   StrategyCandlestick,
 } from '../../utils/analyticsEngine';
 import { useRevealOnScroll } from '../../hooks/useRevealOnScroll';
-import { fmtCompactMoney, fmtMoney, FloatingTooltipState } from './AnalyticsPrimitives';
+import {
+  AnalyticsCountUp,
+  fmtCompactMoney,
+  fmtMoney,
+  FloatingTooltipState,
+} from './AnalyticsPrimitives';
 
 function formatCandleSetupName(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
@@ -428,7 +433,12 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
                   {summary.topWinRateSetup.setup}
                 </strong>
                 <span className="font-mono tabular-nums">
-                  {(summary.topWinRateSetup.overallWr * 100).toFixed(1)}%
+                  <AnalyticsCountUp
+                    value={summary.topWinRateSetup.overallWr * 100}
+                    revealed={row4Revealed}
+                    replayKey={replayKey}
+                    format={(v) => `${v.toFixed(1)}%`}
+                  />
                 </span>
               </span>
               <span aria-hidden="true" className="opacity-50">
@@ -440,8 +450,12 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
                   {summary.bestRSetup.setup}
                 </strong>
                 <span className="font-mono tabular-nums">
-                  {summary.bestRSetup.avgR >= 0 ? '+' : ''}
-                  {summary.bestRSetup.avgR.toFixed(2)}R avg
+                  <AnalyticsCountUp
+                    value={summary.bestRSetup.avgR}
+                    revealed={row4Revealed}
+                    replayKey={replayKey}
+                    format={(v) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}R avg`}
+                  />
                 </span>
               </span>
             </div>
@@ -543,7 +557,14 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
                                 : 'text-[#475569] dark:text-[#94a3b8]'
                           }`}
                         >
-                          {fmtMoney(s.netPnL, isPrivacyMode, true)}
+                          <AnalyticsCountUp
+                            value={s.netPnL}
+                            revealed={row4Revealed}
+                            replayKey={replayKey}
+                            delay={idx * 45}
+                            isPrivacyMode={isPrivacyMode}
+                            format={(v) => fmtMoney(v, isPrivacyMode, true)}
+                          />
                         </span>
                       </div>
                       <div className="h-1.5 w-full rounded-full bg-slate-900/[0.08] dark:bg-white/[0.07] overflow-hidden">
@@ -655,10 +676,22 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
                         </div>
                         <div className="flex items-center gap-3 font-mono text-[11px] tabular-nums shrink-0">
                           <span className="text-[#64748b] dark:text-[#94a3b8]">
-                            {tf.sharePct.toFixed(0)}%
+                            <AnalyticsCountUp
+                              value={tf.sharePct}
+                              revealed={row4Revealed}
+                              replayKey={replayKey}
+                              delay={(idx + 2) * 45}
+                              format={(v) => `${Math.round(v)}%`}
+                            />
                           </span>
                           <span className="font-semibold text-[#0b1310] dark:text-[#f8fafc]">
-                            {tf.avgRR.toFixed(2)}R
+                            <AnalyticsCountUp
+                              value={tf.avgRR}
+                              revealed={row4Revealed}
+                              replayKey={replayKey}
+                              delay={(idx + 2) * 45}
+                              format={(v) => `${v.toFixed(2)}R`}
+                            />
                           </span>
                         </div>
                       </div>
@@ -792,7 +825,13 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
                         </div>
                         <div className="flex items-center gap-3 font-mono tabular-nums shrink-0">
                           <span className="text-[11px] text-[#475569] dark:text-[#94a3b8]">
-                            {item.winRate.toFixed(0)}% WR
+                            <AnalyticsCountUp
+                              value={item.winRate}
+                              revealed={row5Revealed}
+                              replayKey={replayKey}
+                              delay={idx * 45}
+                              format={(v) => `${Math.round(v)}% WR`}
+                            />
                           </span>
                           <span
                             className={`font-semibold text-xs ${
@@ -801,7 +840,14 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
                                 : 'text-rose-600 dark:text-rose-400'
                             }`}
                           >
-                            {fmtMoney(item.netPnL, isPrivacyMode, true)}
+                            <AnalyticsCountUp
+                              value={item.netPnL}
+                              revealed={row5Revealed}
+                              replayKey={replayKey}
+                              delay={idx * 45}
+                              isPrivacyMode={isPrivacyMode}
+                              format={(v) => fmtMoney(v, isPrivacyMode, true)}
+                            />
                           </span>
                         </div>
                       </div>
@@ -845,8 +891,12 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
                     : 'text-rose-600 dark:text-rose-400'
                 }`}
               >
-                {summary.expectancyR >= 0 ? '+' : ''}
-                {summary.expectancyR.toFixed(2)}R avg
+                <AnalyticsCountUp
+                  value={summary.expectancyR}
+                  revealed={row5Revealed}
+                  replayKey={replayKey}
+                  format={(v) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}R avg`}
+                />
               </span>
             </div>
 
@@ -903,7 +953,13 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
                     onMouseLeave={() => onShowTooltip(null)}
                   >
                     <span className="text-[11px] font-mono font-semibold tabular-nums text-[#0b1310] dark:text-[#f8fafc]">
-                      {bucket.count}
+                      <AnalyticsCountUp
+                        value={bucket.count}
+                        revealed={row5Revealed}
+                        replayKey={replayKey}
+                        delay={idx * 45}
+                        format={(v) => String(Math.round(v))}
+                      />
                     </span>
                     <div className="w-full flex-1 flex items-end justify-center">
                       <div
@@ -931,7 +987,12 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
             <span className="text-[#475569] dark:text-[#94a3b8]">
               Positive R:{' '}
               <span className="text-[#0b1310] dark:text-[#f8fafc] font-semibold">
-                {positiveRCount}/{summary.totalTrades}
+                <AnalyticsCountUp
+                  value={positiveRCount}
+                  revealed={row5Revealed}
+                  replayKey={replayKey}
+                  format={(v) => `${Math.round(v)}/${summary.totalTrades}`}
+                />
               </span>
             </span>
             <span className="text-[#475569] dark:text-[#94a3b8]">
@@ -943,7 +1004,13 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
                     : 'text-rose-600 dark:text-rose-400'
                 }`}
               >
-                {fmtMoney(summary.expectancyDollar, isPrivacyMode, true)}
+                <AnalyticsCountUp
+                  value={summary.expectancyDollar}
+                  revealed={row5Revealed}
+                  replayKey={replayKey}
+                  isPrivacyMode={isPrivacyMode}
+                  format={(v) => fmtMoney(v, isPrivacyMode, true)}
+                />
               </span>
             </span>
           </div>
@@ -1168,7 +1235,14 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
                         {g.label}
                       </span>
                       <span className={`text-xs font-mono font-semibold tabular-nums ${valueColor}`}>
-                        {g.currentPct.toFixed(1)}% / {g.targetPct.toFixed(0)}%
+                        <AnalyticsCountUp
+                          value={g.currentPct}
+                          revealed={row6Revealed}
+                          replayKey={replayKey}
+                          delay={idx * 70}
+                          format={(v) => `${v.toFixed(1)}%`}
+                        />{' '}
+                        / {g.targetPct.toFixed(0)}%
                       </span>
                     </div>
                     <div className="h-2 w-full rounded-full bg-slate-900/[0.08] dark:bg-white/[0.07] overflow-hidden">
@@ -1181,7 +1255,16 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
                       />
                     </div>
                     <div className="mt-1 flex items-center justify-between text-[10.5px] font-mono text-[#64748b] dark:text-[#94a3b8] tabular-nums">
-                      <span>{fmtMoney(g.currentDollar, isPrivacyMode, g.label === 'Profit Target')}</span>
+                      <span>
+                        <AnalyticsCountUp
+                          value={g.currentDollar}
+                          revealed={row6Revealed}
+                          replayKey={replayKey}
+                          delay={idx * 70}
+                          isPrivacyMode={isPrivacyMode}
+                          format={(v) => fmtMoney(v, isPrivacyMode, g.label === 'Profit Target')}
+                        />
+                      </span>
                       <span>limit {fmtMoney(g.targetDollar, isPrivacyMode)}</span>
                     </div>
                   </div>
@@ -1198,10 +1281,22 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
               {summary.bestDay ? (
                 <>
                   <div className="text-sm font-mono font-bold tabular-nums text-emerald-700 dark:text-[#2ee6a6] mt-0.5">
-                    {fmtMoney(summary.bestDay.netPnL, isPrivacyMode, true)}
+                    <AnalyticsCountUp
+                      value={summary.bestDay.netPnL}
+                      revealed={row6Revealed}
+                      replayKey={replayKey}
+                      isPrivacyMode={isPrivacyMode}
+                      format={(v) => fmtMoney(v, isPrivacyMode, true)}
+                    />
                   </div>
                   <div className="text-[10.5px] font-mono text-[#64748b] dark:text-[#94a3b8]">
-                    {formatShortDate(summary.bestDay.date)} · +{summary.bestDay.pct.toFixed(1)}%
+                    {formatShortDate(summary.bestDay.date)} ·{' '}
+                    <AnalyticsCountUp
+                      value={summary.bestDay.pct}
+                      revealed={row6Revealed}
+                      replayKey={replayKey}
+                      format={(v) => `+${v.toFixed(1)}%`}
+                    />
                   </div>
                 </>
               ) : (
@@ -1222,12 +1317,22 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
                         : 'text-[#0b1310] dark:text-[#f8fafc]'
                     }`}
                   >
-                    {fmtMoney(summary.worstDay.netPnL, isPrivacyMode, true)}
+                    <AnalyticsCountUp
+                      value={summary.worstDay.netPnL}
+                      revealed={row6Revealed}
+                      replayKey={replayKey}
+                      isPrivacyMode={isPrivacyMode}
+                      format={(v) => fmtMoney(v, isPrivacyMode, true)}
+                    />
                   </div>
                   <div className="text-[10.5px] font-mono text-[#64748b] dark:text-[#94a3b8]">
                     {formatShortDate(summary.worstDay.date)} ·{' '}
-                    {summary.worstDay.pct >= 0 ? '+' : ''}
-                    {summary.worstDay.pct.toFixed(1)}%
+                    <AnalyticsCountUp
+                      value={summary.worstDay.pct}
+                      revealed={row6Revealed}
+                      replayKey={replayKey}
+                      format={(v) => `${v >= 0 ? '+' : ''}${v.toFixed(1)}%`}
+                    />
                   </div>
                 </>
               ) : (
@@ -1264,7 +1369,12 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
                       : 'text-rose-600 dark:text-rose-400'
                 }`}
               >
-                {summary.disciplineScore}
+                <AnalyticsCountUp
+                  value={summary.disciplineScore}
+                  revealed={row7Revealed}
+                  replayKey={replayKey}
+                  format={(v) => String(Math.round(v))}
+                />
               </span>
               <span className="text-[11px] text-[#64748b] dark:text-[#94a3b8]">/100</span>
             </div>
@@ -1352,8 +1462,13 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
                       </div>
                       <div className="flex items-center gap-3 font-mono text-[11px] tabular-nums shrink-0">
                         <span className="text-[#64748b] dark:text-[#94a3b8]">
-                          {row.avgR >= 0 ? '+' : ''}
-                          {row.avgR.toFixed(2)}R
+                          <AnalyticsCountUp
+                            value={row.avgR}
+                            revealed={row7Revealed}
+                            replayKey={replayKey}
+                            delay={idx * 55}
+                            format={(v) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}R`}
+                          />
                         </span>
                         <span
                           className={`font-semibold ${
@@ -1362,7 +1477,14 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
                               : 'text-rose-600 dark:text-rose-400'
                           }`}
                         >
-                          {fmtMoney(row.netPnL, isPrivacyMode, true)}
+                          <AnalyticsCountUp
+                            value={row.netPnL}
+                            revealed={row7Revealed}
+                            replayKey={replayKey}
+                            delay={idx * 55}
+                            isPrivacyMode={isPrivacyMode}
+                            format={(v) => fmtMoney(v, isPrivacyMode, true)}
+                          />
                         </span>
                       </div>
                     </div>
@@ -1396,7 +1518,16 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
                     : 'text-emerald-700 dark:text-[#2ee6a6]'
                 }`}
               >
-                {summary.leakCostR > 0.01 ? `-${summary.leakCostR.toFixed(2)}R` : '0.00R'}
+                {summary.leakCostR > 0.01 ? (
+                  <AnalyticsCountUp
+                    value={summary.leakCostR}
+                    revealed={row7Revealed}
+                    replayKey={replayKey}
+                    format={(v) => `-${v.toFixed(2)}R`}
+                  />
+                ) : (
+                  '0.00R'
+                )}
               </span>
             </div>
             <p className="text-xs text-[#475569] dark:text-[#94a3b8] leading-relaxed">
@@ -1414,7 +1545,19 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
                 Long vs. Short
               </h2>
               <span className="text-[11px] font-mono text-[#64748b] dark:text-[#94a3b8] tabular-nums">
-                {summary.longStats.sharePct.toFixed(0)}% L · {summary.shortStats.sharePct.toFixed(0)}% S
+                <AnalyticsCountUp
+                  value={summary.longStats.sharePct}
+                  revealed={row7Revealed}
+                  replayKey={replayKey}
+                  format={(v) => `${Math.round(v)}% L`}
+                />{' '}
+                ·{' '}
+                <AnalyticsCountUp
+                  value={summary.shortStats.sharePct}
+                  revealed={row7Revealed}
+                  replayKey={replayKey}
+                  format={(v) => `${Math.round(v)}% S`}
+                />
               </span>
             </div>
 
@@ -1439,7 +1582,14 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
             <div className="mt-2.5 grid grid-cols-2 gap-3 text-xs font-mono tabular-nums">
               <div className="flex flex-col">
                 <span className="text-[10.5px] text-[#64748b] dark:text-[#94a3b8]">
-                  Long ({summary.longStats.count}t · {summary.longStats.winRate.toFixed(0)}% WR)
+                  Long ({summary.longStats.count}t ·{' '}
+                  <AnalyticsCountUp
+                    value={summary.longStats.winRate}
+                    revealed={row7Revealed}
+                    replayKey={replayKey}
+                    format={(v) => `${Math.round(v)}% WR`}
+                  />
+                  )
                 </span>
                 <span
                   className={`font-semibold mt-0.5 ${
@@ -1448,12 +1598,25 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
                       : 'text-rose-600 dark:text-rose-400'
                   }`}
                 >
-                  {fmtMoney(summary.longStats.netPnL, isPrivacyMode, true)}
+                  <AnalyticsCountUp
+                    value={summary.longStats.netPnL}
+                    revealed={row7Revealed}
+                    replayKey={replayKey}
+                    isPrivacyMode={isPrivacyMode}
+                    format={(v) => fmtMoney(v, isPrivacyMode, true)}
+                  />
                 </span>
               </div>
               <div className="flex flex-col items-end text-right">
                 <span className="text-[10.5px] text-[#64748b] dark:text-[#94a3b8]">
-                  Short ({summary.shortStats.count}t · {summary.shortStats.winRate.toFixed(0)}% WR)
+                  Short ({summary.shortStats.count}t ·{' '}
+                  <AnalyticsCountUp
+                    value={summary.shortStats.winRate}
+                    revealed={row7Revealed}
+                    replayKey={replayKey}
+                    format={(v) => `${Math.round(v)}% WR`}
+                  />
+                  )
                 </span>
                 <span
                   className={`font-semibold mt-0.5 ${
@@ -1462,7 +1625,13 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
                       : 'text-rose-600 dark:text-rose-400'
                   }`}
                 >
-                  {fmtMoney(summary.shortStats.netPnL, isPrivacyMode, true)}
+                  <AnalyticsCountUp
+                    value={summary.shortStats.netPnL}
+                    revealed={row7Revealed}
+                    replayKey={replayKey}
+                    isPrivacyMode={isPrivacyMode}
+                    format={(v) => fmtMoney(v, isPrivacyMode, true)}
+                  />
                 </span>
               </div>
             </div>
@@ -1485,7 +1654,7 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
               </p>
             ) : (
               <div className="divide-y divide-slate-900/[0.07] dark:divide-white/[0.06]">
-                {summary.topInstruments.slice(0, 5).map((inst) => (
+                {summary.topInstruments.slice(0, 5).map((inst, idx) => (
                   <div
                     key={inst.instrument}
                     className="pv-analytics-row flex items-center justify-between gap-2 py-2 px-1.5 -mx-1.5 rounded-md text-xs font-mono tabular-nums"
@@ -1500,7 +1669,13 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
                     </div>
                     <div className="flex items-center gap-3.5 shrink-0">
                       <span className="text-[11px] text-[#475569] dark:text-[#94a3b8]">
-                        {inst.winRate.toFixed(0)}%
+                        <AnalyticsCountUp
+                          value={inst.winRate}
+                          revealed={row7Revealed}
+                          replayKey={replayKey}
+                          delay={idx * 40}
+                          format={(v) => `${Math.round(v)}%`}
+                        />
                       </span>
                       <span
                         className={`font-semibold min-w-[68px] text-right ${
@@ -1509,7 +1684,14 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
                             : 'text-rose-600 dark:text-rose-400'
                         }`}
                       >
-                        {fmtMoney(inst.netPnL, isPrivacyMode, true)}
+                        <AnalyticsCountUp
+                          value={inst.netPnL}
+                          revealed={row7Revealed}
+                          replayKey={replayKey}
+                          delay={idx * 40}
+                          isPrivacyMode={isPrivacyMode}
+                          format={(v) => fmtMoney(v, isPrivacyMode, true)}
+                        />
                       </span>
                     </div>
                   </div>
@@ -1525,7 +1707,20 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
                 Win vs. Loss Streaks
               </h3>
               <span className="text-[11px] font-mono text-[#64748b] dark:text-[#94a3b8] tabular-nums">
-                Max {summary.longestWinStreak}W · {summary.longestLossStreak}L
+                Max{' '}
+                <AnalyticsCountUp
+                  value={summary.longestWinStreak}
+                  revealed={row7Revealed}
+                  replayKey={replayKey}
+                  format={(v) => `${Math.round(v)}W`}
+                />{' '}
+                ·{' '}
+                <AnalyticsCountUp
+                  value={summary.longestLossStreak}
+                  revealed={row7Revealed}
+                  replayKey={replayKey}
+                  format={(v) => `${Math.round(v)}L`}
+                />
               </span>
             </div>
 
@@ -1541,7 +1736,17 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
                     {/* Win Streak extending left from center */}
                     <div className="flex items-center justify-end gap-2">
                       <span className="text-[10.5px] text-emerald-700 dark:text-[#2ee6a6] font-semibold">
-                        {b.winCount > 0 ? b.winCount : ''}
+                        {b.winCount > 0 ? (
+                          <AnalyticsCountUp
+                            value={b.winCount}
+                            revealed={row7Revealed}
+                            replayKey={replayKey}
+                            delay={idx * 45}
+                            format={(v) => String(Math.round(v))}
+                          />
+                        ) : (
+                          ''
+                        )}
                       </span>
                       <div className="w-full max-w-[140px] h-2 rounded-full bg-slate-900/[0.07] dark:bg-white/[0.06] overflow-hidden flex justify-end">
                         <div
@@ -1575,7 +1780,17 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
                         />
                       </div>
                       <span className="text-[10.5px] text-rose-600 dark:text-rose-400 font-semibold">
-                        {b.lossCount > 0 ? b.lossCount : ''}
+                        {b.lossCount > 0 ? (
+                          <AnalyticsCountUp
+                            value={b.lossCount}
+                            revealed={row7Revealed}
+                            replayKey={replayKey}
+                            delay={idx * 45}
+                            format={(v) => String(Math.round(v))}
+                          />
+                        ) : (
+                          ''
+                        )}
                       </span>
                     </div>
                   </div>
@@ -1597,8 +1812,14 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
               Daily P&amp;L · Last 12 Weeks
             </h2>
             <p className="text-xs text-[#64748b] dark:text-[#94a3b8] mt-1">
-              {activeTradingDays} active trading day{activeTradingDays === 1 ? '' : 's'} across the
-              last 60 weekday sessions
+              <AnalyticsCountUp
+                value={activeTradingDays}
+                revealed={row8Revealed}
+                replayKey={replayKey}
+                format={(v) => String(Math.round(v))}
+              />{' '}
+              active trading day{activeTradingDays === 1 ? '' : 's'} across the last 60 weekday
+              sessions
             </p>
           </div>
           <div className="flex items-center gap-2.5 text-[10.5px] font-mono text-[#64748b] dark:text-[#94a3b8]">

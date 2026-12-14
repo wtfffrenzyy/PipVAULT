@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { AnalyticsSummary } from '../../utils/analyticsEngine';
 import { useRevealOnScroll } from '../../hooks/useRevealOnScroll';
-import { AnimatedRing, fmtMoney, FloatingTooltipState } from './AnalyticsPrimitives';
+import { AnalyticsCountUp, AnimatedRing, fmtMoney, FloatingTooltipState } from './AnalyticsPrimitives';
 
 interface AnalyticsEdgeRowsProps {
   summary: AnalyticsSummary;
@@ -84,21 +84,43 @@ export const AnalyticsEdgeRows: React.FC<AnalyticsEdgeRowsProps> = ({
     return { rings, spokes, activePts, activePolygon, refPolygon };
   }, [activeRadar, summary.allRadar, cx, cy, maxR]);
 
-  const miniRings = [
+  const miniRings: Array<{
+    label: string;
+    renderValue: () => React.ReactNode;
+    progress: number;
+    color: string;
+  }> = [
     {
       label: 'Win Rate',
-      value: summary.totalTrades === 0 ? '0%' : `${summary.winRate.toFixed(0)}%`,
+      renderValue: () =>
+        summary.totalTrades === 0 ? (
+          '0%'
+        ) : (
+          <AnalyticsCountUp
+            value={summary.winRate}
+            revealed={qualityRevealed}
+            replayKey={replayKey}
+            format={(v) => `${Math.round(v)}%`}
+          />
+        ),
       progress: summary.totalTrades > 0 ? summary.winRate / 100 : 0,
       color: emeraldStroke,
     },
     {
       label: 'Profit Factor',
-      value:
-        summary.totalTrades === 0
-          ? '0.0'
-          : summary.profitFactorInfinite
-            ? '∞'
-            : summary.profitFactor.toFixed(2),
+      renderValue: () =>
+        summary.totalTrades === 0 ? (
+          '0.0'
+        ) : summary.profitFactorInfinite ? (
+          '∞'
+        ) : (
+          <AnalyticsCountUp
+            value={summary.profitFactor}
+            revealed={qualityRevealed}
+            replayKey={replayKey}
+            format={(v) => v.toFixed(2)}
+          />
+        ),
       progress:
         summary.totalTrades > 0
           ? Math.min(1, (summary.profitFactorInfinite ? 3 : summary.profitFactor) / 3)
@@ -107,13 +129,33 @@ export const AnalyticsEdgeRows: React.FC<AnalyticsEdgeRowsProps> = ({
     },
     {
       label: 'Payoff Ratio',
-      value: summary.totalTrades === 0 ? '—' : `1:${summary.payoffRatio.toFixed(2)}`,
+      renderValue: () =>
+        summary.totalTrades === 0 ? (
+          '—'
+        ) : (
+          <AnalyticsCountUp
+            value={summary.payoffRatio}
+            revealed={qualityRevealed}
+            replayKey={replayKey}
+            format={(v) => `1:${v.toFixed(2)}`}
+          />
+        ),
       progress: summary.totalTrades > 0 ? Math.min(1, summary.payoffRatio / 3) : 0,
       color: emeraldStroke,
     },
     {
       label: 'Rule-Followed',
-      value: summary.totalTrades === 0 ? '0%' : `${Math.round(summary.ruleFollowedPct)}%`,
+      renderValue: () =>
+        summary.totalTrades === 0 ? (
+          '0%'
+        ) : (
+          <AnalyticsCountUp
+            value={summary.ruleFollowedPct}
+            revealed={qualityRevealed}
+            replayKey={replayKey}
+            format={(v) => `${Math.round(v)}%`}
+          />
+        ),
       progress: summary.totalTrades > 0 ? summary.ruleFollowedPct / 100 : 0,
       color: summary.ruleFollowedPct >= 80 ? emeraldStroke : amberStroke,
     },
@@ -160,7 +202,7 @@ export const AnalyticsEdgeRows: React.FC<AnalyticsEdgeRowsProps> = ({
                     trackColor={trackStroke}
                   >
                     <span className="text-[11px] font-bold font-mono tabular-nums text-[#0b1310] dark:text-[#f8fafc]">
-                      {ring.value}
+                      {ring.renderValue()}
                     </span>
                   </AnimatedRing>
                   <div className="min-w-0">
@@ -192,13 +234,25 @@ export const AnalyticsEdgeRows: React.FC<AnalyticsEdgeRowsProps> = ({
             <div>
               <div className="flex items-center justify-between text-xs font-mono tabular-nums mb-1.5">
                 <span className="text-emerald-700 dark:text-[#2ee6a6] font-semibold">
-                  {fmtMoney(summary.grossWin, isPrivacyMode, true)}
+                  <AnalyticsCountUp
+                    value={summary.grossWin}
+                    revealed={qualityRevealed}
+                    replayKey={replayKey}
+                    isPrivacyMode={isPrivacyMode}
+                    format={(v) => fmtMoney(v, isPrivacyMode, true)}
+                  />
                 </span>
                 <span className="text-[10.5px] font-sans text-[#475569] dark:text-[#94a3b8]">
                   Gross Split
                 </span>
                 <span className="text-rose-600 dark:text-rose-400 font-semibold">
-                  {fmtMoney(-summary.grossLoss, isPrivacyMode, true)}
+                  <AnalyticsCountUp
+                    value={-summary.grossLoss}
+                    revealed={qualityRevealed}
+                    replayKey={replayKey}
+                    isPrivacyMode={isPrivacyMode}
+                    format={(v) => fmtMoney(v, isPrivacyMode, true)}
+                  />
                 </span>
               </div>
               <div className="h-2.5 w-full rounded-full overflow-hidden flex bg-slate-900/[0.08] dark:bg-white/[0.07] gap-0.5">
@@ -226,7 +280,17 @@ export const AnalyticsEdgeRows: React.FC<AnalyticsEdgeRowsProps> = ({
                 <div className="flex items-center justify-between text-xs mb-1">
                   <span className="text-[#475569] dark:text-[#94a3b8]">Avg Win / trade</span>
                   <span className="font-mono tabular-nums font-semibold text-emerald-700 dark:text-[#2ee6a6]">
-                    {summary.wins === 0 ? '—' : fmtMoney(summary.avgWin, isPrivacyMode, true)}
+                    {summary.wins === 0 ? (
+                      '—'
+                    ) : (
+                      <AnalyticsCountUp
+                        value={summary.avgWin}
+                        revealed={qualityRevealed}
+                        replayKey={replayKey}
+                        isPrivacyMode={isPrivacyMode}
+                        format={(v) => fmtMoney(v, isPrivacyMode, true)}
+                      />
+                    )}
                   </span>
                 </div>
                 <div className="h-2 w-full rounded-full bg-slate-900/[0.08] dark:bg-white/[0.07] overflow-hidden">
@@ -243,7 +307,17 @@ export const AnalyticsEdgeRows: React.FC<AnalyticsEdgeRowsProps> = ({
                 <div className="flex items-center justify-between text-xs mb-1">
                   <span className="text-[#475569] dark:text-[#94a3b8]">Avg Loss / trade</span>
                   <span className="font-mono tabular-nums font-semibold text-rose-600 dark:text-rose-400">
-                    {summary.losses === 0 ? '—' : fmtMoney(-summary.avgLoss, isPrivacyMode, true)}
+                    {summary.losses === 0 ? (
+                      '—'
+                    ) : (
+                      <AnalyticsCountUp
+                        value={-summary.avgLoss}
+                        revealed={qualityRevealed}
+                        replayKey={replayKey}
+                        isPrivacyMode={isPrivacyMode}
+                        format={(v) => fmtMoney(v, isPrivacyMode, true)}
+                      />
+                    )}
                   </span>
                 </div>
                 <div className="h-2 w-full rounded-full bg-slate-900/[0.08] dark:bg-white/[0.07] overflow-hidden">
@@ -273,11 +347,26 @@ export const AnalyticsEdgeRows: React.FC<AnalyticsEdgeRowsProps> = ({
                       : 'text-rose-600 dark:text-rose-400'
                   }`}
                 >
-                  {summary.totalTrades === 0
-                    ? '—'
-                    : `${fmtMoney(summary.expectancyDollar, isPrivacyMode, true)} · ${
-                        summary.expectancyR >= 0 ? '+' : ''
-                      }${summary.expectancyR.toFixed(2)}R`}
+                  {summary.totalTrades === 0 ? (
+                    '—'
+                  ) : (
+                    <>
+                      <AnalyticsCountUp
+                        value={summary.expectancyDollar}
+                        revealed={qualityRevealed}
+                        replayKey={replayKey}
+                        isPrivacyMode={isPrivacyMode}
+                        format={(v) => fmtMoney(v, isPrivacyMode, true)}
+                      />
+                      {' · '}
+                      <AnalyticsCountUp
+                        value={summary.expectancyR}
+                        revealed={qualityRevealed}
+                        replayKey={replayKey}
+                        format={(v) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}R`}
+                      />
+                    </>
+                  )}
                 </span>
               </div>
 
@@ -289,7 +378,12 @@ export const AnalyticsEdgeRows: React.FC<AnalyticsEdgeRowsProps> = ({
                   ) : (
                     <>
                       <span className="text-[#475569] dark:text-[#94a3b8]">
-                        {summary.breakEvenWinRate.toFixed(1)}%
+                        <AnalyticsCountUp
+                          value={summary.breakEvenWinRate}
+                          revealed={qualityRevealed}
+                          replayKey={replayKey}
+                          format={(v) => `${v.toFixed(1)}%`}
+                        />
                       </span>{' '}
                       vs{' '}
                       <span
@@ -299,7 +393,12 @@ export const AnalyticsEdgeRows: React.FC<AnalyticsEdgeRowsProps> = ({
                             : 'text-rose-600 dark:text-rose-400'
                         }
                       >
-                        {summary.winRate.toFixed(1)}%
+                        <AnalyticsCountUp
+                          value={summary.winRate}
+                          revealed={qualityRevealed}
+                          replayKey={replayKey}
+                          format={(v) => `${v.toFixed(1)}%`}
+                        />
                       </span>
                     </>
                   )}
@@ -314,15 +413,31 @@ export const AnalyticsEdgeRows: React.FC<AnalyticsEdgeRowsProps> = ({
                   ) : (
                     <>
                       <span className="text-emerald-700 dark:text-[#2ee6a6]">
-                        {summary.bestTrade
-                          ? fmtMoney(summary.bestTrade.netPnL, isPrivacyMode, true)
-                          : '—'}
+                        {summary.bestTrade ? (
+                          <AnalyticsCountUp
+                            value={summary.bestTrade.netPnL}
+                            revealed={qualityRevealed}
+                            replayKey={replayKey}
+                            isPrivacyMode={isPrivacyMode}
+                            format={(v) => fmtMoney(v, isPrivacyMode, true)}
+                          />
+                        ) : (
+                          '—'
+                        )}
                       </span>
                       <span className="text-[#475569] dark:text-[#64748b] mx-1">/</span>
                       <span className="text-rose-600 dark:text-rose-400">
-                        {summary.worstTrade
-                          ? fmtMoney(summary.worstTrade.netPnL, isPrivacyMode, true)
-                          : '—'}
+                        {summary.worstTrade ? (
+                          <AnalyticsCountUp
+                            value={summary.worstTrade.netPnL}
+                            revealed={qualityRevealed}
+                            replayKey={replayKey}
+                            isPrivacyMode={isPrivacyMode}
+                            format={(v) => fmtMoney(v, isPrivacyMode, true)}
+                          />
+                        ) : (
+                          '—'
+                        )}
                       </span>
                     </>
                   )}
@@ -333,11 +448,21 @@ export const AnalyticsEdgeRows: React.FC<AnalyticsEdgeRowsProps> = ({
                 <span className="text-[#475569] dark:text-[#94a3b8]">Longest Streak</span>
                 <span className="font-mono tabular-nums font-semibold">
                   <span className="text-emerald-700 dark:text-[#2ee6a6]">
-                    {summary.longestWinStreak}W
+                    <AnalyticsCountUp
+                      value={summary.longestWinStreak}
+                      revealed={qualityRevealed}
+                      replayKey={replayKey}
+                      format={(v) => `${Math.round(v)}W`}
+                    />
                   </span>
                   <span className="text-[#475569] dark:text-[#64748b] mx-1">/</span>
                   <span className="text-rose-600 dark:text-rose-400">
-                    {summary.longestLossStreak}L
+                    <AnalyticsCountUp
+                      value={summary.longestLossStreak}
+                      revealed={qualityRevealed}
+                      replayKey={replayKey}
+                      format={(v) => `${Math.round(v)}L`}
+                    />
                   </span>
                 </span>
               </div>
@@ -548,7 +673,12 @@ export const AnalyticsEdgeRows: React.FC<AnalyticsEdgeRowsProps> = ({
                 trackColor={trackStroke}
               >
                 <div className="text-2xl font-bold font-mono tabular-nums text-[#0b1310] dark:text-[#f8fafc]">
-                  {activeRadar.edgeScore}
+                  <AnalyticsCountUp
+                    value={activeRadar.edgeScore}
+                    revealed={radarRevealed}
+                    replayKey={`${replayKey}-${activeSetupKey}`}
+                    format={(v) => String(Math.round(v))}
+                  />
                 </div>
                 <div className="text-[10.5px] font-mono text-[#475569] dark:text-[#94a3b8]">
                   / 100
@@ -563,7 +693,7 @@ export const AnalyticsEdgeRows: React.FC<AnalyticsEdgeRowsProps> = ({
             </div>
 
             <div className="flex-1 w-full min-w-0 space-y-3">
-              {activeRadar.axes.map((axis) => (
+              {activeRadar.axes.map((axis, idx) => (
                 <div key={axis.key} className="min-w-0">
                   <div className="flex items-center justify-between text-xs mb-1">
                     <span className="font-medium text-[#0b1310] dark:text-[#f8fafc]">
@@ -573,7 +703,14 @@ export const AnalyticsEdgeRows: React.FC<AnalyticsEdgeRowsProps> = ({
                       <span className="font-semibold text-[#0b1310] dark:text-[#f8fafc]">
                         {axis.displayValue}
                       </span>{' '}
-                      · {axis.score}/100
+                      ·{' '}
+                      <AnalyticsCountUp
+                        value={axis.score}
+                        revealed={radarRevealed}
+                        replayKey={`${replayKey}-${activeSetupKey}`}
+                        delay={idx * 35}
+                        format={(v) => `${Math.round(v)}/100`}
+                      />
                     </span>
                   </div>
                   <div className="h-2 w-full rounded-full bg-slate-900/[0.08] dark:bg-white/[0.07] overflow-hidden">

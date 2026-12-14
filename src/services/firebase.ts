@@ -348,10 +348,6 @@ export async function testFirestoreConnection(): Promise<void> {
   }
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
-    console.log(
-      '[Firestore] Successfully verified connection to Firestore database:',
-      resolvedFirebaseConfig.firestoreDatabaseId || '(default)'
-    );
   } catch (error) {
     if (isFirestoreOfflineError(error)) {
       console.warn(
@@ -449,7 +445,6 @@ export async function saveUserProfileToFirestore(uid: string, profile: Partial<U
       lastLoginAt: new Date().toISOString(),
     });
     await setDoc(userRef, payload, { merge: true });
-    console.log(`[Firestore] Saved profile for user ${uid}`);
   } catch (error) {
     if (isFirestoreOfflineError(error)) {
       console.warn(`[Firestore] Profile save deferred while offline (${path}).`);
@@ -579,9 +574,6 @@ export async function saveUserWorkspaceToFirestore(
       }
     }
 
-    console.log(
-      `[Firestore] Persisted workspace for user ${uid} (${payload.accounts.length} accounts, ${payload.trades.length} trades)`
-    );
     return writeIso;
   } catch (error) {
     if (isFirestoreOfflineError(error)) {
@@ -1210,7 +1202,6 @@ export async function loadUserWorkspaceWithStatus(
     const workspaceRef = doc(db, 'users', uid, 'data', 'workspace');
     const snap = await getDoc(workspaceRef);
     if (snap.exists()) {
-      console.log(`[Firestore] Loaded workspace document for user ${uid}`);
       return { data: snap.data() as UserWorkspaceData, offline: false };
     }
     return { data: null, offline: false };

@@ -39,7 +39,6 @@ interface PersistedAppearanceSettings {
   bgType: BackgroundType;
   blur: number;
   overlayOpacity: number;
-  greenShade: number;
 }
 
 const STORAGE_KEY = 'pipvault_appearance_v1';
@@ -49,7 +48,6 @@ const DEFAULT_SETTINGS: PersistedAppearanceSettings = {
   bgType: 'default',
   blur: DEFAULT_APPEARANCE_TUNING.bgBlur,
   overlayOpacity: 50,
-  greenShade: 65,
 };
 
 function readStoredSettings(): PersistedAppearanceSettings {
@@ -78,13 +76,6 @@ function readStoredSettings(): PersistedAppearanceSettings {
           : DEFAULT_SETTINGS.overlayOpacity,
         18,
         82
-      ),
-      greenShade: clampNumber(
-        typeof parsed.greenShade === 'number'
-          ? parsed.greenShade
-          : DEFAULT_SETTINGS.greenShade,
-        0,
-        100
       ),
     };
   } catch {
@@ -187,7 +178,6 @@ export interface AppearanceContextValue {
   customVideoPosterUrl: string | null;
   blur: number;
   overlayOpacity: number;
-  greenShade: number;
   tuning: AppearanceTuning;
   isProcessingImage: boolean;
   isProcessingVideo: boolean;
@@ -197,7 +187,6 @@ export interface AppearanceContextValue {
   setBgType: (type: BackgroundType) => void;
   setBlur: (blur: number) => void;
   setOverlayOpacity: (opacity: number) => void;
-  setGreenShade: (shade: number) => void;
   setVideoSoundEnabled: (enabled: boolean) => void;
   setVideoVolume: (volume: number) => void;
   updateTuning: (patch: Partial<AppearanceTuning>) => void;
@@ -417,13 +406,6 @@ export const AppearanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     setTuning((prev) => sanitizeAppearanceTuning({ ...prev, bgDim: safePct / 100 }));
   }, []);
 
-  const setGreenShade = useCallback((greenShade: number) => {
-    setSettings((prev) => ({
-      ...prev,
-      greenShade: clampNumber(Math.round(greenShade), 0, 100),
-    }));
-  }, []);
-
   const setVideoSoundEnabled = useCallback((enabled: boolean) => {
     setTuning((prev) => sanitizeAppearanceTuning({ ...prev, videoSoundEnabled: enabled }));
     if (typeof window !== 'undefined') {
@@ -587,7 +569,6 @@ export const AppearanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       customVideoPosterUrl,
       blur: tuning.bgBlur,
       overlayOpacity: effectiveDimPct,
-      greenShade: settings.greenShade,
       tuning,
       isProcessingImage,
       isProcessingVideo,
@@ -597,7 +578,6 @@ export const AppearanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       setBgType,
       setBlur,
       setOverlayOpacity,
-      setGreenShade,
       setVideoSoundEnabled,
       setVideoVolume,
       updateTuning,
@@ -613,7 +593,6 @@ export const AppearanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }),
     [
       settings.bgType,
-      settings.greenShade,
       tuning,
       customImageUrl,
       customVideoUrl,
@@ -627,7 +606,6 @@ export const AppearanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       setBgType,
       setBlur,
       setOverlayOpacity,
-      setGreenShade,
       setVideoSoundEnabled,
       setVideoVolume,
       updateTuning,

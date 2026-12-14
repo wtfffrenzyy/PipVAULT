@@ -1,4 +1,4 @@
-import { Trade, Account } from '../types';
+import { Trade } from '../types';
 
 /**
  * Strictly isolates trades to a single trading account.
@@ -40,191 +40,12 @@ export interface PerformanceMetrics {
   disciplineScore: number;
 }
 
-export interface PsychologyAnalytics {
-  totalSample: number;
-  disciplinedTradesCount: number;
-  emotionalTradesCount: number;
-  disciplineScore: number;
-  disciplinedMetrics: {
-    count: number;
-    winRate: number;
-    totalPnL: number;
-    avgR: number;
-    profitFactor: number;
-    expectancy: number;
-  };
-  emotionalMetrics: {
-    count: number;
-    winRate: number;
-    totalPnL: number;
-    avgR: number;
-    profitFactor: number;
-    expectancy: number;
-  };
-  emotionalPnLDrag: number;
-  winRateAdvantage: number;
-  pnlDifference: number;
-  emotionalBreakdown: {
-    name: string;
-    count: number;
-    winRate: number;
-    totalPnL: number;
-    avgLoss: number;
-    cost: number;
-    severity: 'high' | 'medium' | 'low';
-  }[];
-}
-
-export function calculatePsychologyAnalytics(trades: Trade[]): PsychologyAnalytics {
-  const activeTrades = trades.filter((t) => !t.deleted);
-  const totalSample = activeTrades.length;
-
-  const isDisciplined = (t: Trade) => {
-    const noMistakes = !t.mistakes || t.mistakes.length === 0;
-    const noEmotionalFlags =
-      !t.psychology?.fomo &&
-      !t.psychology?.revenge &&
-      !t.psychology?.fear &&
-      !t.psychology?.greed;
-    return noMistakes && noEmotionalFlags;
-  };
-
-  const disciplinedTrades = activeTrades.filter(isDisciplined);
-  const emotionalTrades = activeTrades.filter((t) => !isDisciplined(t));
-
-  const calcBucket = (bucketTrades: Trade[]) => {
-    const count = bucketTrades.length;
-    if (count === 0) {
-      return { count: 0, winRate: 0, totalPnL: 0, avgR: 0, profitFactor: 0, expectancy: 0 };
-    }
-    const wins = bucketTrades.filter((t) => t.result === 'WIN').length;
-    const losses = bucketTrades.filter((t) => t.result === 'LOSS').length;
-    const winRate = (wins / count) * 100;
-    const totalPnL = bucketTrades.reduce((acc, t) => acc + t.netPnL, 0);
-    const totalR = bucketTrades.reduce((acc, t) => acc + t.rMultiple, 0);
-    const avgR = totalR / count;
-
-    let grossProfit = 0;
-    let grossLoss = 0;
-    bucketTrades.forEach((t) => {
-      if (t.netPnL > 0) grossProfit += t.netPnL;
-      if (t.netPnL < 0) grossLoss += Math.abs(t.netPnL);
-    });
-    const profitFactor = grossLoss > 0 ? grossProfit / grossLoss : grossProfit > 0 ? 99.0 : 0;
-    const avgWin = wins > 0 ? grossProfit / wins : 0;
-    const avgLoss = losses > 0 ? grossLoss / losses : 0;
-    const lossRate = losses / count;
-    const expectancy = (winRate / 100) * avgWin - lossRate * avgLoss;
-
-    return {
-      count,
-      winRate: Number(winRate.toFixed(1)),
-      totalPnL: Number(totalPnL.toFixed(2)),
-      avgR: Number(avgR.toFixed(2)),
-      profitFactor: Number(profitFactor.toFixed(2)),
-      expectancy: Number(expectancy.toFixed(2)),
-    };
-  };
-
-  const disciplinedMetrics = calcBucket(disciplinedTrades);
-  const emotionalMetrics = calcBucket(emotionalTrades);
-
-  const disciplineScore = totalSample > 0 ? Math.round((disciplinedTrades.length / totalSample) * 100) : 0;
-  const winRateAdvantage = Number((disciplinedMetrics.winRate - emotionalMetrics.winRate).toFixed(1));
-  const pnlDifference = Number((disciplinedMetrics.totalPnL - emotionalMetrics.totalPnL).toFixed(2));
-
-  // Calculate emotional breakdown by trigger
-  const triggerMap = new Map<string, { count: number; wins: number; totalPnL: number; lossSum: number; lossCount: number }>();
-
-  // Standard mistake triggers
-  const knownTriggers = ['FOMO', 'Revenge Trading', 'Rule Break', 'Oversizing', 'Early Exit', 'Fear', 'Greed'];
-  knownTriggers.forEach((k) => triggerMap.set(k, { count: 0, wins: 0, totalPnL: 0, lossSum: 0, lossCount: 0 }));
-
-  activeTrades.forEach((t) => {
-    const list: string[] = [];
-    if (t.mistakes) {
-      t.mistakes.forEach((m) => {
-        if (!list.includes(m)) list.push(m);
-      });
-    }
-    if (t.psychology?.fomo && !list.includes('FOMO')) list.push('FOMO');
-    if (t.psychology?.revenge && !list.includes('Revenge Trading')) list.push('Revenge Trading');
-    if (t.psychology?.fear && !list.includes('Fear')) list.push('Fear');
-    if (t.psychology?.greed && !list.includes('Greed')) list.push('Greed');
-
-    const triggerCount = list.length;
-    const pnlShare = triggerCount > 1 ? t.netPnL / triggerCount : t.netPnL;
-    const lossShare = t.netPnL < 0 ? Math.abs(t.netPnL) / (triggerCount > 1 ? triggerCount : 1) : 0;
-
-    list.forEach((trigger) => {
-      if (!triggerMap.has(trigger)) {
-        triggerMap.set(trigger, { count: 0, wins: 0, totalPnL: 0, lossSum: 0, lossCount: 0 });
-      }
-      const entry = triggerMap.get(trigger)!;
-      entry.count += 1;
-      entry.totalPnL += pnlShare;
-      if (t.result === 'WIN') entry.wins += 1;
-      if (t.netPnL < 0) {
-        entry.lossSum += lossShare;
-        entry.lossCount += 1;
-      }
-    });
-  });
-
-  const emotionalBreakdown: PsychologyAnalytics['emotionalBreakdown'] = [];
-
-  triggerMap.forEach((val, name) => {
-    if (val.count > 0) {
-      const wr = (val.wins / val.count) * 100;
-      const cost = val.lossSum;
-      const avgLoss = val.lossCount > 0 ? val.lossSum / val.lossCount : 0;
-      const severity: 'high' | 'medium' | 'low' = cost > 500 || wr < 30 ? 'high' : cost > 150 ? 'medium' : 'low';
-
-      emotionalBreakdown.push({
-        name,
-        count: val.count,
-        winRate: Number(wr.toFixed(1)),
-        totalPnL: Number(val.totalPnL.toFixed(2)),
-        avgLoss: Number(avgLoss.toFixed(2)),
-        cost: Number(cost.toFixed(2)),
-        severity,
-      });
-    }
-  });
-
-  emotionalBreakdown.sort((a, b) => b.cost - a.cost || b.count - a.count);
-
-  // Emotional PnL Drag: actual total net loss across all undisciplined trades (each trade counted once)
-  const totalEmotionalCost = emotionalTrades
-    .filter((t) => t.netPnL < 0)
-    .reduce((acc, t) => acc + Math.abs(t.netPnL), 0);
-
-  return {
-    totalSample,
-    disciplinedTradesCount: disciplinedTrades.length,
-    emotionalTradesCount: emotionalTrades.length,
-    disciplineScore,
-    disciplinedMetrics,
-    emotionalMetrics,
-    emotionalPnLDrag: Number(totalEmotionalCost.toFixed(2)),
-    winRateAdvantage,
-    pnlDifference,
-    emotionalBreakdown,
-  };
-}
-
 export interface SetupStat {
   name: string;
   totalTrades: number;
   winRate: number;
   avgR: number;
   totalPnL: number;
-}
-
-export interface MistakeStat {
-  name: string;
-  count: number;
-  cost: number;
 }
 
 export interface EquityPoint {
@@ -393,39 +214,6 @@ export function buildEquityCurve(trades: Trade[], initialBalance: number = 10000
   return points;
 }
 
-export function getTodayPerformance(trades: Trade[]) {
-  const todayStr = new Date().toISOString().split('T')[0];
-  const todayTrades = trades.filter((t) => !t.deleted && t.date === todayStr);
-
-  let pnl = 0;
-  let totalR = 0;
-  let wins = 0;
-  let losses = 0;
-  let bestTradePnL = -Infinity;
-  let bestTradeSymbol = 'N/A';
-
-  todayTrades.forEach((t) => {
-    pnl += t.netPnL;
-    totalR += t.rMultiple;
-    if (t.result === 'WIN') wins++;
-    if (t.result === 'LOSS') losses++;
-    if (t.netPnL > bestTradePnL) {
-      bestTradePnL = t.netPnL;
-      bestTradeSymbol = t.instrument;
-    }
-  });
-
-  return {
-    pnl: Number(pnl.toFixed(2)),
-    totalR: Number(totalR.toFixed(2)),
-    tradeCount: todayTrades.length,
-    wins,
-    losses,
-    bestTradePnL: bestTradePnL === -Infinity ? 0 : bestTradePnL,
-    bestTradeSymbol,
-  };
-}
-
 export function calculateSetupStats(trades: Trade[]): SetupStat[] {
   const map = new Map<string, { trades: Trade[] }>();
   trades.filter((t) => !t.deleted).forEach((t) => {
@@ -453,37 +241,6 @@ export function calculateSetupStats(trades: Trade[]): SetupStat[] {
   });
 
   return result.sort((a, b) => b.totalPnL - a.totalPnL);
-}
-
-export function calculateMistakeCost(trades: Trade[]): MistakeStat[] {
-  const map = new Map<string, { count: number; cost: number }>();
-
-  trades.filter((t) => !t.deleted).forEach((t) => {
-    if (t.mistakes && t.mistakes.length > 0) {
-      const mistakeCount = t.mistakes.length;
-      const lossShare = t.netPnL < 0 ? Math.abs(t.netPnL) / (mistakeCount > 1 ? mistakeCount : 1) : 0;
-      t.mistakes.forEach((m) => {
-        if (!map.has(m)) map.set(m, { count: 0, cost: 0 });
-        const entry = map.get(m)!;
-        entry.count += 1;
-        // Cost is negative PnL if loss (counted as one per trade)
-        if (t.netPnL < 0) {
-          entry.cost += lossShare;
-        }
-      });
-    }
-  });
-
-  const result: MistakeStat[] = [];
-  map.forEach((val, name) => {
-    result.push({
-      name,
-      count: val.count,
-      cost: Number(val.cost.toFixed(2)),
-    });
-  });
-
-  return result.sort((a, b) => b.cost - a.cost);
 }
 
 export function formatCurrency(

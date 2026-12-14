@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
-import { FileCode, Shield, Check, Save, Trash2 } from 'lucide-react';
+import { FileCode, Check, Save, Trash2 } from 'lucide-react';
 import { TradingPlan, SessionName } from '../../types';
 import { ConfirmDeleteModal } from '../ConfirmDeleteModal';
 import { containerVariants, itemVariants } from '../../utils/motionVariants';

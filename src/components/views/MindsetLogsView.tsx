@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import {
-  HeartPulse,
   Moon,
   Zap,
   Plus,
@@ -9,7 +8,6 @@ import {
   CheckCircle2,
   ShieldCheck,
   Calendar,
-  Brain,
 } from 'lucide-react';
 import { PsychologyLog, Account } from '../../types';
 import { ConfirmDeleteModal } from '../ConfirmDeleteModal';

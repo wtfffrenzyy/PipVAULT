@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnalyticsSummary, AnalyticsTimeframe } from '../../utils/analyticsEngine';
 import { useRevealOnScroll } from '../../hooks/useRevealOnScroll';
 import {
+  AnalyticsCountUp,
   AnimatedRing,
   buildMonotonePath,
   fmtCompactMoney,
@@ -250,62 +251,145 @@ export const AnalyticsHeroRow: React.FC<AnalyticsHeroRowProps> = ({
   const strokeEnd = isDark ? '#22D3EE' : '#0EA5E9';
   const ddStroke = isDark ? '#fb7185' : '#e11d48';
 
-  const kpis = [
+  const kpis: Array<{
+    label: string;
+    tone: string;
+    renderValue: (delay: number) => React.ReactNode;
+  }> = [
     {
       label: 'Net P&L',
-      value: fmtMoney(summary.netPnL, isPrivacyMode, true),
       tone:
         summary.netPnL > 0
           ? 'text-emerald-700 dark:text-[#2ee6a6]'
           : summary.netPnL < 0
             ? 'text-rose-600 dark:text-rose-400'
             : 'text-[#0b1310] dark:text-[#f8fafc]',
+      renderValue: (delay) => (
+        <AnalyticsCountUp
+          value={summary.netPnL}
+          revealed={heroRevealed}
+          replayKey={replayKey}
+          delay={delay}
+          isPrivacyMode={isPrivacyMode}
+          format={(v) => fmtMoney(v, isPrivacyMode, true)}
+        />
+      ),
     },
     {
       label: 'Profit Factor',
-      value:
-        summary.totalTrades === 0
-          ? '—'
-          : summary.profitFactorInfinite
-            ? '∞'
-            : summary.profitFactor.toFixed(2),
       tone: 'text-[#0b1310] dark:text-[#f8fafc]',
+      renderValue: (delay) =>
+        summary.totalTrades === 0 ? (
+          '—'
+        ) : summary.profitFactorInfinite ? (
+          '∞'
+        ) : (
+          <AnalyticsCountUp
+            value={summary.profitFactor}
+            revealed={heroRevealed}
+            replayKey={replayKey}
+            delay={delay}
+            format={(v) => v.toFixed(2)}
+          />
+        ),
     },
     {
       label: 'Expectancy',
-      value:
-        summary.totalTrades === 0
-          ? '—'
-          : `${summary.expectancyR >= 0 ? '+' : ''}${summary.expectancyR.toFixed(2)}R`,
       tone:
         summary.expectancyR >= 0
           ? 'text-emerald-700 dark:text-[#2ee6a6]'
           : 'text-rose-600 dark:text-rose-400',
+      renderValue: (delay) =>
+        summary.totalTrades === 0 ? (
+          '—'
+        ) : (
+          <AnalyticsCountUp
+            value={summary.expectancyR}
+            revealed={heroRevealed}
+            replayKey={replayKey}
+            delay={delay}
+            format={(v) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}R`}
+          />
+        ),
     },
     {
       label: 'Average R:R',
-      value: summary.totalTrades === 0 ? '—' : `1:${summary.avgRR.toFixed(2)}`,
       tone: 'text-[#0b1310] dark:text-[#f8fafc]',
+      renderValue: (delay) =>
+        summary.totalTrades === 0 ? (
+          '—'
+        ) : (
+          <AnalyticsCountUp
+            value={summary.avgRR}
+            revealed={heroRevealed}
+            replayKey={replayKey}
+            delay={delay}
+            format={(v) => `1:${v.toFixed(2)}`}
+          />
+        ),
     },
     {
       label: 'Win Streak',
-      value: summary.totalTrades === 0 ? '0' : `${summary.longestWinStreak}W`,
       tone: 'text-[#0b1310] dark:text-[#f8fafc]',
+      renderValue: (delay) =>
+        summary.totalTrades === 0 ? (
+          '0'
+        ) : (
+          <AnalyticsCountUp
+            value={summary.longestWinStreak}
+            revealed={heroRevealed}
+            replayKey={replayKey}
+            delay={delay}
+            format={(v) => `${Math.round(v)}W`}
+          />
+        ),
     },
     {
       label: 'Avg Win',
-      value: summary.wins === 0 ? '—' : fmtMoney(summary.avgWin, isPrivacyMode, true),
       tone: 'text-emerald-700 dark:text-[#2ee6a6]',
+      renderValue: (delay) =>
+        summary.wins === 0 ? (
+          '—'
+        ) : (
+          <AnalyticsCountUp
+            value={summary.avgWin}
+            revealed={heroRevealed}
+            replayKey={replayKey}
+            delay={delay}
+            isPrivacyMode={isPrivacyMode}
+            format={(v) => fmtMoney(v, isPrivacyMode, true)}
+          />
+        ),
     },
     {
       label: 'Avg Loss',
-      value: summary.losses === 0 ? '—' : fmtMoney(-summary.avgLoss, isPrivacyMode, true),
       tone: 'text-rose-600 dark:text-rose-400',
+      renderValue: (delay) =>
+        summary.losses === 0 ? (
+          '—'
+        ) : (
+          <AnalyticsCountUp
+            value={-summary.avgLoss}
+            revealed={heroRevealed}
+            replayKey={replayKey}
+            delay={delay}
+            isPrivacyMode={isPrivacyMode}
+            format={(v) => fmtMoney(v, isPrivacyMode, true)}
+          />
+        ),
     },
     {
       label: 'Trades',
-      value: String(summary.totalTrades),
       tone: 'text-[#0b1310] dark:text-[#f8fafc]',
+      renderValue: (delay) => (
+        <AnalyticsCountUp
+          value={summary.totalTrades}
+          revealed={heroRevealed}
+          replayKey={replayKey}
+          delay={delay}
+          format={(v) => String(Math.round(v))}
+        />
+      ),
     },
   ];
 
@@ -324,14 +408,25 @@ export const AnalyticsHeroRow: React.FC<AnalyticsHeroRowProps> = ({
             <p className="text-xs text-[#475569] dark:text-[#94a3b8] mt-0.5">
               {accountName} · {timeframe === 'ALL' ? 'All-time curve' : `Last ${timeframe}`} · Max DD{' '}
               <span className="font-mono tabular-nums text-rose-600 dark:text-rose-400 font-medium">
-                {summary.maxDrawdownPct.toFixed(1)}%
+                <AnalyticsCountUp
+                  value={summary.maxDrawdownPct}
+                  revealed={heroRevealed}
+                  replayKey={replayKey}
+                  format={(v) => `${v.toFixed(1)}%`}
+                />
               </span>
             </p>
           </div>
           <div className="text-right shrink-0">
             <div className="text-[11px] text-[#475569] dark:text-[#94a3b8]">Current Equity</div>
             <div className="text-lg sm:text-xl font-bold font-mono tabular-nums text-[#0b1310] dark:text-[#f8fafc]">
-              {fmtMoney(summary.currentEquity, isPrivacyMode)}
+              <AnalyticsCountUp
+                value={summary.currentEquity}
+                revealed={heroRevealed}
+                replayKey={replayKey}
+                isPrivacyMode={isPrivacyMode}
+                format={(v) => fmtMoney(v, isPrivacyMode)}
+              />
             </div>
           </div>
         </div>
@@ -631,7 +726,7 @@ export const AnalyticsHeroRow: React.FC<AnalyticsHeroRowProps> = ({
 
         {/* Built-in 8-Stat KPI Strip Anchored Beneath Chart */}
         <div className="mt-5 pt-4 border-t border-slate-900/10 dark:border-white/[0.08] grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-3.5 relative z-10">
-          {kpis.map((kpi) => (
+          {kpis.map((kpi, idx) => (
             <div key={kpi.label} className="min-w-0">
               <div className="text-[11px] text-[#475569] dark:text-[#94a3b8] truncate">
                 {kpi.label}
@@ -639,7 +734,7 @@ export const AnalyticsHeroRow: React.FC<AnalyticsHeroRowProps> = ({
               <div
                 className={`text-sm sm:text-[15px] font-bold font-mono tabular-nums mt-0.5 truncate ${kpi.tone}`}
               >
-                {kpi.value}
+                {kpi.renderValue(idx * 25)}
               </div>
             </div>
           ))}
@@ -656,7 +751,12 @@ export const AnalyticsHeroRow: React.FC<AnalyticsHeroRowProps> = ({
             Win Rate
           </h2>
           <span className="text-[11px] font-mono tabular-nums text-[#475569] dark:text-[#94a3b8]">
-            {summary.totalTrades} trades
+            <AnalyticsCountUp
+              value={summary.totalTrades}
+              revealed={donutRevealed}
+              replayKey={replayKey}
+              format={(v) => `${Math.round(v)} trades`}
+            />
           </span>
         </div>
 
@@ -678,18 +778,37 @@ export const AnalyticsHeroRow: React.FC<AnalyticsHeroRowProps> = ({
             }
           >
             <div className="text-3xl sm:text-[34px] font-bold font-mono tabular-nums tracking-tight text-[#0b1310] dark:text-[#f8fafc]">
-              {summary.totalTrades === 0 ? '0.0%' : `${summary.winRate.toFixed(1)}%`}
+              {summary.totalTrades === 0 ? (
+                '0.0%'
+              ) : (
+                <AnalyticsCountUp
+                  value={summary.winRate}
+                  revealed={donutRevealed}
+                  replayKey={replayKey}
+                  format={(v) => `${v.toFixed(1)}%`}
+                />
+              )}
             </div>
             <div className="text-xs text-[#475569] dark:text-[#94a3b8] mt-0.5">Win rate</div>
             <div className="text-[11.5px] font-mono tabular-nums mt-1.5 flex items-center gap-1.5">
               <span className="text-emerald-700 dark:text-[#2ee6a6] font-semibold">
-                {summary.wins}W
+                <AnalyticsCountUp
+                  value={summary.wins}
+                  revealed={donutRevealed}
+                  replayKey={replayKey}
+                  format={(v) => `${Math.round(v)}W`}
+                />
               </span>
               <span className="text-[#475569] dark:text-[#64748b]" aria-hidden="true">
                 ·
               </span>
               <span className="text-rose-600 dark:text-rose-400 font-semibold">
-                {summary.losses}L
+                <AnalyticsCountUp
+                  value={summary.losses}
+                  revealed={donutRevealed}
+                  replayKey={replayKey}
+                  format={(v) => `${Math.round(v)}L`}
+                />
               </span>
               {summary.breakevens > 0 && (
                 <>
@@ -697,7 +816,12 @@ export const AnalyticsHeroRow: React.FC<AnalyticsHeroRowProps> = ({
                     ·
                   </span>
                   <span className="text-[#475569] dark:text-[#94a3b8]">
-                    {summary.breakevens}BE
+                    <AnalyticsCountUp
+                      value={summary.breakevens}
+                      revealed={donutRevealed}
+                      replayKey={replayKey}
+                      format={(v) => `${Math.round(v)}BE`}
+                    />
                   </span>
                 </>
               )}
@@ -706,7 +830,13 @@ export const AnalyticsHeroRow: React.FC<AnalyticsHeroRowProps> = ({
         </div>
 
         <div className="w-full pt-3.5 border-t border-slate-900/10 dark:border-white/[0.08] text-xs text-[#475569] dark:text-[#94a3b8] truncate">
-          {summary.totalTrades} trade{summary.totalTrades === 1 ? '' : 's'} · {accountName}
+          <AnalyticsCountUp
+            value={summary.totalTrades}
+            revealed={donutRevealed}
+            replayKey={replayKey}
+            format={(v) => `${Math.round(v)}`}
+          />{' '}
+          trade{summary.totalTrades === 1 ? '' : 's'} · {accountName}
         </div>
       </section>
     </div>

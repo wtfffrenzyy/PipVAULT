@@ -9,7 +9,6 @@ import {
   Image as ImageIcon,
   LayoutDashboard,
   Filter,
-  Maximize2,
   X,
   Tag,
   Plus,
