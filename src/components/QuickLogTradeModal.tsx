@@ -21,6 +21,7 @@ import {
   writeQuickLogDraft,
   clearQuickLogDraft,
 } from '../utils/firebaseCache';
+import { useDockOnlyMode } from '../hooks/useDockOnlyMode';
 
 interface QuickLogTradeModalProps {
   isOpen: boolean;
@@ -72,25 +73,14 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
   const [screenshots, setScreenshots] = useState<string[]>(initialDraft?.screenshots || []);
   const [error, setError] = useState<string | null>(null);
 
-  // Responsive mobile sheet detection (< 768px) + header swipe-down gesture state
-  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? window.matchMedia('(max-width: 767px)').matches : false
-  );
+  // Responsive bottom-sheet detection (phones, tablets <=1199px, and vertical/portrait desktops)
+  const isMobileViewport = useDockOnlyMode();
   const [dragOffsetY, setDragOffsetY] = useState(0);
   const [isDraggingSheet, setIsDraggingSheet] = useState(false);
   const dragStartYRef = useRef<number | null>(null);
   const dragLastYRef = useRef<number>(0);
   const dragLastTimeRef = useRef<number>(0);
   const dragVelocityRef = useRef<number>(0);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const mq = window.matchMedia('(max-width: 767px)');
-    const sync = () => setIsMobileViewport(mq.matches);
-    sync();
-    mq.addEventListener('change', sync);
-    return () => mq.removeEventListener('change', sync);
-  }, []);
 
   useEffect(() => {
     if (!isOpen) {
@@ -481,7 +471,9 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
           onClick={(e) => {
             if (e.target === e.currentTarget) onClose();
           }}
-          className="fixed inset-0 z-[100] flex items-end justify-center p-0 md:items-center md:p-4 glass-overlay font-sans"
+          className={`fixed inset-0 z-[100] flex justify-center glass-overlay font-sans ${
+            isMobileViewport ? 'items-end p-0' : 'items-center p-4'
+          }`}
         >
           <motion.div
             initial={
@@ -506,61 +498,72 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
                   ? { duration: 0.32, ease: EASE_OBSIDIAN }
                   : { duration: 0.26, ease: EASE_OBSIDIAN }
             }
-            className="pv-locked-frost pv-bottom-sheet pv-mobile-sheet-responsive w-full md:w-[calc(100vw-24px)] md:max-w-md shadow-2xl overflow-hidden relative flex flex-col max-h-[90dvh] md:max-h-[88dvh]"
+            className={`pv-popup-surface pv-locked-frost shadow-2xl overflow-hidden relative flex flex-col ${
+              isMobileViewport
+                ? 'pv-bottom-sheet pv-mobile-sheet-responsive w-full max-h-[90dvh]'
+                : 'rounded-2xl w-[calc(100vw-24px)] max-w-md max-h-[88dvh]'
+            }`}
           >
             <div className="silk-shimmer-line" />
 
-            {/* Swipe-Down Drag Pill (Mobile Only) + Header */}
+            {/* Swipe-Down Drag Pill (Dock-Only Viewports) + Header */}
             <div
               onPointerDown={handleSheetDragDown}
               onPointerMove={handleSheetDragMove}
               onPointerUp={handleSheetDragEnd}
               onPointerCancel={handleSheetDragEnd}
               style={isMobileViewport ? { touchAction: 'none' } : undefined}
-              className="pv-locked-frost-bar shrink-0 px-4 sm:px-5 pt-2.5 md:pt-4 pb-3.5 sm:pb-4 border-b border-slate-900/[0.08] dark:border-white/[0.10] select-none md:select-auto"
+              className={`pv-popup-bar pv-locked-frost-bar shrink-0 px-4 sm:px-5 pb-3.5 sm:pb-4 border-b border-slate-900/[0.08] dark:border-white/[0.09] ${
+                isMobileViewport ? 'pt-2.5 select-none cursor-grab active:cursor-grabbing' : 'pt-4 select-auto'
+              }`}
             >
-              <div
-                aria-hidden="true"
-                className="md:hidden w-10 h-1 rounded-full bg-slate-900/20 dark:bg-white/25 mx-auto mb-3"
-              />
-              <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <h3
-                    id="quick-log-trade-title"
-                    className="font-display text-sm sm:text-base font-bold text-slate-900 dark:text-white tracking-tight truncate"
-                  >
-                    Quick-Log Trade
-                  </h3>
-                  <p className="text-[11px] text-slate-500 dark:text-[#94a3b8] mt-0.5 truncate">
-                    Auto-calculates Net P&amp;L from entry, exit, and lot size.
-                  </p>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onClose();
-                      onOpenFullForm();
-                    }}
-                    className="px-2.5 py-1.5 rounded-lg text-[11px] font-medium text-slate-600 dark:text-[#94a3b8] hover:text-slate-900 dark:hover:text-white hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.06] inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
-                  >
-                    <span>Full Form</span>
-                    <ArrowUpRight className="w-3 h-3" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    aria-label="Close Quick-Log overlay"
-                    className="p-1.5 text-slate-600 dark:text-[#94a3b8] hover:text-slate-900 dark:hover:text-white rounded-xl hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
+              <div className={isMobileViewport ? 'w-full max-w-2xl mx-auto' : undefined}>
+                {isMobileViewport && (
+                  <div
+                    aria-hidden="true"
+                    className="w-10 h-1 rounded-full bg-slate-900/20 dark:bg-white/25 mx-auto mb-3"
+                  />
+                )}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <h3
+                      id="quick-log-trade-title"
+                      className="font-display text-sm sm:text-base font-bold text-slate-900 dark:text-white tracking-tight truncate"
+                    >
+                      Quick-Log Trade
+                    </h3>
+                    <p className="text-[11px] text-slate-500 dark:text-[#94a3b8] mt-0.5 truncate">
+                      Auto-calculates Net P&amp;L from entry, exit, and lot size.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenFullForm();
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg text-[11px] font-medium text-slate-600 dark:text-[#94a3b8] hover:text-slate-900 dark:hover:text-white hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.06] inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <span>Full Form</span>
+                      <ArrowUpRight className="w-3 h-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onClose}
+                      aria-label="Close Quick-Log overlay"
+                      className="p-1.5 text-slate-600 dark:text-[#94a3b8] hover:text-slate-900 dark:hover:text-white rounded-xl hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
 
             <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col overflow-hidden text-xs">
-              <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-4">
+              <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5">
+              <div className={isMobileViewport ? 'w-full max-w-2xl mx-auto space-y-4' : 'space-y-4'}>
               {error && (
                 <div className="p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-[11px] font-medium">
                   {error}
@@ -569,7 +572,7 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
 
               {/* Categorized Instrument Selector + BUY / SELL */}
               <div className="space-y-1.5">
-                <label className="text-[11px] font-medium text-[#94a3b8] block">
+                <label className="text-[11px] font-medium text-slate-600 dark:text-[#94a3b8] block">
                   Instrument &amp; Side
                 </label>
                 <div className="grid grid-cols-12 gap-2.5">
@@ -583,14 +586,14 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
                       buttonClassName="h-[38px]"
                     />
                   </div>
-                  <div className="col-span-5 grid grid-cols-2 gap-1 p-1 rounded-xl bg-white/[0.03] border border-white/[0.07] h-[38px]">
+                  <div className="col-span-5 grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.04] border border-slate-900/[0.10] dark:border-white/[0.09] h-[38px]">
                     <button
                       type="button"
                       onClick={() => setDirection('BUY')}
                       className={`flex items-center justify-center gap-1 rounded-lg font-mono font-bold text-[11px] transition-colors cursor-pointer ${
                         direction === 'BUY'
-                          ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/35'
-                          : 'text-[#94a3b8] hover:text-white'
+                          ? 'bg-emerald-500/18 text-emerald-700 dark:text-emerald-400 border border-emerald-600/35 dark:border-emerald-500/35'
+                          : 'text-slate-600 dark:text-[#94a3b8] hover:text-slate-900 dark:hover:text-white'
                       }`}
                     >
                       <TrendingUp className="w-3 h-3" /> BUY
@@ -600,8 +603,8 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
                       onClick={() => setDirection('SELL')}
                       className={`flex items-center justify-center gap-1 rounded-lg font-mono font-bold text-[11px] transition-colors cursor-pointer ${
                         direction === 'SELL'
-                          ? 'bg-red-500/20 text-red-400 border border-red-500/35'
-                          : 'text-[#94a3b8] hover:text-white'
+                          ? 'bg-rose-500/18 text-rose-700 dark:text-red-400 border border-rose-600/35 dark:border-red-500/35'
+                          : 'text-slate-600 dark:text-[#94a3b8] hover:text-slate-900 dark:hover:text-white'
                       }`}
                     >
                       <TrendingDown className="w-3 h-3" /> SELL
@@ -613,7 +616,7 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
               {/* Lot Size, Entry Price, Exit Price */}
               <div className="grid grid-cols-3 gap-2.5">
                 <div>
-                  <label className="text-[11px] font-medium text-[#94a3b8] block mb-1">
+                  <label className="text-[11px] font-medium text-slate-600 dark:text-[#94a3b8] block mb-1">
                     Lot Size
                   </label>
                   <input
@@ -626,13 +629,13 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
                       if (error) setError(null);
                     }}
                     placeholder="1.00"
-                    className="w-full rounded-xl bg-white/[0.03] border border-white/[0.08] focus:border-emerald-500/40 px-3 py-2 font-mono tabular-nums font-semibold text-white focus:outline-none"
+                    className="w-full rounded-xl bg-slate-900/[0.03] dark:bg-white/[0.04] border border-slate-900/[0.12] dark:border-white/[0.09] focus:border-emerald-500/50 px-3 py-2 font-mono tabular-nums font-semibold text-slate-900 dark:text-white focus:outline-none"
                     required
                   />
                 </div>
 
                 <div>
-                  <label className="text-[11px] font-medium text-[#94a3b8] block mb-1">
+                  <label className="text-[11px] font-medium text-slate-600 dark:text-[#94a3b8] block mb-1">
                     Entry Price
                   </label>
                   <input
@@ -645,13 +648,13 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
                       if (error) setError(null);
                     }}
                     placeholder={placeholderPrice}
-                    className="w-full rounded-xl bg-white/[0.03] border border-white/[0.08] focus:border-emerald-500/40 px-3 py-2 font-mono tabular-nums font-semibold text-white placeholder-[#64748b] focus:outline-none"
+                    className="w-full rounded-xl bg-slate-900/[0.03] dark:bg-white/[0.04] border border-slate-900/[0.12] dark:border-white/[0.09] focus:border-emerald-500/50 px-3 py-2 font-mono tabular-nums font-semibold text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-[#64748b] focus:outline-none"
                     required
                   />
                 </div>
 
                 <div>
-                  <label className="text-[11px] font-medium text-[#94a3b8] block mb-1">
+                  <label className="text-[11px] font-medium text-slate-600 dark:text-[#94a3b8] block mb-1">
                     Exit Price
                   </label>
                   <input
@@ -663,7 +666,7 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
                       if (error) setError(null);
                     }}
                     placeholder={placeholderPrice}
-                    className="w-full rounded-xl bg-white/[0.03] border border-white/[0.08] focus:border-emerald-500/40 px-3 py-2 font-mono tabular-nums font-semibold text-white placeholder-[#64748b] focus:outline-none"
+                    className="w-full rounded-xl bg-slate-900/[0.03] dark:bg-white/[0.04] border border-slate-900/[0.12] dark:border-white/[0.09] focus:border-emerald-500/50 px-3 py-2 font-mono tabular-nums font-semibold text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-[#64748b] focus:outline-none"
                     required
                   />
                 </div>
@@ -672,13 +675,13 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
               {/* Account, Session, Setup */}
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="text-[11px] font-medium text-[#94a3b8] block mb-1">
+                  <label className="text-[11px] font-medium text-slate-600 dark:text-[#94a3b8] block mb-1">
                     Account
                   </label>
                   <select
                     value={accountId}
                     onChange={(e) => setAccountId(e.target.value)}
-                    className="w-full rounded-xl bg-white/[0.025] border border-white/[0.05] px-3 py-2 text-xs font-medium text-[#F8FAFC] focus:outline-none focus:border-emerald-500/40"
+                    className="w-full rounded-xl bg-slate-900/[0.03] dark:bg-white/[0.04] border border-slate-900/[0.12] dark:border-white/[0.09] px-3 py-2 text-xs font-medium text-slate-900 dark:text-[#F8FAFC] focus:outline-none focus:border-emerald-500/50"
                   >
                     {accounts.map((acc) => (
                       <option key={acc.id} value={acc.id}>
@@ -689,13 +692,13 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
                 </div>
 
                 <div>
-                  <label className="text-[11px] font-medium text-[#94a3b8] block mb-1">
+                  <label className="text-[11px] font-medium text-slate-600 dark:text-[#94a3b8] block mb-1">
                     Session
                   </label>
                   <select
                     value={session}
                     onChange={(e) => setSession(e.target.value as SessionName)}
-                    className="w-full rounded-xl bg-white/[0.025] border border-white/[0.05] px-3 py-2 text-xs font-medium text-[#F8FAFC] focus:outline-none focus:border-emerald-500/40"
+                    className="w-full rounded-xl bg-slate-900/[0.03] dark:bg-white/[0.04] border border-slate-900/[0.12] dark:border-white/[0.09] px-3 py-2 text-xs font-medium text-slate-900 dark:text-[#F8FAFC] focus:outline-none focus:border-emerald-500/50"
                   >
                     {SESSIONS.map((s) => (
                       <option key={s} value={s}>
@@ -707,13 +710,13 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
               </div>
 
               <div>
-                <label className="text-[11px] font-medium text-[#94a3b8] block mb-1">
+                <label className="text-[11px] font-medium text-slate-600 dark:text-[#94a3b8] block mb-1">
                   Playbook Setup
                 </label>
                 <select
                   value={setup}
                   onChange={(e) => setSetup(e.target.value)}
-                  className="w-full rounded-xl bg-white/[0.025] border border-white/[0.05] px-3 py-2 text-xs font-medium text-[#F8FAFC] focus:outline-none focus:border-emerald-500/40"
+                  className="w-full rounded-xl bg-slate-900/[0.03] dark:bg-white/[0.04] border border-slate-900/[0.12] dark:border-white/[0.09] px-3 py-2 text-xs font-medium text-slate-900 dark:text-[#F8FAFC] focus:outline-none focus:border-emerald-500/50"
                 >
                   {setups.length > 0 ? (
                     setups.map((s) => (
@@ -728,21 +731,21 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
               </div>
 
               <div>
-                <label className="text-[11px] font-medium text-[#94a3b8] block mb-1">
-                  Quick Observation <span className="text-[#64748b]">(Optional)</span>
+                <label className="text-[11px] font-medium text-slate-600 dark:text-[#94a3b8] block mb-1">
+                  Quick Observation <span className="text-slate-500 dark:text-[#64748b]">(Optional)</span>
                 </label>
                 <textarea
                   rows={2}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="Clean liquidity sweep on M15, held to TP..."
-                  className="w-full rounded-xl bg-white/[0.03] border border-white/[0.08] focus:border-emerald-500/40 px-3 py-2 text-xs text-white placeholder-[#64748b] focus:outline-none resize-none"
+                  className="w-full rounded-xl bg-slate-900/[0.03] dark:bg-white/[0.04] border border-slate-900/[0.12] dark:border-white/[0.09] focus:border-emerald-500/50 px-3 py-2 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-[#64748b] focus:outline-none resize-none"
                 />
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-[11px] font-medium text-[#94a3b8] block">
-                  Screenshots <span className="text-[#64748b]">(Optional)</span>
+                <label className="text-[11px] font-medium text-slate-600 dark:text-[#94a3b8] block">
+                  Screenshots <span className="text-slate-500 dark:text-[#64748b]">(Optional)</span>
                 </label>
                 <UnifiedScreenshotUploader
                   screenshots={screenshots}
@@ -752,20 +755,20 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
               </div>
 
               {/* Live Read-Only Auto-Calculated Summary Bar */}
-              <div className="rounded-xl pv-glass-subtile bg-[#0a0d13]/90 border border-white/[0.08] px-3.5 py-2.5 flex items-center justify-between gap-3">
+              <div className="rounded-xl pv-glass-subtile border border-slate-900/[0.09] dark:border-white/[0.09] px-3.5 py-2.5 flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <div className="text-[10px] font-medium text-[#94a3b8]">
+                  <div className="text-[10px] font-medium text-slate-600 dark:text-[#94a3b8]">
                     Calculated Net P&amp;L
                   </div>
                   <div
                     className={`text-base font-bold font-mono tabular-nums mt-0.5 ${
                       !calc.hasExitData
-                        ? 'text-[#64748b]'
+                        ? 'text-slate-500 dark:text-[#64748b]'
                         : calc.netPnL > 0
-                        ? 'text-emerald-400'
+                        ? 'text-emerald-700 dark:text-emerald-400'
                         : calc.netPnL < 0
-                        ? 'text-red-400'
-                        : 'text-white'
+                        ? 'text-rose-600 dark:text-red-400'
+                        : 'text-slate-900 dark:text-white'
                     }`}
                   >
                     {!calc.hasExitData
@@ -783,42 +786,47 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
                 </div>
 
                 <div className="text-right shrink-0">
-                  <div className="text-[10px] font-medium text-[#94a3b8]">Position</div>
-                  <div className="text-xs font-mono tabular-nums font-semibold text-[#cbd5e1] mt-0.5">
+                  <div className="text-[10px] font-medium text-slate-600 dark:text-[#94a3b8]">Position</div>
+                  <div className="text-xs font-mono tabular-nums font-semibold text-slate-800 dark:text-[#cbd5e1] mt-0.5">
                     {instrument} · {direction} · {parsedLot && !isNaN(parsedLot) ? parsedLot : 0} Lots
                   </div>
                 </div>
               </div>
 
               </div>
+              </div>
 
               {/* Locked Footer */}
-              <div className="pv-locked-frost-bar shrink-0 px-4 sm:px-5 pt-3 pb-[max(0.95rem,env(safe-area-inset-bottom))] md:py-3 border-t border-slate-900/[0.08] dark:border-white/[0.10] flex items-center justify-end gap-2">
-                {hasDraftContent && (
+              <div className={`pv-popup-bar pv-locked-frost-bar shrink-0 px-4 sm:px-5 border-t border-slate-900/[0.08] dark:border-white/[0.09] ${
+                isMobileViewport ? 'pt-3 pb-[max(0.95rem,env(safe-area-inset-bottom))]' : 'py-3'
+              }`}>
+                <div className={`flex items-center justify-end gap-2 ${isMobileViewport ? 'w-full max-w-2xl mx-auto' : ''}`}>
+                  {hasDraftContent && (
+                    <button
+                      type="button"
+                      onClick={resetQuickLogForm}
+                      className="pv-glass-btn mr-auto px-2.5 py-2 rounded-xl bg-transparent hover:bg-slate-900/[0.05] dark:hover:bg-white/[0.05] text-[#475569] dark:text-[#94a3b8] hover:text-[#0F172A] dark:hover:text-white font-medium text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                      title="Clear unsaved draft"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Clear Draft</span>
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={resetQuickLogForm}
-                    className="pv-glass-btn mr-auto px-2.5 py-2 rounded-xl bg-transparent hover:bg-slate-900/[0.05] dark:hover:bg-white/[0.05] text-[#475569] dark:text-[#94a3b8] hover:text-[#0F172A] dark:hover:text-white font-medium text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-                    title="Clear unsaved draft"
+                    onClick={onClose}
+                    className="pv-glass-btn px-3.5 py-2 rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.04] hover:bg-slate-900/[0.08] dark:hover:bg-white/[0.08] text-[#334155] dark:text-[#cbd5e1] hover:text-[#0F172A] dark:hover:text-white font-semibold text-xs border border-slate-900/[0.08] dark:border-white/[0.08] transition-colors cursor-pointer"
                   >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Clear Draft</span>
+                    Cancel
                   </button>
-                )}
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="pv-glass-btn px-3.5 py-2 rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.04] hover:bg-slate-900/[0.08] dark:hover:bg-white/[0.08] text-[#334155] dark:text-[#cbd5e1] hover:text-[#0F172A] dark:hover:text-white font-semibold text-xs border border-slate-900/[0.08] dark:border-white/[0.08] transition-colors cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="pv-glass-btn pv-glass-btn-primary px-4 py-2 rounded-xl btn-primary-obsidian text-xs inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>Log Trade</span>
-                </button>
+                  <button
+                    type="submit"
+                    className="pv-glass-btn pv-glass-btn-primary px-4 py-2 rounded-xl btn-primary-obsidian text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>Log Trade</span>
+                  </button>
+                </div>
               </div>
             </form>
           </motion.div>

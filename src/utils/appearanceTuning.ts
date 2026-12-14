@@ -594,6 +594,17 @@ export function applyAppearanceTuning(
 ): void {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
+
+  // Never allow /app Light Mode or Custom Background settings to bleed onto Landing (/) or Legal pages
+  if (root.getAttribute('data-pv-surface') === 'landing') {
+    root.setAttribute('data-theme-mode', 'dark');
+    root.setAttribute('data-bg-mode', 'default');
+    root.setAttribute('data-bg-type', 'default');
+    applyLockedEmeraldTokens(root, false);
+    clearCustomAppearanceCssVars(root);
+    return;
+  }
+
   const resolvedThemeMode: ThemeMode = themeMode ?? detectDocumentThemeMode();
   const isLight = resolvedThemeMode === 'light';
 

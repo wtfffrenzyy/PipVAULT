@@ -202,17 +202,17 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
               exit={{ scale: 0.97, opacity: 0, y: 8 }}
               transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
               style={{ willChange: 'transform, opacity' }}
-              className="pv-locked-frost rounded-2xl p-6 max-w-md w-full space-y-4 text-[#F8FAFC]"
+              className="pv-popup-surface pv-locked-frost rounded-2xl p-6 max-w-md w-full space-y-4 text-slate-900 dark:text-[#F8FAFC]"
             >
-              <div className="flex items-center justify-between border-b border-[rgba(255,255,255,0.06)] pb-3">
-                <h3 className="text-base font-bold text-[#F8FAFC] flex items-center gap-2">
-                  <Flag className="w-4 h-4 text-[#8B989E]" /> Create New Goal
+              <div className="flex items-center justify-between border-b border-slate-900/[0.08] dark:border-white/[0.09] pb-3">
+                <h3 className="text-base font-bold text-slate-900 dark:text-[#F8FAFC] flex items-center gap-2">
+                  <Flag className="w-4 h-4 text-slate-500 dark:text-[#8B989E]" /> Create New Goal
                 </h3>
                 <motion.button
                   whileHover={{ scale: 1.1 }}
                   whileTap={{ scale: 0.9 }}
                   onClick={() => setIsAddModalOpen(false)}
-                  className="pv-glass-icon p-1 text-[#8B989E] hover:text-white rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
+                  className="pv-glass-icon p-1 text-slate-600 dark:text-[#8B989E] hover:text-slate-950 dark:hover:text-white rounded-lg hover:bg-slate-900/[0.06] dark:hover:bg-white/10 transition-colors cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </motion.button>
@@ -220,24 +220,24 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
 
               <form onSubmit={handleSubmit} className="space-y-3 text-xs">
                 <div>
-                  <label className="text-[#8B989E] font-semibold block mb-1">Goal Title</label>
+                  <label className="text-slate-600 dark:text-[#8B989E] font-semibold block mb-1">Goal Title</label>
                   <input
                     type="text"
                     required
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
                     placeholder="e.g. Reach $10,000 Profit on Live Account"
-                    className="w-full bg-white/[0.025] border border-white/[0.06] rounded-xl px-3 py-2 text-[#F8FAFC] focus:outline-none focus:border-emerald-500/40 font-medium"
+                    className="w-full bg-slate-900/[0.04] dark:bg-white/[0.03] border border-slate-900/[0.10] dark:border-white/[0.08] rounded-xl px-3 py-2 text-slate-900 dark:text-[#F8FAFC] placeholder:text-slate-500 dark:placeholder:text-[#8B989E]/70 focus:outline-none focus:border-emerald-500/50 font-medium"
                   />
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="text-[#8B989E] font-semibold block mb-1">Category</label>
+                    <label className="text-slate-600 dark:text-[#8B989E] font-semibold block mb-1">Category</label>
                     <select
                       value={category}
                       onChange={(e) => setCategory(e.target.value as GoalCategory)}
-                      className="w-full bg-white/[0.025] border border-white/[0.06] rounded-xl px-3 py-2 text-[#F8FAFC] focus:outline-none focus:border-emerald-500/40"
+                      className="w-full bg-slate-900/[0.04] dark:bg-white/[0.03] border border-slate-900/[0.10] dark:border-white/[0.08] rounded-xl px-3 py-2 text-slate-900 dark:text-[#F8FAFC] focus:outline-none focus:border-emerald-500/50"
                     >
                       <option value="PnL">PnL / Profit</option>
                       <option value="WinRate">Win Rate %</option>
@@ -248,20 +248,20 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                   </div>
 
                   <div>
-                    <label className="text-[#8B989E] font-semibold block mb-1">Unit</label>
+                    <label className="text-slate-600 dark:text-[#8B989E] font-semibold block mb-1">Unit</label>
                     <input
                       type="text"
                       value={unit}
                       onChange={(e) => setUnit(e.target.value)}
                       placeholder="e.g. $, %, trades"
-                      className="w-full bg-white/[0.025] border border-white/[0.06] rounded-xl px-3 py-2 text-[#F8FAFC] focus:outline-none focus:border-emerald-500/40 font-mono"
+                      className="w-full bg-slate-900/[0.04] dark:bg-white/[0.03] border border-slate-900/[0.10] dark:border-white/[0.08] rounded-xl px-3 py-2 text-slate-900 dark:text-[#F8FAFC] placeholder:text-slate-500 dark:placeholder:text-[#8B989E]/70 focus:outline-none focus:border-emerald-500/50 font-mono"
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="text-[#8B989E] font-semibold block mb-1">Target Value</label>
+                    <label className="text-slate-600 dark:text-[#8B989E] font-semibold block mb-1">Target Value</label>
                     <input
                       type="number"
                       step="any"
@@ -271,12 +271,12 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                       value={targetValue}
                       onChange={(e) => setTargetValue(e.target.value)}
                       placeholder="e.g. 5000"
-                      className="w-full bg-white/[0.025] border border-white/[0.06] rounded-xl px-3 py-2 text-[#F8FAFC] focus:outline-none focus:border-emerald-500/40 font-mono [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                      className="w-full bg-slate-900/[0.04] dark:bg-white/[0.03] border border-slate-900/[0.10] dark:border-white/[0.08] rounded-xl px-3 py-2 text-slate-900 dark:text-[#F8FAFC] placeholder:text-slate-500 dark:placeholder:text-[#8B989E]/70 focus:outline-none focus:border-emerald-500/50 font-mono [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                     />
                   </div>
 
                   <div>
-                    <label className="text-[#8B989E] font-semibold block mb-1">Current Progress</label>
+                    <label className="text-slate-600 dark:text-[#8B989E] font-semibold block mb-1">Current Progress</label>
                     <input
                       type="number"
                       step="any"
@@ -285,18 +285,18 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                       value={currentValue}
                       onChange={(e) => setCurrentValue(e.target.value)}
                       placeholder="e.g. 0"
-                      className="w-full bg-white/[0.025] border border-white/[0.06] rounded-xl px-3 py-2 text-[#F8FAFC] focus:outline-none focus:border-emerald-500/40 font-mono [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                      className="w-full bg-slate-900/[0.04] dark:bg-white/[0.03] border border-slate-900/[0.10] dark:border-white/[0.08] rounded-xl px-3 py-2 text-slate-900 dark:text-[#F8FAFC] placeholder:text-slate-500 dark:placeholder:text-[#8B989E]/70 focus:outline-none focus:border-emerald-500/50 font-mono [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="text-[#8B989E] font-semibold block mb-1">Target Deadline</label>
+                  <label className="text-slate-600 dark:text-[#8B989E] font-semibold block mb-1">Target Deadline</label>
                   <input
                     type="date"
                     value={deadline}
                     onChange={(e) => setDeadline(e.target.value)}
-                    className="w-full bg-white/[0.025] border border-white/[0.06] rounded-xl px-3 py-2 text-[#F8FAFC] focus:outline-none focus:border-emerald-500/40 font-mono"
+                    className="w-full bg-slate-900/[0.04] dark:bg-white/[0.03] border border-slate-900/[0.10] dark:border-white/[0.08] rounded-xl px-3 py-2 text-slate-900 dark:text-[#F8FAFC] focus:outline-none focus:border-emerald-500/50 font-mono"
                   />
                 </div>
 
@@ -306,7 +306,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                     whileTap={{ scale: 0.97 }}
                     type="button"
                     onClick={() => setIsAddModalOpen(false)}
-                    className="pv-glass-btn px-4 py-2 rounded-xl bg-white/[0.03] border border-white/[0.06] text-[#8B989E] font-semibold hover:text-[#F8FAFC] hover:bg-white/[0.06] transition-colors cursor-pointer"
+                    className="pv-glass-btn px-4 py-2 rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.03] border border-slate-900/[0.10] dark:border-white/[0.08] text-slate-700 dark:text-[#8B989E] font-semibold hover:text-slate-950 dark:hover:text-[#F8FAFC] hover:bg-slate-900/[0.08] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
                   >
                     Cancel
                   </motion.button>
@@ -314,7 +314,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                     whileHover={{ scale: 1.02 }}
                     whileTap={{ scale: 0.97 }}
                     type="submit"
-                    className="pv-glass-btn pv-glass-btn-primary px-4 py-2 rounded-xl bg-[#e5e5e5] hover:bg-white text-[#0a0a0b] font-bold shadow-sm transition-all cursor-pointer"
+                    className="pv-glass-btn pv-glass-btn-primary px-4 py-2 rounded-xl btn-primary-obsidian font-bold shadow-sm transition-all cursor-pointer"
                   >
                     Save Goal
                   </motion.button>

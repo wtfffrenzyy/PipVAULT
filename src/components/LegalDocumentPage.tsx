@@ -196,6 +196,7 @@ export const LegalDocumentPage: React.FC<LegalDocumentPageProps> = ({
 
   return (
     <div
+      data-pv-surface="landing"
       className="pv-dark-isolated dark min-h-screen w-full relative isolate font-sans bg-[#05070A] text-[#F8FAFC] selection:bg-emerald-500/30 selection:text-white"
       style={{ colorScheme: 'dark' }}
     >

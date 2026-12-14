@@ -87,27 +87,27 @@ export const InstrumentSelect: React.FC<InstrumentSelectProps> = ({
         onClick={() => setIsOpen((prev) => !prev)}
         aria-haspopup="listbox"
         aria-expanded={isOpen}
-        className={`w-full flex items-center justify-between gap-2 rounded-xl bg-white/[0.03] border border-white/[0.08] hover:border-white/[0.16] focus:border-emerald-500/40 px-3 py-2 text-left transition-colors cursor-pointer focus:outline-none ${buttonClassName}`}
+        className={`w-full flex items-center justify-between gap-2 rounded-xl bg-slate-900/[0.03] dark:bg-white/[0.04] border border-slate-900/[0.12] dark:border-white/[0.09] hover:border-slate-900/[0.20] dark:hover:border-white/[0.18] focus:border-emerald-500/50 px-3 py-2 text-left transition-colors cursor-pointer focus:outline-none ${buttonClassName}`}
       >
         <div className="flex items-center gap-2 min-w-0">
           {value ? (
             <>
-              <span className="font-mono font-bold text-xs text-white shrink-0">
+              <span className="font-mono font-bold text-xs text-slate-900 dark:text-white shrink-0">
                 {value.toUpperCase()}
               </span>
               {selectedOption && (
-                <span className="text-[11px] text-[#94a3b8] truncate">
+                <span className="text-[11px] text-slate-600 dark:text-[#94a3b8] truncate">
                   {selectedOption.name}
                 </span>
               )}
             </>
           ) : (
-            <span className="text-xs text-[#64748b]">{placeholder}</span>
+            <span className="text-xs text-slate-500 dark:text-[#64748b]">{placeholder}</span>
           )}
         </div>
         <ChevronDown
-          className={`w-3.5 h-3.5 text-[#94a3b8] shrink-0 transition-transform duration-150 ${
-            isOpen ? 'rotate-180 text-white' : ''
+          className={`w-3.5 h-3.5 text-slate-500 dark:text-[#94a3b8] shrink-0 transition-transform duration-150 ${
+            isOpen ? 'rotate-180 text-slate-900 dark:text-white' : ''
           }`}
         />
       </button>
@@ -115,19 +115,19 @@ export const InstrumentSelect: React.FC<InstrumentSelectProps> = ({
       {isOpen && (
         <div
           role="listbox"
-          className="absolute left-0 right-0 top-full mt-1.5 z-50 rounded-xl pv-locked-frost shadow-2xl overflow-hidden min-w-[240px]"
+          className="absolute left-0 right-0 top-full mt-1.5 z-50 rounded-2xl pv-popup-surface pv-locked-frost shadow-2xl overflow-hidden min-w-[240px]"
         >
           {/* Search Bar */}
-          <div className="pv-locked-frost-bar p-2 border-b border-white/[0.10]">
+          <div className="pv-popup-bar pv-locked-frost-bar p-2 border-b border-slate-900/[0.08] dark:border-white/[0.09]">
             <div className="relative">
-              <Search className="w-3.5 h-3.5 text-[#64748b] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-3.5 h-3.5 text-slate-500 dark:text-[#64748b] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 ref={searchInputRef}
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search symbol or name..."
-                className="w-full rounded-lg bg-white/[0.04] border border-white/[0.07] focus:border-emerald-500/40 pl-8 pr-2.5 py-1.5 text-xs text-white placeholder-[#64748b] focus:outline-none"
+                className="w-full rounded-lg bg-slate-900/[0.04] dark:bg-white/[0.04] border border-slate-900/[0.10] dark:border-white/[0.08] focus:border-emerald-500/50 pl-8 pr-2.5 py-1.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-[#64748b] focus:outline-none"
               />
             </div>
           </div>
@@ -136,7 +136,7 @@ export const InstrumentSelect: React.FC<InstrumentSelectProps> = ({
           <div className="max-h-60 overflow-y-auto py-1">
             {groupedResults.map((group) => (
               <div key={group.category} className="pb-1">
-                <div className="px-3 pt-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[#64748b]">
+                <div className="px-3 pt-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-[#64748b]">
                   {group.category}
                 </div>
                 {group.items.map((item) => {
@@ -150,20 +150,20 @@ export const InstrumentSelect: React.FC<InstrumentSelectProps> = ({
                       onClick={() => handleSelect(item)}
                       className={`w-full px-3 py-1.5 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
                         isSelected
-                          ? 'bg-emerald-500/12 text-white'
-                          : 'text-[#cbd5e1] hover:bg-white/[0.05] hover:text-white'
+                          ? 'bg-emerald-500/12 text-slate-900 dark:text-white font-semibold'
+                          : 'text-slate-700 dark:text-[#cbd5e1] hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.05] hover:text-slate-900 dark:hover:text-white'
                       }`}
                     >
                       <div className="flex items-center gap-2 min-w-0">
-                        <span className="font-mono font-bold text-xs text-white shrink-0">
+                        <span className="font-mono font-bold text-xs text-slate-900 dark:text-white shrink-0">
                           {item.symbol}
                         </span>
-                        <span className="text-[11px] text-[#94a3b8] truncate">
+                        <span className="text-[11px] text-slate-600 dark:text-[#94a3b8] truncate">
                           {item.name}
                         </span>
                       </div>
                       {isSelected && (
-                        <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                        <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                       )}
                     </button>
                   );
@@ -172,13 +172,13 @@ export const InstrumentSelect: React.FC<InstrumentSelectProps> = ({
             ))}
 
             {groupedResults.length === 0 && !cleanedCustom && (
-              <div className="px-3 py-6 text-center text-xs text-[#64748b]">
+              <div className="px-3 py-6 text-center text-xs text-slate-500 dark:text-[#64748b]">
                 No instruments found.
               </div>
             )}
 
             {cleanedCustom && !hasExactMatch && (
-              <div className="p-1.5 border-t border-white/[0.07]">
+              <div className="p-1.5 border-t border-slate-900/[0.08] dark:border-white/[0.08]">
                 <button
                   type="button"
                   onClick={() => {
@@ -186,7 +186,7 @@ export const InstrumentSelect: React.FC<InstrumentSelectProps> = ({
                     setQuery('');
                     setIsOpen(false);
                   }}
-                  className="w-full px-2.5 py-2 rounded-lg text-left text-xs text-emerald-400 hover:bg-emerald-500/10 transition-colors cursor-pointer font-mono font-semibold"
+                  className="w-full px-2.5 py-2 rounded-lg text-left text-xs text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/10 transition-colors cursor-pointer font-mono font-semibold"
                 >
                   Use custom symbol &ldquo;{cleanedCustom}&rdquo;
                 </button>

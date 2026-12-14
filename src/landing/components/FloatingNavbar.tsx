@@ -113,11 +113,11 @@ export function FloatingNavbar({
               href="/app"
               onClick={handleAppLinkClick}
               data-testid="nav-open-journal-cta"
-              className="group inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-full text-[13px] font-semibold bg-[#0F172A] text-white preserve-white hover:bg-[#1E293B] shadow-sm dark:bg-[#FFFFFF] dark:text-[#070909] dark:hover:bg-emerald-50 dark:shadow-none transition-colors duration-300 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              className="group inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-full text-[13px] font-semibold bg-[#FFFFFF] text-[#070909] hover:bg-emerald-50 shadow-none transition-colors duration-300 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
-              <span className="preserve-white dark:text-[#070909]">{primaryCtaLabel}</span>
+              <span className="text-[#070909]">{primaryCtaLabel}</span>
               <ArrowRight
-                className="w-3.5 h-3.5 preserve-white dark:text-[#070909] transition-transform duration-200 group-hover:translate-x-0.5"
+                className="w-3.5 h-3.5 text-[#070909] transition-transform duration-200 group-hover:translate-x-0.5"
                 aria-hidden="true"
               />
             </a>
@@ -157,11 +157,11 @@ export function FloatingNavbar({
                 href="/app"
                 data-testid="mobile-open-journal-cta"
                 onClick={handleAppLinkClick}
-                className="group w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-[13.5px] font-semibold bg-[#0F172A] text-white preserve-white hover:bg-[#1E293B] dark:bg-[#FFFFFF] dark:text-[#070909] dark:hover:bg-emerald-50 transition-colors cursor-pointer"
+                className="group w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-[13.5px] font-semibold bg-[#FFFFFF] text-[#070909] hover:bg-emerald-50 transition-colors cursor-pointer"
               >
-                <span className="preserve-white dark:text-[#070909]">{primaryCtaLabel}</span>
+                <span className="text-[#070909]">{primaryCtaLabel}</span>
                 <ArrowRight
-                  className="w-3.5 h-3.5 preserve-white dark:text-[#070909] transition-transform duration-200 group-hover:translate-x-0.5"
+                  className="w-3.5 h-3.5 text-[#070909] transition-transform duration-200 group-hover:translate-x-0.5"
                   aria-hidden="true"
                 />
               </a>

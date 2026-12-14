@@ -52,13 +52,14 @@ import { PipSurgeonCompanion } from './components/PipSurgeonCompanion';
 import { useAppearance } from './context/AppearanceContext';
 
 import { repository, AccountPurgeState, LoginStatusBanner } from './services/repository';
-import { exportTradesToExcel } from './utils/excelExport';
+import { exportAnalyticsExcel } from './utils/exportAnalyticsExcel';
 import { filterTradesForAccount } from './utils/calculations';
 import { ActiveView, Trade, Account } from './types';
 import { LayoutDashboard, List, Plus, BarChart3, LayoutGrid, CheckCircle2, AlertCircle, RefreshCw, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { EASE_OBSIDIAN } from './utils/motionVariants';
 import { useSlidingPill } from './hooks/useSlidingPill';
+import { useDockOnlyMode } from './hooks/useDockOnlyMode';
 import { MobileMoreSheet, MOBILE_MORE_VIEWS } from './components/MobileMoreSheet';
 
 const VALID_VIEWS: ActiveView[] = [
@@ -133,6 +134,7 @@ function PipVaultWorkspace({
   skipWelcomeSplash = false,
 }: PipVaultWorkspaceProps) {
   const { bgType, customVideoUrl, tuning } = useAppearance();
+  const isDockOnly = useDockOnlyMode();
   const isVideoBgActive = bgType === 'video' && Boolean(customVideoUrl);
   const [activeView, setActiveView] = useState<ActiveView>('overview');
   const [selectedTrade, setSelectedTrade] = useState<Trade | null>(null);
@@ -1097,8 +1099,8 @@ function PipVaultWorkspace({
         : null;
   const mobileDockPill = useSlidingPill<
     'overview' | 'trades' | 'analytics' | 'more',
-    HTMLElement
-  >(activeMobileDockTab);
+    HTMLDivElement
+  >(isDockOnly && !showWelcomeSplash ? activeMobileDockTab : null);
 
   if (accountPurgeState) {
     return (
@@ -1187,20 +1189,20 @@ function PipVaultWorkspace({
             className="fixed top-20 right-4 sm:right-6 z-50"
           >
             <div
-              className={`flex items-center gap-3 px-4 py-3 rounded-2xl shadow-2xl border text-xs font-semibold pv-locked-frost ${
+              className={`flex items-center gap-3 px-4 py-3 rounded-2xl shadow-2xl border text-xs font-semibold pv-popup-surface pv-locked-frost ${
                 toast.type === 'success'
-                  ? 'border-emerald-500/35 text-emerald-400'
+                  ? '!border-emerald-500/35 text-emerald-700 dark:text-emerald-400'
                   : toast.type === 'error'
-                  ? 'border-red-500/35 text-red-400'
-                  : 'border-[rgba(255,255,255,0.12)] text-[#f8fafc]'
+                  ? '!border-rose-500/35 text-rose-600 dark:text-red-400'
+                  : 'text-slate-900 dark:text-[#f8fafc]'
               }`}
             >
               {toast.type === 'success' ? (
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0" />
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
               ) : toast.type === 'error' ? (
-                <AlertCircle className="w-4 h-4 text-red-400 flex-shrink-0" />
+                <AlertCircle className="w-4 h-4 text-rose-600 dark:text-red-400 flex-shrink-0" />
               ) : (
-                <RefreshCw className="w-4 h-4 text-[#94a3b8] animate-spin flex-shrink-0" />
+                <RefreshCw className="w-4 h-4 text-slate-600 dark:text-[#94a3b8] animate-spin flex-shrink-0" />
               )}
               <span>{toast.message}</span>
               <button
@@ -1242,25 +1244,27 @@ function PipVaultWorkspace({
         onForceFreshSync={handleForceFreshSync}
       />
 
-      {/* Symmetrical Fixed Left & Right Vertical Navigation Rails + Mobile Drawer */}
-      <CommandRails
-        activeView={activeView}
-        isAboutModalOpen={isAboutModalOpen}
-        isZenMode={isZenMode}
-        onNavigate={handleNavigateView}
-        onOpenAboutModal={handleOpenAboutModal}
-        isMobileDrawerOpen={isMobileSidebarOpen}
-        onCloseMobileDrawer={() => setIsMobileSidebarOpen(false)}
-      />
+      {/* Symmetrical Fixed Left & Right Vertical Navigation Rails (Wide Landscape Desktop Only) */}
+      {!isDockOnly && (
+        <CommandRails
+          activeView={activeView}
+          isAboutModalOpen={isAboutModalOpen}
+          isZenMode={isZenMode}
+          onNavigate={handleNavigateView}
+          onOpenAboutModal={handleOpenAboutModal}
+          isMobileDrawerOpen={isMobileSidebarOpen}
+          onCloseMobileDrawer={() => setIsMobileSidebarOpen(false)}
+        />
+      )}
 
       {/* Independently Scrollable Centered Main Workspace Area */}
       <main
-        className={`flex-1 min-w-0 overflow-y-auto overflow-x-clip pt-[calc(4rem+env(safe-area-inset-top))] ${
-          activeView === 'settings'
-            ? 'pb-[calc(2.5rem+env(safe-area-inset-bottom))]'
-            : 'pb-[calc(5.75rem+env(safe-area-inset-bottom))]'
-        } md:pb-10 relative z-10 ${
-          isZenMode ? 'md:px-4 lg:px-6' : 'md:pl-[74px] lg:pl-[88px] lg:pr-[88px]'
+        className={`pv-main-workspace flex-1 min-w-0 overflow-y-auto overflow-x-clip pt-[calc(4rem+env(safe-area-inset-top))] relative z-10 ${
+          isDockOnly
+            ? activeView === 'settings'
+              ? 'pb-[calc(2.5rem+env(safe-area-inset-bottom))] px-0'
+              : 'pb-[calc(5.75rem+env(safe-area-inset-bottom))] px-0'
+            : `pb-10 ${isZenMode ? 'px-6' : 'pl-[88px] pr-[88px]'}`
         }`}
       >
         <div className="w-full max-w-[1440px] mx-auto px-3 sm:px-5 lg:px-8 min-w-0">
@@ -1291,6 +1295,8 @@ function PipVaultWorkspace({
                   account={activeAccount}
                   accounts={accounts}
                   traderName={metadata.userName}
+                  theme={theme}
+                  isPrivacyMode={isPrivacyMode}
                   onSelectTrade={handleSelectTrade}
                   onEditTrade={(t) => setEditingTrade(t)}
                   onOpenCertificate={(t) => setCertificateTrade(t)}
@@ -1532,10 +1538,14 @@ function PipVaultWorkspace({
                   onUpdateProfile={(name, avatar) => repository.updateProfile(name, avatar)}
                   onExportData={() => repository.exportData()}
                   onExportTradesCsv={async () => {
-                    const res = await exportTradesToExcel({
-                      trades,
+                    const res = await exportAnalyticsExcel({
+                      trades: activeAccountTrades,
                       account: activeAccount,
+                      accounts,
+                      timeframe: 'ALL',
                       traderName: metadata.userName,
+                      theme,
+                      isPrivacyMode,
                     });
                     setToast({
                       type: 'success',
@@ -1560,11 +1570,10 @@ function PipVaultWorkspace({
         </div>
       </main>
 
-      {/* Mobile Floating Obsidian Glass Dock (Smoothly slides down off-screen on Settings) */}
-      {!showWelcomeSplash && (
+      {/* Dock-Only Bottom Navigation Bar (Phones, Tablets <=1199px, and Vertical/Portrait Desktops) */}
+      {!showWelcomeSplash && isDockOnly && (
       <nav
-        ref={mobileDockPill.containerRef}
-        aria-label="Mobile Navigation"
+        aria-label="Primary Bottom Navigation"
         aria-hidden={activeView === 'settings'}
         style={{
           transform:
@@ -1577,8 +1586,12 @@ function PipVaultWorkspace({
             'transform 340ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease-out',
           willChange: 'transform, opacity',
         }}
-        className="md:hidden fixed bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-3 right-3 h-14 liquid-bottom-dock pv-bottom-nav pv-glass-card rounded-2xl px-2 z-40 flex items-center justify-around"
+        className="fixed bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-3 right-3 h-14 liquid-bottom-dock pv-bottom-nav pv-glass-card rounded-2xl px-2 z-40 flex items-center justify-center"
       >
+        <div
+          ref={mobileDockPill.containerRef}
+          className="pv-bottom-nav-inner relative z-[1] w-full max-w-xl mx-auto h-full flex items-center justify-around"
+        >
         {/* Shared GPU Sliding Active Tab Highlight Pill (skips center + button) */}
         <span
           aria-hidden="true"
@@ -1644,7 +1657,7 @@ function PipVaultWorkspace({
           <span className="text-[10px]">Analytics</span>
         </button>
 
-        {/* More Sheet Trigger (Replaces Calendar & Mobile Left Sidebar) */}
+        {/* More Sheet Trigger (Replaces Calendar & Left Sidebar in Dock-Only Mode) */}
         <button
           ref={mobileDockPill.registerItem('more')}
           type="button"
@@ -1662,6 +1675,7 @@ function PipVaultWorkspace({
           />
           <span className="text-[10px]">More</span>
         </button>
+        </div>
       </nav>
       )}
 
@@ -1903,15 +1917,21 @@ export default function App() {
     }
   }, [route]);
 
-  // Lock landing (/) and legal/policy routes to deep obsidian dark mode regardless of
-  // any saved light-mode preference in localStorage for the logged-in /app workspace.
+  // Lock landing (/) and legal/policy routes to deep obsidian dark mode + default background
+  // regardless of any saved light-mode or custom-background preference for the /app workspace.
   useLayoutEffect(() => {
+    const html = document.documentElement;
     if (route.kind === 'landing' || route.kind === 'legal') {
-      const html = document.documentElement;
+      html.setAttribute('data-pv-surface', 'landing');
       html.classList.add('dark');
       html.classList.remove('light');
       html.setAttribute('data-theme', 'dark');
+      html.setAttribute('data-theme-mode', 'dark');
+      html.setAttribute('data-bg-mode', 'default');
+      html.setAttribute('data-bg-type', 'default');
       html.style.colorScheme = 'dark';
+    } else {
+      html.setAttribute('data-pv-surface', 'app');
     }
   }, [route.kind]);
 

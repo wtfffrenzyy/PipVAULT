@@ -21,8 +21,8 @@ import {
 } from 'lucide-react';
 import { Trade, Account } from '../../types';
 import { computeTradeRiskAndR, formatRMultiple, formatRiskDollar } from '../../utils/instruments';
-import { generatePerformancePdfReport } from '../../utils/pdfReport';
-import { exportTradesToExcel } from '../../utils/excelExport';
+import { exportAnalyticsPdf } from '../../utils/analyticsPdfExport';
+import { exportAnalyticsExcel } from '../../utils/exportAnalyticsExcel';
 import { ConfirmationModal } from '../ConfirmationModal';
 import { CopyTradeModal } from '../CopyTradeModal';
 import { SpotlightCard } from '../SpotlightCard';
@@ -38,6 +38,8 @@ interface TradesViewProps {
   account?: Account | null;
   accounts?: Account[];
   traderName?: string;
+  theme?: 'dark' | 'light';
+  isPrivacyMode?: boolean;
   onSelectTrade: (trade: Trade) => void;
   onEditTrade?: (trade: Trade) => void;
   onOpenCertificate?: (trade: Trade) => void;
@@ -236,6 +238,8 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
   account,
   accounts = [],
   traderName,
+  theme,
+  isPrivacyMode = false,
   onSelectTrade,
   onEditTrade,
   onOpenCertificate,
@@ -363,11 +367,14 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
     setIsExportingExcel(true);
     try {
       await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-      const res = await exportTradesToExcel({
+      const res = await exportAnalyticsExcel({
         trades: filtered,
         account,
+        accounts,
+        timeframe: 'ALL',
         traderName,
-        periodLabel: hasActiveFilters ? 'Filtered' : 'ALL',
+        theme,
+        isPrivacyMode,
       });
       onNotify?.(
         `Exported ${res.count} trade${res.count === 1 ? '' : 's'} to ${res.filename}`,
@@ -385,12 +392,14 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
     setIsExportingPdf(true);
     try {
       await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-      const res = generatePerformancePdfReport(
-        filtered,
+      const res = await exportAnalyticsPdf({
+        trades: filtered,
         account,
-        traderName || 'PipVault Trader',
-        hasActiveFilters ? 'Filtered' : 'ALL'
-      );
+        timeframe: 'ALL',
+        traderName: traderName || 'PipVault Trader',
+        theme,
+        isPrivacyMode,
+      });
       onNotify?.(
         `Exported ${res.count} trade${res.count === 1 ? '' : 's'} to ${res.filename}`,
         'success'
@@ -472,7 +481,7 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
               whileTap={{ scale: 0.97 }}
               onClick={handleExportExcel}
               disabled={isExportingExcel}
-              title="Export filtered trades as styled Excel (.xlsx)"
+              title="Export 5-sheet theme-synced Analytics Excel workbook (.xlsx)"
               className="pv-glass-btn h-9 flex items-center gap-1.5 px-3 rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.025] hover:bg-slate-900/[0.08] dark:hover:bg-white/[0.04] border border-slate-900/[0.08] dark:border-white/[0.05] hover:border-[var(--acc-border)] text-[#334155] dark:text-[#8B989E] hover:text-[#0F172A] dark:hover:text-[#F8FAFC] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap disabled:opacity-55 disabled:cursor-wait"
             >
               {isExportingExcel ? (
@@ -480,7 +489,7 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
               ) : (
                 <FileSpreadsheet className="w-3.5 h-3.5 text-[var(--acc)]" />
               )}
-              <span>{isExportingExcel ? 'Exporting...' : 'Excel'}</span>
+              <span>{isExportingExcel ? 'Preparing Excel...' : 'Excel'}</span>
             </motion.button>
 
             <motion.button
@@ -488,7 +497,7 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
               whileTap={{ scale: 0.97 }}
               onClick={handleExportPDF}
               disabled={isExportingPdf}
-              title="Export filtered trades as Obsidian PDF report"
+              title="Export 3-page theme-synced Analytics Performance Dossier PDF"
               className="pv-glass-btn h-9 flex items-center gap-1.5 px-3 rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.025] hover:bg-slate-900/[0.08] dark:hover:bg-white/[0.04] border border-slate-900/[0.08] dark:border-white/[0.05] hover:border-[var(--acc-border)] text-[#334155] dark:text-[#8B989E] hover:text-[#0F172A] dark:hover:text-[#F8FAFC] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap disabled:opacity-55 disabled:cursor-wait"
             >
               {isExportingPdf ? (
@@ -496,7 +505,7 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
               ) : (
                 <FileText className="w-3.5 h-3.5 text-red-500 dark:text-red-400" />
               )}
-              <span>{isExportingPdf ? 'Exporting...' : 'PDF'}</span>
+              <span>{isExportingPdf ? 'Preparing PDF...' : 'PDF'}</span>
             </motion.button>
 
             <motion.button
@@ -854,7 +863,7 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 16, scale: 0.96 }}
             transition={{ duration: 0.2, ease: EASE_OBSIDIAN }}
-            className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-40 pv-locked-frost rounded-2xl px-4 py-2.5 flex items-center gap-3 shadow-2xl"
+            className="pv-bulk-bar fixed bottom-20 xl:bottom-6 left-1/2 -translate-x-1/2 z-40 pv-popup-surface pv-locked-frost rounded-2xl px-4 py-2.5 flex items-center gap-3 shadow-2xl"
           >
             <span className="text-xs font-mono tabular-nums font-semibold text-[#0F172A] dark:text-white whitespace-nowrap">
               {selectedTradeIds.size} selected

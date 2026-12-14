@@ -79,25 +79,18 @@ export const AccountPurgeOverlay: React.FC<AccountPurgeOverlayProps> = ({
           initial={{ opacity: 0, scale: 0.97, y: 8 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           transition={{ duration: 0.18, ease: EASE_OBSIDIAN }}
-          style={{
-            willChange: 'transform, opacity',
-            background: 'rgba(12, 16, 17, 0.72)',
-            backdropFilter: 'blur(24px) saturate(130%)',
-            WebkitBackdropFilter: 'blur(24px) saturate(130%)',
-            border: '1px solid rgba(239, 68, 68, 0.25)',
-            boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.05)',
-          }}
-          className="relative z-10 w-full max-w-[430px] rounded-2xl p-6 sm:p-7 space-y-5 shadow-2xl"
+          style={{ willChange: 'transform, opacity' }}
+          className="relative z-10 w-full max-w-[430px] pv-popup-surface pv-locked-frost !border-red-500/30 rounded-2xl p-6 sm:p-7 space-y-5 shadow-2xl"
         >
           <div className="flex items-start gap-3">
             <div className="w-10 h-10 rounded-xl bg-red-500/[0.14] border border-red-500/30 flex items-center justify-center shrink-0">
-              <ShieldAlert className="w-5 h-5 text-red-400" />
+              <ShieldAlert className="w-5 h-5 text-rose-600 dark:text-red-400" />
             </div>
             <div>
-              <h2 className="font-display text-base font-bold text-[#F8FAFC] tracking-tight">
+              <h2 className="font-display text-base font-bold text-slate-900 dark:text-[#F8FAFC] tracking-tight">
                 Verify Identity to Complete Erasure
               </h2>
-              <p className="text-xs text-[#94A3B8] mt-1 leading-relaxed">
+              <p className="text-xs text-slate-600 dark:text-[#94A3B8] mt-1 leading-relaxed">
                 This account passed its 7-day deletion window and its journal data has been purged.
                 Confirm once to permanently remove your login credentials.
               </p>
@@ -107,9 +100,9 @@ export const AccountPurgeOverlay: React.FC<AccountPurgeOverlayProps> = ({
           {purgeState.error && (
             <div
               role="alert"
-              className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-300 text-xs flex items-start gap-2"
+              className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-rose-700 dark:text-red-300 text-xs flex items-start gap-2"
             >
-              <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+              <AlertCircle className="w-4 h-4 text-rose-600 dark:text-red-400 shrink-0 mt-0.5" />
               <span className="leading-relaxed">{purgeState.error}</span>
             </div>
           )}
@@ -119,7 +112,7 @@ export const AccountPurgeOverlay: React.FC<AccountPurgeOverlayProps> = ({
               type="button"
               disabled={isBusy}
               onClick={handleGoogleReauth}
-              className="w-full h-11 px-4 rounded-xl bg-red-500/20 hover:bg-red-500/30 border border-red-500/45 text-[#FCA5A5] hover:text-red-100 text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
+              className="w-full h-11 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 dark:bg-red-500/20 dark:hover:bg-red-500/30 border border-rose-600 dark:border-red-500/45 text-white dark:text-[#FCA5A5] preserve-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
             >
               {isBusy ? (
                 <>
@@ -133,7 +126,7 @@ export const AccountPurgeOverlay: React.FC<AccountPurgeOverlayProps> = ({
           ) : (
             <form onSubmit={handlePasswordSubmit} className="space-y-3">
               <div className="space-y-1">
-                <label className="block text-[11px] font-medium text-[#94A3B8]">
+                <label className="block text-[11px] font-medium text-slate-600 dark:text-[#94A3B8]">
                   Password for {purgeState.email || 'your account'}
                 </label>
                 <div className="relative">
@@ -143,13 +136,13 @@ export const AccountPurgeOverlay: React.FC<AccountPurgeOverlayProps> = ({
                     onChange={(e) => setPassword(e.target.value)}
                     disabled={isBusy}
                     placeholder="Enter your password"
-                    className="w-full h-11 px-3.5 pr-10 rounded-xl bg-white/[0.03] border border-white/[0.09] text-sm text-[#F8FAFC] placeholder:text-[#64748B] outline-none focus:border-red-400/55 focus:ring-2 focus:ring-red-500/20"
+                    className="w-full h-11 px-3.5 pr-10 rounded-xl bg-slate-900/[0.03] dark:bg-white/[0.03] border border-slate-900/[0.12] dark:border-white/[0.09] text-sm text-slate-900 dark:text-[#F8FAFC] placeholder:text-slate-400 dark:placeholder:text-[#64748B] outline-none focus:border-red-400/55 focus:ring-2 focus:ring-red-500/20"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((prev) => !prev)}
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-[#8B989E] hover:text-white cursor-pointer"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 dark:text-[#8B989E] hover:text-slate-900 dark:hover:text-white cursor-pointer"
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -158,7 +151,7 @@ export const AccountPurgeOverlay: React.FC<AccountPurgeOverlayProps> = ({
               <button
                 type="submit"
                 disabled={isBusy || !password}
-                className="w-full h-11 px-4 rounded-xl bg-red-500/20 hover:bg-red-500/30 border border-red-500/45 text-[#FCA5A5] hover:text-red-100 text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
+                className="w-full h-11 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 dark:bg-red-500/20 dark:hover:bg-red-500/30 border border-rose-600 dark:border-red-500/45 text-white dark:text-[#FCA5A5] preserve-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
               >
                 {isBusy ? (
                   <>
@@ -177,7 +170,7 @@ export const AccountPurgeOverlay: React.FC<AccountPurgeOverlayProps> = ({
               type="button"
               disabled={isBusy}
               onClick={onSignOutFallback}
-              className="text-xs text-[#8B989E] hover:text-white transition-colors cursor-pointer disabled:opacity-40"
+              className="text-xs text-slate-600 dark:text-[#8B989E] hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer disabled:opacity-40"
             >
               Return to Sign In
             </button>

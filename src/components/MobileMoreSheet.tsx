@@ -232,7 +232,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
 
   return createPortal(
     <div
-      className="md:hidden fixed inset-0 z-[70] font-sans"
+      className="fixed inset-0 z-[70] font-sans"
       role="dialog"
       aria-modal="true"
       aria-label="Explore PipVault"
@@ -262,7 +262,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
           willChange: 'transform',
           paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))',
         }}
-        className="pv-locked-frost pv-bottom-sheet fixed left-0 right-0 bottom-0 w-full max-h-[82dvh] flex flex-col overflow-hidden select-none"
+        className="pv-popup-surface pv-locked-frost pv-bottom-sheet fixed left-0 right-0 bottom-0 w-full max-h-[82dvh] flex flex-col overflow-hidden select-none"
       >
         {/* Drag Pill + Compact Header (Swipe-Down Handle Region) */}
         <div
@@ -271,34 +271,37 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
           onPointerUp={handleDragPointerEnd}
           onPointerCancel={handleDragPointerEnd}
           style={{ touchAction: 'none' }}
-          className="pv-locked-frost-bar shrink-0 pt-2.5 pb-3 px-5 border-b border-slate-900/[0.08] dark:border-white/[0.10] cursor-grab active:cursor-grabbing"
+          className="pv-popup-bar pv-locked-frost-bar shrink-0 pt-2.5 pb-3 px-5 border-b border-slate-900/[0.08] dark:border-white/[0.09] cursor-grab active:cursor-grabbing"
         >
-          <div className="w-10 h-1 rounded-full bg-slate-900/20 dark:bg-white/25 mx-auto mb-3" />
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <h2 className="text-[15px] font-bold tracking-tight text-slate-900 dark:text-white">
-                Explore
-              </h2>
-              <p className="text-[11px] text-slate-500 dark:text-[#94a3b8]">
-                Desk tools, playbooks &amp; workspace
-              </p>
+          <div className="w-full max-w-2xl mx-auto">
+            <div className="w-10 h-1 rounded-full bg-slate-900/20 dark:bg-white/25 mx-auto mb-3" />
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="text-[15px] font-bold tracking-tight text-slate-900 dark:text-white">
+                  Explore
+                </h2>
+                <p className="text-[11px] text-slate-500 dark:text-[#94a3b8]">
+                  Desk tools, playbooks &amp; workspace
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close More menu"
+                className="w-8 h-8 rounded-xl flex items-center justify-center bg-slate-900/[0.05] dark:bg-white/[0.06] text-slate-600 dark:text-[#94a3b8] hover:text-slate-900 dark:hover:text-white transition-colors active:scale-[0.93] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close More menu"
-              className="w-8 h-8 rounded-xl flex items-center justify-center bg-slate-900/[0.05] dark:bg-white/[0.06] text-slate-600 dark:text-[#94a3b8] hover:text-slate-900 dark:hover:text-white transition-colors active:scale-[0.93] cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
           </div>
         </div>
 
         {/* Scrollable Vertical Slides Body */}
         <div
           key={`more-slides-${openCycle}`}
-          className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pt-4 pb-2 space-y-5"
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pt-4 pb-2"
         >
+          <div className="w-full max-w-2xl mx-auto space-y-5">
           {/* Pinned Top Quick-Tiles (2-Column Row: Calendar & PipSurgeon) */}
           <div className="grid grid-cols-2 gap-2.5">
             {(() => {
@@ -502,6 +505,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                 );
               })}
             </div>
+          </div>
           </div>
         </div>
       </section>

@@ -1,13 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Download, Layers, Loader2, Sparkles } from 'lucide-react';
+import { Download, FileSpreadsheet, Layers, Loader2, Sparkles } from 'lucide-react';
 import { Account, Trade } from '../../types';
 import { isBacktestAccount } from '../../utils/accountHelpers';
-import { generatePerformancePdfReport } from '../../utils/pdfReport';
 import {
   AnalyticsTimeframe,
   buildAnalyticsSummary,
   filterTradesByAnalyticsTimeframe,
 } from '../../utils/analyticsEngine';
+import { buildPipSurgeonAnalyticsReview } from '../../utils/pipSurgeonReview';
+import { exportAnalyticsPdf } from '../../utils/analyticsPdfExport';
+import { exportAnalyticsExcel } from '../../utils/exportAnalyticsExcel';
 import { useSlidingPill } from '../../hooks/useSlidingPill';
 import {
   FloatingAnalyticsTooltip,
@@ -56,6 +58,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   const [analyticsScope, setAnalyticsScope] = useState<'active' | 'combined'>('active');
   const [timeframe, setTimeframe] = useState<AnalyticsTimeframe>('30D');
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
+  const [isGeneratingExcel, setIsGeneratingExcel] = useState(false);
   const [tooltip, setTooltip] = useState<FloatingTooltipState | null>(null);
   const [domDark, setDomDark] = useState<boolean>(detectDomDarkMode);
 
@@ -176,16 +179,64 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   const tfPill = useSlidingPill<AnalyticsTimeframe>(timeframe);
   const scopePill = useSlidingPill<'active' | 'combined'>(analyticsScope);
 
+  const pipSurgeonReview = useMemo(
+    () =>
+      buildPipSurgeonAnalyticsReview(summary, {
+        accountName: effectiveAccount.name,
+        timeframe,
+        isPrivacyMode,
+      }),
+    [summary, effectiveAccount.name, timeframe, isPrivacyMode]
+  );
+
   const handleDownloadPdf = async () => {
     if (isGeneratingPdf) return;
     setIsGeneratingPdf(true);
+
     try {
       await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-      generatePerformancePdfReport(filteredTrades, effectiveAccount, traderName, timeframe);
+      const activeIsDark = theme !== undefined ? theme === 'dark' : detectDomDarkMode();
+      await exportAnalyticsPdf({
+        summary,
+        trades: filteredTrades,
+        account: effectiveAccount,
+        startingBalanceOverride: effectiveStartingBalance,
+        timeframe,
+        traderName,
+        theme: activeIsDark ? 'dark' : 'light',
+        isDark: activeIsDark,
+        isPrivacyMode,
+        review: pipSurgeonReview,
+      });
     } catch (err) {
-      console.error('Failed to generate PDF report:', err);
+      console.error('Failed to generate Analytics PDF report:', err);
     } finally {
-      setTimeout(() => setIsGeneratingPdf(false), 300);
+      setTimeout(() => setIsGeneratingPdf(false), 240);
+    }
+  };
+
+  const handleDownloadExcel = async () => {
+    if (isGeneratingExcel) return;
+    setIsGeneratingExcel(true);
+
+    try {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      const activeIsDark = theme !== undefined ? theme === 'dark' : detectDomDarkMode();
+      await exportAnalyticsExcel({
+        trades: filteredTrades,
+        account: effectiveAccount,
+        accounts,
+        summary,
+        timeframe,
+        traderName,
+        theme: activeIsDark ? 'dark' : 'light',
+        isPrivacyMode,
+        review: pipSurgeonReview,
+      });
+    } catch (err) {
+      console.error('Failed to generate Analytics Excel workbook:', err);
+    } finally {
+      setTimeout(() => setIsGeneratingExcel(false), 240);
     }
   };
 
@@ -287,19 +338,36 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
             </button>
           )}
 
+          {/* Excel Export */}
+          <button
+            type="button"
+            onClick={handleDownloadExcel}
+            disabled={isGeneratingExcel}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-slate-900/[0.06] dark:bg-white/[0.06] text-[#0b1310] dark:text-[#f8fafc] border border-slate-900/10 dark:border-white/[0.09] hover:bg-slate-900/[0.10] dark:hover:bg-white/[0.10] transition-colors disabled:opacity-60 cursor-pointer whitespace-nowrap shrink-0"
+            title="Export 5-sheet theme-synced Analytics Excel workbook (.xlsx)"
+          >
+            {isGeneratingExcel ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-600 dark:text-[#2ee6a6]" />
+            ) : (
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-[#2ee6a6]" />
+            )}
+            <span>{isGeneratingExcel ? 'Preparing Excel...' : 'Export Excel'}</span>
+          </button>
+
           {/* PDF Export */}
           <button
             type="button"
             onClick={handleDownloadPdf}
             disabled={isGeneratingPdf}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-slate-900/[0.06] dark:bg-white/[0.06] text-[#0b1310] dark:text-[#f8fafc] border border-slate-900/10 dark:border-white/[0.09] hover:bg-slate-900/[0.10] dark:hover:bg-white/[0.10] transition-colors disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-slate-900/[0.06] dark:bg-white/[0.06] text-[#0b1310] dark:text-[#f8fafc] border border-slate-900/10 dark:border-white/[0.09] hover:bg-slate-900/[0.10] dark:hover:bg-white/[0.10] transition-colors disabled:opacity-60 cursor-pointer whitespace-nowrap shrink-0"
+            title="Export 3-page theme-synced Analytics Performance Dossier PDF"
           >
             {isGeneratingPdf ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
             ) : (
               <Download className="w-3.5 h-3.5" />
             )}
-            <span>PDF</span>
+            <span>{isGeneratingPdf ? 'Preparing PDF...' : 'Export PDF'}</span>
           </button>
         </div>
       </header>

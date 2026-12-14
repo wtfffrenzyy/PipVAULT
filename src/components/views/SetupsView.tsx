@@ -260,11 +260,11 @@ export const SetupsView: React.FC<SetupsViewProps> = ({
               exit={{ opacity: 0, scale: 0.97, y: 6 }}
               transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
               style={{ willChange: 'transform, opacity' }}
-              className="pv-locked-frost rounded-2xl p-6 w-full max-w-lg space-y-4 text-[#F8FAFC]"
+              className="pv-popup-surface pv-locked-frost rounded-2xl p-6 w-full max-w-lg space-y-4 text-slate-900 dark:text-[#F8FAFC]"
             >
-              <div className="flex items-center justify-between border-b border-[rgba(255,255,255,0.08)] pb-4">
-                <h3 className="text-lg font-bold text-white flex items-center gap-2">
-                  <Layers className="w-5 h-5 text-[#9ca3af]" />
+              <div className="flex items-center justify-between border-b border-slate-900/[0.08] dark:border-white/[0.09] pb-4">
+                <h3 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                  <Layers className="w-5 h-5 text-slate-500 dark:text-[#9ca3af]" />
                   {editingSetup ? 'Edit Playbook Setup Model' : 'Create Playbook Setup Model'}
                 </h3>
                 <button
@@ -272,7 +272,7 @@ export const SetupsView: React.FC<SetupsViewProps> = ({
                     setIsModalOpen(false);
                     setEditingSetup(null);
                   }}
-                  className="pv-glass-icon p-1 text-[#8B989E] hover:text-[#F8FAFC] rounded-lg hover:bg-white/[0.05] cursor-pointer"
+                  className="pv-glass-icon p-1 text-slate-600 dark:text-[#8B989E] hover:text-slate-950 dark:hover:text-[#F8FAFC] rounded-lg hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.06] cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -281,9 +281,9 @@ export const SetupsView: React.FC<SetupsViewProps> = ({
               <form onSubmit={handleSubmit} className="space-y-4 text-xs">
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="block text-[#9ca3af] font-semibold">Setup Model Name *</label>
+                    <label className="block text-slate-600 dark:text-[#9ca3af] font-semibold">Setup Model Name *</label>
                     {isDuplicateName && (
-                      <span className="text-[10px] font-bold text-[#ef4444] uppercase tracking-wider">
+                      <span className="text-[10px] font-bold text-rose-600 dark:text-[#ef4444] uppercase tracking-wider">
                         Already Exists
                       </span>
                     )}
@@ -297,21 +297,21 @@ export const SetupsView: React.FC<SetupsViewProps> = ({
                       setName(e.target.value);
                       if (nameError) setNameError(null);
                     }}
-                    className={`w-full rounded-xl p-3 text-white focus:outline-none transition-colors ${
+                    className={`w-full rounded-xl p-3 text-slate-900 dark:text-white placeholder:text-slate-500 dark:placeholder:text-[#8B989E]/70 focus:outline-none transition-colors ${
                       isDuplicateName || nameError
-                        ? 'bg-[rgba(239,68,68,0.1)] border border-[#ef4444] focus:ring-1 focus:ring-[#ef4444]'
-                        : 'bg-white/[0.025] border border-white/[0.06] focus:border-emerald-500/40'
+                        ? 'bg-rose-500/10 border border-rose-500 focus:ring-1 focus:ring-rose-500'
+                        : 'bg-slate-900/[0.04] dark:bg-white/[0.03] border border-slate-900/[0.10] dark:border-white/[0.08] focus:border-emerald-500/50'
                     }`}
                   />
 
                   {(isDuplicateName || nameError) && (
-                    <div className="p-2.5 rounded-xl bg-[rgba(239,68,68,0.1)] border border-[rgba(239,68,68,0.3)] text-[#ef4444] text-[11px] flex items-start gap-2 mt-2">
-                      <AlertTriangle className="w-4 h-4 text-[#ef4444] shrink-0 mt-0.5" />
+                    <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-[#ef4444] text-[11px] flex items-start gap-2 mt-2">
+                      <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-[#ef4444] shrink-0 mt-0.5" />
                       <div>
                         <div className="font-bold">
                           {isDuplicateName ? 'Setup Name Already In Use' : 'Invalid Setup Name'}
                         </div>
-                        <div className="text-[#fca5a5] mt-0.5">
+                        <div className="text-rose-700/90 dark:text-[#fca5a5] mt-0.5">
                           {nameError || `A setup named "${trimmedName}" already exists in your playbook. Please choose a unique name.`}
                         </div>
                       </div>
@@ -320,23 +320,23 @@ export const SetupsView: React.FC<SetupsViewProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-[#8B989E] font-semibold mb-1">Strategy Description</label>
+                  <label className="block text-slate-600 dark:text-[#8B989E] font-semibold mb-1">Strategy Description</label>
                   <textarea
                     rows={3}
                     placeholder="Describe the mechanics, timeframe, and session context for this model..."
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
-                    className="w-full bg-white/[0.025] border border-white/[0.06] rounded-xl p-3 text-[#F8FAFC] placeholder-[#8B989E]/70 focus:outline-none focus:border-emerald-500/40 resize-none"
+                    className="w-full bg-slate-900/[0.04] dark:bg-white/[0.03] border border-slate-900/[0.10] dark:border-white/[0.08] rounded-xl p-3 text-slate-900 dark:text-[#F8FAFC] placeholder:text-slate-500 dark:placeholder:text-[#8B989E]/70 focus:outline-none focus:border-emerald-500/50 resize-none"
                   />
                 </div>
 
                 <div>
                   <div className="flex items-center justify-between mb-2">
-                    <label className="text-[#8B989E] font-semibold">Execution Checklist / Rules</label>
+                    <label className="text-slate-600 dark:text-[#8B989E] font-semibold">Execution Checklist / Rules</label>
                     <button
                       type="button"
                       onClick={handleAddRuleField}
-                      className="text-[#F8FAFC] hover:underline font-semibold flex items-center gap-1 cursor-pointer"
+                      className="text-slate-900 dark:text-[#F8FAFC] hover:underline font-semibold flex items-center gap-1 cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" /> Add Rule
                     </button>
@@ -345,19 +345,19 @@ export const SetupsView: React.FC<SetupsViewProps> = ({
                   <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
                     {rules.map((rule, idx) => (
                       <div key={idx} className="flex items-center gap-2">
-                        <span className="text-[#8B989E] font-mono w-4">{idx + 1}.</span>
+                        <span className="text-slate-500 dark:text-[#8B989E] font-mono w-4">{idx + 1}.</span>
                         <input
                           type="text"
                           placeholder={`Rule ${idx + 1} (e.g. Asian High/Low swept)`}
                           value={rule}
                           onChange={(e) => handleRuleChange(idx, e.target.value)}
-                          className="flex-1 bg-white/[0.025] border border-white/[0.06] rounded-xl p-2.5 text-[#F8FAFC] placeholder-[#8B989E]/70 focus:outline-none focus:border-emerald-500/40"
+                          className="flex-1 bg-slate-900/[0.04] dark:bg-white/[0.03] border border-slate-900/[0.10] dark:border-white/[0.08] rounded-xl p-2.5 text-slate-900 dark:text-[#F8FAFC] placeholder:text-slate-500 dark:placeholder:text-[#8B989E]/70 focus:outline-none focus:border-emerald-500/50"
                         />
                         {rules.length > 1 && (
                           <button
                             type="button"
                             onClick={() => handleRemoveRuleField(idx)}
-                            className="p-2 text-[#8B989E] hover:text-[#ef4444] cursor-pointer"
+                            className="p-2 text-slate-500 dark:text-[#8B989E] hover:text-rose-600 dark:hover:text-[#ef4444] cursor-pointer"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -367,14 +367,14 @@ export const SetupsView: React.FC<SetupsViewProps> = ({
                   </div>
                 </div>
 
-                <div className="pt-4 border-t border-[rgba(255,255,255,0.06)] flex justify-end gap-3">
+                <div className="pt-4 border-t border-slate-900/[0.08] dark:border-white/[0.08] flex justify-end gap-3">
                   <button
                     type="button"
                     onClick={() => {
                       setIsModalOpen(false);
                       setEditingSetup(null);
                     }}
-                    className="pv-glass-btn px-4 py-2 rounded-xl bg-white/[0.03] border border-white/[0.06] text-[#F8FAFC] font-semibold hover:bg-white/[0.06] cursor-pointer"
+                    className="pv-glass-btn px-4 py-2 rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.03] border border-slate-900/[0.10] dark:border-white/[0.08] text-slate-700 dark:text-[#F8FAFC] font-semibold hover:bg-slate-900/[0.08] dark:hover:bg-white/[0.07] cursor-pointer"
                   >
                     Cancel
                   </button>
@@ -382,7 +382,7 @@ export const SetupsView: React.FC<SetupsViewProps> = ({
                     whileHover={{ scale: 1.02 }}
                     whileTap={{ scale: 0.95 }}
                     type="submit"
-                    className="pv-glass-btn pv-glass-btn-primary px-5 py-2 rounded-xl bg-[#e5e5e5] hover:bg-white text-[#0a0a0b] font-semibold shadow-sm cursor-pointer"
+                    className="pv-glass-btn pv-glass-btn-primary px-5 py-2 rounded-xl btn-primary-obsidian font-semibold shadow-sm cursor-pointer"
                   >
                     {editingSetup ? 'Save Changes' : 'Save Setup'}
                   </motion.button>

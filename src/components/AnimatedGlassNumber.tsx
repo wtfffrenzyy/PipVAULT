@@ -53,10 +53,10 @@ export const AnimatedGlassNumber: React.FC<AnimatedGlassNumberProps> = React.mem
 
     const glowStyles =
       glow === 'green'
-        ? 'text-emerald-400 drop-shadow-[0_0_12px_rgba(52,211,153,0.35)]'
+        ? 'text-emerald-700 dark:text-emerald-400 dark:drop-shadow-[0_0_12px_rgba(52,211,153,0.35)]'
         : glow === 'red'
-        ? 'text-rose-400 drop-shadow-[0_0_12px_rgba(251,113,133,0.35)]'
-        : 'text-white';
+        ? 'text-rose-600 dark:text-rose-400 dark:drop-shadow-[0_0_12px_rgba(251,113,133,0.35)]'
+        : 'text-[#0b1310] dark:text-white';
 
     return (
       <span

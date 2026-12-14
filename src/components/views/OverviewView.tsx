@@ -1328,25 +1328,15 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
           >
             {/* Hero Performance Centerpiece with Dynamic Ambient Glow */}
             <div className="relative">
-              {/* Dynamic Ambient Radial Glow (5%-7% opacity) behind Equity Card */}
+              {/* Subtle Monochrome Ambient Radial Glow behind Hero Balance Card (Zero Green) */}
               <div
                 aria-hidden="true"
-                className={`pointer-events-none absolute -inset-4 rounded-3xl transition-opacity duration-700 ${
-                  isAmbientNegative ? 'opacity-0' : 'opacity-100'
-                }`}
+                className="pointer-events-none absolute -inset-4 rounded-3xl transition-opacity duration-700 opacity-100"
                 style={{
                   background:
-                    'radial-gradient(62% 58% at 50% 42%, rgba(var(--acc-rgb, 46, 230, 166), 0.08) 0%, rgba(var(--acc-rgb, 46, 230, 166), 0.02) 48%, transparent 76%)',
-                }}
-              />
-              <div
-                aria-hidden="true"
-                className={`pointer-events-none absolute -inset-4 rounded-3xl transition-opacity duration-700 ${
-                  isAmbientNegative ? 'opacity-100' : 'opacity-0'
-                }`}
-                style={{
-                  background:
-                    'radial-gradient(62% 58% at 50% 42%, rgba(239, 68, 68, 0.07) 0%, rgba(239, 68, 68, 0.02) 48%, transparent 76%)',
+                    theme === 'light'
+                      ? 'radial-gradient(58% 52% at 50% 38%, rgba(0, 0, 0, 0.045) 0%, rgba(0, 0, 0, 0.012) 44%, transparent 72%)'
+                      : 'radial-gradient(58% 52% at 50% 38%, rgba(255, 255, 255, 0.055) 0%, rgba(255, 255, 255, 0.015) 44%, transparent 72%)',
                 }}
               />
 
@@ -1984,14 +1974,14 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                   exit={{ scale: 0.96, opacity: 0, y: 8 }}
                   transition={{ duration: 0.2, ease: EASE_OBSIDIAN }}
                   onClick={(e) => e.stopPropagation()}
-                  className="w-[calc(100vw-24px)] max-w-4xl pv-locked-frost rounded-2xl overflow-hidden flex flex-col max-h-[88dvh]"
+                  className="w-[calc(100vw-24px)] max-w-4xl pv-popup-surface pv-locked-frost rounded-2xl overflow-hidden flex flex-col max-h-[88dvh]"
                 >
-                  <div className="p-4 border-b border-[rgba(255,255,255,0.08)] flex items-center justify-between gap-4 shrink-0">
+                  <div className="pv-popup-bar p-4 border-b border-slate-900/[0.08] dark:border-white/[0.09] flex items-center justify-between gap-4 shrink-0">
                     <div className="min-w-0">
-                      <h3 className="font-display font-semibold text-white text-base truncate">
+                      <h3 className="font-display font-semibold text-slate-900 dark:text-white text-base truncate">
                         {selectedImageModal.trade.instrument} · Execution Chart
                       </h3>
-                      <p className="text-xs text-[#94a3b8] font-mono tabular-nums mt-0.5 truncate">
+                      <p className="text-xs text-slate-600 dark:text-[#94a3b8] font-mono tabular-nums mt-0.5 truncate">
                         {selectedImageModal.trade.date} · {selectedImageModal.trade.setup} ·{' '}
                         {selectedImageModal.trade.result} (
                         {isPrivacyMode ? '$••••' : `$${selectedImageModal.trade.netPnL.toFixed(2)}`})
@@ -2000,7 +1990,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                     <button
                       type="button"
                       onClick={() => setSelectedImageModal(null)}
-                      className="p-1.5 text-[#94a3b8] hover:text-white rounded-lg hover:bg-white/[0.06] transition-colors cursor-pointer"
+                      className="p-1.5 text-slate-600 dark:text-[#94a3b8] hover:text-slate-950 dark:hover:text-white rounded-lg hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
                     >
                       <X className="w-5 h-5" />
                     </button>
@@ -2021,8 +2011,8 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                     />
                   </div>
 
-                  <div className="p-4 border-t border-[rgba(255,255,255,0.08)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
-                    <span className="text-xs text-[#94a3b8] truncate">
+                  <div className="pv-popup-bar p-4 border-t border-slate-900/[0.08] dark:border-white/[0.09] flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
+                    <span className="text-xs text-slate-600 dark:text-[#94a3b8] truncate">
                       {selectedImageModal.trade.whyEntered || 'No trade thesis attached to this execution.'}
                     </span>
                     <button

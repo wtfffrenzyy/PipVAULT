@@ -408,18 +408,18 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({ account, trades, onU
               animate="visible"
               exit="exit"
               onClick={(e) => e.stopPropagation()}
-              className="pv-locked-frost rounded-3xl p-6 w-full max-w-lg space-y-5 text-[#f5f7fa]"
+              className="pv-popup-surface pv-locked-frost rounded-3xl p-6 w-full max-w-lg space-y-5 text-slate-900 dark:text-[#f5f7fa]"
             >
-              <div className="flex items-center justify-between border-b border-[rgba(255,255,255,0.07)] pb-4">
-                <h3 className="font-display text-lg font-bold text-white flex items-center gap-2">
-                  <Edit3 className="w-4 h-4 text-emerald-400" /> Edit Prop Firm Parameters
+              <div className="flex items-center justify-between border-b border-slate-900/[0.08] dark:border-white/[0.09] pb-4">
+                <h3 className="font-display text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                  <Edit3 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" /> Edit Prop Firm Parameters
                 </h3>
                 <motion.button
                   type="button"
                   whileHover={{ scale: 1.08 }}
                   whileTap={{ scale: 0.92 }}
                   onClick={() => setIsEditModalOpen(false)}
-                  className="p-1.5 text-[#94a3b8] hover:text-white rounded-xl hover:bg-white/10 cursor-pointer"
+                  className="p-1.5 text-slate-600 dark:text-[#94a3b8] hover:text-slate-950 dark:hover:text-white rounded-xl hover:bg-slate-900/[0.06] dark:hover:bg-white/10 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </motion.button>
@@ -428,21 +428,21 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({ account, trades, onU
               <form onSubmit={handleSave} className="space-y-4 text-xs">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div>
-                    <label className="block text-[#8B989E] font-medium mb-1.5">Account Name</label>
+                    <label className="block text-slate-600 dark:text-[#8B989E] font-medium mb-1.5">Account Name</label>
                     <input
                       type="text"
                       required
                       value={name}
                       onChange={(e) => setName(e.target.value)}
-                      className="w-full bg-white/[0.025] border border-white/[0.05] rounded-xl p-2.5 text-[#F8FAFC] focus:outline-none focus:border-emerald-400/50 transition-colors"
+                      className="w-full bg-slate-900/[0.04] dark:bg-white/[0.03] border border-slate-900/[0.10] dark:border-white/[0.08] rounded-xl p-2.5 text-slate-900 dark:text-[#F8FAFC] focus:outline-none focus:border-emerald-500/50 transition-colors"
                     />
                   </div>
                   <div>
-                    <label className="block text-[#8B989E] font-medium mb-1.5">Account Type</label>
+                    <label className="block text-slate-600 dark:text-[#8B989E] font-medium mb-1.5">Account Type</label>
                     <select
                       value={type}
                       onChange={(e) => setType(e.target.value as Account['type'])}
-                      className="w-full bg-white/[0.025] border border-white/[0.05] rounded-xl p-2.5 text-[#F8FAFC] focus:outline-none focus:border-emerald-400/50 transition-colors"
+                      className="w-full bg-slate-900/[0.04] dark:bg-white/[0.03] border border-slate-900/[0.10] dark:border-white/[0.08] rounded-xl p-2.5 text-slate-900 dark:text-[#F8FAFC] focus:outline-none focus:border-emerald-500/50 transition-colors"
                     >
                       <option value="Funded">Funded</option>
                       <option value="Evaluation">Evaluation</option>
@@ -453,7 +453,7 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({ account, trades, onU
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div>
-                    <label className="block text-[#8B989E] font-medium mb-1.5">Initial Balance ($)</label>
+                    <label className="block text-slate-600 dark:text-[#8B989E] font-medium mb-1.5">Initial Balance ($)</label>
                     <input
                       type="number"
                       step="any"
@@ -471,11 +471,11 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({ account, trades, onU
                           );
                         }
                       }}
-                      className="w-full bg-white/[0.025] border border-white/[0.05] rounded-xl p-2.5 text-[#F8FAFC] focus:outline-none focus:border-emerald-400/50 font-mono tabular-nums transition-colors"
+                      className="w-full bg-slate-900/[0.04] dark:bg-white/[0.03] border border-slate-900/[0.10] dark:border-white/[0.08] rounded-xl p-2.5 text-slate-900 dark:text-[#F8FAFC] focus:outline-none focus:border-emerald-500/50 font-mono tabular-nums transition-colors"
                     />
                   </div>
                   <div>
-                    <label className="block text-[#8B989E] font-medium mb-1.5">Current Balance ($)</label>
+                    <label className="block text-slate-600 dark:text-[#8B989E] font-medium mb-1.5">Current Balance ($)</label>
                     <input
                       type="number"
                       step="any"
@@ -485,7 +485,7 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({ account, trades, onU
                         setHasManuallyEditedCurrentBalance(true);
                         setCurrentBalance(e.target.value);
                       }}
-                      className="w-full bg-white/[0.025] border border-white/[0.05] rounded-xl p-2.5 text-[#F8FAFC] focus:outline-none focus:border-emerald-400/50 font-mono tabular-nums transition-colors"
+                      className="w-full bg-slate-900/[0.04] dark:bg-white/[0.03] border border-slate-900/[0.10] dark:border-white/[0.08] rounded-xl p-2.5 text-slate-900 dark:text-[#F8FAFC] focus:outline-none focus:border-emerald-500/50 font-mono tabular-nums transition-colors"
                     />
                   </div>
                 </div>
@@ -493,9 +493,9 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({ account, trades, onU
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div>
                     <div className="flex items-center justify-between mb-1.5">
-                      <label className="block text-[#8B989E] font-medium">Profit Target (%)</label>
+                      <label className="block text-slate-600 dark:text-[#8B989E] font-medium">Profit Target (%)</label>
                       {parsedInitial > 0 && (
-                        <span className="text-[11px] font-mono tabular-nums text-emerald-400">
+                        <span className="text-[11px] font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
                           {formatCurrency(calculatedProfitTarget)}
                         </span>
                       )}
@@ -508,16 +508,16 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({ account, trades, onU
                         required
                         value={profitTargetPct}
                         onChange={(e) => setProfitTargetPct(e.target.value)}
-                        className="w-full bg-white/[0.025] border border-white/[0.05] rounded-xl py-2.5 pl-3 pr-7 text-[#F8FAFC] focus:outline-none focus:border-emerald-400/50 font-mono tabular-nums transition-colors"
+                        className="w-full bg-slate-900/[0.04] dark:bg-white/[0.03] border border-slate-900/[0.10] dark:border-white/[0.08] rounded-xl py-2.5 pl-3 pr-7 text-slate-900 dark:text-[#F8FAFC] focus:outline-none focus:border-emerald-500/50 font-mono tabular-nums transition-colors"
                       />
-                      <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748b] font-mono">%</span>
+                      <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 dark:text-[#64748b] font-mono">%</span>
                     </div>
                   </div>
                   <div>
                     <div className="flex items-center justify-between mb-1.5">
-                      <label className="block text-[#8B989E] font-medium">Daily Drawdown Limit (%)</label>
+                      <label className="block text-slate-600 dark:text-[#8B989E] font-medium">Daily Drawdown Limit (%)</label>
                       {parsedInitial > 0 && (
-                        <span className="text-[11px] font-mono tabular-nums text-[#8B989E]">
+                        <span className="text-[11px] font-mono tabular-nums text-slate-600 dark:text-[#8B989E]">
                           {formatCurrency(calculatedDailyLimit)}
                         </span>
                       )}
@@ -530,9 +530,9 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({ account, trades, onU
                         required
                         value={dailyDrawdownPct}
                         onChange={(e) => setDailyDrawdownPct(e.target.value)}
-                        className="w-full bg-white/[0.025] border border-white/[0.05] rounded-xl py-2.5 pl-3 pr-7 text-[#F8FAFC] focus:outline-none focus:border-emerald-400/50 font-mono tabular-nums transition-colors"
+                        className="w-full bg-slate-900/[0.04] dark:bg-white/[0.03] border border-slate-900/[0.10] dark:border-white/[0.08] rounded-xl py-2.5 pl-3 pr-7 text-slate-900 dark:text-[#F8FAFC] focus:outline-none focus:border-emerald-500/50 font-mono tabular-nums transition-colors"
                       />
-                      <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748b] font-mono">%</span>
+                      <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 dark:text-[#64748b] font-mono">%</span>
                     </div>
                   </div>
                 </div>
@@ -540,9 +540,9 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({ account, trades, onU
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div>
                     <div className="flex items-center justify-between mb-1.5">
-                      <label className="block text-[#8B989E] font-medium">Max Overall Drawdown (%)</label>
+                      <label className="block text-slate-600 dark:text-[#8B989E] font-medium">Max Overall Drawdown (%)</label>
                       {parsedInitial > 0 && (
-                        <span className="text-[11px] font-mono tabular-nums text-[#8B989E]">
+                        <span className="text-[11px] font-mono tabular-nums text-slate-600 dark:text-[#8B989E]">
                           {formatCurrency(calculatedOverallLimit)}
                         </span>
                       )}
@@ -555,16 +555,16 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({ account, trades, onU
                         required
                         value={overallDrawdownPct}
                         onChange={(e) => setOverallDrawdownPct(e.target.value)}
-                        className="w-full bg-white/[0.025] border border-white/[0.05] rounded-xl py-2.5 pl-3 pr-7 text-[#F8FAFC] focus:outline-none focus:border-emerald-400/50 font-mono tabular-nums transition-colors"
+                        className="w-full bg-slate-900/[0.04] dark:bg-white/[0.03] border border-slate-900/[0.10] dark:border-white/[0.08] rounded-xl py-2.5 pl-3 pr-7 text-slate-900 dark:text-[#F8FAFC] focus:outline-none focus:border-emerald-500/50 font-mono tabular-nums transition-colors"
                       />
-                      <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748b] font-mono">%</span>
+                      <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 dark:text-[#64748b] font-mono">%</span>
                     </div>
                   </div>
                   <div>
                     <div className="flex items-center justify-between mb-1.5">
-                      <label className="block text-[#8B989E] font-medium">Max Risk / Trade (%)</label>
+                      <label className="block text-slate-600 dark:text-[#8B989E] font-medium">Max Risk / Trade (%)</label>
                       {parsedInitial > 0 && (
-                        <span className="text-[11px] font-mono tabular-nums text-[#8B989E]">
+                        <span className="text-[11px] font-mono tabular-nums text-slate-600 dark:text-[#8B989E]">
                           {formatCurrency(calculatedRiskPerTrade)}
                         </span>
                       )}
@@ -577,9 +577,9 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({ account, trades, onU
                         required
                         value={riskLimitPerTradePercent}
                         onChange={(e) => setRiskLimitPerTradePercent(e.target.value)}
-                        className="w-full bg-white/[0.025] border border-white/[0.05] rounded-xl py-2.5 pl-3 pr-7 text-[#F8FAFC] focus:outline-none focus:border-emerald-400/50 font-mono tabular-nums transition-colors"
+                        className="w-full bg-slate-900/[0.04] dark:bg-white/[0.03] border border-slate-900/[0.10] dark:border-white/[0.08] rounded-xl py-2.5 pl-3 pr-7 text-slate-900 dark:text-[#F8FAFC] focus:outline-none focus:border-emerald-500/50 font-mono tabular-nums transition-colors"
                       />
-                      <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748b] font-mono">%</span>
+                      <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 dark:text-[#64748b] font-mono">%</span>
                     </div>
                   </div>
                 </div>

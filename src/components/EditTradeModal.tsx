@@ -255,20 +255,20 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
             exit={{ opacity: 0, scale: 0.96, y: 8 }}
             transition={{ duration: 0.2, ease: EASE_OBSIDIAN }}
             onClick={(e) => e.stopPropagation()}
-            className="w-[calc(100vw-24px)] max-w-lg pv-locked-frost rounded-2xl shadow-2xl overflow-hidden relative flex flex-col max-h-[88dvh]"
+            className="w-[calc(100vw-24px)] max-w-lg pv-popup-surface pv-locked-frost rounded-2xl shadow-2xl overflow-hidden relative flex flex-col max-h-[88dvh]"
           >
             <div className="silk-shimmer-line" />
 
             {/* Header */}
-            <div className="pv-locked-frost-bar shrink-0 px-4 sm:px-5 py-3.5 sm:py-4 border-b border-white/[0.10] flex items-center justify-between gap-2">
+            <div className="pv-popup-bar pv-locked-frost-bar shrink-0 px-4 sm:px-5 py-3.5 sm:py-4 border-b border-slate-900/[0.08] dark:border-white/[0.09] flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <h3
                   id="edit-trade-modal-title"
-                  className="font-display text-sm sm:text-base font-bold text-white tracking-tight truncate"
+                  className="font-display text-sm sm:text-base font-bold text-slate-900 dark:text-white tracking-tight truncate"
                 >
                   Edit Logged Trade
                 </h3>
-                <p className="text-[11px] text-[#94a3b8] mt-0.5 truncate">
+                <p className="text-[11px] text-slate-600 dark:text-[#94a3b8] mt-0.5 truncate">
                   Updates P&amp;L, account balance, daily guardrail, and equity curve immediately.
                 </p>
               </div>
@@ -279,7 +279,7 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
                     onClick={() => onOpenCertificate(trade)}
                     title="Generate Trade Certificate"
                     aria-label="Generate Trade Certificate"
-                    className="p-1.5 text-[#94a3b8] hover:text-emerald-400 rounded-xl hover:bg-emerald-500/10 transition-colors cursor-pointer"
+                    className="p-1.5 text-slate-600 dark:text-[#94a3b8] hover:text-emerald-700 dark:hover:text-emerald-400 rounded-xl hover:bg-emerald-500/10 transition-colors cursor-pointer"
                   >
                     <Award className="w-4 h-4" />
                   </button>
@@ -288,7 +288,7 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
                   type="button"
                   onClick={onClose}
                   aria-label="Close Edit Trade modal"
-                  className="p-1.5 text-[#94a3b8] hover:text-white rounded-xl hover:bg-white/[0.06] transition-colors cursor-pointer"
+                  className="p-1.5 text-slate-600 dark:text-[#94a3b8] hover:text-slate-900 dark:hover:text-white rounded-xl hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -305,7 +305,7 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
 
               {/* Instrument + BUY/SELL */}
               <div className="space-y-1.5">
-                <label className="text-[11px] font-medium text-[#94a3b8] block">
+                <label className="text-[11px] font-medium text-slate-600 dark:text-[#94a3b8] block">
                   Instrument &amp; Side
                 </label>
                 <div className="grid grid-cols-12 gap-2.5">
@@ -319,14 +319,14 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
                       buttonClassName="h-[38px]"
                     />
                   </div>
-                  <div className="col-span-5 grid grid-cols-2 gap-1 p-1 rounded-xl bg-white/[0.03] border border-white/[0.07] h-[38px]">
+                  <div className="col-span-5 grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.04] border border-slate-900/[0.10] dark:border-white/[0.09] h-[38px]">
                     <button
                       type="button"
                       onClick={() => setDirection('BUY')}
                       className={`flex items-center justify-center gap-1 rounded-lg font-mono font-bold text-[11px] transition-colors cursor-pointer ${
                         direction === 'BUY'
-                          ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/35'
-                          : 'text-[#94a3b8] hover:text-white'
+                          ? 'bg-emerald-500/18 text-emerald-700 dark:text-emerald-400 border border-emerald-600/35 dark:border-emerald-500/35'
+                          : 'text-slate-600 dark:text-[#94a3b8] hover:text-slate-900 dark:hover:text-white'
                       }`}
                     >
                       <TrendingUp className="w-3 h-3" /> BUY
@@ -336,8 +336,8 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
                       onClick={() => setDirection('SELL')}
                       className={`flex items-center justify-center gap-1 rounded-lg font-mono font-bold text-[11px] transition-colors cursor-pointer ${
                         direction === 'SELL'
-                          ? 'bg-red-500/20 text-red-400 border border-red-500/35'
-                          : 'text-[#94a3b8] hover:text-white'
+                          ? 'bg-rose-500/18 text-rose-700 dark:text-red-400 border border-rose-600/35 dark:border-red-500/35'
+                          : 'text-slate-600 dark:text-[#94a3b8] hover:text-slate-900 dark:hover:text-white'
                       }`}
                     >
                       <TrendingDown className="w-3 h-3" /> SELL
@@ -522,18 +522,18 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
               </div>
 
               {/* Live Recalculated Summary Bar */}
-              <div className="rounded-xl pv-glass-subtile bg-[#0a0d13]/90 border border-white/[0.08] px-3.5 py-2.5 flex items-center justify-between gap-3">
+              <div className="rounded-xl pv-glass-subtile border border-slate-900/[0.09] dark:border-white/[0.09] px-3.5 py-2.5 flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <div className="text-[10px] font-medium text-[#94a3b8]">
+                  <div className="text-[10px] font-medium text-slate-600 dark:text-[#94a3b8]">
                     {calc.hasExitData ? 'Recalculated Net P&L' : 'Saved Net P&L'}
                   </div>
                   <div
                     className={`text-base font-bold font-mono tabular-nums mt-0.5 ${
                       effectiveNetPnL > 0
-                        ? 'text-emerald-400'
+                        ? 'text-emerald-700 dark:text-emerald-400'
                         : effectiveNetPnL < 0
-                        ? 'text-red-400'
-                        : 'text-white'
+                        ? 'text-rose-600 dark:text-red-400'
+                        : 'text-slate-900 dark:text-white'
                     }`}
                   >
                     {effectiveNetPnL >= 0
@@ -551,8 +551,8 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
                 <div className="flex items-center gap-4 shrink-0 text-right">
                   {effectiveRiskAmount > 0 && (
                     <div>
-                      <div className="text-[10px] font-medium text-[#94a3b8]">Risk</div>
-                      <div className="text-xs font-mono tabular-nums font-semibold text-[#cbd5e1] mt-0.5">
+                      <div className="text-[10px] font-medium text-slate-600 dark:text-[#94a3b8]">Risk</div>
+                      <div className="text-xs font-mono tabular-nums font-semibold text-slate-800 dark:text-[#cbd5e1] mt-0.5">
                         ${effectiveRiskAmount.toLocaleString('en-US', {
                           minimumFractionDigits: 2,
                           maximumFractionDigits: 2,
@@ -561,14 +561,14 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
                     </div>
                   )}
                   <div>
-                    <div className="text-[10px] font-medium text-[#94a3b8]">R-Multiple</div>
+                    <div className="text-[10px] font-medium text-slate-600 dark:text-[#94a3b8]">R-Multiple</div>
                     <div
                       className={`text-sm font-bold font-mono tabular-nums mt-0.5 ${
                         effectiveRMultiple > 0
-                          ? 'text-emerald-400'
+                          ? 'text-emerald-700 dark:text-emerald-400'
                           : effectiveRMultiple < 0
-                          ? 'text-red-400'
-                          : 'text-[#64748b]'
+                          ? 'text-rose-600 dark:text-red-400'
+                          : 'text-slate-500 dark:text-[#64748b]'
                       }`}
                     >
                       {formatRMultiple(effectiveRMultiple)}
@@ -580,7 +580,7 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
               </div>
 
               {/* Locked Footer */}
-              <div className="shrink-0 px-4 sm:px-5 py-3 border-t border-slate-900/[0.08] dark:border-white/[0.07] flex items-center justify-end gap-2.5 bg-slate-900/[0.03] dark:bg-[#0a0d13]/60">
+              <div className="pv-popup-bar pv-locked-frost-bar shrink-0 px-4 sm:px-5 py-3 border-t border-slate-900/[0.08] dark:border-white/[0.09] flex items-center justify-end gap-2.5">
                 <button
                   type="button"
                   onClick={onClose}

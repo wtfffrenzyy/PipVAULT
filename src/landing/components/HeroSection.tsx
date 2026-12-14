@@ -126,13 +126,13 @@ export function HeroSection({
               onMouseLeave={() => {
                 boostRef.current = 0;
               }}
-              className="group inline-flex items-center justify-center gap-2.5 px-7 py-3.5 rounded-full text-[14.5px] font-semibold bg-[#0F172A] text-white preserve-white hover:bg-[#1E293B] shadow-[0_16px_36px_-12px_rgba(15,23,42,0.38)] dark:bg-[#FFFFFF] dark:text-[#070909] dark:hover:bg-emerald-50 dark:shadow-[0_0_40px_-10px_rgba(16,185,129,0.55)] transition-[transform,opacity,background-color,border-color,color,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              className="group inline-flex items-center justify-center gap-2.5 px-7 py-3.5 rounded-full text-[14.5px] font-semibold bg-[#FFFFFF] text-[#070909] hover:bg-emerald-50 shadow-[0_0_40px_-10px_rgba(16,185,129,0.55)] transition-[transform,opacity,background-color,border-color,color,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
-              <span className="preserve-white dark:text-[#070909]">
+              <span className="text-[#070909]">
                 {isAuthenticated ? 'Open Journal' : 'Enter PipVault'}
               </span>
               <ArrowRight
-                className="w-4 h-4 preserve-white dark:text-[#070909] transition-transform duration-200 group-hover:translate-x-0.5"
+                className="w-4 h-4 text-[#070909] transition-transform duration-200 group-hover:translate-x-0.5"
                 aria-hidden="true"
               />
             </a>

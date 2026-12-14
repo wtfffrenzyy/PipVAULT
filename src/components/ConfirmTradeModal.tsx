@@ -60,20 +60,20 @@ export const ConfirmTradeModal: React.FC<ConfirmTradeModalProps> = ({
             transition={{ duration: 0.2, ease: EASE_OBSIDIAN }}
             style={{ willChange: 'transform, opacity' }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md pv-locked-frost rounded-2xl shadow-2xl overflow-hidden relative flex flex-col max-h-[88vh]"
+            className="w-full max-w-md pv-popup-surface pv-locked-frost rounded-2xl shadow-2xl overflow-hidden relative flex flex-col max-h-[88vh]"
           >
             <div className="silk-shimmer-line" />
 
             {/* Compact Header */}
-            <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between bg-[#0a0d13]/80 shrink-0">
+            <div className="pv-popup-bar pv-locked-frost-bar px-5 py-4 border-b border-slate-900/[0.08] dark:border-white/[0.09] flex items-center justify-between shrink-0">
               <div>
                 <h3
                   id="confirm-trade-modal-title"
-                  className="font-display text-base font-bold text-white tracking-tight"
+                  className="font-display text-base font-bold text-slate-900 dark:text-white tracking-tight"
                 >
                   Confirm Trade Execution
                 </h3>
-                <p className="text-[11px] text-[#94a3b8] mt-0.5">
+                <p className="text-[11px] text-slate-600 dark:text-[#94a3b8] mt-0.5">
                   Review parameters before saving to your log.
                 </p>
               </div>
@@ -81,7 +81,7 @@ export const ConfirmTradeModal: React.FC<ConfirmTradeModalProps> = ({
                 type="button"
                 onClick={onClose}
                 aria-label="Close confirmation dialog"
-                className="p-1.5 text-[#94a3b8] hover:text-white rounded-xl hover:bg-white/[0.06] transition-colors cursor-pointer"
+                className="p-1.5 text-slate-600 dark:text-[#94a3b8] hover:text-slate-900 dark:hover:text-white rounded-xl hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -90,22 +90,22 @@ export const ConfirmTradeModal: React.FC<ConfirmTradeModalProps> = ({
             {/* Content Body */}
             <div className="p-4 sm:p-5 space-y-3 overflow-y-auto">
               {/* Main Key Info Strip */}
-              <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.07] flex items-center justify-between gap-3">
+              <div className="p-3.5 rounded-xl pv-glass-subtile border border-slate-900/[0.09] dark:border-white/[0.08] flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
                   <span
                     className={`px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold uppercase tracking-wider shrink-0 ${
                       isBuy
-                        ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-                        : 'bg-red-500/15 text-red-400 border border-red-500/30'
+                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-600/30 dark:border-emerald-500/30'
+                        : 'bg-rose-500/15 text-rose-700 dark:text-red-400 border border-rose-600/30 dark:border-red-500/30'
                     }`}
                   >
                     {trade.direction}
                   </span>
                   <div className="min-w-0">
-                    <div className="text-base font-bold text-white font-mono truncate">
+                    <div className="text-base font-bold text-slate-900 dark:text-white font-mono truncate">
                       {trade.instrument}
                     </div>
-                    <div className="text-[11px] text-[#94a3b8] truncate">
+                    <div className="text-[11px] text-slate-600 dark:text-[#94a3b8] truncate">
                       {trade.assetClass} · {trade.timeframe}
                     </div>
                   </div>
@@ -114,14 +114,14 @@ export const ConfirmTradeModal: React.FC<ConfirmTradeModalProps> = ({
                 <div className="text-right shrink-0">
                   <div
                     className={`text-base font-bold font-mono tabular-nums ${
-                      trade.netPnL >= 0 ? 'text-emerald-400' : 'text-red-400'
+                      trade.netPnL >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600 dark:text-red-400'
                     }`}
                   >
                     {trade.netPnL >= 0
                       ? `+$${trade.netPnL.toFixed(2)}`
                       : `-$${Math.abs(trade.netPnL).toFixed(2)}`}
                   </div>
-                  <div className="text-[11px] font-semibold text-[#94a3b8] font-mono tabular-nums">
+                  <div className="text-[11px] font-semibold text-slate-600 dark:text-[#94a3b8] font-mono tabular-nums">
                     {trade.rMultiple >= 0 ? `+${trade.rMultiple}R` : `${trade.rMultiple}R`}
                   </div>
                 </div>
@@ -129,20 +129,20 @@ export const ConfirmTradeModal: React.FC<ConfirmTradeModalProps> = ({
 
               {/* Account & Session info */}
               <div className="grid grid-cols-2 gap-2.5 text-xs">
-                <div className="p-3 rounded-xl bg-white/[0.025] border border-white/[0.06] space-y-0.5 min-w-0">
-                  <span className="text-[10px] font-medium text-[#94a3b8] flex items-center gap-1">
-                    <Wallet className="w-3 h-3 text-[#64748b]" /> Account
+                <div className="p-3 rounded-xl pv-glass-subtile border border-slate-900/[0.09] dark:border-white/[0.08] space-y-0.5 min-w-0">
+                  <span className="text-[10px] font-medium text-slate-600 dark:text-[#94a3b8] flex items-center gap-1">
+                    <Wallet className="w-3 h-3 text-slate-500 dark:text-[#64748b]" /> Account
                   </span>
-                  <div className="font-semibold text-white truncate">
+                  <div className="font-semibold text-slate-900 dark:text-white truncate">
                     {account?.name || 'Trading Portfolio'}
                   </div>
                 </div>
 
-                <div className="p-3 rounded-xl bg-white/[0.025] border border-white/[0.06] space-y-0.5 min-w-0">
-                  <span className="text-[10px] font-medium text-[#94a3b8] flex items-center gap-1">
-                    <Clock className="w-3 h-3 text-[#64748b]" /> Date &amp; Session
+                <div className="p-3 rounded-xl pv-glass-subtile border border-slate-900/[0.09] dark:border-white/[0.08] space-y-0.5 min-w-0">
+                  <span className="text-[10px] font-medium text-slate-600 dark:text-[#94a3b8] flex items-center gap-1">
+                    <Clock className="w-3 h-3 text-slate-500 dark:text-[#64748b]" /> Date &amp; Session
                   </span>
-                  <div className="font-semibold text-white truncate font-mono text-[11px]">
+                  <div className="font-semibold text-slate-900 dark:text-white truncate font-mono text-[11px]">
                     {trade.date} ({trade.session})
                   </div>
                 </div>
@@ -150,58 +150,58 @@ export const ConfirmTradeModal: React.FC<ConfirmTradeModalProps> = ({
 
               {/* Pricing Parameters Grid */}
               <div className="grid grid-cols-4 gap-2 text-xs">
-                <div className="p-2.5 rounded-xl bg-white/[0.025] border border-white/[0.06]">
-                  <span className="text-[10px] text-[#94a3b8] block">Entry</span>
-                  <span className="font-mono font-semibold text-white tabular-nums">{trade.entry}</span>
+                <div className="p-2.5 rounded-xl pv-glass-subtile border border-slate-900/[0.09] dark:border-white/[0.08]">
+                  <span className="text-[10px] text-slate-600 dark:text-[#94a3b8] block">Entry</span>
+                  <span className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums">{trade.entry}</span>
                 </div>
-                <div className="p-2.5 rounded-xl bg-white/[0.025] border border-white/[0.06]">
-                  <span className="text-[10px] text-[#94a3b8] block">Stop Loss</span>
-                  <span className="font-mono font-semibold text-red-400 tabular-nums">
+                <div className="p-2.5 rounded-xl pv-glass-subtile border border-slate-900/[0.09] dark:border-white/[0.08]">
+                  <span className="text-[10px] text-slate-600 dark:text-[#94a3b8] block">Stop Loss</span>
+                  <span className="font-mono font-semibold text-rose-600 dark:text-red-400 tabular-nums">
                     {trade.sl || '—'}
                   </span>
                 </div>
-                <div className="p-2.5 rounded-xl bg-white/[0.025] border border-white/[0.06]">
-                  <span className="text-[10px] text-[#94a3b8] block">Take Profit</span>
-                  <span className="font-mono font-semibold text-emerald-400 tabular-nums">
+                <div className="p-2.5 rounded-xl pv-glass-subtile border border-slate-900/[0.09] dark:border-white/[0.08]">
+                  <span className="text-[10px] text-slate-600 dark:text-[#94a3b8] block">Take Profit</span>
+                  <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
                     {trade.tp || '—'}
                   </span>
                 </div>
-                <div className="p-2.5 rounded-xl bg-white/[0.025] border border-white/[0.06]">
-                  <span className="text-[10px] text-[#94a3b8] block">Size</span>
-                  <span className="font-mono font-semibold text-white tabular-nums">
+                <div className="p-2.5 rounded-xl pv-glass-subtile border border-slate-900/[0.09] dark:border-white/[0.08]">
+                  <span className="text-[10px] text-slate-600 dark:text-[#94a3b8] block">Size</span>
+                  <span className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
                     {trade.lotSize}L
                   </span>
                 </div>
               </div>
 
               {/* Risk & Setup details */}
-              <div className="p-3.5 rounded-xl bg-white/[0.025] border border-white/[0.06] text-xs space-y-2">
+              <div className="p-3.5 rounded-xl pv-glass-subtile border border-slate-900/[0.09] dark:border-white/[0.08] text-xs space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#94a3b8]">Playbook Setup</span>
-                  <span className="font-semibold text-white truncate">{trade.setup}</span>
+                  <span className="text-slate-600 dark:text-[#94a3b8]">Playbook Setup</span>
+                  <span className="font-semibold text-slate-900 dark:text-white truncate">{trade.setup}</span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#94a3b8]">Calculated Risk</span>
-                  <span className="font-mono font-semibold text-red-400 tabular-nums">
+                  <span className="text-slate-600 dark:text-[#94a3b8]">Calculated Risk</span>
+                  <span className="font-mono font-semibold text-rose-600 dark:text-red-400 tabular-nums">
                     ${trade.riskAmount.toFixed(2)}
                   </span>
                 </div>
                 {getTradeScreenshots(trade).length > 0 && (
-                  <div className="flex items-center justify-between text-[11px] text-[#94a3b8] pt-1.5 border-t border-white/[0.06]">
+                  <div className="flex items-center justify-between text-[11px] text-slate-600 dark:text-[#94a3b8] pt-1.5 border-t border-slate-900/[0.08] dark:border-white/[0.06]">
                     <span className="flex items-center gap-1.5">
-                      <ImageIcon className="w-3.5 h-3.5 text-[#64748b]" /> Attached Screenshots
+                      <ImageIcon className="w-3.5 h-3.5 text-slate-500 dark:text-[#64748b]" /> Attached Screenshots
                     </span>
-                    <span className="font-semibold text-white font-mono">
+                    <span className="font-semibold text-slate-900 dark:text-white font-mono">
                       {getTradeScreenshots(trade).length}
                     </span>
                   </div>
                 )}
                 {trade.tags && trade.tags.length > 0 && (
-                  <div className="pt-1.5 border-t border-white/[0.06] flex flex-wrap gap-1.5">
+                  <div className="pt-1.5 border-t border-slate-900/[0.08] dark:border-white/[0.06] flex flex-wrap gap-1.5">
                     {trade.tags.map((t) => (
                       <span
                         key={t}
-                        className="px-2 py-0.5 rounded-md bg-white/[0.05] text-[#cbd5e1] text-[10px] font-mono border border-white/[0.08]"
+                        className="px-2 py-0.5 rounded-md bg-slate-900/[0.05] dark:bg-white/[0.05] text-slate-700 dark:text-[#cbd5e1] text-[10px] font-mono border border-slate-900/[0.09] dark:border-white/[0.08]"
                       >
                         {t}
                       </span>
@@ -212,7 +212,7 @@ export const ConfirmTradeModal: React.FC<ConfirmTradeModalProps> = ({
             </div>
 
             {/* Action Buttons */}
-            <div className="px-5 py-3.5 border-t border-slate-900/[0.08] dark:border-white/[0.08] bg-slate-900/[0.03] dark:bg-[#0a0d13]/80 flex items-center justify-end gap-2.5 shrink-0">
+            <div className="pv-popup-bar pv-locked-frost-bar px-5 py-3.5 border-t border-slate-900/[0.08] dark:border-white/[0.09] flex items-center justify-end gap-2.5 shrink-0">
               <button
                 type="button"
                 onClick={onClose}

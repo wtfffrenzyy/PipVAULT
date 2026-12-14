@@ -84,10 +84,10 @@ export const TradeDetailModal: React.FC<TradeDetailModalProps> = ({
         animate="visible"
         exit="exit"
         onClick={(e) => e.stopPropagation()}
-        className="w-[calc(100vw-24px)] max-w-4xl pv-locked-frost rounded-2xl overflow-hidden flex flex-col max-h-[88dvh]"
+        className="w-[calc(100vw-24px)] max-w-4xl pv-popup-surface pv-locked-frost rounded-2xl overflow-hidden flex flex-col max-h-[88dvh]"
       >
         {/* Header */}
-        <div className="shrink-0 p-4 sm:p-5 border-b border-slate-900/[0.08] dark:border-[rgba(255,255,255,0.08)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="pv-popup-bar shrink-0 p-4 sm:p-5 border-b border-slate-900/[0.08] dark:border-[rgba(255,255,255,0.08)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center justify-between sm:justify-start gap-3">
             <div className="min-w-0">
               <div className="flex items-center gap-2.5">

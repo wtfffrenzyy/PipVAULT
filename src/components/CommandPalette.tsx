@@ -353,25 +353,25 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         animate="visible"
         exit="exit"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl pv-locked-frost rounded-2xl overflow-hidden flex flex-col"
+        className="w-full max-w-2xl pv-popup-surface pv-locked-frost rounded-2xl overflow-hidden flex flex-col"
       >
         <div className="silk-shimmer-line" />
 
         {/* Search Header */}
-        <div className="px-4 py-3.5 border-b border-white/[0.08] flex items-center gap-3">
-          <Search className="w-4 h-4 text-emerald-400 flex-shrink-0" />
+        <div className="pv-popup-bar pv-locked-frost-bar px-4 py-3.5 border-b border-slate-900/[0.08] dark:border-white/[0.09] flex items-center gap-3">
+          <Search className="w-4 h-4 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
           <input
             ref={inputRef}
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Jump to page, switch account, toggle Privacy/Zen, or search trades..."
-            className="pv-cmd-input w-full bg-transparent text-white text-sm focus:outline-none placeholder-[#64748b] font-medium"
+            className="pv-cmd-input w-full bg-transparent text-slate-900 dark:text-white text-sm focus:outline-none placeholder-slate-400 dark:placeholder-[#64748b] font-medium"
           />
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 text-[#94a3b8] hover:text-white rounded-lg hover:bg-white/[0.06] transition-colors cursor-pointer"
+            className="p-1.5 text-slate-500 dark:text-[#94a3b8] hover:text-slate-900 dark:hover:text-white rounded-lg hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
             aria-label="Close command palette"
           >
             <X className="w-4 h-4" />
@@ -386,7 +386,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
             return (
               <div key={sectionName}>
-                <div className="px-3 pb-1.5 text-[11px] font-medium text-[#64748b]">
+                <div className="px-3 pb-1.5 text-[11px] font-medium text-slate-500 dark:text-[#64748b]">
                   {sectionName}
                 </div>
                 <div className="space-y-0.5">
@@ -403,8 +403,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                         onClick={item.onRun}
                         className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-medium transition-colors cursor-pointer ${
                           isFocused
-                            ? 'bg-white/[0.07] text-white border border-emerald-500/30'
-                            : 'text-[#e2e8f0] hover:bg-white/[0.04] border border-transparent'
+                            ? 'bg-slate-900/[0.06] dark:bg-white/[0.07] text-slate-900 dark:text-white border border-emerald-600/35 dark:border-emerald-500/30'
+                            : 'text-slate-700 dark:text-[#e2e8f0] hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.04] border border-transparent'
                         }`}
                       >
                         <span className="flex items-center gap-2.5 min-w-0">
@@ -412,7 +412,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                           <span className="truncate">{item.label}</span>
                         </span>
                         {item.meta && (
-                          <span className="text-[11px] font-mono tabular-nums text-[#94a3b8] shrink-0 ml-3">
+                          <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-[#94a3b8] shrink-0 ml-3">
                             {item.meta}
                           </span>
                         )}
@@ -425,14 +425,14 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           })}
 
           {entries.length === 0 && (
-            <div className="py-10 text-center text-[#94a3b8] text-xs">
+            <div className="py-10 text-center text-slate-500 dark:text-[#94a3b8] text-xs">
               No matching commands, accounts, pages, or trades for &ldquo;{query}&rdquo;.
             </div>
           )}
         </div>
 
         {/* Footer Hints */}
-        <div className="pv-locked-frost-bar px-4 py-2.5 border-t border-white/[0.06] bg-[#0a0d13]/70 flex items-center justify-between text-[10px] font-mono text-[#64748b]">
+        <div className="pv-popup-bar pv-locked-frost-bar px-4 py-2.5 border-t border-slate-900/[0.08] dark:border-white/[0.09] flex items-center justify-between text-[10px] font-mono text-slate-500 dark:text-[#64748b]">
           <div className="flex items-center gap-3">
             <span>↑↓ Navigate</span>
             <span>↵ Select</span>

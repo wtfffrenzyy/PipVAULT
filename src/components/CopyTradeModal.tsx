@@ -120,19 +120,19 @@ export const CopyTradeModal: React.FC<CopyTradeModalProps> = ({
             exit={{ opacity: 0, scale: 0.96, y: 8 }}
             transition={{ duration: 0.2, ease: EASE_OBSIDIAN }}
             onClick={(e) => e.stopPropagation()}
-            className="pv-locked-frost w-[calc(100vw-28px)] max-w-[420px] max-h-[85dvh] flex flex-col overflow-hidden rounded-2xl shadow-2xl"
+            className="pv-popup-surface pv-locked-frost w-[calc(100vw-28px)] max-w-[420px] max-h-[85dvh] flex flex-col overflow-hidden rounded-2xl shadow-2xl"
           >
             {/* Header */}
-            <div className="px-5 py-4 border-b border-white/[0.06] flex items-center justify-between gap-3 shrink-0">
+            <div className="pv-popup-bar px-5 py-4 border-b border-slate-900/[0.08] dark:border-white/[0.09] flex items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-2.5 min-w-0">
                 <div className="w-8 h-8 rounded-xl bg-emerald-500/12 border border-emerald-500/25 flex items-center justify-center shrink-0">
-                  <Copy className="w-4 h-4 text-emerald-400" />
+                  <Copy className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                 </div>
                 <div className="min-w-0">
-                  <h3 className="text-sm font-bold text-[#F8FAFC] truncate">
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-[#F8FAFC] truncate">
                     Copy {tradeCount > 1 ? `${tradeCount} Trades` : 'Trade'} to Accounts
                   </h3>
-                  <p className="text-[11px] text-[#8B989E] truncate font-mono tabular-nums">
+                  <p className="text-[11px] text-slate-600 dark:text-[#8B989E] truncate font-mono tabular-nums">
                     {singleTrade
                       ? `${singleTrade.instrument} · ${singleTrade.direction} · ${
                           singleTrade.netPnL >= 0
@@ -147,7 +147,7 @@ export const CopyTradeModal: React.FC<CopyTradeModalProps> = ({
                 type="button"
                 disabled={isSubmitting}
                 onClick={onClose}
-                className="p-1.5 rounded-lg text-[#8B989E] hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer disabled:opacity-40"
+                className="p-1.5 rounded-lg text-slate-500 dark:text-[#8B989E] hover:text-slate-900 dark:hover:text-white hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.06] transition-colors cursor-pointer disabled:opacity-40"
                 aria-label="Close copy modal"
               >
                 <X className="w-4 h-4" />

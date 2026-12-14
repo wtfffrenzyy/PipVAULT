@@ -215,6 +215,11 @@ export const AppearanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [isProcessingVideo, setIsProcessingVideo] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => detectDocumentThemeMode());
+  const [surfaceMode, setSurfaceMode] = useState<'app' | 'landing'>(() =>
+    typeof document !== 'undefined' && document.documentElement.getAttribute('data-pv-surface') === 'landing'
+      ? 'landing'
+      : 'app'
+  );
 
   const activeImageUrlRef = useRef<string | null>(null);
   const activeVideoUrlRef = useRef<string | null>(null);
@@ -248,20 +253,23 @@ export const AppearanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     setCustomVideoPosterUrl(posterDataUrl);
   }, []);
 
-  // Track <html> dark/light class mutations so theme-aware CSS variables always stay in sync
+  // Track <html> dark/light class & surface mutations so theme-aware CSS variables always stay in sync
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const root = document.documentElement;
     const syncTheme = () => {
       const detected = detectDocumentThemeMode();
       setThemeMode((prev) => (prev === detected ? prev : detected));
+      const detectedSurface: 'app' | 'landing' =
+        root.getAttribute('data-pv-surface') === 'landing' ? 'landing' : 'app';
+      setSurfaceMode((prev) => (prev === detectedSurface ? prev : detectedSurface));
     };
     syncTheme();
 
     const observer = new MutationObserver(syncTheme);
     observer.observe(root, {
       attributes: true,
-      attributeFilter: ['class', 'data-theme', 'data-theme-mode'],
+      attributeFilter: ['class', 'data-theme', 'data-theme-mode', 'data-pv-surface'],
     });
     return () => observer.disconnect();
   }, []);
@@ -365,7 +373,7 @@ export const AppearanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     root.style.removeProperty('--emerald-shade');
 
     applyAppearanceTuning(tuning, themeMode, effectiveMediaType);
-  }, [tuning, effectiveMediaType, themeMode]);
+  }, [tuning, effectiveMediaType, themeMode, surfaceMode]);
 
   const setBgType = useCallback((bgType: BackgroundType) => {
     setUploadError(null);

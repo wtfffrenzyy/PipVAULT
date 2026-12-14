@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 import { AppMetadata, Trade, Account, Setup, TradingPlan } from '../../types';
 import { repository } from '../../services/repository';
-import { exportTradesToExcel } from '../../utils/excelExport';
+import { exportAnalyticsExcel } from '../../utils/exportAnalyticsExcel';
 import { DeleteAccountModal } from '../DeleteAccountModal';
 import {
   PIPVAULT_COMMUNITY_LINKS,
@@ -792,10 +792,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         await onExportTradesCsv();
         showToast('Trades exported');
       } else {
-        const res = await exportTradesToExcel({
+        const res = await exportAnalyticsExcel({
           trades: currentTrades,
           account: activeAccount,
+          accounts,
+          timeframe: 'ALL',
           traderName: metadata.userName,
+          theme,
+          isPrivacyMode,
         });
         showToast(`Exported ${res.count} trades`);
       }

@@ -320,15 +320,15 @@ export const ScreenshotCropperModal: React.FC<ScreenshotCropperModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-[calc(100vw-24px)] max-w-2xl max-h-[88dvh] flex flex-col overflow-hidden rounded-2xl pv-locked-frost shadow-2xl"
+        className="w-[calc(100vw-24px)] max-w-2xl max-h-[88dvh] flex flex-col overflow-hidden rounded-2xl pv-popup-surface pv-locked-frost shadow-2xl"
       >
         {/* Compact Header */}
-        <div className="shrink-0 px-4 py-3 border-b border-white/[0.08] flex items-center justify-between gap-3">
+        <div className="pv-popup-bar shrink-0 px-4 py-3 border-b border-slate-900/[0.08] dark:border-white/[0.09] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
-            <Crop className="w-4 h-4 text-emerald-400 shrink-0" />
+            <Crop className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
             <h3
               id="pipvault-cropper-title"
-              className="font-display text-sm sm:text-base font-bold text-[#F8FAFC] truncate"
+              className="font-display text-sm sm:text-base font-bold text-slate-900 dark:text-[#F8FAFC] truncate"
             >
               Crop Screenshot
             </h3>
@@ -338,7 +338,7 @@ export const ScreenshotCropperModal: React.FC<ScreenshotCropperModalProps> = ({
             disabled={isProcessing}
             onClick={onCancel}
             aria-label="Close cropper"
-            className="p-1.5 rounded-xl text-[#94A3B8] hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer disabled:opacity-40"
+            className="p-1.5 rounded-xl text-slate-500 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-white hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.06] transition-colors cursor-pointer disabled:opacity-40"
           >
             <X className="w-4 h-4" />
           </button>

@@ -407,20 +407,20 @@ export function PrecisionShowcaseSection({
                   type="button"
                   disabled={!calc.isValid}
                   onClick={handleLogTrade}
-                  className="mt-6 w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-[13px] font-semibold bg-[#0F172A] text-white preserve-white hover:bg-[#1E293B] dark:bg-[#FFFFFF] dark:text-[#070909] dark:hover:bg-emerald-50 disabled:opacity-40 transition-colors cursor-pointer"
+                  className="mt-6 w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-[13px] font-semibold bg-[#FFFFFF] text-[#070909] hover:bg-emerald-50 disabled:opacity-40 transition-colors cursor-pointer"
                 >
                   {loggedConfirm ? (
                     <>
                       <Check
-                        className="w-4 h-4 text-[#6EE7B7] dark:text-emerald-700"
+                        className="w-4 h-4 text-emerald-700"
                         aria-hidden="true"
                       />
-                      <span className="preserve-white dark:text-[#070909]">Synced to Workspace</span>
+                      <span className="text-[#070909]">Synced to Workspace</span>
                     </>
                   ) : (
                     <>
-                      <Plus className="w-4 h-4 preserve-white dark:text-[#070909]" aria-hidden="true" />
-                      <span className="preserve-white dark:text-[#070909]">Log to Workspace</span>
+                      <Plus className="w-4 h-4 text-[#070909]" aria-hidden="true" />
+                      <span className="text-[#070909]">Log to Workspace</span>
                     </>
                   )}
                 </button>

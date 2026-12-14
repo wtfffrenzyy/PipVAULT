@@ -12,14 +12,13 @@ import {
   Target,
   Settings as SettingsIcon,
   Info,
-  X,
   Rewind,
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion } from 'motion/react';
 import { ActiveView } from '../types';
-import { PipVaultLogo } from './PipVaultLogo';
 import { PipSurgeonMascot } from './PipSurgeonMascot';
 import { SPRING_SNAPPY, EASE_OBSIDIAN } from '../utils/motionVariants';
+import { useDockOnlyMode } from '../hooks/useDockOnlyMode';
 
 const PipSurgeonNavIcon: React.FC<{ className?: string }> = () => (
   <PipSurgeonMascot size={24} className="relative z-10" />
@@ -98,7 +97,7 @@ const VerticalRail: React.FC<VerticalRailProps> = ({
           : { opacity: 1, x: 0 }
       }
       transition={{ duration: 0.2, ease: EASE_OBSIDIAN }}
-      className={`hidden lg:flex fixed ${
+      className={`pv-desktop-rail flex fixed ${
         isLeft ? 'left-4' : 'right-4'
       } top-[calc(50%+2rem)] -translate-y-1/2 z-30 flex-col items-center ${
         isZenMode ? 'pointer-events-none' : ''
@@ -189,9 +188,14 @@ export const CommandRails: React.FC<CommandRailsProps> = ({
   isZenMode = false,
   onNavigate,
   onOpenAboutModal,
-  isMobileDrawerOpen,
   onCloseMobileDrawer,
 }) => {
+  const isDockOnly = useDockOnlyMode();
+
+  if (isDockOnly) {
+    return null;
+  }
+
   const handleSelect = (id: ActiveView | 'about') => {
     if (id === 'about') {
       onOpenAboutModal();
@@ -201,98 +205,9 @@ export const CommandRails: React.FC<CommandRailsProps> = ({
     onCloseMobileDrawer();
   };
 
-  const tabletRailItems: CommandNavItem[] = [
-    ...PRIMARY_TOP_NAV,
-    ...LEFT_RAIL_ITEMS.slice(0, 3),
-    ...RIGHT_RAIL_ITEMS.filter((item) => item.id === 'accounts' || item.id === 'settings' || item.id === 'about'),
-  ];
-
   return (
     <>
-      {/* Slim Tablet Icon Rail (768px–1023px) with Tooltips */}
-      <motion.aside
-        aria-label="Tablet Navigation Rail"
-        aria-hidden={isZenMode}
-        initial={{ opacity: 0, x: -14 }}
-        animate={isZenMode ? { opacity: 0, x: -80 } : { opacity: 1, x: 0 }}
-        transition={{ duration: 0.2, ease: EASE_OBSIDIAN }}
-        className={`hidden md:flex lg:hidden fixed left-3 top-[calc(50%+2rem)] -translate-y-1/2 z-30 flex-col items-center ${
-          isZenMode ? 'pointer-events-none' : ''
-        }`}
-      >
-        <div className="command-rail pv-glass-card w-[54px] max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-2xl p-1.5 flex flex-col items-center gap-1">
-          {tabletRailItems.map((item, idx) => {
-            const Icon = item.icon;
-            const isActive =
-              item.id === 'about'
-                ? Boolean(isAboutModalOpen)
-                : activeView === item.id;
-            const showDivider = idx === PRIMARY_TOP_NAV.length;
-
-            return (
-              <React.Fragment key={item.id}>
-                {showDivider && (
-                  <div className="w-6 h-px bg-white/[0.08] my-0.5 shrink-0" aria-hidden="true" />
-                )}
-                <div className="relative group flex items-center justify-center">
-                  <motion.button
-                    type="button"
-                    whileTap={{ scale: 0.94 }}
-                    onClick={() => handleSelect(item.id)}
-                    aria-label={item.label}
-                    aria-current={isActive ? 'page' : undefined}
-                    tabIndex={isZenMode ? -1 : 0}
-                    className={`pv-nav-item relative w-10 h-10 rounded-[10px] flex items-center justify-center transition-colors cursor-pointer ${
-                      isActive
-                        ? 'pv-nav-item-active text-slate-900 dark:text-white'
-                        : 'text-slate-600 dark:text-[#7c8aa0] hover:text-slate-900 dark:hover:text-white hover:bg-slate-900/[0.05] dark:hover:bg-white/[0.045]'
-                    }`}
-                  >
-                    {isActive && (
-                      <>
-                        <motion.div
-                          layoutId="tablet-rail-active-pill"
-                          className="absolute inset-0 rounded-xl command-active-pill"
-                          transition={SPRING_SNAPPY}
-                        />
-                        <motion.span
-                          layoutId="tablet-rail-active-bar"
-                          className="absolute left-0 top-2 bottom-2 w-[2.5px] rounded-full bg-[var(--acc)]"
-                          transition={SPRING_SNAPPY}
-                        />
-                      </>
-                    )}
-                    <Icon
-                      className={`w-[17px] h-[17px] relative z-10 transition-colors duration-150 ${
-                        isActive
-                          ? 'text-[var(--acc)]'
-                          : 'text-slate-600 dark:text-[#7c8aa0] group-hover:text-slate-900 dark:group-hover:text-white'
-                      }`}
-                    />
-                  </motion.button>
-
-                  <div
-                    role="tooltip"
-                    className="pointer-events-none absolute top-1/2 -translate-y-1/2 left-full ml-3 -translate-x-1.5 group-hover:translate-x-0 group-focus-within:translate-x-0 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-[transform,opacity] duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] z-50"
-                  >
-                    <div className="command-tooltip pv-glass-card px-3 py-1.5 rounded-xl whitespace-nowrap">
-                      <span
-                        className={`text-xs font-semibold ${
-                          isActive ? 'text-[var(--acc)]' : 'text-slate-900 dark:text-white'
-                        }`}
-                      >
-                        {item.label}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </React.Fragment>
-            );
-          })}
-        </div>
-      </motion.aside>
-
-      {/* Left Symmetrical Vertical Rail: Edge & Discipline */}
+      {/* Left Symmetrical Vertical Rail: Edge & Discipline (Wide Landscape Desktop Only) */}
       <VerticalRail
         side="left"
         ariaLabel="Edge and Discipline Navigation"
@@ -304,7 +219,7 @@ export const CommandRails: React.FC<CommandRailsProps> = ({
         onSelect={handleSelect}
       />
 
-      {/* Right Symmetrical Vertical Rail: Workspace */}
+      {/* Right Symmetrical Vertical Rail: Workspace (Wide Landscape Desktop Only) */}
       <VerticalRail
         side="right"
         ariaLabel="Workspace Navigation"
@@ -315,92 +230,6 @@ export const CommandRails: React.FC<CommandRailsProps> = ({
         isZenMode={isZenMode}
         onSelect={handleSelect}
       />
-
-      {/* Responsive Slide-Over Navigation Drawer for Mobile & Tablet (< lg) */}
-      <AnimatePresence>
-        {isMobileDrawerOpen && (
-          <>
-            <motion.div
-              key="command-drawer-backdrop"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.18 }}
-              onClick={onCloseMobileDrawer}
-              className="fixed inset-0 glass-overlay z-50 hidden md:block lg:hidden"
-              aria-hidden="true"
-            />
-            <motion.aside
-              key="command-drawer-panel"
-              aria-label="Tablet Navigation Menu"
-              initial={{ x: '-100%' }}
-              animate={{ x: 0 }}
-              exit={{ x: '-100%' }}
-              transition={{ duration: 0.22, ease: EASE_OBSIDIAN }}
-              className="fixed top-0 bottom-0 left-0 w-[280px] max-w-[85vw] glass-sidebar pv-glass-card pv-sidebar z-50 hidden md:flex lg:hidden flex-col shadow-2xl pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
-            >
-              <div className="h-16 px-4 border-b border-slate-900/[0.08] dark:border-white/[0.07] flex items-center justify-between shrink-0">
-                <button
-                  type="button"
-                  onClick={() => handleSelect('overview')}
-                  className="cursor-pointer"
-                >
-                  <PipVaultLogo size="md" />
-                </button>
-                <button
-                  type="button"
-                  onClick={onCloseMobileDrawer}
-                  aria-label="Close navigation menu"
-                  className="pv-glass-icon w-8 h-8 flex items-center justify-center rounded-lg text-slate-600 dark:text-[#94a3b8] hover:text-slate-900 dark:hover:text-white hover:bg-slate-900/[0.05] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-5">
-                {[
-                  { title: 'Command Center', items: PRIMARY_TOP_NAV },
-                  { title: 'Edge & Discipline', items: LEFT_RAIL_ITEMS },
-                  { title: 'Workspace', items: RIGHT_RAIL_ITEMS },
-                ].map((section) => (
-                  <div key={section.title} className="space-y-1">
-                    <div className="px-3 pb-1 text-[11px] font-medium text-slate-500 dark:text-[#64748b]">
-                      {section.title}
-                    </div>
-                    {section.items.map((item) => {
-                      const Icon = item.icon;
-                      const isActive =
-                        item.id === 'about'
-                          ? Boolean(isAboutModalOpen)
-                          : activeView === item.id;
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => handleSelect(item.id)}
-                          aria-current={isActive ? 'page' : undefined}
-                          className={`pv-nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-[10px] text-xs font-medium transition-colors cursor-pointer relative ${
-                            isActive
-                              ? 'pv-nav-item-active text-slate-900 dark:text-white font-semibold command-active-pill'
-                              : 'text-slate-600 dark:text-[#94a3b8] hover:text-slate-900 dark:hover:text-white hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.04]'
-                          }`}
-                        >
-                          <Icon
-                            className={`w-4 h-4 shrink-0 ${
-                              isActive ? 'text-[var(--acc)]' : 'text-slate-500 dark:text-[#7c8aa0]'
-                            }`}
-                          />
-                          <span className="truncate">{item.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                ))}
-              </div>
-            </motion.aside>
-          </>
-        )}
-      </AnimatePresence>
     </>
   );
 };

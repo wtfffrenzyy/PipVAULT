@@ -653,10 +653,10 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
             exit={{ opacity: 0, scale: 0.97, y: 8 }}
             transition={{ duration: 0.22, ease: EASE_OBSIDIAN }}
             onClick={(e) => e.stopPropagation()}
-            className="pv-locked-frost w-[calc(100vw-24px)] max-w-[920px] max-h-[90dvh] flex flex-col overflow-hidden rounded-3xl shadow-2xl"
+            className="pv-popup-surface pv-locked-frost w-[calc(100vw-24px)] max-w-[920px] max-h-[90dvh] flex flex-col overflow-hidden rounded-3xl shadow-2xl"
           >
             {/* Compact Studio Header with 1-Tap Orientation Toggle (shrink-0) */}
-            <div className="shrink-0 px-4 sm:px-6 py-3 sm:py-3.5 border-b border-slate-900/10 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2.5">
+            <div className="pv-popup-bar shrink-0 px-4 sm:px-6 py-3 sm:py-3.5 border-b border-slate-900/[0.08] dark:border-white/[0.09] flex flex-wrap items-center justify-between gap-2.5">
               <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
                 <h2
                   id="trade-certificate-modal-title"

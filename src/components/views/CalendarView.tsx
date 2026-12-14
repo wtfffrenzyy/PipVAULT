@@ -258,18 +258,18 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               exit={{ scale: 0.97, opacity: 0, y: 8 }}
               transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
               style={{ willChange: 'transform, opacity' }}
-              className="w-[calc(100vw-24px)] max-w-2xl max-h-[88dvh] flex flex-col pv-locked-frost rounded-2xl overflow-hidden"
+              className="w-[calc(100vw-24px)] max-w-2xl max-h-[88dvh] flex flex-col pv-popup-surface pv-locked-frost rounded-2xl overflow-hidden"
             >
-              <div className="shrink-0 flex items-center justify-between border-b border-[rgba(255,255,255,0.06)] px-4 sm:px-6 py-4 gap-3">
+              <div className="pv-popup-bar shrink-0 flex items-center justify-between border-b border-slate-900/[0.08] dark:border-white/[0.09] px-4 sm:px-6 py-4 gap-3">
                 <div className="min-w-0">
-                  <h3 className="text-sm sm:text-base font-bold text-[#F8FAFC] truncate">Daily Executions - {selectedDayStr}</h3>
-                  <p className="text-xs text-[#8B989E] truncate">Click any trade to review execution case study.</p>
+                  <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-[#F8FAFC] truncate">Daily Executions - {selectedDayStr}</h3>
+                  <p className="text-xs text-slate-600 dark:text-[#8B989E] truncate">Click any trade to review execution case study.</p>
                 </div>
                 <motion.button
                   whileHover={{ scale: 1.1 }}
                   whileTap={{ scale: 0.9 }}
                   onClick={() => setSelectedDayStr(null)}
-                  className="p-1.5 text-[#8B989E] hover:text-white rounded-lg hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+                  className="p-1.5 text-slate-600 dark:text-[#8B989E] hover:text-slate-950 dark:hover:text-white rounded-lg hover:bg-slate-900/[0.06] dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
                 >
                   <X className="w-5 h-5" />
                 </motion.button>
@@ -285,22 +285,22 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       onSelectTrade(t);
                       setSelectedDayStr(null);
                     }}
-                    className="p-3.5 bg-white/[0.025] hover:bg-white/[0.05] border border-white/[0.05] hover:border-[var(--acc-border)] rounded-xl flex items-center justify-between cursor-pointer transition-colors"
+                    className="p-3.5 bg-slate-900/[0.03] dark:bg-white/[0.025] hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.05] border border-slate-900/[0.08] dark:border-white/[0.06] hover:border-[var(--acc-border)] rounded-xl flex items-center justify-between cursor-pointer transition-colors"
                   >
                     <div className="flex items-center gap-3">
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${t.direction === 'BUY' ? 'bg-[rgba(34,197,94,0.1)] text-[#22c55e]' : 'bg-[rgba(239,68,68,0.1)] text-[#ef4444]'}`}>
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${t.direction === 'BUY' ? 'bg-emerald-500/15 text-emerald-700 dark:text-[#22c55e]' : 'bg-rose-500/15 text-rose-600 dark:text-[#ef4444]'}`}>
                         {t.direction}
                       </span>
-                      <span className="font-bold text-[#f5f5f5] text-xs">{t.instrument}</span>
-                      <span className="text-[#9ca3af] text-xs font-mono">{t.time || '10:00'}</span>
-                      <span className="text-[#9ca3af] text-xs">{t.setup}</span>
+                      <span className="font-bold text-slate-900 dark:text-[#f5f5f5] text-xs">{t.instrument}</span>
+                      <span className="text-slate-600 dark:text-[#9ca3af] text-xs font-mono">{t.time || '10:00'}</span>
+                      <span className="text-slate-600 dark:text-[#9ca3af] text-xs">{t.setup}</span>
                     </div>
 
                     <div className="flex items-center gap-4 font-mono text-xs font-bold">
-                      <span className={t.netPnL >= 0 ? 'text-[#22c55e]' : 'text-[#ef4444]'}>
+                      <span className={t.netPnL >= 0 ? 'text-emerald-700 dark:text-[#22c55e]' : 'text-rose-600 dark:text-[#ef4444]'}>
                         {t.netPnL >= 0 ? `+${t.netPnL.toFixed(2)}` : `-${Math.abs(t.netPnL).toFixed(2)}`}
                       </span>
-                      <span className="text-[#9ca3af]">{t.rMultiple >= 0 ? `+${t.rMultiple}R` : `${t.rMultiple}R`}</span>
+                      <span className="text-slate-600 dark:text-[#9ca3af]">{t.rMultiple >= 0 ? `+${t.rMultiple}R` : `${t.rMultiple}R`}</span>
                     </div>
                   </motion.div>
                 ))}
