@@ -42,6 +42,7 @@ import {
 } from '../../utils/motionVariants';
 import { useSlidingPill } from '../../hooks/useSlidingPill';
 import { detectDocumentThemeMode } from '../../utils/appearanceTuning';
+import { usePreferences } from '../../contexts/PreferencesContext';
 
 const overviewTabVariants = {
   hidden: { opacity: 0, y: 8 },
@@ -870,6 +871,7 @@ interface RecentExecutionRowProps {
 
 const RecentExecutionRow = React.memo<RecentExecutionRowProps>(
   ({ trade, isPrivacyMode, onSelectTrade }) => {
+    const { formatDate } = usePreferences();
     const handleClick = useCallback(() => {
       onSelectTrade(trade);
     }, [onSelectTrade, trade]);
@@ -879,7 +881,9 @@ const RecentExecutionRow = React.memo<RecentExecutionRowProps>(
         onClick={handleClick}
         className="h-11 bg-transparent hover:bg-white/[0.025] transition-colors cursor-pointer group"
       >
-        <td className="py-2.5 pl-5 pr-3 font-mono tabular-nums text-[#8B989E]">{trade.date}</td>
+        <td className="py-2.5 pl-5 pr-3 font-mono tabular-nums text-[#8B989E]">
+          {formatDate(trade.date, { includeYear: true })}
+        </td>
         <td className="py-2.5 px-3 font-semibold text-[#F8FAFC] group-hover:text-[var(--acc)] transition-colors">
           {trade.instrument}
         </td>
@@ -1340,7 +1344,11 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                 }}
               />
 
-              <SpotlightCard variants={itemVariants} className="pv-overview-hero relative z-10 rounded-2xl p-5 sm:p-6">
+              <SpotlightCard
+                data-tour-id="overview-equity"
+                variants={itemVariants}
+                className="pv-overview-hero relative z-10 rounded-2xl p-5 sm:p-6"
+              >
                 <div className="relative z-10 flex flex-col items-center text-center overflow-visible">
                   {/* Centered Account & Balance Hero Block */}
                   <div className="text-xs font-medium text-[#94a3b8] flex flex-wrap items-center justify-center gap-2">

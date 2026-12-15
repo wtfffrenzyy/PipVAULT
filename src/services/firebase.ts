@@ -17,6 +17,10 @@ import {
   createUserWithEmailAndPassword,
   updateProfile as firebaseUpdateProfile,
   sendPasswordResetEmail,
+  verifyBeforeUpdateEmail,
+  updateEmail,
+  updatePassword,
+  linkWithCredential,
   deleteUser,
   reauthenticateWithPopup,
   reauthenticateWithCredential,
@@ -118,24 +122,129 @@ function createOfflineFirestoreError(context: string): Error & { code: string } 
   return err;
 }
 
-export async function ensureFirestoreNetworkOnline(): Promise<void> {
+const AUTH_TOKEN_OFFLINE_COOLDOWN_MS = 15_000;
+let authTokenOfflineUntilMs = 0;
+let firestoreNetworkPaused = false;
+let inFlightAuthTokenCheck: Promise<boolean> | null = null;
+
+function isAuthTokenNetworkFailure(err: unknown): boolean {
+  if (!err) return false;
+  const errObj = err as { code?: unknown; message?: unknown };
+  const code = String(errObj.code || '').toLowerCase();
+  const message =
+    err instanceof Error
+      ? err.message
+      : typeof errObj.message === 'string'
+        ? errObj.message
+        : String(err);
+  return (
+    code === 'auth/network-request-failed' ||
+    /auth\/network-request-failed|network-request-failed|fetching auth token failed|failed to fetch|networkerror|load failed|err_network/i.test(
+      message
+    )
+  );
+}
+
+async function pauseFirestoreNetwork(): Promise<void> {
+  if (!isFirebaseConfigured || firestoreNetworkPaused) return;
+  firestoreNetworkPaused = true;
+  try {
+    await disableNetwork(db);
+  } catch {
+    // Ignore transient disableNetwork errors
+  }
+}
+
+async function resumeFirestoreNetwork(): Promise<void> {
   if (!isFirebaseConfigured || isBrowserOffline()) return;
   try {
     await enableNetwork(db);
+    firestoreNetworkPaused = false;
   } catch {
-    // Ignore transient network re-enable errors
+    // Ignore transient enableNetwork errors
   }
+}
+
+/**
+ * Verifies that Firebase Auth can supply an ID token before Firestore attempts
+ * a backend connection. Uses Firebase's in-memory cached JWT (zero network calls
+ * when valid), retries once on transient network blips, and cleanly pauses
+ * Firestore retries when auth token refresh fails with auth/network-request-failed.
+ */
+export async function ensureAuthTokenReadyForFirestore(options?: {
+  forceCheck?: boolean;
+}): Promise<boolean> {
+  if (!isFirebaseConfigured) return false;
+  if (isBrowserOffline()) {
+    void pauseFirestoreNetwork();
+    return false;
+  }
+
+  const currentUser = authInstance?.currentUser;
+  if (!currentUser) {
+    if (firestoreNetworkPaused) {
+      await resumeFirestoreNetwork();
+    }
+    return true;
+  }
+
+  if (!options?.forceCheck && Date.now() < authTokenOfflineUntilMs) {
+    return false;
+  }
+
+  if (inFlightAuthTokenCheck) {
+    return inFlightAuthTokenCheck;
+  }
+
+  inFlightAuthTokenCheck = (async () => {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        await currentUser.getIdToken(false);
+        authTokenOfflineUntilMs = 0;
+        if (firestoreNetworkPaused) {
+          await resumeFirestoreNetwork();
+        }
+        return true;
+      } catch (err) {
+        if (!isAuthTokenNetworkFailure(err)) {
+          // Non-network auth error — let normal Firestore/Auth error handling run
+          return true;
+        }
+        if (attempt === 0 && !isBrowserOffline()) {
+          await new Promise((resolve) => setTimeout(resolve, 450));
+          continue;
+        }
+        authTokenOfflineUntilMs = Date.now() + AUTH_TOKEN_OFFLINE_COOLDOWN_MS;
+        void pauseFirestoreNetwork();
+        return false;
+      }
+    }
+    return false;
+  })().finally(() => {
+    inFlightAuthTokenCheck = null;
+  });
+
+  return inFlightAuthTokenCheck;
+}
+
+export async function ensureFirestoreNetworkOnline(): Promise<void> {
+  if (!isFirebaseConfigured || isBrowserOffline()) return;
+  authTokenOfflineUntilMs = 0;
+  const tokenReady = await ensureAuthTokenReadyForFirestore({ forceCheck: true });
+  if (!tokenReady) return;
+  await resumeFirestoreNetwork();
 }
 
 if (typeof window !== 'undefined' && isFirebaseConfigured) {
   if (isBrowserOffline()) {
-    void disableNetwork(db).catch(() => {});
+    void pauseFirestoreNetwork();
   }
   window.addEventListener('offline', () => {
-    void disableNetwork(db).catch(() => {});
+    void pauseFirestoreNetwork();
   });
   window.addEventListener('online', () => {
-    void enableNetwork(db).catch(() => {});
+    authTokenOfflineUntilMs = 0;
+    void ensureFirestoreNetworkOnline();
   });
 }
 
@@ -335,14 +444,18 @@ export function isFirestoreOfflineError(error: unknown): boolean {
         : String(error);
   return (
     code === 'unavailable' ||
-    /client is offline|could not reach cloud firestore|backend didn't respond/i.test(message)
+    code === 'auth/network-request-failed' ||
+    /client is offline|could not reach cloud firestore|backend didn't respond|fetching auth token failed|auth\/network-request-failed|network-request-failed/i.test(
+      message
+    ) ||
+    (code === 'unknown' && /failed to fetch|networkerror|load failed|err_network/i.test(message))
   );
 }
 
 // --- Connection Verification to Firestore ---
 export async function testFirestoreConnection(): Promise<void> {
   if (!isFirebaseConfigured) return;
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+  if (isBrowserOffline() || !(await ensureAuthTokenReadyForFirestore())) {
     console.warn('[Firestore] Browser is offline; cloud sync will resume when reconnected.');
     return;
   }
@@ -370,6 +483,21 @@ export interface UserProfile {
   createdAt: string;
   lastLoginAt: string;
   initialized?: boolean;
+  handle?: string;
+  language?: string;
+  styles?: string[];
+  markets?: string[];
+  primaryMarket?: string;
+  tradingCapital?: string;
+  experience?: string;
+  edges?: string[];
+  goals?: string[];
+  foundUs?: string;
+  onboardingCompleted?: boolean;
+  timezone?: string;
+  timeFormat?: '12h' | '24h';
+  dateFormat?: 'auto' | 'dmy_dot' | 'mdy_slash';
+  notificationPrefs?: Record<string, boolean>;
   accountStatus?: AccountLifecycleStatus;
   deletionRequestedAt?: unknown;
   permanentDeleteAt?: Timestamp | { seconds: number; nanoseconds?: number } | string | number | null;
@@ -433,7 +561,7 @@ function sanitizeForFirestore<T>(value: T): T {
  */
 export async function saveUserProfileToFirestore(uid: string, profile: Partial<UserProfile>): Promise<void> {
   const path = `users/${uid}`;
-  if (isBrowserOffline()) {
+  if (isBrowserOffline() || !(await ensureAuthTokenReadyForFirestore())) {
     console.warn(`[Firestore] Profile save deferred while offline (${path}).`);
     return;
   }
@@ -461,7 +589,7 @@ export async function loadUserProfileWithStatus(
   uid: string
 ): Promise<{ profile: UserProfile | null; offline: boolean }> {
   const path = `users/${uid}`;
-  if (isBrowserOffline()) {
+  if (isBrowserOffline() || !(await ensureAuthTokenReadyForFirestore())) {
     console.warn(`[Firestore] Profile read skipped while offline (${path}).`);
     return { profile: null, offline: true };
   }
@@ -500,7 +628,7 @@ export async function saveUserWorkspaceToFirestore(
   options?: { updatedAt?: string }
 ): Promise<string> {
   const path = `users/${uid}/data/workspace`;
-  if (isBrowserOffline()) {
+  if (isBrowserOffline() || !(await ensureAuthTokenReadyForFirestore())) {
     console.warn(`[Firestore] Workspace write deferred while offline (${path}).`);
     throw createOfflineFirestoreError(path);
   }
@@ -594,7 +722,15 @@ export async function persistReconciledTradesBatchToFirestore(
   trades: any[],
   updatedAtIso?: string
 ): Promise<boolean> {
-  if (!isFirebaseConfigured || !uid || !Array.isArray(trades) || isBrowserOffline()) return false;
+  if (
+    !isFirebaseConfigured ||
+    !uid ||
+    !Array.isArray(trades) ||
+    isBrowserOffline() ||
+    !(await ensureAuthTokenReadyForFirestore())
+  ) {
+    return false;
+  }
   const path = `users/${uid}/data/workspace`;
   try {
     const workspaceRef = doc(db, 'users', uid, 'data', 'workspace');
@@ -645,7 +781,7 @@ export async function persistWorkspaceAndScreenshotsBatchToFirestore(
   options?: { updatedAt?: string }
 ): Promise<string> {
   const path = `users/${uid}/data/workspace`;
-  if (isBrowserOffline()) {
+  if (isBrowserOffline() || !(await ensureAuthTokenReadyForFirestore())) {
     console.warn(`[Firestore] Batched workspace write deferred while offline (${path}).`);
     throw createOfflineFirestoreError(path);
   }
@@ -812,7 +948,16 @@ export async function saveScreenshotsBatchToFirestore(
     createdAt?: string;
   }>
 ): Promise<void> {
-  if (!isFirebaseConfigured || !uid || !Array.isArray(items) || items.length === 0) return;
+  if (
+    !isFirebaseConfigured ||
+    !uid ||
+    !Array.isArray(items) ||
+    items.length === 0 ||
+    isBrowserOffline() ||
+    !(await ensureAuthTokenReadyForFirestore())
+  ) {
+    return;
+  }
   const nowIso = new Date().toISOString();
   const nowMs = Date.now();
   const ops = items
@@ -841,7 +986,15 @@ export async function loadScreenshotDocFromFirestore(
   uid: string,
   screenshotId: string
 ): Promise<LazyScreenshotDoc | null> {
-  if (!isFirebaseConfigured || !uid || !screenshotId || isBrowserOffline()) return null;
+  if (
+    !isFirebaseConfigured ||
+    !uid ||
+    !screenshotId ||
+    isBrowserOffline() ||
+    !(await ensureAuthTokenReadyForFirestore())
+  ) {
+    return null;
+  }
   const path = `users/${uid}/screenshots/${screenshotId}`;
   try {
     const snap = await getDoc(doc(db, 'users', uid, 'screenshots', screenshotId));
@@ -882,7 +1035,8 @@ export async function fetchSubcollectionDeltaSince<T = Record<string, unknown>>(
     !uid ||
     !Number.isFinite(lastSyncedAtMs) ||
     lastSyncedAtMs <= 0 ||
-    isBrowserOffline()
+    isBrowserOffline() ||
+    !(await ensureAuthTokenReadyForFirestore())
   ) {
     return [];
   }
@@ -918,7 +1072,16 @@ export async function hardDeleteSubcollectionDocs(
     | 'screenshots',
   docIds: string[]
 ): Promise<void> {
-  if (!isFirebaseConfigured || !uid || !Array.isArray(docIds) || docIds.length === 0 || isBrowserOffline()) return;
+  if (
+    !isFirebaseConfigured ||
+    !uid ||
+    !Array.isArray(docIds) ||
+    docIds.length === 0 ||
+    isBrowserOffline() ||
+    !(await ensureAuthTokenReadyForFirestore())
+  ) {
+    return;
+  }
   const uniqueIds = Array.from(
     new Set(docIds.filter((id) => typeof id === 'string' && id.trim().length > 0).map((id) => id.trim()))
   );
@@ -976,7 +1139,15 @@ export async function hardDeleteAccountSubcollectionDocs(
   accountId: string,
   extraAccountDocIds: string[] = []
 ): Promise<void> {
-  if (!isFirebaseConfigured || !uid || !accountId || isBrowserOffline()) return;
+  if (
+    !isFirebaseConfigured ||
+    !uid ||
+    !accountId ||
+    isBrowserOffline() ||
+    !(await ensureAuthTokenReadyForFirestore())
+  ) {
+    return;
+  }
 
   const refsByPath = new Map<string, DocumentReference>();
 
@@ -1059,7 +1230,12 @@ export async function sweepFirestoreSubcollections(
     scanForDuplicates?: boolean;
   }
 ): Promise<{ deletedCount: number; duplicatesRemoved: number }> {
-  if (!isFirebaseConfigured || !uid || isBrowserOffline()) {
+  if (
+    !isFirebaseConfigured ||
+    !uid ||
+    isBrowserOffline() ||
+    !(await ensureAuthTokenReadyForFirestore())
+  ) {
     return { deletedCount: 0, duplicatesRemoved: 0 };
   }
 
@@ -1194,7 +1370,7 @@ export async function loadUserWorkspaceWithStatus(
   uid: string
 ): Promise<{ data: UserWorkspaceData | null; offline: boolean }> {
   const path = `users/${uid}/data/workspace`;
-  if (isBrowserOffline()) {
+  if (isBrowserOffline() || !(await ensureAuthTokenReadyForFirestore())) {
     console.warn(`[Firestore] Workspace read skipped while offline (${path}).`);
     return { data: null, offline: true };
   }
@@ -1387,6 +1563,194 @@ export async function purgeAllUserFirestoreData(uid: string): Promise<void> {
   }
 }
 
+// --- MetaTrader 5 (MT5) Sync Suite Helpers (Zero Polling, Deterministic Merge) ---
+
+export interface Mt5SyncTokenDoc {
+  uid: string;
+  accountId: string;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+  revokedAt?: string;
+  lastSyncAt?: string;
+  lastPingAt?: string;
+  lastMt5Login?: string;
+  lastBroker?: string;
+  totalSynced?: number;
+}
+
+export async function sha256HexBrowser(raw: string): Promise<string> {
+  const bytes = new TextEncoder().encode(raw);
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+function generateRawMt5SyncKey(): string {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  const hex = Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+  return `pv_mt5_${hex}`;
+}
+
+/**
+ * Generates a new random `pv_mt5_...` sync key, hashes it with SHA-256,
+ * saves `mt5SyncTokens/{tokenHash}` for the signed-in owner, and optionally revokes
+ * the previous token hash.
+ */
+export async function createOrReplaceMt5SyncToken(
+  uid: string,
+  accountId: string,
+  oldTokenHash?: string | null
+): Promise<{ rawKey: string; tokenHash: string; record: Mt5SyncTokenDoc }> {
+  if (!isFirebaseConfigured || !uid || !accountId) {
+    throw new Error('Sign in with your PipVault account to generate a Live EA sync key.');
+  }
+  if (isBrowserOffline() || !(await ensureAuthTokenReadyForFirestore())) {
+    throw createOfflineFirestoreError('mt5SyncTokens');
+  }
+
+  const rawKey = generateRawMt5SyncKey();
+  const tokenHash = await sha256HexBrowser(rawKey);
+  const nowIso = new Date().toISOString();
+
+  const record: Mt5SyncTokenDoc = {
+    uid,
+    accountId,
+    active: true,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+
+  await setDoc(doc(db, 'mt5SyncTokens', tokenHash), sanitizeForFirestore(record));
+
+  if (oldTokenHash && oldTokenHash !== tokenHash) {
+    try {
+      await updateDoc(doc(db, 'mt5SyncTokens', oldTokenHash), {
+        active: false,
+        revokedAt: nowIso,
+        updatedAt: nowIso,
+      });
+    } catch {
+      // Ignore if previous token was already removed or invalid
+    }
+  }
+
+  return { rawKey, tokenHash, record };
+}
+
+/**
+ * Revokes an existing MT5 Live EA sync token immediately.
+ */
+export async function revokeMt5SyncToken(tokenHash: string): Promise<void> {
+  if (
+    !isFirebaseConfigured ||
+    !tokenHash ||
+    isBrowserOffline() ||
+    !(await ensureAuthTokenReadyForFirestore())
+  ) {
+    return;
+  }
+  const nowIso = new Date().toISOString();
+  try {
+    await updateDoc(doc(db, 'mt5SyncTokens', tokenHash), {
+      active: false,
+      revokedAt: nowIso,
+      updatedAt: nowIso,
+    });
+  } catch (err: any) {
+    const code = String(err?.code || '');
+    if (code !== 'not-found' && code !== 'permission-denied') {
+      throw err;
+    }
+  }
+}
+
+/**
+ * Fetches Live EA connection status for a known tokenHash in 1 direct getDoc read (zero polling).
+ */
+export async function fetchMt5SyncTokenStatus(
+  tokenHash: string
+): Promise<Mt5SyncTokenDoc | null> {
+  if (
+    !isFirebaseConfigured ||
+    !tokenHash ||
+    isBrowserOffline() ||
+    !(await ensureAuthTokenReadyForFirestore())
+  ) {
+    return null;
+  }
+  try {
+    const snap = await getDoc(doc(db, 'mt5SyncTokens', tokenHash));
+    if (!snap.exists()) return null;
+    return snap.data() as Mt5SyncTokenDoc;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Bounded one-time read of `users/{uid}/trades` subcollection so Live EA trades written by
+ * `/api/mt5-sync.ts` merge seamlessly into PipVault's workspace on load and manual sync.
+ */
+export async function loadSubcollectionTrades(
+  uid: string
+): Promise<Record<string, unknown>[]> {
+  if (
+    !isFirebaseConfigured ||
+    !uid ||
+    isBrowserOffline() ||
+    !(await ensureAuthTokenReadyForFirestore())
+  ) {
+    return [];
+  }
+  try {
+    const snap = await getDocs(query(collection(db, 'users', uid, 'trades'), limit(1000)));
+    if (snap.empty) return [];
+    return snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Record<string, unknown>),
+    }));
+  } catch (err) {
+    if (!isFirestoreOfflineError(err)) {
+      console.warn('[Firestore] Subcollection trades fetch skipped:', err);
+    }
+    return [];
+  }
+}
+
+/**
+ * Deterministic 0-read deduplication batch upsert into `users/{uid}/trades/{docId}`
+ * using `{ merge: true }` (chunked at 450 ops) so user-edited journal fields are never overwritten.
+ */
+export async function upsertMt5TradesBatchToFirestore(
+  uid: string,
+  items: Array<{ docId: string; coreFields: Record<string, unknown> }>
+): Promise<number> {
+  if (
+    !isFirebaseConfigured ||
+    !uid ||
+    !Array.isArray(items) ||
+    items.length === 0 ||
+    isBrowserOffline() ||
+    !(await ensureAuthTokenReadyForFirestore())
+  ) {
+    return 0;
+  }
+  const ops = items
+    .filter((item) => item && item.docId && item.coreFields)
+    .map((item) => (batch: WriteBatch) => {
+      const ref = doc(db, 'users', uid, 'trades', item.docId);
+      batch.set(ref, sanitizeForFirestore(item.coreFields), { merge: true });
+    });
+  if (ops.length === 0) return 0;
+  await commitChunkedBatchOps(ops);
+  return ops.length;
+}
+
 export {
   setPersistence,
   browserLocalPersistence,
@@ -1400,6 +1764,10 @@ export {
   createUserWithEmailAndPassword,
   firebaseUpdateProfile,
   sendPasswordResetEmail,
+  verifyBeforeUpdateEmail,
+  updateEmail,
+  updatePassword,
+  linkWithCredential,
   deleteUser,
   reauthenticateWithPopup,
   reauthenticateWithCredential,

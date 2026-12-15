@@ -10,6 +10,10 @@ import {
   createUserWithEmailAndPassword,
   firebaseUpdateProfile,
   sendPasswordResetEmail,
+  verifyBeforeUpdateEmail,
+  updateEmail,
+  updatePassword,
+  linkWithCredential,
   deleteUser,
   reauthenticateWithPopup,
   reauthenticateWithCredential,
@@ -152,6 +156,20 @@ export function formatFirebaseAuthError(err: unknown): { code: string; message: 
       code,
       message:
         'Email & Password authentication is not yet enabled in Firebase Console (Authentication → Sign-in method).',
+    };
+  }
+
+  if (code === 'auth/requires-recent-login') {
+    return {
+      code,
+      message: 'For your security, please re-authenticate before making this account change.',
+    };
+  }
+
+  if (code === 'auth/provider-already-linked') {
+    return {
+      code,
+      message: 'A password is already linked to this account.',
     };
   }
 
@@ -397,6 +415,196 @@ export async function reauthenticateWithPasswordForDelete(
     const cred = EmailAuthProvider.credential(email.trim(), password);
     const res = await reauthenticateWithCredential(currentUser, cred);
     return res.user;
+  } catch (err: unknown) {
+    const formatted = formatFirebaseAuthError(err);
+    const normalizedErr = new Error(formatted.message);
+    (normalizedErr as { code?: string }).code = formatted.code;
+    throw normalizedErr;
+  }
+}
+
+export interface AuthProviderFlags {
+  isSignedIn: boolean;
+  email: string | null;
+  hasPassword: boolean;
+  hasGoogle: boolean;
+  providerIds: string[];
+}
+
+export function getAuthProviderFlags(): AuthProviderFlags {
+  const activeAuth = auth || getFirebaseAuth();
+  const user = activeAuth?.currentUser;
+  if (!user) {
+    return {
+      isSignedIn: false,
+      email: null,
+      hasPassword: false,
+      hasGoogle: false,
+      providerIds: [],
+    };
+  }
+  const providerIds = (user.providerData || [])
+    .map((p) => p?.providerId || '')
+    .filter(Boolean);
+  return {
+    isSignedIn: true,
+    email: user.email || null,
+    hasPassword: providerIds.includes('password'),
+    hasGoogle: providerIds.includes('google.com'),
+    providerIds,
+  };
+}
+
+export async function updateAuthDisplayName(displayName: string): Promise<void> {
+  const activeAuth = auth || getFirebaseAuth();
+  const user = activeAuth?.currentUser;
+  if (!user || !displayName.trim()) return;
+  try {
+    await firebaseUpdateProfile(user, { displayName: displayName.trim() });
+  } catch {
+    // Non-blocking: Firestore & local profile still update cleanly
+  }
+}
+
+export async function reauthenticateCurrentUser(options: {
+  method: 'password' | 'google';
+  currentPassword?: string;
+}): Promise<User> {
+  const activeAuth = auth || getFirebaseAuth();
+  const user = activeAuth?.currentUser;
+  if (!user) {
+    throw new Error('Sign in to your account to make security changes.');
+  }
+  try {
+    if (options.method === 'google') {
+      const res = await withPersistenceFallbackRetry(activeAuth, () =>
+        reauthenticateWithPopup(user, googleProvider, browserPopupRedirectResolver)
+      );
+      return res.user;
+    }
+    if (!user.email) {
+      throw new Error('No email address is linked to this account.');
+    }
+    const cred = EmailAuthProvider.credential(user.email, options.currentPassword || '');
+    const res = await reauthenticateWithCredential(user, cred);
+    return res.user;
+  } catch (err: unknown) {
+    const formatted = formatFirebaseAuthError(err);
+    const normalizedErr = new Error(formatted.message);
+    (normalizedErr as { code?: string }).code = formatted.code;
+    throw normalizedErr;
+  }
+}
+
+/**
+ * Initiates an email change via verifyBeforeUpdateEmail (with graceful fallback to updateEmail).
+ * Re-authenticates first when password or Google re-auth is supplied.
+ */
+export async function requestEmailChange(params: {
+  newEmail: string;
+  currentPassword?: string;
+  reauthWithGoogle?: boolean;
+}): Promise<{ verificationSent: boolean; email: string }> {
+  const activeAuth = auth || getFirebaseAuth();
+  const user = activeAuth?.currentUser;
+  if (!user) {
+    throw new Error('Sign in to change your account email.');
+  }
+  const cleanedEmail = params.newEmail.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanedEmail)) {
+    const err = new Error('Please enter a valid email address.');
+    (err as { code?: string }).code = 'auth/invalid-email';
+    throw err;
+  }
+  if (user.email && cleanedEmail.toLowerCase() === user.email.toLowerCase()) {
+    throw new Error('That is already your current email address.');
+  }
+
+  try {
+    if (params.reauthWithGoogle) {
+      await reauthenticateCurrentUser({ method: 'google' });
+    } else if (params.currentPassword && user.email) {
+      await reauthenticateCurrentUser({
+        method: 'password',
+        currentPassword: params.currentPassword,
+      });
+    }
+
+    try {
+      await verifyBeforeUpdateEmail(user, cleanedEmail);
+      return { verificationSent: true, email: cleanedEmail };
+    } catch (verifyErr: unknown) {
+      const verifyCode = (verifyErr as { code?: string })?.code || '';
+      // Only fall back to direct updateEmail if verifyBeforeUpdateEmail is unsupported in this config
+      if (
+        verifyCode === 'auth/operation-not-allowed' ||
+        verifyCode === 'auth/unauthorized-continue-uri' ||
+        verifyCode === 'auth/invalid-continue-uri'
+      ) {
+        await updateEmail(user, cleanedEmail);
+        return { verificationSent: false, email: cleanedEmail };
+      }
+      throw verifyErr;
+    }
+  } catch (err: unknown) {
+    const formatted = formatFirebaseAuthError(err);
+    const normalizedErr = new Error(formatted.message);
+    (normalizedErr as { code?: string }).code = formatted.code;
+    throw normalizedErr;
+  }
+}
+
+/**
+ * Links an Email/Password credential to an existing Google/OAuth-only account.
+ */
+export async function linkPasswordToOAuthAccount(params: {
+  newPassword: string;
+  reauthWithGoogle?: boolean;
+}): Promise<void> {
+  const activeAuth = auth || getFirebaseAuth();
+  const user = activeAuth?.currentUser;
+  if (!user || !user.email) {
+    throw new Error('Sign in with an email-backed account to set a password.');
+  }
+  if (params.newPassword.length < 8) {
+    throw new Error('Password must be at least 8 characters.');
+  }
+  try {
+    if (params.reauthWithGoogle) {
+      await reauthenticateCurrentUser({ method: 'google' });
+    }
+    const cred = EmailAuthProvider.credential(user.email, params.newPassword);
+    await linkWithCredential(user, cred);
+    await user.reload().catch(() => {});
+  } catch (err: unknown) {
+    const formatted = formatFirebaseAuthError(err);
+    const normalizedErr = new Error(formatted.message);
+    (normalizedErr as { code?: string }).code = formatted.code;
+    throw normalizedErr;
+  }
+}
+
+/**
+ * Updates password for an account that already has the Email/Password provider linked.
+ */
+export async function changeAccountPassword(params: {
+  currentPassword: string;
+  newPassword: string;
+}): Promise<void> {
+  const activeAuth = auth || getFirebaseAuth();
+  const user = activeAuth?.currentUser;
+  if (!user || !user.email) {
+    throw new Error('Sign in to change your password.');
+  }
+  if (params.newPassword.length < 8) {
+    throw new Error('New password must be at least 8 characters.');
+  }
+  try {
+    await reauthenticateCurrentUser({
+      method: 'password',
+      currentPassword: params.currentPassword,
+    });
+    await updatePassword(user, params.newPassword);
   } catch (err: unknown) {
     const formatted = formatFirebaseAuthError(err);
     const normalizedErr = new Error(formatted.message);

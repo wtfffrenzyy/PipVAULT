@@ -1,0 +1,1402 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowRight,
+  Check,
+  ChevronLeft,
+  ChevronDown,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Loader2,
+  AlertCircle,
+  ExternalLink,
+  X,
+} from 'lucide-react';
+import { PIPVAULT_COMMUNITY_LINKS } from '../../constants/communityLinks';
+import { useLanguage } from '../../contexts/LanguageContext';
+import {
+  SUPPORTED_LANGUAGES,
+  TranslationKey,
+  getLanguageInfo,
+  resolveLanguageCode,
+} from '../../i18n/translations';
+import {
+  DEFAULT_ONBOARDING_DRAFT,
+  OnboardingDraft,
+  OnboardingMarket,
+  RESERVED_HANDLES,
+  readOnboardingDraft,
+  sanitizeHandle,
+  suggestHandleFromName,
+  validateHandle,
+  writeOnboardingDraft,
+} from '../../utils/onboardingAutoFill';
+
+const REQUIRED_ACCESS_CODE = 'VAULT26';
+const TELEGRAM_COMMUNITY_URL =
+  PIPVAULT_COMMUNITY_LINKS.find((item) => item.id === 'telegram-channel')?.url ||
+  'https://t.me/pipvaultjournal';
+const DISCORD_COMMUNITY_URL =
+  PIPVAULT_COMMUNITY_LINKS.find((item) => item.id === 'discord')?.url ||
+  'https://discord.gg/Cj6mdzExQ';
+
+export interface OnboardingWelcomeData {
+  name: string;
+  handle?: string;
+  styles: string[];
+  markets: OnboardingMarket[];
+  edges: string[];
+}
+
+interface OnboardingFlowProps {
+  onNavigateHome: () => void;
+  onSwitchToLogin: () => void;
+  onNavigateLegal: (path: '/privacy' | '/terms' | '/refund-policy' | '/contact') => void;
+  onSignInWithGoogle: () => Promise<{ ok: boolean; error?: string }>;
+  onCreateAccountWithEmail: (
+    name: string,
+    email: string,
+    password: string
+  ) => Promise<{ ok: boolean; error?: string }>;
+  welcomeData: OnboardingWelcomeData | null;
+  onSignupSucceeded: (welcome: OnboardingWelcomeData) => void;
+  onEnterJournal: () => void;
+}
+
+const STEP_LABEL_KEYS: readonly TranslationKey[] = [
+  'ob.step.language',
+  'ob.step.name',
+  'ob.step.handle',
+  'ob.step.style',
+  'ob.step.market',
+  'ob.step.trading',
+  'ob.step.edge',
+  'ob.step.hereTo',
+  'ob.step.foundUs',
+  'ob.step.account',
+] as const;
+
+const STYLE_OPTIONS: ReadonlyArray<{
+  value: string;
+  labelKey: TranslationKey;
+  descKey: TranslationKey;
+}> = [
+  { value: 'Day trading', labelKey: 'ob.style.day', descKey: 'ob.style.dayDesc' },
+  { value: 'Swing', labelKey: 'ob.style.swing', descKey: 'ob.style.swingDesc' },
+  { value: 'Scalping', labelKey: 'ob.style.scalping', descKey: 'ob.style.scalpingDesc' },
+  { value: 'Position', labelKey: 'ob.style.position', descKey: 'ob.style.positionDesc' },
+];
+
+const MARKET_OPTIONS: ReadonlyArray<{
+  value: OnboardingMarket;
+  labelKey: TranslationKey;
+  descKey: TranslationKey;
+}> = [
+  { value: 'Forex', labelKey: 'ob.market.forex', descKey: 'ob.market.forexDesc' },
+  { value: 'Futures', labelKey: 'ob.market.futures', descKey: 'ob.market.futuresDesc' },
+  { value: 'Crypto', labelKey: 'ob.market.crypto', descKey: 'ob.market.cryptoDesc' },
+];
+
+const CAPITAL_OPTIONS: ReadonlyArray<{ value: string; labelKey: TranslationKey }> = [
+  { value: 'Prop firm accounts', labelKey: 'ob.cap.prop' },
+  { value: 'My own money', labelKey: 'ob.cap.own' },
+  { value: 'Both', labelKey: 'ob.cap.both' },
+  { value: 'Not trading live yet', labelKey: 'ob.cap.notLive' },
+];
+
+const EXPERIENCE_OPTIONS: ReadonlyArray<{ value: string; labelKey: TranslationKey }> = [
+  { value: 'Under a year', labelKey: 'ob.exp.under1' },
+  { value: '1 to 3 years', labelKey: 'ob.exp.1to3' },
+  { value: '3 to 5 years', labelKey: 'ob.exp.3to5' },
+  { value: '5 years or more', labelKey: 'ob.exp.5plus' },
+];
+
+const EDGE_OPTIONS: ReadonlyArray<{
+  value: string;
+  labelKey: TranslationKey;
+  descKey: TranslationKey;
+}> = [
+  { value: 'ICT concepts', labelKey: 'ob.edge.ict', descKey: 'ob.edge.ictDesc' },
+  { value: 'SMC', labelKey: 'ob.edge.smc', descKey: 'ob.edge.smcDesc' },
+  { value: 'Order flow', labelKey: 'ob.edge.orderflow', descKey: 'ob.edge.orderflowDesc' },
+  { value: 'Supply & demand', labelKey: 'ob.edge.sd', descKey: 'ob.edge.sdDesc' },
+  { value: 'Price action', labelKey: 'ob.edge.pa', descKey: 'ob.edge.paDesc' },
+  { value: 'Breakout', labelKey: 'ob.edge.breakout', descKey: 'ob.edge.breakoutDesc' },
+  { value: 'My own', labelKey: 'ob.edge.own', descKey: 'ob.edge.ownDesc' },
+  { value: 'Something else', labelKey: 'ob.edge.other', descKey: 'ob.edge.otherDesc' },
+];
+
+const GOAL_OPTIONS: ReadonlyArray<{ value: string; labelKey: TranslationKey }> = [
+  { value: 'Pass a prop eval', labelKey: 'ob.goal.prop' },
+  { value: 'Build discipline', labelKey: 'ob.goal.discipline' },
+  { value: 'Track my performance', labelKey: 'ob.goal.track' },
+  { value: 'Stop revenge trading', labelKey: 'ob.goal.revenge' },
+  { value: 'Find consistency', labelKey: 'ob.goal.consistency' },
+  { value: 'Grow my account', labelKey: 'ob.goal.grow' },
+  { value: 'Go full-time', labelKey: 'ob.goal.fulltime' },
+  { value: 'Something else', labelKey: 'ob.goal.other' },
+];
+
+const FOUND_US_OPTIONS: ReadonlyArray<{ value: string; labelKey: TranslationKey }> = [
+  { value: 'Discord', labelKey: 'ob.found.discord' },
+  { value: 'Instagram', labelKey: 'ob.found.instagram' },
+  { value: 'TikTok', labelKey: 'ob.found.tiktok' },
+  { value: 'YouTube', labelKey: 'ob.found.youtube' },
+  { value: 'X (Twitter)', labelKey: 'ob.found.x' },
+  { value: 'A friend', labelKey: 'ob.found.friend' },
+  { value: 'Google', labelKey: 'ob.found.google' },
+  { value: 'AI (ChatGPT, Claude…)', labelKey: 'ob.found.ai' },
+  { value: 'Reddit', labelKey: 'ob.found.reddit' },
+  { value: 'Somewhere else', labelKey: 'ob.found.other' },
+];
+
+const CANONICAL_TAG_KEY: Record<string, TranslationKey> = {
+  Forex: 'ob.market.forex',
+  Futures: 'ob.market.futures',
+  Crypto: 'ob.market.crypto',
+  'Day trading': 'ob.style.day',
+  Swing: 'ob.style.swing',
+  Scalping: 'ob.style.scalping',
+  Position: 'ob.style.position',
+  'ICT concepts': 'ob.edge.ict',
+  SMC: 'ob.edge.smc',
+  'Order flow': 'ob.edge.orderflow',
+  'Supply & demand': 'ob.edge.sd',
+  'Price action': 'ob.edge.pa',
+  Breakout: 'ob.edge.breakout',
+  'My own': 'ob.edge.own',
+  'Something else': 'ob.edge.other',
+};
+
+function toggleArrayItem<T>(list: T[], item: T): T[] {
+  return list.includes(item) ? list.filter((x) => x !== item) : [...list, item];
+}
+
+function capitalizeNameWords(raw: string): string {
+  return raw.replace(/(^|\s)(\p{L})/gu, (_, sep: string, ch: string) => sep + ch.toUpperCase());
+}
+
+export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
+  onNavigateHome,
+  onSwitchToLogin,
+  onNavigateLegal,
+  onSignInWithGoogle,
+  onCreateAccountWithEmail,
+  welcomeData,
+  onSignupSucceeded,
+  onEnterJournal,
+}) => {
+  const { language, setLanguage, t } = useLanguage();
+
+  const [draft, setDraft] = useState<OnboardingDraft>(() => {
+    const saved = readOnboardingDraft();
+    const initial = saved
+      ? { ...DEFAULT_ONBOARDING_DRAFT, ...saved }
+      : { ...DEFAULT_ONBOARDING_DRAFT };
+    const activeInfo = getLanguageInfo(language);
+    return {
+      ...initial,
+      name: initial.name ? capitalizeNameWords(initial.name) : '',
+      language: activeInfo.nativeLabel,
+    };
+  });
+  const [direction, setDirection] = useState<'fwd' | 'back'>('fwd');
+  const [hoveredStyle, setHoveredStyle] = useState<string | null>(null);
+  const [hoveredEdge, setHoveredEdge] = useState<string | null>(null);
+
+  // Step 10 Account Auth local state (never persisted to localStorage)
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showCodeField, setShowCodeField] = useState(false);
+  const [accessCode, setAccessCode] = useState('');
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [isSubmittingEmail, setIsSubmittingEmail] = useState(false);
+  const [isSubmittingGoogle, setIsSubmittingGoogle] = useState(false);
+
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const handleInputRef = useRef<HTMLInputElement>(null);
+  const codeInputRef = useRef<HTMLInputElement>(null);
+  const activeCrumbRef = useRef<HTMLButtonElement>(null);
+
+  // Keep draft.language synced with active LanguageContext
+  useEffect(() => {
+    const native = getLanguageInfo(language).nativeLabel;
+    setDraft((prev) => (prev.language === native ? prev : { ...prev, language: native }));
+  }, [language]);
+
+  // Persist Step 1–9 draft strictly to localStorage (ZERO Firestore reads/writes before signup)
+  useEffect(() => {
+    if (welcomeData) return;
+    writeOnboardingDraft(draft);
+  }, [draft, welcomeData]);
+
+  // Auto-focus inputs on Step 2 / Step 3 and scroll active crumb into view
+  useEffect(() => {
+    if (welcomeData) return;
+    activeCrumbRef.current?.scrollIntoView({
+      behavior: 'smooth',
+      inline: 'center',
+      block: 'nearest',
+    });
+    if (draft.step === 1) {
+      const timer = window.setTimeout(() => nameInputRef.current?.focus(), 60);
+      return () => window.clearTimeout(timer);
+    }
+    if (draft.step === 2) {
+      const timer = window.setTimeout(() => handleInputRef.current?.focus(), 60);
+      return () => window.clearTimeout(timer);
+    }
+  }, [draft.step, welcomeData]);
+
+  const handleValidation = useMemo(() => validateHandle(draft.handle), [draft.handle]);
+
+  const translatedHandleError = useMemo(() => {
+    if (!draft.handle || handleValidation.valid) return null;
+    const lowered = draft.handle.trim().replace(/^@+/, '').toLowerCase();
+    if (/[^a-z0-9_]/.test(lowered)) return t('ob.s3.errChars');
+    if (lowered.length < 3) return t('ob.s3.errShort');
+    if (lowered.length > 20) return t('ob.s3.errLong');
+    if (RESERVED_HANDLES.has(lowered)) return t('ob.s3.taken', { handle: lowered });
+    return handleValidation.error;
+  }, [draft.handle, handleValidation, t]);
+
+  const activeStyleDescription = useMemo(() => {
+    const key = hoveredStyle || draft.styles[draft.styles.length - 1];
+    const match = STYLE_OPTIONS.find((opt) => opt.value === key);
+    return match ? t(match.descKey) : t('ob.s4.defaultDesc');
+  }, [hoveredStyle, draft.styles, t]);
+
+  const activeEdgeDescription = useMemo(() => {
+    const key = hoveredEdge || draft.edges[draft.edges.length - 1];
+    const match = EDGE_OPTIONS.find((opt) => opt.value === key);
+    return match ? t(match.descKey) : t('ob.s7.defaultDesc');
+  }, [hoveredEdge, draft.edges, t]);
+
+  const goToStep = (nextStep: number) => {
+    const clamped = Math.max(0, Math.min(9, nextStep));
+    setDirection(clamped >= draft.step ? 'fwd' : 'back');
+    setAuthError(null);
+    setDraft((prev) => ({ ...prev, step: clamped }));
+  };
+
+  const handleNext = () => {
+    if (draft.step === 2 && draft.handle.trim() && !handleValidation.valid) {
+      return;
+    }
+    if (draft.step < 9) {
+      goToStep(draft.step + 1);
+    }
+  };
+
+  const handleSkip = () => {
+    if (draft.step < 9) {
+      goToStep(draft.step + 1);
+    }
+  };
+
+  const handleBack = () => {
+    if (draft.step > 0) {
+      goToStep(draft.step - 1);
+    }
+  };
+
+  const handleNameInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const input = e.target;
+    const selStart = input.selectionStart;
+    const selEnd = input.selectionEnd;
+    const capitalized = capitalizeNameWords(input.value).slice(0, 80);
+
+    setDraft((prev) => {
+      const nextHandle = prev.handleEdited ? prev.handle : suggestHandleFromName(capitalized);
+      return {
+        ...prev,
+        name: capitalized,
+        handle: nextHandle,
+      };
+    });
+
+    if (selStart !== null && selEnd !== null) {
+      window.requestAnimationFrame(() => {
+        if (nameInputRef.current && document.activeElement === nameInputRef.current) {
+          const nextStart = Math.min(selStart, capitalized.length);
+          const nextEnd = Math.min(selEnd, capitalized.length);
+          nameInputRef.current.setSelectionRange(nextStart, nextEnd);
+        }
+      });
+    }
+  };
+
+  const handleClearName = () => {
+    setDraft((prev) => ({
+      ...prev,
+      name: '',
+      handle: prev.handleEdited ? prev.handle : '',
+    }));
+    window.requestAnimationFrame(() => nameInputRef.current?.focus());
+  };
+
+  const handleHandleChange = (value: string) => {
+    const cleaned = sanitizeHandle(value);
+    setDraft((prev) => ({
+      ...prev,
+      handle: cleaned,
+      handleEdited: true,
+    }));
+  };
+
+  const handleClearHandle = () => {
+    setDraft((prev) => ({
+      ...prev,
+      handle: '',
+      handleEdited: true,
+    }));
+    window.requestAnimationFrame(() => handleInputRef.current?.focus());
+  };
+
+  const toggleMarket = (market: OnboardingMarket) => {
+    setDraft((prev) => {
+      const nextMarkets = toggleArrayItem(prev.markets, market);
+      return {
+        ...prev,
+        markets: nextMarkets,
+        primaryMarket: nextMarkets[0] || '',
+      };
+    });
+  };
+
+  const buildWelcomePayload = (fallbackEmail?: string): OnboardingWelcomeData => {
+    const rawName =
+      draft.name.trim() || (fallbackEmail ? fallbackEmail.split('@')[0] : '') || 'Trader';
+    const resolvedName = capitalizeNameWords(rawName);
+    const validHandle = handleValidation.valid ? handleValidation.cleaned : undefined;
+    return {
+      name: resolvedName,
+      handle: validHandle,
+      styles: draft.styles,
+      markets: draft.markets,
+      edges: draft.edges,
+    };
+  };
+
+  const verifyInviteCodeGate = (): boolean => {
+    const normalized = accessCode.trim().toUpperCase();
+    if (normalized === REQUIRED_ACCESS_CODE) {
+      return true;
+    }
+    setShowCodeField(true);
+    setAuthError(
+      normalized.length === 0 ? t('ob.s10.errCodeMissing') : t('ob.s10.errCodeInvalid')
+    );
+    window.setTimeout(() => codeInputRef.current?.focus(), 40);
+    return false;
+  };
+
+  const handleGoogleSignup = async () => {
+    if (isSubmittingGoogle || isSubmittingEmail) return;
+    setAuthError(null);
+    if (!verifyInviteCodeGate()) return;
+
+    // Ensure latest draft is flushed to localStorage right before OAuth popup/redirect
+    writeOnboardingDraft(draft);
+    setIsSubmittingGoogle(true);
+    try {
+      const res = await onSignInWithGoogle();
+      if (res.ok) {
+        onSignupSucceeded(buildWelcomePayload());
+      } else if (res.error) {
+        setAuthError(res.error);
+      }
+    } finally {
+      setIsSubmittingGoogle(false);
+    }
+  };
+
+  const handleEmailSignup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isSubmittingEmail || isSubmittingGoogle) return;
+    setAuthError(null);
+
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setAuthError(t('ob.s10.errEmail'));
+      return;
+    }
+    if (password.length < 8) {
+      setAuthError(t('ob.s10.errPassword'));
+      return;
+    }
+    if (!verifyInviteCodeGate()) return;
+
+    writeOnboardingDraft(draft);
+    setIsSubmittingEmail(true);
+    try {
+      const finalName = capitalizeNameWords(
+        draft.name.trim() || trimmedEmail.split('@')[0] || 'Trader'
+      );
+      const res = await onCreateAccountWithEmail(finalName, trimmedEmail, password);
+      if (res.ok) {
+        onSignupSucceeded(buildWelcomePayload(trimmedEmail));
+      } else {
+        setAuthError(res.error || 'Could not create your account. Please try again.');
+      }
+    } finally {
+      setIsSubmittingEmail(false);
+    }
+  };
+
+  const isBusy = isSubmittingEmail || isSubmittingGoogle;
+
+  // --- Post-Signup Welcome Confirmation View ---
+  if (welcomeData) {
+    const summaryTags = [
+      ...welcomeData.markets.slice(0, 2),
+      ...welcomeData.styles.slice(0, 2),
+      ...welcomeData.edges.slice(0, 2),
+    ];
+    const displayWelcomeName = capitalizeNameWords(welcomeData.name || 'Trader');
+
+    return (
+      <div
+        className="pv-onboarding-light flex flex-col justify-between px-5 sm:px-8 py-6 sm:py-8 font-sans"
+        data-pv-surface="onboarding"
+      >
+        <header className="pv-onb-shell w-full max-w-5xl mx-auto flex items-center justify-between">
+          <button
+            type="button"
+            onClick={onEnterJournal}
+            className="inline-flex items-center text-[20px] font-bold tracking-tight text-[#0b1310] cursor-pointer focus:outline-none"
+          >
+            PipVault<span className="text-[#059669]">.</span>
+          </button>
+        </header>
+
+        <main className="pv-onb-shell flex-1 flex items-center justify-center py-10">
+          <div className="w-full max-w-[520px] pv-onb-card p-8 sm:p-10 text-center pv-onb-step-fwd">
+            <div className="mx-auto mb-6 w-16 h-16 rounded-full bg-[#059669] flex items-center justify-center pv-onb-welcome-ring">
+              <Check className="w-8 h-8 text-white stroke-[2.75]" />
+            </div>
+
+            <p className="text-[12px] font-semibold uppercase tracking-[0.18em] text-[#059669] mb-2.5">
+              {t('ob.welcome.eyebrow')}
+            </p>
+            <h1 className="text-[30px] sm:text-[36px] font-semibold tracking-[-0.03em] leading-[1.12] text-[#0b1310] mb-3">
+              {t('ob.welcome.titlePrefix')}{' '}
+              <strong className="font-extrabold text-[#0b1310]">{displayWelcomeName}</strong>.
+            </h1>
+            <p className="text-[15px] text-[#475569] leading-relaxed mb-7">
+              {welcomeData.handle ? (
+                <>
+                  <span className="font-mono font-semibold text-[#0b1310]">
+                    @{welcomeData.handle}
+                  </span>{' '}
+                  {t('ob.welcome.handleReady')}
+                </>
+              ) : (
+                t('ob.welcome.genericReady')
+              )}
+            </p>
+
+            {summaryTags.length > 0 && (
+              <div className="flex flex-wrap items-center justify-center gap-2 mb-8">
+                {summaryTags.map((tag) => {
+                  const tagKey = CANONICAL_TAG_KEY[tag];
+                  return (
+                    <span
+                      key={tag}
+                      className="inline-flex items-center px-3 py-1.5 rounded-full text-[12px] font-medium bg-[#059669]/[0.09] text-[#047857] border border-[#059669]/25"
+                    >
+                      {tagKey ? t(tagKey) : tag}
+                    </span>
+                  );
+                })}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={onEnterJournal}
+              className="pv-onb-primary-btn w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 text-[15px] font-semibold cursor-pointer"
+            >
+              <span>{t('ob.welcome.openJournal')}</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+        </main>
+
+        <footer className="pv-onb-shell w-full max-w-5xl mx-auto text-center text-[12px] text-[#64748b]">
+          {t('ob.welcome.footer')}
+        </footer>
+      </div>
+    );
+  }
+
+  const canContinue = (() => {
+    if (draft.step === 2 && draft.handle.trim().length > 0) {
+      return handleValidation.valid;
+    }
+    return true;
+  })();
+
+  const stepAnimClass = direction === 'fwd' ? 'pv-onb-step-fwd' : 'pv-onb-step-back';
+  const selectedLangCode = resolveLanguageCode(draft.language || language);
+
+  return (
+    <div
+      className="pv-onboarding-light flex flex-col min-h-[100dvh] font-sans"
+      data-pv-surface="onboarding"
+    >
+      {/* Minimal Top Bar */}
+      <header className="pv-onb-shell w-full max-w-5xl mx-auto px-5 sm:px-8 pt-5 sm:pt-7 pb-3 flex items-center justify-between">
+        <button
+          type="button"
+          onClick={onNavigateHome}
+          className="inline-flex items-center text-[21px] font-bold tracking-tight text-[#0b1310] hover:opacity-80 transition-opacity cursor-pointer focus:outline-none"
+          aria-label="Return to PipVault home"
+        >
+          PipVault<span className="text-[#059669]">.</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onSwitchToLogin}
+          className="text-[14px] font-medium text-[#475569] hover:text-[#0b1310] transition-colors px-3 py-1.5 rounded-lg hover:bg-slate-900/[0.04] cursor-pointer"
+        >
+          {t('ob.login')}
+        </button>
+      </header>
+
+      {/* 10-Step Clickable Progress Breadcrumb */}
+      <nav
+        aria-label="Onboarding progress"
+        className="pv-onb-shell w-full max-w-5xl mx-auto px-5 sm:px-8 pt-2 pb-4"
+      >
+        <div className="flex items-center justify-between gap-3 mb-2 sm:hidden">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#059669]">
+            {t('ob.stepCounter', { current: draft.step + 1, total: STEP_LABEL_KEYS.length })}
+          </span>
+          <span className="text-[12px] font-medium text-[#475569]">
+            {t(STEP_LABEL_KEYS[draft.step])}
+          </span>
+        </div>
+
+        <div className="pv-onb-crumbs-scroll flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-1.5">
+          {STEP_LABEL_KEYS.map((labelKey, idx) => {
+            const isCurrent = idx === draft.step;
+            const isCompleted = idx < draft.step;
+            const isClickable = isCompleted;
+
+            return (
+              <React.Fragment key={labelKey}>
+                <button
+                  ref={isCurrent ? activeCrumbRef : undefined}
+                  type="button"
+                  disabled={!isClickable}
+                  onClick={() => isClickable && goToStep(idx)}
+                  aria-current={isCurrent ? 'step' : undefined}
+                  className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[12px] transition-colors ${
+                    isCurrent
+                      ? 'bg-[#059669]/[0.11] text-[#0b1310] font-semibold border border-[#059669]/35'
+                      : isCompleted
+                        ? 'text-[#047857] hover:bg-[#059669]/[0.08] font-medium cursor-pointer'
+                        : 'text-[#94a3b8] font-normal cursor-default'
+                  }`}
+                >
+                  {isCompleted && (
+                    <span className="w-3.5 h-3.5 rounded-full bg-[#059669] text-white inline-flex items-center justify-center">
+                      <Check className="w-2.5 h-2.5 stroke-[3]" />
+                    </span>
+                  )}
+                  <span>{t(labelKey)}</span>
+                </button>
+                {idx < STEP_LABEL_KEYS.length - 1 && (
+                  <span
+                    className="text-slate-300 text-[11px] select-none shrink-0"
+                    aria-hidden="true"
+                  >
+                    /
+                  </span>
+                )}
+              </React.Fragment>
+            );
+          })}
+        </div>
+
+        {/* Hairline continuous progress bar */}
+        <div className="mt-2 h-[2px] w-full bg-slate-900/[0.07] rounded-full overflow-hidden">
+          <div
+            className="h-full bg-[#059669] rounded-full transition-all duration-300 ease-out"
+            style={{ width: `${((draft.step + 1) / STEP_LABEL_KEYS.length) * 100}%` }}
+          />
+        </div>
+      </nav>
+
+      {/* Centered Editorial Step Stage */}
+      <main className="pv-onb-shell flex-1 w-full max-w-[680px] mx-auto px-5 sm:px-8 py-6 sm:py-10 flex flex-col justify-center">
+        <div key={draft.step} className={stepAnimClass}>
+          {/* STEP 1: LANGUAGE */}
+          {draft.step === 0 && (
+            <div>
+              <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-[#059669] mb-2.5">
+                01 · {t('ob.step.language')}
+              </p>
+              <h1 className="text-[30px] sm:text-[38px] font-bold tracking-[-0.03em] leading-[1.12] text-[#0b1310] mb-2.5">
+                {t('ob.s1.title')}
+              </h1>
+              <p className="text-[15px] text-[#475569] mb-7">{t('ob.s1.subtitle')}</p>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                {SUPPORTED_LANGUAGES.map((lang) => {
+                  const selected = selectedLangCode === lang.code;
+                  return (
+                    <button
+                      key={lang.code}
+                      type="button"
+                      data-selected={selected}
+                      onClick={() => {
+                        setLanguage(lang.code);
+                        setDraft((prev) => ({ ...prev, language: lang.nativeLabel }));
+                      }}
+                      className="pv-onb-chip px-4 py-3.5 text-left flex items-center justify-between gap-2 cursor-pointer"
+                    >
+                      <span className="text-[15px] font-medium text-[#0b1310]">
+                        {lang.nativeLabel}
+                      </span>
+                      {selected && (
+                        <span className="w-5 h-5 rounded-full bg-[#059669] text-white inline-flex items-center justify-center shrink-0">
+                          <Check className="w-3 h-3 stroke-[3]" />
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* STEP 2: NAME (EDITORIAL LIGHT-VIBE INPUT BOX + AUTO-CAPITALIZED BOLD FIRST NAME) */}
+          {draft.step === 1 && (
+            <div>
+              <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-[#059669] mb-2.5">
+                02 · {t('ob.step.name')}
+              </p>
+              <h1 className="text-[30px] sm:text-[38px] font-bold tracking-[-0.03em] leading-[1.12] text-[#0b1310] mb-2.5">
+                {t('ob.s2.title')}
+              </h1>
+              <p className="text-[15px] text-[#475569] mb-7">{t('ob.s2.subtitle')}</p>
+
+              <label htmlFor="pv-ob-name-input" className="pv-ob-input-box">
+                <span className="pv-ob-input-label">{t('ob.s2.label')}</span>
+                <div className="pv-ob-input-row">
+                  <input
+                    id="pv-ob-name-input"
+                    ref={nameInputRef}
+                    type="text"
+                    value={draft.name}
+                    onChange={handleNameInputChange}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleNext();
+                      }
+                    }}
+                    placeholder={t('ob.s2.placeholder')}
+                    autoComplete="given-name"
+                    autoCapitalize="words"
+                    maxLength={80}
+                    className="pv-ob-input"
+                  />
+                  {draft.name.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        handleClearName();
+                      }}
+                      aria-label={t('ob.s2.clear')}
+                      className="pv-ob-clear-btn"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+              </label>
+
+              <p className="mt-3 text-[13px] text-[#64748b]">{t('ob.s2.enterHint')}</p>
+            </div>
+          )}
+
+          {/* STEP 3: HANDLE (MATCHING EDITORIAL LIGHT-VIBE INPUT BOX) */}
+          {draft.step === 2 && (
+            <div>
+              <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-[#059669] mb-2.5">
+                03 · {t('ob.step.handle')}
+              </p>
+              <h1 className="text-[30px] sm:text-[38px] font-bold tracking-[-0.03em] leading-[1.12] text-[#0b1310] mb-2.5">
+                {t('ob.s3.title')}
+              </h1>
+              <p className="text-[15px] text-[#475569] mb-7">{t('ob.s3.subtitle')}</p>
+
+              <label
+                htmlFor="pv-ob-handle-input"
+                className="pv-ob-input-box"
+                data-invalid={draft.handle.length > 0 && !handleValidation.valid ? 'true' : 'false'}
+              >
+                <span className="pv-ob-input-label">{t('ob.s3.label')}</span>
+                <div className="pv-ob-input-row">
+                  <span
+                    className="text-[22px] sm:text-[26px] font-semibold text-[#059669]/80 select-none font-mono leading-none shrink-0"
+                    aria-hidden="true"
+                  >
+                    @
+                  </span>
+                  <input
+                    id="pv-ob-handle-input"
+                    ref={handleInputRef}
+                    type="text"
+                    value={draft.handle}
+                    onChange={(e) => handleHandleChange(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        if (canContinue) handleNext();
+                      }
+                    }}
+                    placeholder={t('ob.s3.placeholder')}
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    maxLength={20}
+                    className="pv-ob-input pv-ob-input-mono"
+                  />
+                  {draft.handle.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        handleClearHandle();
+                      }}
+                      aria-label={t('ob.s3.clear')}
+                      className="pv-ob-clear-btn"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+              </label>
+
+              <div className="mt-3 min-h-[24px]">
+                {draft.handle.length === 0 ? (
+                  <p className="text-[13px] text-[#64748b]">{t('ob.s3.hint')}</p>
+                ) : handleValidation.valid ? (
+                  <p className="text-[14px] font-medium text-[#059669]">
+                    {t('ob.s3.free', { handle: handleValidation.cleaned })}
+                  </p>
+                ) : (
+                  <p className="text-[14px] font-medium text-[#e11d48]">{translatedHandleError}</p>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* STEP 4: STYLE */}
+          {draft.step === 3 && (
+            <div>
+              <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-[#059669] mb-2.5">
+                04 · {t('ob.step.style')}
+              </p>
+              <h1 className="text-[30px] sm:text-[38px] font-bold tracking-[-0.03em] leading-[1.12] text-[#0b1310] mb-2.5">
+                {t('ob.s4.title')}
+              </h1>
+              <p className="text-[15px] text-[#475569] mb-6 min-h-[24px] transition-colors">
+                {activeStyleDescription}
+              </p>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {STYLE_OPTIONS.map((option) => {
+                  const selected = draft.styles.includes(option.value);
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      data-selected={selected}
+                      onMouseEnter={() => setHoveredStyle(option.value)}
+                      onMouseLeave={() => setHoveredStyle(null)}
+                      onClick={() =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          styles: toggleArrayItem(prev.styles, option.value),
+                        }))
+                      }
+                      className="pv-onb-chip px-4 py-4 text-left flex items-center justify-between gap-3 cursor-pointer"
+                    >
+                      <div>
+                        <div className="text-[15px] font-semibold text-[#0b1310]">
+                          {t(option.labelKey)}
+                        </div>
+                        <div className="text-[12.5px] text-[#64748b] mt-0.5 leading-snug">
+                          {t(option.descKey)}
+                        </div>
+                      </div>
+                      <span
+                        className={`w-5 h-5 rounded-full border inline-flex items-center justify-center shrink-0 transition-colors ${
+                          selected
+                            ? 'bg-[#059669] border-[#059669] text-white'
+                            : 'border-slate-300 bg-white'
+                        }`}
+                      >
+                        {selected && <Check className="w-3 h-3 stroke-[3]" />}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* STEP 5: MARKET (STRICTLY 3 MARKETS ONLY: FOREX, FUTURES, CRYPTO) */}
+          {draft.step === 4 && (
+            <div>
+              <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-[#059669] mb-2.5">
+                05 · {t('ob.step.market')}
+              </p>
+              <h1 className="text-[30px] sm:text-[38px] font-bold tracking-[-0.03em] leading-[1.12] text-[#0b1310] mb-2.5">
+                {t('ob.s5.title')}
+              </h1>
+              <p className="text-[15px] text-[#475569] mb-7">{t('ob.s5.subtitle')}</p>
+
+              <div className="grid grid-cols-1 gap-3">
+                {MARKET_OPTIONS.map((option) => {
+                  const selected = draft.markets.includes(option.value);
+                  const isPrimary =
+                    selected && draft.markets.length > 1 && draft.markets[0] === option.value;
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      data-selected={selected}
+                      onClick={() => toggleMarket(option.value)}
+                      className="pv-onb-chip px-5 py-4 text-left flex items-center justify-between gap-4 cursor-pointer"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2.5">
+                          <span className="text-[16px] font-semibold text-[#0b1310]">
+                            {t(option.labelKey)}
+                          </span>
+                          {isPrimary && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#059669]/[0.14] text-[#047857]">
+                              {t('ob.s5.primaryTag')}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[13px] text-[#64748b] mt-0.5">{t(option.descKey)}</p>
+                      </div>
+                      <span
+                        className={`w-5 h-5 rounded-full border inline-flex items-center justify-center shrink-0 transition-colors ${
+                          selected
+                            ? 'bg-[#059669] border-[#059669] text-white'
+                            : 'border-slate-300 bg-white'
+                        }`}
+                      >
+                        {selected && <Check className="w-3 h-3 stroke-[3]" />}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* STEP 6: TRADING (CAPITAL + EXPERIENCE ON ONE STEP) */}
+          {draft.step === 5 && (
+            <div className="space-y-8">
+              <div>
+                <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-[#059669] mb-2.5">
+                  06 · {t('ob.step.trading')}
+                </p>
+                <h1 className="text-[28px] sm:text-[36px] font-bold tracking-[-0.03em] leading-[1.12] text-[#0b1310]">
+                  {t('ob.s6.title')}
+                </h1>
+              </div>
+
+              <div>
+                <h2 className="text-[14px] font-semibold text-[#0b1310] mb-3">
+                  {t('ob.s6.capitalQ')}
+                </h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {CAPITAL_OPTIONS.map((option) => {
+                    const selected = draft.tradingCapital === option.value;
+                    return (
+                      <button
+                        key={option.value}
+                        type="button"
+                        data-selected={selected}
+                        onClick={() =>
+                          setDraft((prev) => ({ ...prev, tradingCapital: option.value }))
+                        }
+                        className="pv-onb-chip px-4 py-3 text-left flex items-center justify-between gap-2 cursor-pointer"
+                      >
+                        <span className="text-[14.5px] font-medium text-[#0b1310]">
+                          {t(option.labelKey)}
+                        </span>
+                        {selected && (
+                          <span className="w-5 h-5 rounded-full bg-[#059669] text-white inline-flex items-center justify-center shrink-0">
+                            <Check className="w-3 h-3 stroke-[3]" />
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <h2 className="text-[14px] font-semibold text-[#0b1310] mb-3">
+                  {t('ob.s6.expQ')}
+                </h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {EXPERIENCE_OPTIONS.map((option) => {
+                    const selected = draft.experience === option.value;
+                    return (
+                      <button
+                        key={option.value}
+                        type="button"
+                        data-selected={selected}
+                        onClick={() =>
+                          setDraft((prev) => ({ ...prev, experience: option.value }))
+                        }
+                        className="pv-onb-chip px-4 py-3 text-left flex items-center justify-between gap-2 cursor-pointer"
+                      >
+                        <span className="text-[14.5px] font-medium text-[#0b1310]">
+                          {t(option.labelKey)}
+                        </span>
+                        {selected && (
+                          <span className="w-5 h-5 rounded-full bg-[#059669] text-white inline-flex items-center justify-center shrink-0">
+                            <Check className="w-3 h-3 stroke-[3]" />
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* STEP 7: EDGE */}
+          {draft.step === 6 && (
+            <div>
+              <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-[#059669] mb-2.5">
+                07 · {t('ob.step.edge')}
+              </p>
+              <h1 className="text-[30px] sm:text-[38px] font-bold tracking-[-0.03em] leading-[1.12] text-[#0b1310] mb-2.5">
+                {t('ob.s7.title')}
+              </h1>
+              <p className="text-[15px] text-[#475569] mb-6 min-h-[24px]">
+                {activeEdgeDescription}
+              </p>
+
+              <div className="grid grid-cols-2 sm:grid-cols-2 gap-2.5 sm:gap-3">
+                {EDGE_OPTIONS.map((option) => {
+                  const selected = draft.edges.includes(option.value);
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      data-selected={selected}
+                      onMouseEnter={() => setHoveredEdge(option.value)}
+                      onMouseLeave={() => setHoveredEdge(null)}
+                      onClick={() =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          edges: toggleArrayItem(prev.edges, option.value),
+                        }))
+                      }
+                      className="pv-onb-chip px-4 py-3.5 text-left flex items-center justify-between gap-2 cursor-pointer"
+                    >
+                      <span className="text-[14.5px] font-medium text-[#0b1310]">
+                        {t(option.labelKey)}
+                      </span>
+                      <span
+                        className={`w-5 h-5 rounded-full border inline-flex items-center justify-center shrink-0 transition-colors ${
+                          selected
+                            ? 'bg-[#059669] border-[#059669] text-white'
+                            : 'border-slate-300 bg-white'
+                        }`}
+                      >
+                        {selected && <Check className="w-3 h-3 stroke-[3]" />}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* STEP 8: HERE TO */}
+          {draft.step === 7 && (
+            <div>
+              <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-[#059669] mb-2.5">
+                08 · {t('ob.step.hereTo')}
+              </p>
+              <h1 className="text-[30px] sm:text-[38px] font-bold tracking-[-0.03em] leading-[1.12] text-[#0b1310] mb-2.5">
+                {t('ob.s8.title')}
+              </h1>
+              <p className="text-[15px] text-[#475569] mb-7">{t('ob.s8.subtitle')}</p>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
+                {GOAL_OPTIONS.map((goal) => {
+                  const selected = draft.goals.includes(goal.value);
+                  return (
+                    <button
+                      key={goal.value}
+                      type="button"
+                      data-selected={selected}
+                      onClick={() =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          goals: toggleArrayItem(prev.goals, goal.value),
+                        }))
+                      }
+                      className="pv-onb-chip px-4 py-3.5 text-left flex items-center justify-between gap-2 cursor-pointer"
+                    >
+                      <span className="text-[14.5px] font-medium text-[#0b1310]">
+                        {t(goal.labelKey)}
+                      </span>
+                      <span
+                        className={`w-5 h-5 rounded-full border inline-flex items-center justify-center shrink-0 transition-colors ${
+                          selected
+                            ? 'bg-[#059669] border-[#059669] text-white'
+                            : 'border-slate-300 bg-white'
+                        }`}
+                      >
+                        {selected && <Check className="w-3 h-3 stroke-[3]" />}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* STEP 9: FOUND US (NO SAMPLE PARTNER CHIPS) */}
+          {draft.step === 8 && (
+            <div>
+              <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-[#059669] mb-2.5">
+                09 · {t('ob.step.foundUs')}
+              </p>
+              <h1 className="text-[30px] sm:text-[38px] font-bold tracking-[-0.03em] leading-[1.12] text-[#0b1310] mb-2.5">
+                {t('ob.s9.title')}
+              </h1>
+              <p className="text-[15px] text-[#475569] mb-7">{t('ob.s9.subtitle')}</p>
+
+              <div className="grid grid-cols-2 sm:grid-cols-2 gap-2.5 sm:gap-3">
+                {FOUND_US_OPTIONS.map((source) => {
+                  const selected = draft.foundUs === source.value;
+                  return (
+                    <button
+                      key={source.value}
+                      type="button"
+                      data-selected={selected}
+                      onClick={() => setDraft((prev) => ({ ...prev, foundUs: source.value }))}
+                      className="pv-onb-chip px-4 py-3.5 text-left flex items-center justify-between gap-2 cursor-pointer"
+                    >
+                      <span className="text-[14.5px] font-medium text-[#0b1310]">
+                        {t(source.labelKey)}
+                      </span>
+                      {selected && (
+                        <span className="w-5 h-5 rounded-full bg-[#059669] text-white inline-flex items-center justify-center shrink-0">
+                          <Check className="w-3 h-3 stroke-[3]" />
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* STEP 10: ACCOUNT */}
+          {draft.step === 9 && (
+            <div className="max-w-[460px] mx-auto w-full">
+              <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-[#059669] mb-2">
+                10 · {t('ob.step.account')}
+              </p>
+              <h1 className="text-[30px] sm:text-[38px] font-bold tracking-[-0.03em] leading-[1.1] text-[#0b1310] mb-2">
+                {t('ob.s10.title')}
+              </h1>
+              <p className="text-[15px] text-[#475569] mb-6">{t('ob.s10.subtitle')}</p>
+
+              <div className="pv-onb-card p-6 sm:p-7">
+                {authError && (
+                  <div className="mb-4 px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-[#e11d48] text-[13px] font-medium flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{authError}</span>
+                  </div>
+                )}
+
+                {/* Primary Google Button */}
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={handleGoogleSignup}
+                  className="w-full min-h-[48px] px-4 py-3 rounded-[14px] bg-white hover:bg-slate-50 border border-slate-900/12 text-[#0b1310] text-[14.5px] font-semibold flex items-center justify-center gap-2.5 shadow-xs transition-all cursor-pointer disabled:opacity-50"
+                >
+                  {isSubmittingGoogle ? (
+                    <Loader2 className="w-4 h-4 animate-spin text-[#059669]" />
+                  ) : (
+                    <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                      <path
+                        fill="#4285F4"
+                        d="M23.745 12.27c0-.79-.07-1.54-.19-2.27h-11.3v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
+                      />
+                      <path
+                        fill="#34A853"
+                        d="M12.255 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96h-3.98v3.09C3.515 21.3 7.565 24 12.255 24z"
+                      />
+                      <path
+                        fill="#FBBC05"
+                        d="M5.525 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62h-3.98a11.86 11.86 0 0 0 0 10.76l3.98-3.09z"
+                      />
+                      <path
+                        fill="#EA4335"
+                        d="M12.255 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C18.205 1.19 15.495 0 12.255 0c-4.69 0-8.74 2.7-10.71 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
+                      />
+                    </svg>
+                  )}
+                  <span>{t('ob.s10.google')}</span>
+                </button>
+
+                {/* Divider */}
+                <div className="my-5 flex items-center gap-3">
+                  <div className="h-px flex-1 bg-slate-900/10" />
+                  <span className="text-[12px] font-medium text-[#64748b]">
+                    {t('ob.s10.orEmail')}
+                  </span>
+                  <div className="h-px flex-1 bg-slate-900/10" />
+                </div>
+
+                {/* Email + Password Form */}
+                <form onSubmit={handleEmailSignup} className="space-y-3.5" noValidate>
+                  <div>
+                    <label
+                      htmlFor="pv-onb-email"
+                      className="block text-[12px] font-semibold text-[#334155] mb-1.5"
+                    >
+                      {t('ob.s10.emailLabel')}
+                    </label>
+                    <div className="pv-ob-field-box">
+                      <input
+                        id="pv-onb-email"
+                        type="email"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder={t('ob.s10.emailPlaceholder')}
+                        autoComplete="email"
+                        className="pv-ob-field-input"
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="pv-onb-password"
+                      className="block text-[12px] font-semibold text-[#334155] mb-1.5"
+                    >
+                      {t('ob.s10.passwordLabel')}
+                    </label>
+                    <div className="pv-ob-field-box gap-2">
+                      <input
+                        id="pv-onb-password"
+                        type={showPassword ? 'text' : 'password'}
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder={t('ob.s10.passwordPlaceholder')}
+                        autoComplete="new-password"
+                        minLength={8}
+                        className="pv-ob-field-input"
+                        required
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        className="p-1.5 rounded-lg text-[#64748b] hover:text-[#0b1310] cursor-pointer shrink-0"
+                      >
+                        {showPassword ? (
+                          <EyeOff className="w-4 h-4" />
+                        ) : (
+                          <Eye className="w-4 h-4" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Collapsible Have a code? Invite Gate */}
+                  <div className="pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setShowCodeField((prev) => !prev)}
+                      className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#047857] hover:text-[#059669] cursor-pointer"
+                    >
+                      <KeyRound className="w-3.5 h-3.5" />
+                      <span>{t('ob.s10.haveCode')}</span>
+                      <ChevronDown
+                        className={`w-3.5 h-3.5 transition-transform ${
+                          showCodeField ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+
+                    {showCodeField && (
+                      <div className="mt-2.5 pv-ob-field-box">
+                        <input
+                          ref={codeInputRef}
+                          type="text"
+                          value={accessCode}
+                          onChange={(e) => {
+                            setAccessCode(e.target.value.toUpperCase());
+                            if (authError) setAuthError(null);
+                          }}
+                          placeholder={t('ob.s10.codePlaceholder')}
+                          autoCapitalize="characters"
+                          autoComplete="off"
+                          className="pv-ob-field-input font-mono uppercase tracking-[0.14em]"
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={isBusy}
+                    className="pv-onb-primary-btn w-full mt-2 inline-flex items-center justify-center gap-2 px-5 py-3 text-[15px] font-semibold cursor-pointer"
+                  >
+                    {isSubmittingEmail ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>{t('ob.s10.openingVault')}</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>{t('ob.s10.openVault')}</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </>
+                    )}
+                  </button>
+                </form>
+
+                <p className="mt-4 text-center text-[12px] text-[#64748b] leading-relaxed">
+                  {t('ob.s10.legalPrefix')}{' '}
+                  <button
+                    type="button"
+                    onClick={() => onNavigateLegal('/terms')}
+                    className="underline hover:text-[#0b1310] cursor-pointer"
+                  >
+                    {t('ob.s10.terms')}
+                  </button>{' '}
+                  {t('ob.s10.and')}{' '}
+                  <button
+                    type="button"
+                    onClick={() => onNavigateLegal('/privacy')}
+                    className="underline hover:text-[#0b1310] cursor-pointer"
+                  >
+                    {t('ob.s10.privacy')}
+                  </button>
+                  .
+                </p>
+
+                <div className="mt-4 pt-4 border-t border-slate-900/[0.08] text-center">
+                  <span className="text-[13.5px] text-[#475569]">{t('ob.s10.alreadyHave')} </span>
+                  <button
+                    type="button"
+                    onClick={onSwitchToLogin}
+                    className="text-[13.5px] font-semibold text-[#059669] hover:text-[#047857] cursor-pointer"
+                  >
+                    {t('ob.s10.signIn')}
+                  </button>
+                </div>
+              </div>
+
+              <div className="mt-4 flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={handleBack}
+                  className="inline-flex items-center gap-1 text-[13.5px] font-medium text-[#475569] hover:text-[#0b1310] py-2 cursor-pointer"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                  <span>{t('ob.back')}</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Per-Step Controls for Steps 1–9 */}
+          {draft.step < 9 && (
+            <div className="mt-9 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                {draft.step > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleBack}
+                    className="inline-flex items-center gap-1 px-3 py-2.5 rounded-xl text-[14px] font-medium text-[#475569] hover:text-[#0b1310] hover:bg-slate-900/[0.04] transition-colors cursor-pointer"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                    <span>{t('ob.back')}</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  disabled={!canContinue}
+                  onClick={handleNext}
+                  className="pv-onb-primary-btn inline-flex items-center justify-center gap-2 px-6 py-3 text-[15px] font-semibold cursor-pointer"
+                >
+                  <span>{t('ob.continue')}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleSkip}
+                className="text-[13.5px] font-medium text-[#64748b] hover:text-[#0b1310] px-2.5 py-2 rounded-lg hover:bg-slate-900/[0.04] transition-colors cursor-pointer"
+              >
+                {t('ob.skip')}
+              </button>
+            </div>
+          )}
+        </div>
+      </main>
+
+      {/* Subtle Community Footer Link */}
+      <footer className="pv-onb-shell w-full max-w-5xl mx-auto px-5 sm:px-8 pb-6 pt-3 flex flex-wrap items-center justify-between gap-3 text-[12.5px] text-[#64748b]">
+        <div className="flex items-center gap-3">
+          <a
+            href={TELEGRAM_COMMUNITY_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 hover:text-[#047857] transition-colors"
+          >
+            <span>{t('ob.community')}</span>
+            <ExternalLink className="w-3 h-3 opacity-70" />
+          </a>
+          <span className="text-slate-300" aria-hidden="true">
+            ·
+          </span>
+          <a
+            href={DISCORD_COMMUNITY_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hover:text-[#047857] transition-colors"
+          >
+            Discord
+          </a>
+        </div>
+
+        <span className="text-[12px] text-[#94a3b8]">{t('ob.privateFooter')}</span>
+      </footer>
+    </div>
+  );
+};

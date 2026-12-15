@@ -11,9 +11,13 @@ import {
   Settings,
   ChevronRight,
   X,
+  Calculator,
 } from 'lucide-react';
 import { ActiveView } from '../types';
 import { PipSurgeonMascot } from './PipSurgeonMascot';
+import { VaultRoomIcon } from './CommandRails';
+import { useLanguage } from '../contexts/LanguageContext';
+import type { TranslationKey } from '../i18n/translations';
 
 interface MobileMoreSheetProps {
   isOpen: boolean;
@@ -25,33 +29,40 @@ interface MobileMoreSheetProps {
 
 interface SheetSlideItem {
   id: ActiveView;
-  label: string;
+  labelKey?: TranslationKey;
+  fallbackLabel?: string;
   description: string;
   icon: React.ComponentType<{ className?: string }>;
 }
 
 const EDGE_SLIDES: SheetSlideItem[] = [
   {
+    id: 'risk-calculator',
+    fallbackLabel: 'Risk Calculator',
+    description: 'Forex lots, Futures contracts & Crypto qty',
+    icon: Calculator,
+  },
+  {
     id: 'setups',
-    label: 'Playbook Setups',
+    labelKey: 'nav.playbook',
     description: 'High-conviction A+ patterns',
     icon: Layers,
   },
   {
     id: 'trading-plan',
-    label: 'Trading Plan',
+    labelKey: 'nav.tradingPlan',
     description: 'Rules & pre-session checklist',
     icon: CheckSquare,
   },
   {
     id: 'mindset-logs',
-    label: 'Daily Mindset',
+    labelKey: 'nav.dailyMindset',
     description: 'Psychology & discipline logs',
     icon: HeartPulse,
   },
   {
     id: 'backtest',
-    label: 'Backtest',
+    labelKey: 'nav.backtest',
     description: 'Replay & strategy lab',
     icon: Rewind,
   },
@@ -60,19 +71,19 @@ const EDGE_SLIDES: SheetSlideItem[] = [
 const WORKSPACE_SLIDES: SheetSlideItem[] = [
   {
     id: 'prop-firm',
-    label: 'Prop Firm Desk',
+    labelKey: 'nav.propFirm',
     description: 'Drawdown & payout tracking',
     icon: ShieldCheck,
   },
   {
     id: 'accounts',
-    label: 'Accounts',
+    labelKey: 'nav.accounts',
     description: 'Portfolios & capital balances',
     icon: Building2,
   },
   {
     id: 'settings',
-    label: 'Settings',
+    labelKey: 'nav.settings',
     description: 'Appearance, sync & preferences',
     icon: Settings,
   },
@@ -81,6 +92,8 @@ const WORKSPACE_SLIDES: SheetSlideItem[] = [
 export const MOBILE_MORE_VIEWS: ReadonlySet<ActiveView> = new Set<ActiveView>([
   'calendar',
   'ai-coach',
+  'vaultroom',
+  'risk-calculator',
   'setups',
   'trading-plan',
   'mindset-logs',
@@ -98,6 +111,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
   onClose,
   onNavigate,
 }) => {
+  const { t } = useLanguage();
   const [shouldRender, setShouldRender] = useState(isOpen);
   const [isEntered, setIsEntered] = useState(false);
   const [openCycle, setOpenCycle] = useState(0);
@@ -329,7 +343,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="text-[13px] font-semibold leading-tight truncate">
-                      Calendar
+                      {t('nav.calendar')}
                     </div>
                     <div className="text-[10.5px] text-slate-600 dark:text-[#cbd5e1] truncate mt-0.5">
                       Daily P&amp;L grid
@@ -387,6 +401,57 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
             })()}
           </div>
 
+          {/* Prominent Featured VaultRoom Entry (1 tap on mobile, tablet & portrait desktop) */}
+          {(() => {
+            const vaultRoomActive = activeView === 'vaultroom' || activeView === 'goals';
+            const idx = staggerIndex++;
+            return (
+              <button
+                type="button"
+                onClick={() => handleSelectItem('vaultroom')}
+                style={{ animationDelay: `${idx * 22}ms` }}
+                className={`pv-slide-stagger pv-more-tile w-full flex items-center gap-3.5 px-3.5 py-3.5 rounded-2xl border text-left transition-transform duration-150 active:scale-[0.985] cursor-pointer ${
+                  vaultRoomActive
+                    ? 'pv-more-active text-slate-900 dark:text-white'
+                    : 'text-slate-900 dark:text-[#f8fafc]'
+                }`}
+              >
+                <span
+                  className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                    vaultRoomActive
+                      ? 'bg-emerald-500/20 text-emerald-700 dark:text-[#2ee6a6]'
+                      : 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-400'
+                  }`}
+                >
+                  <VaultRoomIcon className="w-[18px] h-[18px]" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="text-[13.5px] font-bold tracking-tight leading-tight truncate">
+                    VaultRoom
+                  </div>
+                  <div className="text-[11px] text-slate-600 dark:text-[#cbd5e1] truncate mt-0.5">
+                    Notes, stillness, discipline &amp; goals
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {vaultRoomActive && (
+                    <span
+                      aria-hidden="true"
+                      className="w-1.5 h-1.5 rounded-full bg-emerald-600 dark:bg-[#2ee6a6]"
+                    />
+                  )}
+                  <ChevronRight
+                    className={`w-4 h-4 ${
+                      vaultRoomActive
+                        ? 'text-emerald-600 dark:text-[#2ee6a6]'
+                        : 'text-slate-400 dark:text-[#64748b]'
+                    }`}
+                  />
+                </div>
+              </button>
+            );
+          })()}
+
           {/* Group 1: Edge & Discipline */}
           <div className="space-y-1.5">
             <div className="px-1.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-slate-600 dark:text-[#94a3b8]">
@@ -420,7 +485,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                     </span>
                     <div className="min-w-0 flex-1">
                       <div className="text-[13px] font-semibold leading-tight truncate">
-                        {item.label}
+                        {item.labelKey ? t(item.labelKey) : item.fallbackLabel}
                       </div>
                       <div className="text-[11px] text-slate-500 dark:text-[#94a3b8] truncate mt-0.5">
                         {item.description}
@@ -480,7 +545,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                     </span>
                     <div className="min-w-0 flex-1">
                       <div className="text-[13px] font-semibold leading-tight truncate">
-                        {item.label}
+                        {item.labelKey ? t(item.labelKey) : item.fallbackLabel}
                       </div>
                       <div className="text-[11px] text-slate-500 dark:text-[#94a3b8] truncate mt-0.5">
                         {item.description}

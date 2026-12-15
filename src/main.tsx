@@ -4,6 +4,9 @@ import './index.css';
 import './styles/appearanceGlass.css';
 import App from './App.tsx';
 import { AppearanceProvider } from './context/AppearanceContext';
+import { LanguageProvider } from './contexts/LanguageContext';
+import { PreferencesProvider } from './contexts/PreferencesContext';
+import { NotificationProvider } from './contexts/NotificationContext';
 import {
   applyAppearanceTuning,
   detectDocumentThemeMode,
@@ -55,8 +58,14 @@ if (typeof window !== 'undefined') {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <AppearanceProvider>
-      <App />
-    </AppearanceProvider>
+    <LanguageProvider>
+      <PreferencesProvider>
+        <NotificationProvider>
+          <AppearanceProvider>
+            <App />
+          </AppearanceProvider>
+        </NotificationProvider>
+      </PreferencesProvider>
+    </LanguageProvider>
   </StrictMode>,
 );

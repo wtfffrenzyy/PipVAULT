@@ -1,5 +1,7 @@
 import type { Account, Trade } from '../types';
 import { computeTradeRiskAndR } from './instruments';
+import { readCachedTraderProfile } from './onboardingAutoFill';
+import { getLanguageInfo, getStoredLanguageCode } from '../i18n/translations';
 
 export interface CoachBreakdownRow {
   label: string;
@@ -20,8 +22,21 @@ export interface CoachRecentTrade {
   notes: string;
 }
 
+export interface CoachTraderProfileContext {
+  preferredLanguage?: string;
+  styles?: string[];
+  primaryMarket?: string;
+  tradingCapital?: string;
+  experience?: string;
+  edges?: string[];
+  goals?: string[];
+}
+
 export interface CoachAccountContext {
   accountName: string;
+  responseLanguage?: string;
+  languageInstruction?: string;
+  traderProfile?: CoachTraderProfileContext;
   totalTrades: number;
   winRate: number;
   profitFactor: number;
@@ -127,11 +142,45 @@ export function buildCoachContext(
   );
 
   const accountName = activeAccount?.name?.trim() || 'Active Account';
+  const activeLangCode = getStoredLanguageCode();
+  const activeLangInfo = getLanguageInfo(activeLangCode);
+  const responseLanguage =
+    activeLangCode !== 'en'
+      ? `${activeLangInfo.englishName} (${activeLangInfo.nativeLabel})`
+      : undefined;
+  const languageInstruction = responseLanguage
+    ? `Always reply naturally in ${responseLanguage} unless the user asks otherwise. Keep brand names (PipVault, PipSurgeon) and ticker symbols unchanged.`
+    : undefined;
+
+  const cachedProfile = readCachedTraderProfile();
+  const traderProfile: CoachTraderProfileContext | undefined =
+    cachedProfile &&
+    (cachedProfile.styles.length > 0 ||
+      cachedProfile.primaryMarket ||
+      cachedProfile.tradingCapital ||
+      cachedProfile.edges.length > 0 ||
+      cachedProfile.goals.length > 0 ||
+      Boolean(responseLanguage))
+      ? {
+          ...(responseLanguage ? { preferredLanguage: responseLanguage } : {}),
+          ...(cachedProfile.styles.length > 0 ? { styles: cachedProfile.styles } : {}),
+          ...(cachedProfile.primaryMarket ? { primaryMarket: cachedProfile.primaryMarket } : {}),
+          ...(cachedProfile.tradingCapital ? { tradingCapital: cachedProfile.tradingCapital } : {}),
+          ...(cachedProfile.experience ? { experience: cachedProfile.experience } : {}),
+          ...(cachedProfile.edges.length > 0 ? { edges: cachedProfile.edges } : {}),
+          ...(cachedProfile.goals.length > 0 ? { goals: cachedProfile.goals } : {}),
+        }
+      : responseLanguage
+        ? { preferredLanguage: responseLanguage }
+        : undefined;
+
   const totalTrades = chronological.length;
 
   if (totalTrades === 0) {
     return {
       accountName,
+      ...(responseLanguage ? { responseLanguage, languageInstruction } : {}),
+      ...(traderProfile ? { traderProfile } : {}),
       totalTrades: 0,
       winRate: 0,
       profitFactor: 0,
@@ -251,6 +300,8 @@ export function buildCoachContext(
 
   return {
     accountName,
+    ...(responseLanguage ? { responseLanguage, languageInstruction } : {}),
+    ...(traderProfile ? { traderProfile } : {}),
     totalTrades,
     winRate,
     profitFactor,

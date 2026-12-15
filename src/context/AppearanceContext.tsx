@@ -74,7 +74,7 @@ function readStoredSettings(): PersistedAppearanceSettings {
         typeof parsed.overlayOpacity === 'number'
           ? parsed.overlayOpacity
           : DEFAULT_SETTINGS.overlayOpacity,
-        18,
+        5,
         82
       ),
     };
@@ -409,7 +409,7 @@ export const AppearanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   }, []);
 
   const setOverlayOpacity = useCallback((overlayOpacity: number) => {
-    const safePct = clampNumber(Math.round(overlayOpacity), 18, 82);
+    const safePct = clampNumber(Math.round(overlayOpacity), 5, 82);
     setSettings((prev) => ({ ...prev, overlayOpacity: safePct }));
     setTuning((prev) => sanitizeAppearanceTuning({ ...prev, bgDim: safePct / 100 }));
   }, []);

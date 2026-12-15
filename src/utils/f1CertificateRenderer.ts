@@ -9,10 +9,10 @@ import {
 } from './tradeCertificateCanvas';
 import {
   CertificateOrientation,
-  PORTRAIT_CERT_WIDTH,
-  PORTRAIT_CERT_HEIGHT,
-  buildPortraitCertificateModel,
-  drawPortraitVerstappenVideoFrame,
+  ReflowCertificateFormat,
+  getOrientationFileTag,
+  getReflowCanvasDimensions,
+  drawReflowVerstappenVideoFrame,
 } from './portraitCertificateCanvas';
 
 export const F1_VIDEO_FILENAME = 'max-verstappen-f1.mp4';
@@ -1318,7 +1318,7 @@ export function buildVerstappenVideoFilename(
   const sym = (trade.instrument || 'TRADE')
     .toUpperCase()
     .replace(/[^A-Z0-9_-]/g, '');
-  return `pipvault-${sym || 'TRADE'}-${orientation}.${ext}`;
+  return `pipvault-${sym || 'TRADE'}-${getOrientationFileTag(orientation)}.${ext}`;
 }
 
 /**
@@ -2062,54 +2062,46 @@ export async function exportVerstappenVideoCertificate(
 
   onProgress?.(0);
 
-  const orientation: CertificateOrientation = options.orientation === 'portrait' ? 'portrait' : 'landscape';
-  const isPortrait = orientation === 'portrait';
+  const orientation: CertificateOrientation =
+    options.orientation === 'portrait'
+      ? 'portrait'
+      : options.orientation === 'square'
+      ? 'square'
+      : 'landscape';
+  const isReflow = orientation === 'portrait' || orientation === 'square';
+  const reflowFormat: ReflowCertificateFormat = orientation === 'square' ? 'square' : 'portrait';
 
   const landscapeProfile = getMod16ExportProfile();
-  const width = isPortrait ? PORTRAIT_CERT_WIDTH : landscapeProfile.width;
-  const height = isPortrait ? PORTRAIT_CERT_HEIGHT : landscapeProfile.height;
+  const reflowDims = getReflowCanvasDimensions(reflowFormat);
+  const width = isReflow ? reflowDims.width : landscapeProfile.width;
+  const height = isReflow ? reflowDims.height : landscapeProfile.height;
   const fps = 30;
-  const bitrate = isPortrait
+  const bitrate = isReflow
     ? landscapeProfile.isMobile
       ? 4_200_000
       : 6_000_000
     : landscapeProfile.bitrate;
   const isMobile = landscapeProfile.isMobile;
 
-  // Landscape: measure live preview DOM overlays. Portrait: render crisp vector 1080x1920 HUD directly.
+  // Landscape: measure live preview DOM overlays. 4x4 / Portrait: render crisp vector HUD directly.
   const stageRect = stageContainer.getBoundingClientRect();
   const domScaleY = stageRect.height > 0 ? height / stageRect.height : height / 720;
 
-  const staticOverlayCanvas = !isPortrait
+  const staticOverlayCanvas = !isReflow
     ? rasterizeDomOverlayToCanvas(topOverlayEl, stageRect, width, height)
     : null;
-  const heroTextCanvas = !isPortrait
+  const heroTextCanvas = !isReflow
     ? rasterizeDomOverlayToCanvas(heroOverlayEl, stageRect, width, height)
     : null;
 
-  let portraitAvatarImg: HTMLImageElement | null = null;
-  if (isPortrait && options.userAvatar) {
-    portraitAvatarImg = await new Promise<HTMLImageElement | null>((resolve) => {
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.onload = () => resolve(img);
-      img.onerror = () => resolve(null);
-      img.src = options.userAvatar!;
-    });
-  }
-
-  const portraitModel = isPortrait
-    ? buildPortraitCertificateModel({
-        trade: options.trade,
-        accountBalance: options.accountBalance,
-        accountLabel: options.accountLabel,
-        userName: options.userName,
-        userEmail: options.userEmail,
-        preset: 'max-verstappen-f1',
-        customImageUrl: null,
-        hideDollarPnL: options.hideDollarPnL,
-        showBacktestBadge: options.showBacktestBadge,
-      })
+  const reflowSummary = isReflow
+    ? computeMonolithF1Summary(
+        options.trade,
+        options.accountBalance,
+        options.userName,
+        options.userEmail,
+        options.hideDollarPnL
+      )
     : null;
 
   // Mount completely isolated imperative export layer inside stageContainer:
@@ -2162,10 +2154,10 @@ export async function exportVerstappenVideoCertificate(
     await resetVideoToZero(exportVideo, signal);
     if (signal?.aborted) throw new Error('Export cancelled');
 
-    // 2. Compute exact source crop for Landscape (Portrait uses drawMediaCover inside drawPortraitVerstappenVideoFrame)
+    // 2. Compute exact source crop for Landscape (Square/Portrait use drawMediaCover inside drawReflowVerstappenVideoFrame)
     const vw = exportVideo.videoWidth || 1920;
     const vh = exportVideo.videoHeight || 1080;
-    const { sx, sy, sw, sh } = !isPortrait
+    const { sx, sy, sw, sh } = !isReflow
       ? computeDomVideoCropRect(
           stageContainer,
           previewVideoEl,
@@ -2183,16 +2175,16 @@ export async function exportVerstappenVideoCertificate(
 
     // 1:1 per-frame composite matching live preview brightness, framing, timing, and overlays
     const drawFrame = (t: number) => {
-      if (isPortrait && portraitModel) {
-        drawPortraitVerstappenVideoFrame(
+      if (isReflow && reflowSummary) {
+        drawReflowVerstappenVideoFrame(
           ctx,
           exportVideo,
           width,
           height,
           t,
           duration,
-          portraitModel,
-          portraitAvatarImg
+          reflowSummary,
+          reflowFormat
         );
         return;
       }

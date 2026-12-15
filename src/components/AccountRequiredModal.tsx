@@ -4,6 +4,12 @@ import { X, PlusCircle, CheckCircle2 } from 'lucide-react';
 import { Account, AccountType } from '../types';
 import { generateUUID } from '../utils/uuid';
 import { repository } from '../services/repository';
+import { MarketSegmentedControl } from './MarketSegmentedControl';
+import {
+  getDefaultMarketFromProfile,
+  MARKET_META,
+  type MarketType,
+} from '../utils/marketEngine';
 
 interface AccountRequiredModalProps {
   isOpen: boolean;
@@ -31,6 +37,9 @@ export const AccountRequiredModal: React.FC<AccountRequiredModalProps> = ({
   // Quick Account Form State
   const [accountName, setAccountName] = useState('Primary Funding Account');
   const [accountType, setAccountType] = useState<AccountType>('Personal');
+  const [marketType, setMarketType] = useState<MarketType>(() =>
+    getDefaultMarketFromProfile(repository.getMetadata().uid)
+  );
   const currency = 'USD';
   const [initialBalance, setInitialBalance] = useState('10000');
 
@@ -93,6 +102,7 @@ export const AccountRequiredModal: React.FC<AccountRequiredModalProps> = ({
       id: generateUUID(),
       name: trimmedAccountName,
       type: accountType,
+      marketType,
       currency,
       initialBalance: balanceNum,
       currentBalance: balanceNum,
@@ -214,6 +224,22 @@ export const AccountRequiredModal: React.FC<AccountRequiredModalProps> = ({
                     An account named "{trimmedAccountName}" already exists. Please choose a unique name.
                   </p>
                 )}
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold text-slate-600 dark:text-[#9ca3af] mb-1.5 block">
+                  Market
+                </label>
+                <MarketSegmentedControl
+                  value={marketType}
+                  onChange={setMarketType}
+                  fullWidth
+                  size="md"
+                  ariaLabel="Account market type"
+                />
+                <p className="text-[10.5px] text-slate-500 dark:text-[#94a3b8] mt-1">
+                  {MARKET_META[marketType].description}
+                </p>
               </div>
 
               <div className="grid grid-cols-2 gap-3">

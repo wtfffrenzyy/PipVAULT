@@ -1,13 +1,16 @@
 /// <reference types="vite/client" />
-import { Trade } from '../types';
+import { Trade, AssetClass } from '../types';
 import {
   renderF1TelemetryCertificateCanvas,
   renderVerstappenStillCanvas,
 } from './f1CertificateRenderer';
 import {
   CertificateOrientation,
-  renderPortraitCertificateCanvas,
+  getOrientationFileTag,
+  renderReflowCertificateCanvas,
 } from './portraitCertificateCanvas';
+import { readCachedTraderProfile } from './onboardingAutoFill';
+import { formatTradeSize, inferMarketTypeFromSymbol } from './marketEngine';
 
 export type { CertificateOrientation };
 
@@ -223,9 +226,17 @@ export function formatCertificatePnL(netPnL: number): string {
   return `$${absFormatted}`;
 }
 
-export function formatCertificateSize(lotSize?: number): string {
+export function formatCertificateSize(
+  lotSize?: number,
+  symbol?: string,
+  assetClass?: AssetClass
+): string {
   if (lotSize === undefined || lotSize === null || !Number.isFinite(lotSize) || lotSize <= 0) {
     return '—';
+  }
+  const market = inferMarketTypeFromSymbol(symbol, assetClass);
+  if (market === 'futures' || market === 'crypto') {
+    return formatTradeSize(lotSize, symbol, market, { compact: true, assetClass });
   }
   const decimals = Number.isInteger(lotSize) ? 1 : Math.min(2, String(lotSize).split('.')[1]?.length || 1);
   const formatted = lotSize.toLocaleString('en-US', {
@@ -284,6 +295,10 @@ export function getCertificateReturnInfo(
 }
 
 export function getCertificateDisplayName(userName?: string, userEmail?: string): string {
+  const cachedProfile = readCachedTraderProfile();
+  if (cachedProfile?.handle) {
+    return `@${cachedProfile.handle}`;
+  }
   const cleaned = (userName || '').trim();
   if (cleaned) return cleaned;
   const prefix = (userEmail || '').split('@')[0]?.trim();
@@ -291,8 +306,8 @@ export function getCertificateDisplayName(userName?: string, userEmail?: string)
 }
 
 export function getCertificateInitials(userName?: string, userEmail?: string): string {
-  const name = getCertificateDisplayName(userName, userEmail);
-  const parts = name.split(/\s+/).filter(Boolean);
+  const name = getCertificateDisplayName(userName, userEmail).replace(/^@+/, '');
+  const parts = name.split(/[\s_]+/).filter(Boolean);
   if (parts.length >= 2) {
     return `${parts[0][0] || ''}${parts[1][0] || ''}`.toUpperCase();
   }
@@ -306,7 +321,7 @@ export function buildCertificateFilename(
   const sym = (trade.instrument || 'TRADE')
     .toUpperCase()
     .replace(/[^A-Z0-9_-]/g, '');
-  return `pipvault-${sym || 'TRADE'}-${orientation}.png`;
+  return `pipvault-${sym || 'TRADE'}-${getOrientationFileTag(orientation)}.png`;
 }
 
 // --- Offscreen 1600x900 HTML5 Canvas Renderer ---
@@ -377,8 +392,8 @@ function measureTrackedText(
 export async function renderTradeCertificateCanvas(
   options: CertificateRenderOptions
 ): Promise<HTMLCanvasElement> {
-  if (options.orientation === 'portrait') {
-    return renderPortraitCertificateCanvas(options);
+  if (options.orientation === 'portrait' || options.orientation === 'square') {
+    return renderReflowCertificateCanvas(options);
   }
 
   if (!options.customImageUrl && options.preset === 'f1-telemetry') {
@@ -740,7 +755,7 @@ export async function renderTradeCertificateCanvas(
     },
     {
       label: 'SIZE',
-      value: formatCertificateSize(trade.lotSize),
+      value: formatCertificateSize(trade.lotSize, symbol, trade.assetClass),
     },
   ];
 

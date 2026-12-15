@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { Trade, ActiveView, Setup, JournalEntry, Account } from '../types';
 import { modalBackdropVariants, modalPanelVariants } from '../utils/motionVariants';
+import { getAccountMarketType, MARKET_META } from '../utils/marketEngine';
 
 interface CommandPaletteProps {
   isOpen: boolean;
@@ -197,7 +198,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             id: `acc-${acc.id}`,
             section: 'Switch Account',
             label: acc.name,
-            meta: `${acc.type} · ${acc.currency} ${acc.initialBalance.toLocaleString()}`,
+            meta: `${MARKET_META[getAccountMarketType(acc)].shortLabel} · ${acc.type} · ${acc.currency} ${acc.initialBalance.toLocaleString()}`,
             icon: isCurrent ? (
               <Check className="w-3.5 h-3.5 text-emerald-400" />
             ) : (
@@ -213,20 +214,31 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     }
 
     // 3. Navigation Pages
-    const pages: { id: ActiveView; label: string; category: string }[] = [
+    const pages: { id: ActiveView; label: string; category: string; keywords?: string }[] = [
       { id: 'overview', label: 'Overview Dashboard', category: 'Primary' },
       { id: 'trades', label: 'Trades Log', category: 'Primary' },
       { id: 'add-trade', label: 'Add Trade (Full Form)', category: 'Primary' },
       { id: 'analytics', label: 'Performance Analytics', category: 'Primary' },
       { id: 'calendar', label: 'Trading Calendar', category: 'Primary' },
       { id: 'ai-coach', label: 'PipSurgeon', category: 'Primary' },
+      {
+        id: 'risk-calculator',
+        label: 'Risk & Position Calculator',
+        category: 'Edge',
+        keywords: 'risk calculator lot size contracts futures crypto margin position sizing',
+      },
       { id: 'backtest', label: 'Backtest', category: 'Edge' },
       { id: 'mindset-logs', label: 'Daily Mindset', category: 'Edge' },
       { id: 'setups', label: 'Playbook Setups', category: 'Edge' },
       { id: 'trading-plan', label: 'Trading Plan', category: 'Edge' },
       { id: 'prop-firm', label: 'Prop Firm Desk', category: 'Workspace' },
       { id: 'accounts', label: 'Accounts', category: 'Workspace' },
-      { id: 'goals', label: 'Goals Tracker', category: 'Workspace' },
+      {
+        id: 'vaultroom',
+        label: 'VaultRoom',
+        category: 'Workspace',
+        keywords: 'goals monthly discipline notes stillness sanctum study',
+      },
       { id: 'settings', label: 'Settings', category: 'Workspace' },
     ];
 
@@ -235,7 +247,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         (p) =>
           !q ||
           p.label.toLowerCase().includes(q) ||
-          p.category.toLowerCase().includes(q)
+          p.category.toLowerCase().includes(q) ||
+          (p.keywords && p.keywords.includes(q))
       )
       .forEach((p) =>
         list.push({

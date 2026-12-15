@@ -17,6 +17,7 @@ import {
   Loader2,
   Share2,
   RectangleHorizontal,
+  Square,
   RectangleVertical,
 } from 'lucide-react';
 import { Trade } from '../types';
@@ -88,7 +89,7 @@ function readStoredCertificateOrientation(): CertificateOrientation {
   if (typeof window === 'undefined') return 'landscape';
   try {
     const raw = window.localStorage.getItem(ORIENTATION_STORAGE_KEY);
-    if (raw === 'portrait' || raw === 'landscape') return raw;
+    if (raw === 'portrait' || raw === 'square' || raw === 'landscape') return raw;
   } catch {
     // Ignore storage read issues in restricted contexts
   }
@@ -685,10 +686,10 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
               </div>
 
               <div className="flex items-center gap-2 ml-auto">
-                {/* 1-Tap Landscape (16:9) | Portrait (9:16) Segmented Toggle */}
+                {/* 1-Tap Landscape (16:9) | 4×4 (1:1) | Portrait (9:16) Segmented Toggle */}
                 <div
                   role="group"
-                  aria-label="Certificate orientation"
+                  aria-label="Certificate format"
                   className="inline-flex items-center p-0.5 rounded-xl bg-slate-900/[0.06] dark:bg-white/[0.05] border border-slate-900/10 dark:border-white/[0.09]"
                 >
                   <button
@@ -696,29 +697,44 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
                     disabled={isExporting === 'video'}
                     aria-pressed={orientation === 'landscape'}
                     onClick={() => handleSelectOrientation('landscape')}
-                    className={`h-7 px-2.5 rounded-[10px] text-[11px] font-medium inline-flex items-center gap-1.5 transition-all active:scale-[0.96] cursor-pointer whitespace-nowrap disabled:opacity-50 ${
+                    className={`h-7 px-2 sm:px-2.5 rounded-[10px] text-[11px] font-medium inline-flex items-center gap-1.5 transition-all active:scale-[0.96] cursor-pointer whitespace-nowrap disabled:opacity-50 ${
                       orientation === 'landscape'
                         ? 'bg-emerald-500/[0.16] text-emerald-800 dark:text-[#2DE5A0] border border-emerald-500/40 font-semibold shadow-xs'
                         : 'text-[#475569] dark:text-[#8B989E] hover:text-[#0b1310] dark:hover:text-[#F8FAFC] border border-transparent'
                     }`}
                   >
                     <RectangleHorizontal className="w-3.5 h-3.5 shrink-0" />
-                    <span className="hidden xs:inline sm:inline">Landscape</span>
+                    <span className="hidden sm:inline">Landscape</span>
                     <span className="text-[9.5px] font-mono opacity-75">16:9</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isExporting === 'video'}
+                    aria-pressed={orientation === 'square'}
+                    onClick={() => handleSelectOrientation('square')}
+                    className={`h-7 px-2 sm:px-2.5 rounded-[10px] text-[11px] font-medium inline-flex items-center gap-1.5 transition-all active:scale-[0.96] cursor-pointer whitespace-nowrap disabled:opacity-50 ${
+                      orientation === 'square'
+                        ? 'bg-emerald-500/[0.16] text-emerald-800 dark:text-[#2DE5A0] border border-emerald-500/40 font-semibold shadow-xs'
+                        : 'text-[#475569] dark:text-[#8B989E] hover:text-[#0b1310] dark:hover:text-[#F8FAFC] border border-transparent'
+                    }`}
+                  >
+                    <Square className="w-3.5 h-3.5 shrink-0" />
+                    <span>4×4</span>
+                    <span className="hidden sm:inline text-[9.5px] font-mono opacity-75">1:1</span>
                   </button>
                   <button
                     type="button"
                     disabled={isExporting === 'video'}
                     aria-pressed={orientation === 'portrait'}
                     onClick={() => handleSelectOrientation('portrait')}
-                    className={`h-7 px-2.5 rounded-[10px] text-[11px] font-medium inline-flex items-center gap-1.5 transition-all active:scale-[0.96] cursor-pointer whitespace-nowrap disabled:opacity-50 ${
+                    className={`h-7 px-2 sm:px-2.5 rounded-[10px] text-[11px] font-medium inline-flex items-center gap-1.5 transition-all active:scale-[0.96] cursor-pointer whitespace-nowrap disabled:opacity-50 ${
                       orientation === 'portrait'
                         ? 'bg-emerald-500/[0.16] text-emerald-800 dark:text-[#2DE5A0] border border-emerald-500/40 font-semibold shadow-xs'
                         : 'text-[#475569] dark:text-[#8B989E] hover:text-[#0b1310] dark:hover:text-[#F8FAFC] border border-transparent'
                     }`}
                   >
                     <RectangleVertical className="w-3.5 h-3.5 shrink-0" />
-                    <span className="hidden xs:inline sm:inline">Portrait</span>
+                    <span className="hidden sm:inline">Portrait</span>
                     <span className="text-[9.5px] font-mono opacity-75">9:16</span>
                   </button>
                 </div>
@@ -750,7 +766,9 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
                 onDrop={handleDrop}
                 className={`pv-dark-isolated pv-cert-stage-frame relative rounded-2xl overflow-hidden select-none shadow-2xl border ${
                   orientation === 'portrait'
-                    ? 'pv-cert-portrait-stage h-[min(52dvh,450px)] sm:h-[min(60dvh,550px)] lg:h-[min(64dvh,590px)] w-auto max-w-[calc(100vw-48px)]'
+                    ? 'pv-cert-portrait-stage h-[min(56dvh,460px)] sm:h-[min(62dvh,550px)] lg:h-[min(64dvh,590px)] w-auto max-w-[calc(100vw-48px)]'
+                    : orientation === 'square'
+                    ? 'pv-cert-square-stage h-[min(54dvh,420px)] sm:h-[min(60dvh,500px)] lg:h-[min(64dvh,540px)] w-auto max-w-[calc(100vw-48px)]'
                     : 'w-full max-w-[780px] aspect-video'
                 } ${
                   isDraggingFile
@@ -766,8 +784,9 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
                   className="hidden"
                 />
 
-                {orientation === 'portrait' ? (
+                {orientation === 'portrait' || orientation === 'square' ? (
                   <PortraitTradeCertificatePreview
+                    format={orientation}
                     trade={trade}
                     accountBalance={accountBalance}
                     accountLabel={accountLabel}
@@ -1421,7 +1440,7 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
                               className="font-display text-xs sm:text-base md:text-lg font-semibold text-white mt-0.5"
                               style={{ fontVariantNumeric: 'tabular-nums' }}
                             >
-                              {formatCertificateSize(trade.lotSize)}
+                              {formatCertificateSize(trade.lotSize, trade.instrument, trade.assetClass)}
                             </div>
                           </div>
                         </div>
@@ -1712,7 +1731,11 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
                       <>
                         <Film className="w-3.5 h-3.5" />
                         <span>
-                          {orientation === 'portrait' ? 'Export 9:16 Video' : 'Export Video'}
+                          {orientation === 'portrait'
+                            ? 'Export 9:16 Video'
+                            : orientation === 'square'
+                            ? 'Export 4×4 Video'
+                            : 'Export Video'}
                         </span>
                       </>
                     )}
@@ -1731,6 +1754,8 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
                       ? 'Exporting...'
                       : orientation === 'portrait'
                       ? 'Download 9:16 PNG'
+                      : orientation === 'square'
+                      ? 'Download 4×4 PNG'
                       : 'Download PNG'}
                   </span>
                 </button>

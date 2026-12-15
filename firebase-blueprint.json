@@ -8,6 +8,17 @@
         "uid": { "type": "string" },
         "email": { "type": "string" },
         "displayName": { "type": "string" },
+        "handle": { "type": "string", "description": "Unique lowercase trader handle without @" },
+        "language": { "type": "string" },
+        "styles": { "type": "array", "items": { "type": "string" } },
+        "markets": { "type": "array", "items": { "type": "string" } },
+        "primaryMarket": { "type": "string" },
+        "tradingCapital": { "type": "string" },
+        "experience": { "type": "string" },
+        "edges": { "type": "array", "items": { "type": "string" } },
+        "goals": { "type": "array", "items": { "type": "string" } },
+        "foundUs": { "type": "string" },
+        "onboardingCompleted": { "type": "boolean" },
         "photoURL": { "type": "string" },
         "createdAt": { "type": "string" },
         "lastLoginAt": { "type": "string" },
@@ -71,6 +82,25 @@
         }
       },
       "required": ["id", "uid", "dataUrl"]
+    },
+    "Mt5SyncToken": {
+      "title": "Mt5SyncToken",
+      "description": "SHA-256 hashed Live EA webhook authentication token mapping an MT5 terminal to a specific PipVault user and trading account",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "accountId": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" },
+        "revokedAt": { "type": "string" },
+        "lastSyncAt": { "type": "string" },
+        "lastPingAt": { "type": "string" },
+        "lastMt5Login": { "type": "string" },
+        "lastBroker": { "type": "string" },
+        "totalSynced": { "type": "number" }
+      },
+      "required": ["uid", "accountId", "active"]
     }
   },
   "firestore": {
@@ -113,6 +143,10 @@
     "/users/{userId}/screenshots/{docId}": {
       "schema": "UserScreenshot",
       "description": "User-isolated lazy trade screenshots subcollection fetched only on user tap"
+    },
+    "/mt5SyncTokens/{tokenHash}": {
+      "schema": "Mt5SyncToken",
+      "description": "Owner-only SHA-256 hashed MT5 Live EA webhook sync tokens"
     }
   }
 }

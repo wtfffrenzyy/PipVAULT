@@ -17,10 +17,13 @@ import {
 import { motion, AnimatePresence } from 'motion/react';
 import { ActiveView, Account, SyncStatus, AppMetadata } from '../types';
 import { PipVaultLogo } from './PipVaultLogo';
-import { PRIMARY_TOP_NAV } from './CommandRails';
+import { PRIMARY_TOP_NAV, NAV_ITEM_LABEL_KEYS } from './CommandRails';
 import { EASE_OBSIDIAN, SPRING_SNAPPY } from '../utils/motionVariants';
 import { isBacktestAccount } from '../utils/accountHelpers';
 import { useDockOnlyMode } from '../hooks/useDockOnlyMode';
+import { useLanguage } from '../contexts/LanguageContext';
+import { MarketBadge } from './MarketSegmentedControl';
+import { getAccountMarketType } from '../utils/marketEngine';
 
 interface TopBarProps {
   activeView: ActiveView;
@@ -73,6 +76,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onTriggerSync,
   onForceFreshSync,
 }) => {
+  const { t } = useLanguage();
   const isDockOnly = useDockOnlyMode();
   const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
@@ -174,6 +178,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         {accounts.length > 0 && onSelectAccount ? (
           <div
             id="topbar-account-dropdown-container"
+            data-tour-id="account-selector"
             className="relative min-w-0 max-w-[132px] sm:max-w-[196px] lg:max-w-[216px] z-40"
             ref={accountMenuRef}
           >
@@ -233,6 +238,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5 min-w-0">
                               <span className="truncate text-slate-900 dark:text-[#f5f7fa]">{acc.name}</span>
+                              <MarketBadge marketType={getAccountMarketType(acc)} />
                               {isBt && (
                                 <span className="px-1.5 py-0.5 rounded text-[9px] font-mono uppercase tracking-wider bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-400/25 shrink-0">
                                   Backtest
@@ -258,6 +264,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           <motion.button
             whileTap={{ scale: 0.97 }}
             type="button"
+            data-tour-id="account-selector"
             onClick={() => setActiveView('accounts')}
             className="pv-topbar-pill pv-glass-btn h-9 flex items-center gap-1.5 px-3 rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.03] border border-dashed border-slate-900/[0.20] dark:border-white/[0.14] hover:border-slate-900/[0.34] dark:hover:border-white/[0.26] text-slate-700 dark:text-[#8B989E] hover:text-slate-900 dark:hover:text-[#F8FAFC] text-xs font-medium transition-colors cursor-pointer shrink-0 whitespace-nowrap"
           >
@@ -273,7 +280,10 @@ export const TopBar: React.FC<TopBarProps> = ({
         aria-label="Primary Navigation"
         className="pv-desktop-only flex items-center justify-center"
       >
-        <div className="command-dock pv-glass-btn inline-flex items-center gap-1 p-1 rounded-2xl">
+        <div
+          data-tour-id="nav-dock"
+          className="command-dock pv-glass-btn inline-flex items-center gap-1 p-1 rounded-2xl"
+        >
           {PRIMARY_TOP_NAV.map((item) => {
             const Icon = item.icon;
             const isActive = activeView === item.id;
@@ -302,7 +312,11 @@ export const TopBar: React.FC<TopBarProps> = ({
                     isActive ? 'text-[var(--acc)]' : 'text-slate-500 dark:text-[#7c8aa0]'
                   }`}
                 />
-                <span>{item.label}</span>
+                <span>
+                  {NAV_ITEM_LABEL_KEYS[item.id]
+                    ? t(NAV_ITEM_LABEL_KEYS[item.id]!)
+                    : item.label}
+                </span>
               </motion.button>
             );
           })}
@@ -337,6 +351,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             whileTap={{ scale: 0.92 }}
             type="button"
             id="topbar-theme-toggle-btn"
+            data-tour-id="theme-toggle"
             onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
             className="pv-topbar-pill pv-glass-icon h-9 w-9 flex items-center justify-center rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.03] hover:bg-slate-900/[0.07] dark:hover:bg-white/[0.05] border border-slate-900/[0.10] dark:border-white/[0.06] hover:border-slate-900/[0.18] dark:hover:border-white/[0.12] text-slate-700 dark:text-[#8B989E] hover:text-slate-900 dark:hover:text-[#F8FAFC] transition-colors shrink-0 cursor-pointer overflow-hidden"
             title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
@@ -592,12 +607,13 @@ export const TopBar: React.FC<TopBarProps> = ({
             whileTap={{ scale: 0.97 }}
             type="button"
             id="topbar-quick-log-trade-btn"
+            data-tour-id="nav-add-trade"
             onClick={onOpenQuickLog}
             title="Quick-Log Trade Overlay"
             className="pv-desktop-only pv-glass-btn pv-glass-btn-primary flex h-9 items-center justify-center gap-1.5 px-3 sm:px-3.5 rounded-xl btn-primary-obsidian text-xs whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5 shrink-0" />
-            <span>Add Trade</span>
+            <span>{t('nav.addTrade')}</span>
           </motion.button>
         )}
       </div>

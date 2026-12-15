@@ -16,6 +16,10 @@ import {
   sampleTradingPlan,
 } from '../utils/sampleData';
 import {
+  setCachedAccountMarketType,
+  normalizeMarketType,
+} from '../utils/marketEngine';
+import {
   authenticateWithGoogle,
   authenticateWithEmailPassword,
   registerWithEmailPassword,
@@ -25,6 +29,7 @@ import {
   reauthenticateWithPasswordForDelete,
   formatFirebaseAuthError,
   signOutUser,
+  updateAuthDisplayName,
 } from './googleAuth';
 import {
   auth,
@@ -49,6 +54,8 @@ import {
   sweepFirestoreSubcollections,
   persistReconciledTradesBatchToFirestore,
   persistWorkspaceAndScreenshotsBatchToFirestore,
+  loadSubcollectionTrades,
+  upsertMt5TradesBatchToFirestore,
   UserWorkspaceData,
 } from './firebase';
 import { exportTradesToCSV } from '../utils/csvExport';
@@ -56,6 +63,22 @@ import { getTradeScreenshots } from '../utils/screenshots';
 import { computeTradeRiskAndR } from '../utils/instruments';
 import { isBacktestAccount, MAX_BACKTEST_ACCOUNTS } from '../utils/accountHelpers';
 import { generateUUID } from '../utils/uuid';
+import {
+  PENDING_THEME_PICKER_KEY,
+  applyOnboardingDraftToJournal,
+  clearOnboardingDraft,
+  hasMeaningfulOnboardingDraft,
+  markPendingThemePickerForNewUser,
+  readCachedTraderProfile,
+  readOnboardingDraft,
+  syncTraderProfileCacheFromCloud,
+  writeCachedTraderProfile,
+  buildQuickTradePrefsFromDraft,
+  writeOnboardingPrefs,
+  sanitizeHandle,
+  DEFAULT_ONBOARDING_DRAFT,
+  type OnboardingMarket,
+} from '../utils/onboardingAutoFill';
 import {
   AUTOSAVE_DEBOUNCE_MS,
   FIREBASE_CACHE_TTL_MS,
@@ -146,6 +169,7 @@ export class LocalRepository {
   private isPersistingHardMutation = false;
   private needsTombstoneCloudHeal = false;
   private lastAuthError: { code?: string; message?: string } | null = null;
+  private lastLoginWasBrandNewUser = false;
   private accountPurgeState: AccountPurgeState | null = null;
   private pendingRestoreNotice: string | null = null;
   private loginStatusBanner: LoginStatusBanner | null = null;
@@ -568,6 +592,10 @@ export class LocalRepository {
 
   public getLastAuthError(): { code?: string; message?: string } | null {
     return this.lastAuthError;
+  }
+
+  public wasLastLoginBrandNewUser(): boolean {
+    return this.lastLoginWasBrandNewUser;
   }
 
   public getPrivacyMode(): boolean {
@@ -1507,6 +1535,7 @@ export class LocalRepository {
           uid,
           Array.isArray(localUserData.journals) ? localUserData.journals : []
         );
+        const cachedProfile = readCachedTraderProfile(uid);
         this.metadata = {
           uid,
           isLoggedIn: true,
@@ -1515,9 +1544,12 @@ export class LocalRepository {
           authLoading: false,
           userEmail: email,
           userName: displayName,
+          userHandle: localUserData?.metadata?.userHandle || cachedProfile?.handle,
           userAvatar: photoURL,
           lastSyncedAt: localUserData?.metadata?.lastSyncedAt,
           privacyMode: userPrivacy,
+          onboardingCompleted:
+            localUserData?.metadata?.onboardingCompleted ?? cachedProfile?.onboardingCompleted,
         };
         // Strictly in-memory on cache-fresh fast path; run targeted cleanup sweep if needed
         const hadUnpurgedDemoCheck = !isDemoPurgedFlagSet(uid);
@@ -1525,6 +1557,7 @@ export class LocalRepository {
         this.recalculateAccountBalances();
         this.lastPersistedCloudHash = this.computeCurrentWorkspaceSyncHash();
         this.hasHydratedFromAuth = true;
+        this.lastLoginWasBrandNewUser = false;
         this.syncState = isFirebaseConfigured ? 'synced' : 'offline';
         this.notify();
         void this.runStartupCleanupSweep(uid, {
@@ -1568,6 +1601,20 @@ export class LocalRepository {
       this.setLoginStatusBanner(null);
       this.setCachedActiveUid(uid);
 
+      if (existingCloudProfile) {
+        syncTraderProfileCacheFromCloud(uid, existingCloudProfile);
+      }
+
+      const cachedProfileFallback = readCachedTraderProfile(uid);
+      const resolvedDisplayName =
+        this.pendingRegistrationDisplayName ||
+        existingCloudProfile?.displayName ||
+        displayName;
+      const resolvedHandle =
+        existingCloudProfile?.handle ||
+        localUserData?.metadata?.userHandle ||
+        cachedProfileFallback?.handle;
+
       this.metadata = {
         uid,
         isLoggedIn: true,
@@ -1575,10 +1622,15 @@ export class LocalRepository {
         syncEnabled: isFirebaseConfigured,
         authLoading: false,
         userEmail: email,
-        userName: displayName,
+        userName: resolvedDisplayName,
+        userHandle: resolvedHandle,
         userAvatar: photoURL,
         lastSyncedAt: localUserData?.metadata?.lastSyncedAt,
         privacyMode: userPrivacy,
+        onboardingCompleted:
+          existingCloudProfile?.onboardingCompleted ??
+          localUserData?.metadata?.onboardingCompleted ??
+          cachedProfileFallback?.onboardingCompleted,
       };
       this.hasHydratedFromAuth = true;
 
@@ -1657,6 +1709,17 @@ export class LocalRepository {
             this.hasPendingUnsyncedChanges = false;
             this.lastPersistedCloudHash = this.computeCurrentWorkspaceSyncHash();
           }
+
+          // Bounded one-time merge of MT5 Live EA trades written to users/{uid}/trades (zero polling)
+          if (!cloudHydrationOffline) {
+            const subTrades = await loadSubcollectionTrades(uid);
+            const mergedMt5Count = this.mergeSubcollectionTradesIntoWorkspace(uid, subTrades);
+            if (mergedMt5Count > 0) {
+              this.recalculateAccountBalances();
+              await this.flushWorkspaceToFirestoreImmediate({ force: true }).catch(() => {});
+              this.lastPersistedCloudHash = this.computeCurrentWorkspaceSyncHash();
+            }
+          }
         } catch (e) {
           if (isFirestoreOfflineError(e)) {
             cloudHydrationOffline = true;
@@ -1664,26 +1727,10 @@ export class LocalRepository {
           console.warn('[Firestore] Cloud hydration deferred:', e);
         }
 
-        // Only write profile doc once we confirmed Firestore is reachable and fields actually changed/missing
-        if (!cloudHydrationOffline) {
-          const profileChanged =
-            !existingCloudProfile ||
-            Boolean(options?.forceRemote) ||
-            !existingCloudProfile.initialized ||
-            (existingCloudProfile.email || '') !== email ||
-            (existingCloudProfile.displayName || '') !== displayName ||
-            (existingCloudProfile.photoURL || '') !== (photoURL || '');
-
-          if (profileChanged) {
-            saveUserProfileToFirestore(uid, {
-              email,
-              displayName,
-              photoURL: photoURL || null,
-              ...(permanentlyInitialized || cloudDocExists ? { initialized: true } : {}),
-            }).catch((e) => console.warn('[Firestore] Profile save deferred:', e));
-          }
-        }
+        // Profile write consolidated below so brand-new users commit onboarding + profile in ONE write
       }
+
+      let onboardingProfilePatch: Parameters<typeof saveUserProfileToFirestore>[1] | null = null;
 
       // Seed starter account + setups STRICTLY ONCE for a brand-new user with NO prior initialization
       if (
@@ -1692,22 +1739,80 @@ export class LocalRepository {
         !this.isWorkspaceInitialized &&
         !permanentlyInitialized
       ) {
-        this.accounts = [createDefaultPrimaryAccount()];
-        this.setups = createStarterSetups();
-        this.plan = { ...sampleTradingPlan, updatedAt: new Date().toISOString() };
+        const onboardingDraft = readOnboardingDraft();
+        if (onboardingDraft && hasMeaningfulOnboardingDraft(onboardingDraft)) {
+          const bundle = applyOnboardingDraftToJournal({
+            uid,
+            email,
+            fallbackDisplayName: resolvedDisplayName,
+            photoURL: photoURL || null,
+            draft: onboardingDraft,
+          });
+          this.accounts = [bundle.account];
+          this.setups = bundle.setups;
+          this.plan = bundle.plan;
+          if (this.goals.length === 0 && bundle.goals.length > 0) {
+            this.goals = bundle.goals;
+          }
+          this.metadata = {
+            ...this.metadata,
+            userName: bundle.displayName,
+            userHandle: bundle.handle,
+            onboardingCompleted: true,
+          };
+          this.setCachedFirstName(this.extractFirstName(bundle.displayName, email));
+          onboardingProfilePatch = bundle.profilePatch;
+        } else {
+          this.accounts = [createDefaultPrimaryAccount()];
+          this.setups = createStarterSetups();
+          this.plan = { ...sampleTradingPlan, updatedAt: new Date().toISOString() };
+          markPendingThemePickerForNewUser();
+        }
         this.isWorkspaceInitialized = true;
         markUserWorkspaceInitializedFlag(uid);
         initializedBrandNewUser = true;
-        if (isFirebaseConfigured) {
-          saveUserProfileToFirestore(uid, { initialized: true }).catch(() => {
-            // non-blocking profile flag stamp
-          });
-        }
       } else if (permanentlyInitialized || cloudDocExists) {
         this.isWorkspaceInitialized = true;
         markUserWorkspaceInitializedFlag(uid);
+        // Existing returning user: NEVER overwrite setups/accounts/profile; clear any stale pre-signup flags
+        clearOnboardingDraft();
+        try {
+          localStorage.removeItem(PENDING_THEME_PICKER_KEY);
+        } catch {
+          // ignore storage cleanup errors
+        }
       }
 
+      // Single consolidated profile write when Firestore is reachable and fields changed or brand-new onboarding committed
+      if (isFirebaseConfigured && !cloudHydrationOffline) {
+        if (onboardingProfilePatch) {
+          saveUserProfileToFirestore(uid, onboardingProfilePatch).catch((e) =>
+            console.warn('[Firestore] Onboarding profile save deferred:', e)
+          );
+        } else {
+          const profileChanged =
+            initializedBrandNewUser ||
+            !existingCloudProfile ||
+            Boolean(options?.forceRemote) ||
+            !existingCloudProfile.initialized ||
+            (existingCloudProfile.email || '') !== email ||
+            (existingCloudProfile.displayName || '') !== (this.metadata.userName || resolvedDisplayName) ||
+            (existingCloudProfile.photoURL || '') !== (photoURL || '');
+
+          if (profileChanged) {
+            saveUserProfileToFirestore(uid, {
+              email,
+              displayName: this.metadata.userName || resolvedDisplayName,
+              photoURL: photoURL || null,
+              ...(permanentlyInitialized || cloudDocExists || initializedBrandNewUser
+                ? { initialized: true }
+                : {}),
+            }).catch((e) => console.warn('[Firestore] Profile save deferred:', e));
+          }
+        }
+      }
+
+      this.lastLoginWasBrandNewUser = initializedBrandNewUser;
       this.recalculateAccountBalances();
 
       // Persist brand-new user's initial workspace ONCE with initialized: true
@@ -1925,6 +2030,116 @@ export class LocalRepository {
     if (!this.metadata.isGuest && userName.trim()) {
       this.setCachedFirstName(this.extractFirstName(userName, this.metadata.userEmail));
     }
+    this.persistUserData();
+  }
+
+  public updateTraderProfile(patch: {
+    displayName?: string;
+    handle?: string;
+    email?: string;
+    language?: string;
+    styles?: string[];
+    primaryMarket?: OnboardingMarket | '';
+    markets?: OnboardingMarket[];
+    tradingCapital?: string;
+    experience?: string;
+    edges?: string[];
+    goals?: string[];
+  }) {
+    const uid = this.metadata.uid || auth?.currentUser?.uid;
+    const existing = readCachedTraderProfile(uid);
+    const nextDisplayName =
+      patch.displayName !== undefined
+        ? patch.displayName.trim()
+        : this.metadata.userName || existing?.displayName || '';
+    const nextHandle =
+      patch.handle !== undefined
+        ? sanitizeHandle(patch.handle)
+        : this.metadata.userHandle || existing?.handle || '';
+    const nextEmail =
+      patch.email !== undefined ? patch.email.trim() : this.metadata.userEmail || '';
+
+    const nextPrimaryMarket: OnboardingMarket | '' =
+      patch.primaryMarket !== undefined
+        ? patch.primaryMarket
+        : existing?.primaryMarket || existing?.markets?.[0] || '';
+    const nextMarkets: OnboardingMarket[] =
+      patch.markets !== undefined
+        ? patch.markets
+        : nextPrimaryMarket
+          ? [nextPrimaryMarket]
+          : existing?.markets || [];
+    const nextStyles = patch.styles !== undefined ? patch.styles : existing?.styles || [];
+    const nextTradingCapital =
+      patch.tradingCapital !== undefined ? patch.tradingCapital : existing?.tradingCapital || '';
+    const nextExperience =
+      patch.experience !== undefined ? patch.experience : existing?.experience || '';
+    const nextEdges = patch.edges !== undefined ? patch.edges : existing?.edges || [];
+    const nextGoals = patch.goals !== undefined ? patch.goals : existing?.goals || [];
+    const nextLanguage = patch.language !== undefined ? patch.language : existing?.language || 'English';
+
+    this.metadata = {
+      ...this.metadata,
+      ...(patch.displayName !== undefined ? { userName: nextDisplayName } : {}),
+      ...(patch.handle !== undefined ? { userHandle: nextHandle || undefined } : {}),
+      ...(patch.email !== undefined ? { userEmail: nextEmail } : {}),
+    };
+
+    if (!this.metadata.isGuest && nextDisplayName) {
+      this.setCachedFirstName(this.extractFirstName(nextDisplayName, nextEmail));
+    }
+
+    const updatedProfile = {
+      uid: uid || undefined,
+      displayName: nextDisplayName,
+      handle: nextHandle || undefined,
+      language: nextLanguage,
+      styles: nextStyles,
+      markets: nextMarkets,
+      primaryMarket: nextPrimaryMarket,
+      tradingCapital: nextTradingCapital,
+      experience: nextExperience,
+      edges: nextEdges,
+      goals: nextGoals,
+      foundUs: existing?.foundUs,
+      onboardingCompleted: existing?.onboardingCompleted ?? true,
+      updatedAt: new Date().toISOString(),
+    };
+
+    writeCachedTraderProfile(uid, updatedProfile);
+
+    if (patch.primaryMarket !== undefined || patch.markets !== undefined || patch.styles !== undefined) {
+      const quickPrefs = buildQuickTradePrefsFromDraft({
+        ...DEFAULT_ONBOARDING_DRAFT,
+        styles: nextStyles,
+        markets: nextMarkets,
+        primaryMarket: nextPrimaryMarket,
+      });
+      writeOnboardingPrefs(quickPrefs);
+    }
+
+    if (patch.displayName !== undefined && nextDisplayName && auth?.currentUser) {
+      void updateAuthDisplayName(nextDisplayName);
+    }
+
+    if (uid && this.metadata.isLoggedIn && !this.metadata.isGuest) {
+      void saveUserProfileToFirestore(uid, {
+        displayName: nextDisplayName || null,
+        email: nextEmail || auth?.currentUser?.email || null,
+        handle: nextHandle || undefined,
+        language: nextLanguage,
+        styles: nextStyles,
+        markets: nextMarkets,
+        primaryMarket: nextPrimaryMarket || undefined,
+        tradingCapital: nextTradingCapital || undefined,
+        experience: nextExperience || undefined,
+        edges: nextEdges,
+        goals: nextGoals,
+      }).catch(() => {
+        // Non-blocking: local cache and workspace metadata are already updated
+      });
+    }
+
     this.persistUserData();
   }
 
@@ -2356,6 +2571,164 @@ export class LocalRepository {
     return { changesDetected, tradeCountMerged };
   }
 
+  /**
+   * Merges trades written to `users/{uid}/trades/{docId}` (e.g. by `/api/mt5-sync.ts` Live EA)
+   * into `this.trades` without ever overwriting user-edited journal fields (`setup`, notes,
+   * `mistakes`, `screenshots`, `psychology`). Skips tombstoned IDs cleanly.
+   */
+  private mergeSubcollectionTradesIntoWorkspace(
+    uid: string,
+    subTrades: Record<string, unknown>[]
+  ): number {
+    if (!Array.isArray(subTrades) || subTrades.length === 0) return 0;
+
+    const byId = new Map<string, number>();
+    for (let i = 0; i < this.trades.length; i += 1) {
+      if (this.trades[i]?.id) byId.set(this.trades[i].id, i);
+    }
+
+    const fallbackAccountId =
+      this.accounts.find((a) => a.active)?.id || this.accounts[0]?.id || 'acc_primary';
+    let changedCount = 0;
+
+    for (const raw of subTrades) {
+      if (!raw || typeof raw !== 'object') continue;
+      const id = typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : '';
+      if (!id || raw.deleted || isIdTombstoned(uid, id)) continue;
+
+      // Only merge valid trade-shaped documents
+      const instrument = typeof raw.instrument === 'string' ? raw.instrument.trim() : '';
+      if (!instrument) continue;
+
+      const existingIdx = byId.get(id);
+      const subUpdatedMs =
+        typeof raw.updatedAtMs === 'number' && Number.isFinite(raw.updatedAtMs)
+          ? raw.updatedAtMs
+          : extractMillisFromTimestamp(raw.updatedAt) ?? 0;
+
+      if (existingIdx !== undefined) {
+        const existing = this.trades[existingIdx];
+        const existingUpdatedMs = this.getEntityTimestampMs(existing);
+        const needsBrokerUpdate =
+          subUpdatedMs > existingUpdatedMs ||
+          (raw.source && !existing.source) ||
+          (typeof raw.netPnL === 'number' && raw.netPnL !== existing.netPnL && subUpdatedMs >= existingUpdatedMs);
+
+        if (needsBrokerUpdate) {
+          // Merge ONLY broker-authoritative fields; preserve all user-edited journal fields
+          this.trades[existingIdx] = {
+            ...existing,
+            accountId:
+              typeof raw.accountId === 'string' && raw.accountId ? raw.accountId : existing.accountId,
+            date: typeof raw.date === 'string' && raw.date ? raw.date : existing.date,
+            time: typeof raw.time === 'string' && raw.time ? raw.time : existing.time,
+            instrument,
+            assetClass: (raw.assetClass as Trade['assetClass']) || existing.assetClass,
+            direction: raw.direction === 'SELL' ? 'SELL' : raw.direction === 'BUY' ? 'BUY' : existing.direction,
+            entry: typeof raw.entry === 'number' ? raw.entry : existing.entry,
+            exit: typeof raw.exit === 'number' ? raw.exit : existing.exit,
+            sl: typeof raw.sl === 'number' ? raw.sl : existing.sl,
+            tp: typeof raw.tp === 'number' ? raw.tp : existing.tp,
+            lotSize: typeof raw.lotSize === 'number' ? raw.lotSize : existing.lotSize,
+            riskAmount: typeof raw.riskAmount === 'number' ? raw.riskAmount : existing.riskAmount,
+            rMultiple: typeof raw.rMultiple === 'number' ? raw.rMultiple : existing.rMultiple,
+            netPnL: typeof raw.netPnL === 'number' ? raw.netPnL : existing.netPnL,
+            result:
+              raw.result === 'WIN' || raw.result === 'LOSS' || raw.result === 'BE'
+                ? raw.result
+                : existing.result,
+            session: (raw.session as Trade['session']) || existing.session,
+            source: (raw.source as Trade['source']) || existing.source,
+            commission: typeof raw.commission === 'number' ? raw.commission : existing.commission,
+            swap: typeof raw.swap === 'number' ? raw.swap : existing.swap,
+            mt5PositionId:
+              typeof raw.mt5PositionId === 'string' ? raw.mt5PositionId : existing.mt5PositionId,
+            mt5Login: typeof raw.mt5Login === 'string' ? raw.mt5Login : existing.mt5Login,
+            openTime: typeof raw.openTime === 'string' ? raw.openTime : existing.openTime,
+            closeTime: typeof raw.closeTime === 'string' ? raw.closeTime : existing.closeTime,
+            updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : existing.updatedAt,
+            updatedAtMs: Math.max(subUpdatedMs, existingUpdatedMs),
+            syncStatus: 'synced',
+          };
+          changedCount += 1;
+        }
+        continue;
+      }
+
+      const nowIso = new Date().toISOString();
+      const netPnL = typeof raw.netPnL === 'number' && Number.isFinite(raw.netPnL) ? raw.netPnL : 0;
+      const result: Trade['result'] =
+        raw.result === 'WIN' || raw.result === 'LOSS' || raw.result === 'BE'
+          ? raw.result
+          : netPnL > 0.005
+          ? 'WIN'
+          : netPnL < -0.005
+          ? 'LOSS'
+          : 'BE';
+      const source = (raw.source as Trade['source']) || 'mt5-ea';
+
+      const hydratedTrade: Trade = {
+        id,
+        accountId:
+          typeof raw.accountId === 'string' && raw.accountId ? raw.accountId : fallbackAccountId,
+        date: typeof raw.date === 'string' && raw.date ? raw.date : nowIso.slice(0, 10),
+        time: typeof raw.time === 'string' && raw.time ? raw.time : nowIso.slice(11, 16),
+        instrument,
+        assetClass: (raw.assetClass as Trade['assetClass']) || 'Forex',
+        direction: raw.direction === 'SELL' ? 'SELL' : 'BUY',
+        entry: typeof raw.entry === 'number' ? raw.entry : 0,
+        exit: typeof raw.exit === 'number' ? raw.exit : 0,
+        sl: typeof raw.sl === 'number' ? raw.sl : 0,
+        tp: typeof raw.tp === 'number' ? raw.tp : 0,
+        lotSize: typeof raw.lotSize === 'number' && raw.lotSize > 0 ? raw.lotSize : 0.01,
+        riskAmount: typeof raw.riskAmount === 'number' ? raw.riskAmount : 0,
+        rMultiple: typeof raw.rMultiple === 'number' ? raw.rMultiple : 0,
+        netPnL,
+        result,
+        setup: typeof raw.setup === 'string' && raw.setup.trim() ? raw.setup : 'MT5 Sync',
+        session: (raw.session as Trade['session']) || 'New York',
+        timeframe:
+          typeof raw.timeframe === 'string' && raw.timeframe
+            ? (raw.timeframe as Trade['timeframe'])
+            : '15M',
+        confidence: typeof raw.confidence === 'number' ? raw.confidence : 3,
+        ...(typeof raw.whyEntered === 'string' && raw.whyEntered ? { whyEntered: raw.whyEntered } : {}),
+        screenshots: Array.isArray(raw.screenshots) ? (raw.screenshots as Trade['screenshots']) : [],
+        psychology:
+          raw.psychology && typeof raw.psychology === 'object'
+            ? (raw.psychology as Trade['psychology'])
+            : {
+                confidence: 3,
+                fomo: false,
+                fear: false,
+                greed: false,
+                stress: 2,
+                patience: 3,
+                focus: 3,
+              },
+        mistakes: Array.isArray(raw.mistakes) ? (raw.mistakes as string[]) : [],
+        tags: Array.isArray(raw.tags) ? (raw.tags as string[]) : [`#${source}`],
+        createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : (typeof raw.closeTime === 'string' ? raw.closeTime : nowIso),
+        updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : nowIso,
+        updatedAtMs: subUpdatedMs || Date.now(),
+        syncStatus: 'synced',
+        source,
+        commission: typeof raw.commission === 'number' ? raw.commission : 0,
+        swap: typeof raw.swap === 'number' ? raw.swap : 0,
+        ...(typeof raw.mt5PositionId === 'string' ? { mt5PositionId: raw.mt5PositionId } : {}),
+        ...(typeof raw.mt5Login === 'string' ? { mt5Login: raw.mt5Login } : {}),
+        ...(typeof raw.openTime === 'string' ? { openTime: raw.openTime } : {}),
+        ...(typeof raw.closeTime === 'string' ? { closeTime: raw.closeTime } : {}),
+      };
+
+      this.trades.push(hydratedTrade);
+      byId.set(id, this.trades.length - 1);
+      changedCount += 1;
+    }
+
+    return changedCount;
+  }
+
   public async syncNow(): Promise<{ success: boolean; message: string }> {
     if (!this.metadata.isLoggedIn || this.metadata.isGuest || !this.currentUid) {
       const loginSuccess = await this.loginWithGoogle();
@@ -2383,11 +2756,18 @@ export class LocalRepository {
         };
       }
 
+      // Bounded one-time pull of any Live EA MT5 trades written to users/{uid}/trades
+      const subTrades = await loadSubcollectionTrades(this.currentUid);
+
       // Authoritative reconciliation: when there are no pending local mutations, replace local collections
       // authoritatively with the Firestore snapshot (filtered through tombstones) so deleted docs never linger.
       if (!this.hasPendingUnsyncedChanges && cloudData) {
         this.applyAuthoritativeCloudWorkspace(cloudData, this.currentUid);
-        if (this.needsTombstoneCloudHeal) {
+        const mergedMt5Count = this.mergeSubcollectionTradesIntoWorkspace(this.currentUid, subTrades);
+        if (mergedMt5Count > 0) {
+          this.recalculateAccountBalances();
+        }
+        if (this.needsTombstoneCloudHeal || mergedMt5Count > 0) {
           await this.flushWorkspaceToFirestoreImmediate({ force: true });
         }
         this.lastPersistedCloudHash = this.computeCurrentWorkspaceSyncHash();
@@ -2404,6 +2784,10 @@ export class LocalRepository {
         };
       }
 
+      const mergedPendingMt5 = this.mergeSubcollectionTradesIntoWorkspace(this.currentUid, subTrades);
+      if (mergedPendingMt5 > 0) {
+        this.recalculateAccountBalances();
+      }
       await this.flushWorkspaceToFirestoreImmediate({ force: true });
       this.saveToLocalOnly({ markSyncedNow: true });
       this.notify();
@@ -2485,9 +2869,12 @@ export class LocalRepository {
         markUserWorkspaceInitializedFlag(uid);
       }
 
+      const subTrades = await loadSubcollectionTrades(uid);
+      const mergedMt5Count = this.mergeSubcollectionTradesIntoWorkspace(uid, subTrades);
+
       // 3. Purge surviving tombstoned docs, deduplicate ghost copies, and remove leaked demo data
       await this.runStartupCleanupSweep(uid, {
-        hadCloudTombstones: this.needsTombstoneCloudHeal,
+        hadCloudTombstones: this.needsTombstoneCloudHeal || mergedMt5Count > 0,
         forceSubcollectionScan: true,
         awaitCloud: true,
         offline: false,
@@ -2530,6 +2917,85 @@ export class LocalRepository {
         message: err?.message || 'Fresh cloud sync failed. Please try again.',
       };
     }
+  }
+
+  /**
+   * Imports MT5 trades (from Screenshot AI or Report File) using deterministic doc IDs + `{ merge: true }`
+   * semantics so re-importing never duplicates trades and NEVER overwrites user-edited journal fields.
+   */
+  public async importMt5Trades(
+    items: Array<{
+      docId: string;
+      coreFields: Record<string, unknown>;
+      fullTrade: Trade;
+    }>
+  ): Promise<{ imported: number; updated: number }> {
+    if (!Array.isArray(items) || items.length === 0) {
+      return { imported: 0, updated: 0 };
+    }
+
+    const byId = new Map<string, number>();
+    for (let i = 0; i < this.trades.length; i += 1) {
+      if (this.trades[i]?.id) byId.set(this.trades[i].id, i);
+    }
+
+    let imported = 0;
+    let updated = 0;
+
+    for (const item of items) {
+      if (!item || !item.docId || !item.fullTrade) continue;
+      const existingIdx = byId.get(item.docId);
+
+      if (existingIdx !== undefined) {
+        const existing = this.trades[existingIdx];
+        // Merge ONLY broker-authoritative fields; preserve user-edited setup/notes/mistakes/screenshots/psychology
+        this.trades[existingIdx] = {
+          ...existing,
+          ...(item.coreFields as Partial<Trade>),
+          id: existing.id,
+          setup: existing.setup,
+          whyEntered: existing.whyEntered,
+          whatHappened: existing.whatHappened,
+          lessonLearned: existing.lessonLearned,
+          mistakes: existing.mistakes,
+          screenshots: existing.screenshots,
+          psychology: existing.psychology,
+          tags: existing.tags,
+          timeframe: existing.timeframe,
+          confidence: existing.confidence,
+        };
+        updated += 1;
+      } else {
+        this.trades.unshift(item.fullTrade);
+        byId.clear();
+        for (let j = 0; j < this.trades.length; j += 1) {
+          if (this.trades[j]?.id) byId.set(this.trades[j].id, j);
+        }
+        imported += 1;
+      }
+    }
+
+    this.recalculateAccountBalances();
+    this.persistUserData(true);
+
+    // Also mirror into deterministic `users/{uid}/trades/{docId}` with `{ merge: true }`
+    if (
+      this.currentUid &&
+      !this.metadata.isGuest &&
+      isFirebaseConfigured &&
+      !isBrowserOffline()
+    ) {
+      try {
+        await upsertMt5TradesBatchToFirestore(
+          this.currentUid,
+          items.map((it) => ({ docId: it.docId, coreFields: it.coreFields }))
+        );
+      } catch (err) {
+        console.warn('[MT5 Import] Subcollection mirror deferred:', err);
+      }
+    }
+
+    return { imported, updated };
   }
 
   /**
@@ -3563,11 +4029,16 @@ export class LocalRepository {
   public addAccount(account: Account): { success: boolean; error?: string } {
     const nowIso = new Date().toISOString();
     const nowMs = Date.now();
+    const normalizedMarket = normalizeMarketType(account.marketType);
     const stampedAccount: Account = {
       ...account,
+      ...(normalizedMarket ? { marketType: normalizedMarket } : {}),
       updatedAt: nowIso,
       updatedAtMs: nowMs,
     };
+    if (normalizedMarket && stampedAccount.id) {
+      setCachedAccountMarketType(stampedAccount.id, normalizedMarket);
+    }
     const existingByIdIndex = this.accounts.findIndex((a) => a.id === stampedAccount.id);
     if (existingByIdIndex !== -1) {
       this.accounts[existingByIdIndex] = {
@@ -3714,14 +4185,20 @@ export class LocalRepository {
 
     const resolvedCurrent = Number((parsedInitial + resolvedAdjustment + accTradesPnL).toFixed(2));
 
+    const resolvedMarket =
+      normalizeMarketType(updated.marketType) || normalizeMarketType(existing.marketType);
     this.accounts[index] = {
       ...updated,
+      ...(resolvedMarket ? { marketType: resolvedMarket } : {}),
       initialBalance: Number(parsedInitial.toFixed(2)),
       currentBalance: resolvedCurrent,
       balanceAdjustment: resolvedAdjustment,
       updatedAt: new Date().toISOString(),
       updatedAtMs: Date.now(),
     };
+    if (resolvedMarket) {
+      setCachedAccountMarketType(updated.id, resolvedMarket);
+    }
     this.recalculateAccountBalances();
     this.persistUserData(true);
   }
@@ -3780,6 +4257,22 @@ export class LocalRepository {
       updatedAt: new Date().toISOString(),
       updatedAtMs: Date.now(),
     });
+    this.persistUserData(false);
+  }
+
+  public updateGoal(goal: Goal) {
+    const scopeId = this.getEffectiveScopeId();
+    if (isIdTombstoned(scopeId, goal.id)) return;
+    this.goals = this.goals.map((g) =>
+      g.id === goal.id
+        ? {
+            ...g,
+            ...goal,
+            updatedAt: new Date().toISOString(),
+            updatedAtMs: Date.now(),
+          }
+        : g
+    );
     this.persistUserData(false);
   }
 

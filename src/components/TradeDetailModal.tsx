@@ -20,6 +20,8 @@ import { Trade } from '../types';
 import { TradeScreenshotGallery } from './TradeScreenshotGallery';
 import { modalBackdropVariants, modalPanelVariants } from '../utils/motionVariants';
 import { getTradeScreenshots } from '../utils/screenshots';
+import { usePreferences } from '../contexts/PreferencesContext';
+import { formatTradeSize } from '../utils/marketEngine';
 
 interface TradeDetailModalProps {
   trade: Trade;
@@ -38,6 +40,7 @@ export const TradeDetailModal: React.FC<TradeDetailModalProps> = ({
   onOpenEditModal,
   onOpenCertificate,
 }) => {
+  const { formatDate, formatTime } = usePreferences();
   const [tagInput, setTagInput] = useState('');
   const [currentTags, setCurrentTags] = useState<string[]>(trade.tags || []);
 
@@ -104,7 +107,10 @@ export const TradeDetailModal: React.FC<TradeDetailModalProps> = ({
                 </h2>
               </div>
               <div className="text-xs text-[#475569] dark:text-[#94a3b8] font-mono mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                <span>{trade.date}</span>
+                <span>
+                  {formatDate(trade.date, { includeYear: true })}
+                  {trade.time ? ` · ${formatTime(trade.time, trade.date)}` : ''}
+                </span>
                 <span className="text-[#64748b]" aria-hidden="true">·</span>
                 <span>{trade.session}</span>
                 <span className="text-[#64748b]" aria-hidden="true">·</span>
@@ -258,7 +264,9 @@ export const TradeDetailModal: React.FC<TradeDetailModalProps> = ({
               <div className="px-3.5 py-2.5 bg-white/[0.025] border border-white/[0.05] rounded-xl flex items-center justify-between">
                 <span className="text-[#8B989E]">Position Size</span>
                 <span className="font-mono tabular-nums font-semibold text-[#F8FAFC]">
-                  {trade.lotSize} Lots
+                  {formatTradeSize(trade.lotSize, trade.instrument, undefined, {
+                    assetClass: trade.assetClass,
+                  })}
                 </span>
               </div>
               <div className="px-3.5 py-2.5 bg-white/[0.025] border border-white/[0.05] rounded-xl flex items-center justify-between">

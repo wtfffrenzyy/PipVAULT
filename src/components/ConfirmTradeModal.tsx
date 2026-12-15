@@ -5,6 +5,7 @@ import { X, CheckCircle2, Image as ImageIcon, Wallet, Clock } from 'lucide-react
 import { Trade, Account } from '../types';
 import { EASE_OBSIDIAN } from '../utils/motionVariants';
 import { getTradeScreenshots } from '../utils/screenshots';
+import { formatTradeSize } from '../utils/marketEngine';
 
 interface ConfirmTradeModalProps {
   isOpen: boolean;
@@ -169,7 +170,10 @@ export const ConfirmTradeModal: React.FC<ConfirmTradeModalProps> = ({
                 <div className="p-2.5 rounded-xl pv-glass-subtile border border-slate-900/[0.09] dark:border-white/[0.08]">
                   <span className="text-[10px] text-slate-600 dark:text-[#94a3b8] block">Size</span>
                   <span className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
-                    {trade.lotSize}L
+                    {formatTradeSize(trade.lotSize, trade.instrument, undefined, {
+                      compact: true,
+                      assetClass: trade.assetClass,
+                    })}
                   </span>
                 </div>
               </div>

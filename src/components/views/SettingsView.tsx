@@ -22,6 +22,19 @@ import {
   VolumeX,
   Crosshair,
   Move,
+  Radio,
+  Bell,
+  ChevronLeft,
+  ChevronRight,
+  Eye,
+  Palette,
+  Shield,
+  User as UserIcon,
+  X,
+  FileText,
+  Camera as CameraIcon,
+  Smartphone,
+  Compass,
 } from 'lucide-react';
 import { AppMetadata, Trade, Account, Setup, TradingPlan } from '../../types';
 import { repository } from '../../services/repository';
@@ -45,12 +58,23 @@ import {
   isImageAdjustmentDefault,
   matchAtmospherePreset,
   resolveEffectiveBgDim,
-  resolveEffectiveCardAlpha,
 } from '../../utils/appearanceTuning';
 import { SnowfallOverlay } from '../SnowfallOverlay';
 import { PipSurgeonMascot } from '../PipSurgeonMascot';
+import { ProfilePreferencesSection } from '../settings/ProfilePreferencesSection';
+import { NotificationsSection } from '../settings/NotificationsSection';
+import { useLanguage } from '../../contexts/LanguageContext';
+import { useNotifications } from '../../contexts/NotificationContext';
+import { capitalizeTraderName } from '../../utils/dateTimeFormat';
 
-type ExpandableSectionId = 'appearance' | 'sync' | 'export' | 'profile' | 'community';
+type SettingsSectionId =
+  | 'hub'
+  | 'profile'
+  | 'notifications'
+  | 'appearance'
+  | 'broker-sync'
+  | 'privacy-data'
+  | 'account';
 type TuningSliderId =
   | 'bgBlur'
   | 'bgDim'
@@ -60,9 +84,7 @@ type TuningSliderId =
   | 'bgPosY'
   | 'bgBrightness'
   | 'bgContrast'
-  | 'bgSaturation'
-  | 'cardAlpha'
-  | 'cardBlur';
+  | 'bgSaturation';
 type ThemePreference = 'dark' | 'light' | 'auto';
 
 export interface SettingsViewProps {
@@ -85,6 +107,8 @@ export interface SettingsViewProps {
   onForceFreshSync?: () => Promise<{ success: boolean; message: string }> | void;
   onOpenAuthModal?: () => void;
   onOpenAboutModal?: () => void;
+  onOpenMt5Sync?: () => void;
+  onRewatchTour?: () => void;
   onLogoutGoogle?: () => Promise<void> | void;
   onScheduleAccountDeletion?: () => Promise<{ success: boolean; message?: string }>;
   onNavigateLegal?: (path: '/privacy' | '/terms') => void;
@@ -238,6 +262,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onForceFreshSync,
   onOpenAuthModal,
   onOpenAboutModal,
+  onOpenMt5Sync,
+  onRewatchTour,
   onLogoutGoogle,
   onScheduleAccountDeletion,
   onNavigateLegal,
@@ -246,7 +272,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   themePreference,
   setThemePreference,
 }) => {
-  const [openSection, setOpenSection] = useState<ExpandableSectionId | null>(null);
+  const { t } = useLanguage();
+  const { savedNotifications } = useNotifications();
+  const [activeSection, setActiveSection] = useState<SettingsSectionId>('hub');
   const [askValue, setAskValue] = useState('');
 
   // Floating #toast pill
@@ -254,12 +282,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [toastVisible, setToastVisible] = useState(false);
   const toastTimerRef = useRef<number | null>(null);
 
-  // Profile form states
-  const [userName, setUserName] = useState(metadata.userName || 'Trader');
+  // Profile avatar preview states
   const [userAvatar, setUserAvatar] = useState(metadata.userAvatar || PRESET_AVATARS[0]);
   const [heroAvatarError, setHeroAvatarError] = useState(false);
   const [profileAvatarError, setProfileAvatarError] = useState(false);
-  const [isProfileSaved, setIsProfileSaved] = useState(false);
 
   // Sync, export & account action states
   const [isSyncing, setIsSyncing] = useState(false);
@@ -284,8 +310,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const bgBrightnessInputRef = useRef<HTMLInputElement | null>(null);
   const bgContrastInputRef = useRef<HTMLInputElement | null>(null);
   const bgSaturationInputRef = useRef<HTMLInputElement | null>(null);
-  const cardAlphaInputRef = useRef<HTMLInputElement | null>(null);
-  const cardBlurInputRef = useRef<HTMLInputElement | null>(null);
   const bgBlurOutRef = useRef<HTMLOutputElement | null>(null);
   const bgDimOutRef = useRef<HTMLOutputElement | null>(null);
   const bgVignetteOutRef = useRef<HTMLOutputElement | null>(null);
@@ -295,8 +319,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const bgBrightnessOutRef = useRef<HTMLOutputElement | null>(null);
   const bgContrastOutRef = useRef<HTMLOutputElement | null>(null);
   const bgSaturationOutRef = useRef<HTMLOutputElement | null>(null);
-  const cardAlphaOutRef = useRef<HTMLOutputElement | null>(null);
-  const cardBlurOutRef = useRef<HTMLOutputElement | null>(null);
   const sliderRafRef = useRef<number | null>(null);
   const pendingSliderRef = useRef<{ id: TuningSliderId; value: number } | null>(null);
 
@@ -352,7 +374,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const effectiveDimPct = Math.round(resolveEffectiveBgDim(tuning, theme) * 100);
   const vignettePct = Math.round(tuning.bgVignette * 100);
-  const cardAlphaPct = Math.round(resolveEffectiveCardAlpha(tuning, theme) * 100);
   const videoVolumePct = Math.round(tuning.videoVolume * 100);
   const activePresetId = useMemo(() => matchAtmospherePreset(tuning, theme), [tuning, theme]);
 
@@ -367,20 +388,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }, 1600);
   }, []);
 
-  // Sync profile fields when metadata updates
+  // Sync avatar preview when metadata updates
   useEffect(() => {
-    setUserName(metadata.userName || 'Trader');
     setUserAvatar(metadata.userAvatar || PRESET_AVATARS[0]);
     setHeroAvatarError(false);
     setProfileAvatarError(false);
-  }, [metadata.uid, metadata.userName, metadata.userAvatar]);
+  }, [metadata.uid, metadata.userAvatar]);
 
   const sliderPatchFromValue = useCallback((id: TuningSliderId, value: number) => {
     switch (id) {
       case 'bgBlur':
         return { bgBlur: Math.max(0, Math.min(20, Math.round(value))) };
       case 'bgDim':
-        return { bgDim: Math.max(18, Math.min(82, Math.round(value))) / 100 };
+        return { bgDim: Math.max(5, Math.min(82, Math.round(value))) / 100 };
       case 'bgVignette':
         return { bgVignette: Math.max(0, Math.min(100, Math.round(value))) / 100 };
       case 'bgZoom':
@@ -395,10 +415,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         return { bgContrast: Math.max(60, Math.min(150, Math.round(value))) };
       case 'bgSaturation':
         return { bgSaturation: Math.max(0, Math.min(180, Math.round(value))) };
-      case 'cardAlpha':
-        return { cardAlpha: Math.max(22, Math.min(90, Math.round(value))) / 100 };
-      case 'cardBlur':
-        return { cardBlur: Math.max(0, Math.min(32, Math.round(value))) };
     }
   }, []);
 
@@ -439,10 +455,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         bgContrastOutRef.current.textContent = `${Math.round(value)}%`;
       } else if (id === 'bgSaturation' && bgSaturationOutRef.current) {
         bgSaturationOutRef.current.textContent = `${Math.round(value)}%`;
-      } else if (id === 'cardAlpha' && cardAlphaOutRef.current) {
-        cardAlphaOutRef.current.textContent = `${Math.round(value)}%`;
-      } else if (id === 'cardBlur' && cardBlurOutRef.current) {
-        cardBlurOutRef.current.textContent = `${Math.round(value)}px`;
       }
 
       if (sliderRafRef.current === null) {
@@ -563,7 +575,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   // Sync uncontrolled slider DOM inputs & outputs whenever tuning, theme, or custom mode updates
   useEffect(() => {
-    if (openSection !== 'appearance' || isDefaultBgActive) return;
+    if (activeSection !== 'appearance' || isDefaultBgActive) return;
     if (bgBlurInputRef.current) bgBlurInputRef.current.value = String(tuning.bgBlur);
     if (bgBlurOutRef.current) bgBlurOutRef.current.textContent = `${tuning.bgBlur}px`;
     if (bgDimInputRef.current) bgDimInputRef.current.value = String(effectiveDimPct);
@@ -582,12 +594,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     if (bgContrastOutRef.current) bgContrastOutRef.current.textContent = `${tuning.bgContrast}%`;
     if (bgSaturationInputRef.current) bgSaturationInputRef.current.value = String(tuning.bgSaturation);
     if (bgSaturationOutRef.current) bgSaturationOutRef.current.textContent = `${tuning.bgSaturation}%`;
-    if (cardAlphaInputRef.current) cardAlphaInputRef.current.value = String(cardAlphaPct);
-    if (cardAlphaOutRef.current) cardAlphaOutRef.current.textContent = `${cardAlphaPct}%`;
-    if (cardBlurInputRef.current) cardBlurInputRef.current.value = String(tuning.cardBlur);
-    if (cardBlurOutRef.current) cardBlurOutRef.current.textContent = `${tuning.cardBlur}px`;
   }, [
-    openSection,
+    activeSection,
     isDefaultBgActive,
     isCustomBgActive,
     tuning.bgBlur,
@@ -599,16 +607,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     tuning.bgBrightness,
     tuning.bgContrast,
     tuning.bgSaturation,
-    cardAlphaPct,
-    tuning.cardBlur,
   ]);
 
-  // Flush pending commit if collapsing Appearance
+  // Flush pending commit if leaving Appearance
   useEffect(() => {
-    if (openSection !== 'appearance') {
+    if (activeSection !== 'appearance') {
       commitPendingSlider();
     }
-  }, [openSection, commitPendingSlider]);
+  }, [activeSection, commitPendingSlider]);
 
   // Cleanup timers and rAF on unmount
   useEffect(() => {
@@ -666,11 +672,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   }, [activeAccount, activeAccountTrades, accounts.length, setups.length, plan?.riskRules?.length]);
 
   const themeLabel =
-    resolvedThemePref === 'auto' ? 'Auto' : theme === 'dark' ? 'Dark' : 'Light';
+    resolvedThemePref === 'auto' ? 'Auto' : theme === 'dark' ? 'Dark' : 'Snow';
 
-  const toggleSection = (id: ExpandableSectionId) => {
-    setOpenSection((prev) => (prev === id ? null : id));
-  };
+  const openFullScreenSection = useCallback((section: SettingsSectionId) => {
+    setActiveSection(section);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  }, []);
+
+  useEffect(() => {
+    if (activeSection === 'hub') return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      // Do not intercept Escape if a nested .pv-popup-surface modal is open (ignore floating notification toasts)
+      if (document.querySelector('.pv-popup-surface:not(.pv-notif-toast-card)')) return;
+      setActiveSection('hub');
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [activeSection]);
 
   const handleSelectThemePref = (pref: ThemePreference) => {
     if (setThemePreference) {
@@ -720,27 +741,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     if (ok) showToast('Video background active');
   };
 
-  const handleProfileSave = (e: React.FormEvent) => {
-    e.preventDefault();
-    onUpdateProfile(userName.trim() || 'Trader', userAvatar);
-    setIsProfileSaved(true);
-    showToast('Profile saved');
-    window.setTimeout(() => setIsProfileSaved(false), 2400);
-  };
-
-  const handleAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      if (typeof reader.result === 'string') {
-        setUserAvatar(reader.result);
-        setProfileAvatarError(false);
-      }
-    };
-    reader.readAsDataURL(file);
-  };
 
   const handleManualSync = async () => {
     if (isSyncing) return;
@@ -833,128 +833,410 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
   };
 
+  const formattedDisplayName = capitalizeTraderName(displayName) || displayName;
+
+  const hubItems: Array<{
+    id: Exclude<SettingsSectionId, 'hub'>;
+    title: string;
+    subtitle: string;
+    badge?: string;
+    icon: React.ReactNode;
+  }> = [
+    {
+      id: 'profile',
+      title: 'Profile',
+      subtitle: 'Name, @handle, trading profile, email, password, timezone & language',
+      badge: metadata.userHandle ? `@${metadata.userHandle}` : undefined,
+      icon: <UserIcon className="w-[19px] h-[19px]" />,
+    },
+    {
+      id: 'notifications',
+      title: 'Notifications',
+      subtitle: 'Phone, in-app alerts, PipSurgeon, Said by You & email',
+      badge:
+        savedNotifications.length > 0 ? `${savedNotifications.length} saved` : undefined,
+      icon: <Bell className="w-[19px] h-[19px]" />,
+    },
+    {
+      id: 'appearance',
+      title: 'Appearance',
+      subtitle: 'Theme (Dark / Snow), Custom Background & glass tuning',
+      badge: themeLabel,
+      icon: <Palette className="w-[19px] h-[19px]" />,
+    },
+    {
+      id: 'broker-sync',
+      title: 'MT5 Sync',
+      subtitle: 'Live Auto-Sync EA, mobile screenshot import & history reports',
+      badge: isCloudSignedIn ? 'Cloud' : 'Local',
+      icon: <Radio className="w-[19px] h-[19px]" />,
+    },
+    {
+      id: 'privacy-data',
+      title: 'Privacy & Data',
+      subtitle: 'Privacy Mode masking, export backup, reset & data controls',
+      badge: isPrivacyMode ? 'Masked' : undefined,
+      icon: <Eye className="w-[19px] h-[19px]" />,
+    },
+    {
+      id: 'account',
+      title: 'Account & Security',
+      subtitle: 'Sign out, session info, support & delete account',
+      icon: <Shield className="w-[19px] h-[19px]" />,
+    },
+  ];
+
+  const renderSubViewBar = (sectionLabel: string) => (
+    <div className="pv-settings-subbar">
+      <button
+        type="button"
+        onClick={() => openFullScreenSection('hub')}
+        className="pv-settings-back-btn"
+        aria-label={`Back to ${t('nav.settings')}`}
+      >
+        <ChevronLeft className="w-4 h-4" />
+        <span>{t('nav.settings')}</span>
+      </button>
+
+      <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400 truncate">
+        {sectionLabel}
+      </span>
+
+      <button
+        type="button"
+        onClick={onBack}
+        className="pv-settings-close-btn"
+        aria-label="Close Settings"
+        title="Return to workspace"
+      >
+        <X className="w-[18px] h-[18px]" />
+      </button>
+    </div>
+  );
+
   return (
     <div data-theme={theme} className="pv-s2-root">
-      {/* Compact Sticky Header with Back Button */}
-      <div className="pv-s2-header">
-        <button
-          type="button"
-          className="ib glass pv-glass-card"
-          aria-label="Back"
-          onClick={onBack}
-        >
-          <SvgIcon name="back" />
-        </button>
-        <h1>Settings</h1>
-      </div>
-
-      {/* Responsive 2-Column Desktop (>=900px) / 1-Column Mobile Grid */}
-      <div className="page">
-        {/* LEFT COLUMN (Sticky on Desktop): Live Profile Hero + PipSurgeon Quick-Ask */}
-        <div className="left">
-          <div className="hero glass pv-glass-card pv-roundable-card">
-            <div className="av">
-              {metadata.userAvatar && !heroAvatarError ? (
-                <img
-                  src={metadata.userAvatar}
-                  alt={displayName}
-                  referrerPolicy="no-referrer"
-                  onError={() => setHeroAvatarError(true)}
-                  className="w-full h-full object-cover rounded-full"
-                />
-              ) : (
-                initials
-              )}
-            </div>
-            <h2>{displayName}</h2>
-            <p className="meta">
-              {heroMetrics.accountName} <i>·</i> {heroMetrics.accountType} <i>·</i>{' '}
-              {heroMetrics.tradeCount} {heroMetrics.tradeCount === 1 ? 'trade' : 'trades'}
-            </p>
-            <div className={`bal${isPrivacyMode ? ' hide' : ''}`} id="bal">
-              {heroMetrics.formattedBalance}
-            </div>
-            <div
-              className="gain"
-              style={heroMetrics.isNegativeReturn ? { color: '#f87171' } : undefined}
-            >
-              {heroMetrics.formattedGain}
-            </div>
-            <div className="stats">
-              <div>
-                <b>{heroMetrics.accountsCount}</b>
-                <span>Accounts</span>
-              </div>
-              <div>
-                <b>{heroMetrics.setupsCount}</b>
-                <span>Setups</span>
-              </div>
-              <div>
-                <b>{heroMetrics.rulesCount}</b>
-                <span>Rules</span>
-              </div>
-            </div>
-            <div className="pill">
-              {isCloudSignedIn
-                ? 'Cloud synced'
-                : metadata.isGuest
-                  ? 'Guest mode'
-                  : 'Local mode'}
-            </div>
-          </div>
-
-          <div className="ask glass pv-glass-card pv-roundable-card">
-            <form className="in" onSubmit={handleAskFormSubmit}>
-              <PipSurgeonMascot size={24} />
-              <input
-                value={askValue}
-                onChange={(e) => setAskValue(e.target.value)}
-                placeholder="Ask PipSurgeon about your week"
-                aria-label="Ask PipSurgeon"
-                autoComplete="off"
-              />
-              <button type="submit" className="go" aria-label="Send">
-                <SvgIcon name="up" />
-              </button>
-            </form>
-            <div className="chips">
-              <button
-                type="button"
-                onClick={() => handleAskSubmit('Review my last trade')}
-              >
-                Review my last trade
-              </button>
-              <button
-                type="button"
-                onClick={() => handleAskSubmit('Check my risk')}
-              >
-                Check my risk
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* RIGHT COLUMN: Filtered Preferences & Support Groups Only */}
-        <div className="right" id="right">
-          {/* GROUP 1: PREFERENCES */}
-          <h3>Preferences</h3>
-          <div className="list glass pv-glass-card pv-roundable-card">
-            {/* 1. Appearance (Expandable #exp drawer right below) */}
+      {/* ================================================================
+          LEVEL 1 — SETTINGS HUB
+         ================================================================ */}
+      {activeSection === 'hub' && (
+        <>
+          <div className="pv-s2-header">
             <button
               type="button"
-              className={`row${openSection === 'appearance' ? ' open' : ''}`}
-              aria-expanded={openSection === 'appearance'}
-              onClick={() => toggleSection('appearance')}
+              className="ib glass pv-glass-card"
+              aria-label="Back"
+              onClick={onBack}
             >
-              <span className="ic">
-                <SvgIcon name="pal" strokeWidth={1.75} />
-              </span>
-              <span className="t">Appearance</span>
-              <span className="val">{themeLabel}</span>
-              <SvgIcon name="chev" className="chev" />
+              <SvgIcon name="back" />
             </button>
+            <h1>{t('nav.settings')}</h1>
+          </div>
 
-            <div className={`exp${openSection === 'appearance' ? ' on' : ''}`} id="exp">
+          <div className="page">
+            {/* LEFT COLUMN (Sticky on Desktop): Live Profile Hero + PipSurgeon Quick-Ask */}
+            <div className="left">
+              <div className="hero glass pv-glass-card pv-roundable-card">
+                <div className="av">
+                  {metadata.userAvatar && !heroAvatarError ? (
+                    <img
+                      src={metadata.userAvatar}
+                      alt={formattedDisplayName}
+                      referrerPolicy="no-referrer"
+                      onError={() => setHeroAvatarError(true)}
+                      className="w-full h-full object-cover rounded-full"
+                    />
+                  ) : (
+                    initials
+                  )}
+                </div>
+                <h2>{formattedDisplayName}</h2>
+                {metadata.userHandle && (
+                  <p
+                    className="font-mono text-[12px] font-medium -mt-1 mb-0.5"
+                    style={{ color: 'var(--muted)' }}
+                  >
+                    @{metadata.userHandle}
+                  </p>
+                )}
+                <p
+                  className="text-[12px] truncate max-w-full mb-1"
+                  style={{ color: 'var(--muted)' }}
+                >
+                  {displayEmail}
+                </p>
+                <p className="meta">
+                  {heroMetrics.accountName} <i>·</i> {heroMetrics.accountType} <i>·</i>{' '}
+                  {heroMetrics.tradeCount} {heroMetrics.tradeCount === 1 ? 'trade' : 'trades'}
+                </p>
+                <div className={`bal${isPrivacyMode ? ' hide' : ''}`} id="bal">
+                  {heroMetrics.formattedBalance}
+                </div>
+                <div
+                  className="gain"
+                  style={heroMetrics.isNegativeReturn ? { color: '#f87171' } : undefined}
+                >
+                  {heroMetrics.formattedGain}
+                </div>
+                <div className="stats">
+                  <div>
+                    <b>{heroMetrics.accountsCount}</b>
+                    <span>Accounts</span>
+                  </div>
+                  <div>
+                    <b>{heroMetrics.setupsCount}</b>
+                    <span>Setups</span>
+                  </div>
+                  <div>
+                    <b>{heroMetrics.rulesCount}</b>
+                    <span>Rules</span>
+                  </div>
+                </div>
+                <div className="pill">
+                  {isCloudSignedIn
+                    ? 'Cloud synced'
+                    : metadata.isGuest
+                      ? 'Guest mode'
+                      : 'Local mode'}
+                </div>
+              </div>
+
+              <div className="ask glass pv-glass-card pv-roundable-card">
+                <form className="in" onSubmit={handleAskFormSubmit}>
+                  <PipSurgeonMascot size={24} />
+                  <input
+                    value={askValue}
+                    onChange={(e) => setAskValue(e.target.value)}
+                    placeholder="Ask PipSurgeon about your week"
+                    aria-label="Ask PipSurgeon"
+                    autoComplete="off"
+                  />
+                  <button type="submit" className="go" aria-label="Send">
+                    <SvgIcon name="up" />
+                  </button>
+                </form>
+                <div className="chips">
+                  <button
+                    type="button"
+                    onClick={() => handleAskSubmit('Review my last trade')}
+                  >
+                    Review my last trade
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleAskSubmit('Check my risk')}
+                  >
+                    Check my risk
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* RIGHT COLUMN: Clean Scannable Hub Cards (Every Option Opens Full-Screen) */}
+            <div className="right" id="right">
+              <h3>{t('nav.settings')}</h3>
+              <div className="flex flex-col gap-3">
+                {hubItems.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => openFullScreenSection(item.id)}
+                    className="pv-glass-card pv-roundable-card pv-hub-card"
+                  >
+                    <span className="pv-hub-icon" aria-hidden="true">
+                      {item.icon}
+                    </span>
+                    <span className="flex-1 min-w-0">
+                      <span className="flex items-center gap-2 min-w-0">
+                        <span className="text-[15.5px] font-semibold text-[#0b1310] dark:text-white truncate">
+                          {item.title}
+                        </span>
+                        {item.badge && (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-mono font-semibold bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 shrink-0">
+                            {item.badge}
+                          </span>
+                        )}
+                      </span>
+                      <span className="block text-[12.5px] text-[#475569] dark:text-slate-400 truncate mt-0.5">
+                        {item.subtitle}
+                      </span>
+                    </span>
+                    <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                  </button>
+                ))}
+
+                {onRewatchTour && (
+                  <button
+                    type="button"
+                    onClick={onRewatchTour}
+                    className="pv-glass-card pv-roundable-card pv-hub-card"
+                  >
+                    <span className="pv-hub-icon" aria-hidden="true">
+                      <Compass className="w-[18px] h-[18px]" />
+                    </span>
+                    <span className="flex-1 min-w-0">
+                      <span className="flex items-center gap-2 min-w-0">
+                        <span className="text-[15.5px] font-semibold text-[#0b1310] dark:text-white truncate">
+                          {t('tour.rewatch')}
+                        </span>
+                      </span>
+                      <span className="block text-[12.5px] text-[#475569] dark:text-slate-400 truncate mt-0.5">
+                        {t('tour.rewatchSub')}
+                      </span>
+                    </span>
+                    <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                  </button>
+                )}
+              </div>
+
+              <div className="foot">PipVault v3.0</div>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* ================================================================
+          LEVEL 2 — FULL-SCREEN DEDICATED SUB-VIEWS
+         ================================================================ */}
+      {activeSection !== 'hub' && (
+        <div
+          key={activeSection}
+          className="pv-settings-fullscreen-view max-w-2xl mx-auto px-1 sm:px-3"
+        >
+          {/* 1. PROFILE (All Prompt 5 Profile & Preferences consolidated here) */}
+          {activeSection === 'profile' && (
+            <>
+              {renderSubViewBar('Profile')}
+              <div className="pv-pref-stack">
+                <header className="px-0.5 pb-1">
+                  <h1 className="text-[28px] sm:text-[32px] font-extrabold tracking-tight text-[#0b1310] dark:text-white leading-tight">
+                    Profile
+                  </h1>
+                  <p className="text-[14px] text-[#475569] dark:text-slate-400 mt-1">
+                    Your identity, trading profile, login credentials and regional settings.
+                  </p>
+                </header>
+
+                {/* Avatar & Photo Card */}
+                <section className="pv-glass-card pv-roundable-card pv-pref-card">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      {userAvatar && !profileAvatarError ? (
+                        <img
+                          src={userAvatar}
+                          alt={formattedDisplayName}
+                          referrerPolicy="no-referrer"
+                          onError={() => setProfileAvatarError(true)}
+                          className="w-14 h-14 rounded-full object-cover shrink-0 border-2 border-emerald-500/60"
+                        />
+                      ) : (
+                        <div className="w-14 h-14 rounded-full font-bold text-base flex items-center justify-center shrink-0 bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-2 border-emerald-500/50">
+                          {initials}
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <div className="text-[15.5px] font-bold text-[#0b1310] dark:text-white truncate">
+                          {formattedDisplayName}
+                        </div>
+                        <div className="text-[12.5px] font-mono text-[#475569] dark:text-slate-400 truncate">
+                          {metadata.userHandle ? `@${metadata.userHandle}` : displayEmail}
+                        </div>
+                      </div>
+                    </div>
+
+                    <label className="pv-pref-pill-btn self-start sm:self-auto">
+                      <Camera className="w-3.5 h-3.5 text-emerald-500" />
+                      <span>Upload Photo</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = '';
+                          if (!file) return;
+                          const reader = new FileReader();
+                          reader.onloadend = () => {
+                            if (typeof reader.result === 'string') {
+                              setUserAvatar(reader.result);
+                              setProfileAvatarError(false);
+                              onUpdateProfile(metadata.userName || displayName, reader.result);
+                              showToast('Photo updated');
+                            }
+                          };
+                          reader.readAsDataURL(file);
+                        }}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="mt-4 pt-3.5 border-t border-slate-900/[0.08] dark:border-white/[0.07] flex items-center justify-between gap-3 flex-wrap">
+                    <span className="pv-pref-label">Quick Monograms</span>
+                    <div className="flex flex-wrap gap-2">
+                      {PRESET_AVATARS.map((url, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => {
+                            setUserAvatar(url);
+                            setProfileAvatarError(false);
+                            onUpdateProfile(metadata.userName || displayName, url);
+                            showToast('Avatar updated');
+                          }}
+                          className="w-9 h-9 rounded-full overflow-hidden cursor-pointer transition-transform active:scale-95"
+                          style={{
+                            border:
+                              userAvatar === url
+                                ? '2px solid var(--acc)'
+                                : '2px solid transparent',
+                          }}
+                        >
+                          <img
+                            src={url}
+                            alt={`Monogram ${idx + 1}`}
+                            className="w-full h-full object-cover"
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </section>
+
+                {/* Complete Consolidated Prompt 5 Profile & Preferences */}
+                <ProfilePreferencesSection onShowToast={showToast} />
+              </div>
+            </>
+          )}
+
+          {/* 2. NOTIFICATIONS (Dedicated Full-Screen View) */}
+          {activeSection === 'notifications' && (
+            <>
+              {renderSubViewBar('Notifications')}
+              <NotificationsSection
+                trades={trades}
+                setups={setups}
+                plan={plan}
+                onShowToast={showToast}
+              />
+            </>
+          )}
+
+          {/* 3. APPEARANCE (Dedicated Full-Screen View — Preserves Exact Default vs. Custom Isolation) */}
+          {activeSection === 'appearance' && (
+            <>
+              {renderSubViewBar('Appearance')}
+              <div className="pv-pref-stack">
+                <header className="px-0.5 pb-1">
+                  <h1 className="text-[28px] sm:text-[32px] font-extrabold tracking-tight text-[#0b1310] dark:text-white leading-tight">
+                    Appearance
+                  </h1>
+                  <p className="text-[14px] text-[#475569] dark:text-slate-400 mt-1">
+                    Theme (Dark / Snow), Custom Background &amp; glass tuning.
+                  </p>
+                </header>
+
+                <div className="list glass pv-glass-card pv-roundable-card">
+                  <div className="exp on" id="exp">
               {/* Theme (Dark | Light | Auto) */}
               <div className="f">
                 <span>Theme</span>
@@ -1248,11 +1530,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     or Video to customize blur, frost, and atmosphere.
                   </p>
 
-                  {/* Standalone Snowfall Control (Defaults to Off, never alters default theme cards/colors) */}
+                  {/* Standalone Snowflakes Control (Defaults to Off, never alters default theme cards/colors) */}
                   <div className="ap-group">
                     <div className="flex flex-col gap-1.5">
-                      <span className="text-[12px] font-medium">Snowfall</span>
-                      <div className="ap-seg-full" role="radiogroup" aria-label="Snowfall overlay">
+                      <span className="text-[12px] font-medium">Snowflakes</span>
+                      <div className="ap-seg-full" role="radiogroup" aria-label="Snowflakes overlay">
                         {(
                           [
                             { id: 'off', label: 'Off' },
@@ -1268,7 +1550,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             className={tuning.snowfall === opt.id ? 'on' : ''}
                             onClick={() => {
                               updateTuning({ snowfall: opt.id as SnowfallMode });
-                              showToast(`Snowfall: ${opt.label}`);
+                              showToast(`Snowflakes: ${opt.label}`);
                             }}
                           >
                             {opt.label}
@@ -1674,7 +1956,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     ref={bgDimInputRef}
                     type="range"
                     id="rBgDim"
-                    min={18}
+                    min={5}
                     max={82}
                     step={1}
                     defaultValue={effectiveDimPct}
@@ -1997,10 +2279,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </div>
                 )}
 
-                {/* Snowfall Atmospheric Overlay */}
+                {/* Snowflakes Atmospheric Overlay */}
                 <div className="flex flex-col gap-1.5 pt-0.5">
-                  <span className="text-[12px] font-medium">Snowfall</span>
-                  <div className="ap-seg-full" role="radiogroup" aria-label="Snowfall overlay">
+                  <span className="text-[12px] font-medium">Snowflakes</span>
+                  <div className="ap-seg-full" role="radiogroup" aria-label="Snowflakes overlay">
                     {(
                       [
                         { id: 'off', label: 'Off' },
@@ -2016,7 +2298,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         className={tuning.snowfall === opt.id ? 'on' : ''}
                         onClick={() => {
                           updateTuning({ snowfall: opt.id as SnowfallMode });
-                          showToast(`Snowfall: ${opt.label}`);
+                          showToast(`Snowflakes: ${opt.label}`);
                         }}
                       >
                         {opt.label}
@@ -2085,60 +2367,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <div className="ap-group">
                 <div className="ap-group-label">
                   <span>Glass Cards</span>
-                </div>
-
-                <div className="rg">
-                  <span>Card Opacity</span>
-                  <output ref={cardAlphaOutRef} htmlFor="rCardAlpha">
-                    {cardAlphaPct}%
-                  </output>
-                  <input
-                    ref={cardAlphaInputRef}
-                    type="range"
-                    id="rCardAlpha"
-                    min={22}
-                    max={90}
-                    step={1}
-                    defaultValue={cardAlphaPct}
-                    aria-label="Card opacity"
-                    onInput={(e) => handleSliderInput('cardAlpha', e.currentTarget.value)}
-                    onChange={(e) => {
-                      handleSliderInput('cardAlpha', e.currentTarget.value);
-                      commitPendingSlider();
-                    }}
-                    onPointerUp={commitPendingSlider}
-                    onTouchEnd={commitPendingSlider}
-                    onMouseUp={commitPendingSlider}
-                    onKeyUp={commitPendingSlider}
-                    onBlur={commitPendingSlider}
-                  />
-                </div>
-
-                <div className="rg">
-                  <span>Glass Frost</span>
-                  <output ref={cardBlurOutRef} htmlFor="rCardBlur">
-                    {tuning.cardBlur}px
-                  </output>
-                  <input
-                    ref={cardBlurInputRef}
-                    type="range"
-                    id="rCardBlur"
-                    min={0}
-                    max={32}
-                    step={1}
-                    defaultValue={tuning.cardBlur}
-                    aria-label="Glass frost blur"
-                    onInput={(e) => handleSliderInput('cardBlur', e.currentTarget.value)}
-                    onChange={(e) => {
-                      handleSliderInput('cardBlur', e.currentTarget.value);
-                      commitPendingSlider();
-                    }}
-                    onPointerUp={commitPendingSlider}
-                    onTouchEnd={commitPendingSlider}
-                    onMouseUp={commitPendingSlider}
-                    onKeyUp={commitPendingSlider}
-                    onBlur={commitPendingSlider}
-                  />
                 </div>
 
                 {/* Card Surface Segmented Control */}
@@ -2228,530 +2456,555 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </button>
                 )}
               </div>
-            </div>
 
-            {/* 2. Privacy mode */}
-            <div className="row" style={{ cursor: 'default' }}>
-              <span className="ic">
-                <SvgIcon name="eye" strokeWidth={1.75} />
-              </span>
-              <span className="t">Privacy mode</span>
-              <button
-                type="button"
-                className="sw"
-                role="switch"
-                aria-checked={isPrivacyMode}
-                aria-label="Privacy mode"
-                onClick={() => {
-                  const next = !isPrivacyMode;
-                  onTogglePrivacyMode();
-                  showToast(`Privacy mode ${next ? 'on' : 'off'}`);
-                }}
-              />
-            </div>
-
-            {/* 3. Cloud sync */}
-            <button
-              type="button"
-              className={`row${openSection === 'sync' ? ' open' : ''}`}
-              aria-expanded={openSection === 'sync'}
-              onClick={() => toggleSection('sync')}
-            >
-              <span className="ic">
-                <SvgIcon name="cloud" strokeWidth={1.75} />
-              </span>
-              <span className="t">Cloud sync</span>
-              <span className={`val${isCloudSignedIn ? ' g' : ''}`}>
-                {isCloudSignedIn ? 'Connected' : metadata.isGuest ? 'Guest' : 'Local'}
-              </span>
-              <SvgIcon name="chev" className="chev" />
-            </button>
-
-            <div className={`exp${openSection === 'sync' ? ' on' : ''}`}>
-              {syncFeedback && (
+              {onRewatchTour && (
                 <div
-                  className="p-2.5 rounded-xl text-[11.5px] font-medium flex items-start gap-2"
-                  style={{
-                    background: syncFeedback.success
-                      ? 'color-mix(in srgb, var(--acc) 14%, transparent)'
-                      : 'rgba(217, 71, 63, 0.14)',
-                    color: syncFeedback.success ? 'var(--acc)' : '#f87171',
-                    border: '1px solid var(--line)',
-                  }}
+                  className="pt-3 mt-1 flex items-center justify-between gap-3 flex-wrap"
+                  style={{ borderTop: '1px solid var(--line)' }}
                 >
-                  {syncFeedback.success ? (
-                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                  ) : (
-                    <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                  )}
-                  <span>{syncFeedback.message}</span>
-                </div>
-              )}
-
-              <div className="flex items-center justify-between gap-2 text-[12px]">
-                <span className="inline-flex items-center gap-1.5 font-medium">
-                  <Database className="w-3.5 h-3.5" style={{ color: 'var(--acc)' }} />
-                  Cloud Firestore
-                </span>
-                <span
-                  className="font-mono tabular-nums text-[11.5px]"
-                  style={{ color: 'var(--muted)' }}
-                >
-                  {metadata.lastSyncedAt ? `Synced ${metadata.lastSyncedAt}` : 'Ready'}
-                </span>
-              </div>
-
-              <div className="flex flex-col gap-2">
-                {!isCloudSignedIn && onOpenAuthModal && (
-                  <button
-                    type="button"
-                    onClick={onOpenAuthModal}
-                    className="w-full py-2 px-3.5 rounded-xl text-[12px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
-                    style={{ background: 'var(--acc)', color: accentBtnFg }}
-                  >
-                    <LogIn className="w-3.5 h-3.5" />
-                    <span>Sign In to Enable Cloud Sync</span>
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => void handleManualSync()}
-                  disabled={isSyncing}
-                  className="w-full py-2 px-3.5 rounded-xl text-[12px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
-                  style={{ background: 'var(--acc)', color: accentBtnFg }}
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
-                  <span>{isSyncing ? 'Syncing…' : 'Sync Now to Cloud'}</span>
-                </button>
-
-                {isCloudSignedIn && (
-                  <button
-                    type="button"
-                    onClick={() => void handleForceFreshSyncClick()}
-                    disabled={isFreshSyncing || isSyncing}
-                    className="w-full py-2 px-3.5 rounded-xl text-[12px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
-                    style={{
-                      background: 'var(--field)',
-                      border: '1px solid var(--line)',
-                      color: 'var(--text)',
-                    }}
-                  >
-                    <HardDrive className="w-3.5 h-3.5" style={{ color: 'var(--acc)' }} />
-                    <span>
-                      {isFreshSyncing ? 'Refreshing Cache…' : 'Clear Cache & Force Fresh Sync'}
-                    </span>
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* 4. Export data */}
-            <button
-              type="button"
-              className={`row${openSection === 'export' ? ' open' : ''}`}
-              aria-expanded={openSection === 'export'}
-              onClick={() => toggleSection('export')}
-            >
-              <span className="ic">
-                <SvgIcon name="dl" strokeWidth={1.75} />
-              </span>
-              <span className="t">Export data</span>
-              <span className="val">CSV · JSON</span>
-              <SvgIcon name="chev" className="chev" />
-            </button>
-
-            <div className={`exp${openSection === 'export' ? ' on' : ''}`}>
-              <button
-                type="button"
-                onClick={() => void handleExportTradesExcel()}
-                disabled={isCsvExporting}
-                className="w-full py-2 px-3.5 rounded-xl text-[12px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
-                style={{ background: 'var(--acc)', color: accentBtnFg }}
-              >
-                {isCsvExporting ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <FileSpreadsheet className="w-3.5 h-3.5" />
-                )}
-                <span>
-                  {isCsvExporting
-                    ? 'Exporting…'
-                    : `Export Excel / CSV (${currentTrades.length} trades)`}
-                </span>
-              </button>
-
-              <div className="grid grid-cols-2 gap-2">
-                {onExportData && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onExportData();
-                      showToast('JSON backup exported');
-                    }}
-                    className="py-2 px-3 rounded-xl text-[12px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
-                    style={{
-                      background: 'var(--field)',
-                      border: '1px solid var(--line)',
-                      color: 'var(--text)',
-                    }}
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>Export JSON</span>
-                  </button>
-                )}
-                {onImportData && (
-                  <label
-                    className="py-2 px-3 rounded-xl text-[12px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
-                    style={{
-                      background: 'var(--field)',
-                      border: '1px solid var(--line)',
-                      color: 'var(--text)',
-                    }}
-                  >
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>Import JSON</span>
-                    <input
-                      type="file"
-                      accept=".json"
-                      onChange={handleJsonImport}
-                      className="hidden"
-                    />
-                  </label>
-                )}
-              </div>
-            </div>
-
-            {/* 5. Profile */}
-            <button
-              type="button"
-              className={`row${openSection === 'profile' ? ' open' : ''}`}
-              aria-expanded={openSection === 'profile'}
-              onClick={() => toggleSection('profile')}
-            >
-              <span className="ic">
-                <SvgIcon name="user" strokeWidth={1.75} />
-              </span>
-              <span className="t">Profile</span>
-              <span className="val">{displayName}</span>
-              <SvgIcon name="chev" className="chev" />
-            </button>
-
-            <div className={`exp${openSection === 'profile' ? ' on' : ''}`}>
-              <form onSubmit={handleProfileSave} className="space-y-3">
-                <div className="flex items-center gap-2.5">
-                  {userAvatar && !profileAvatarError ? (
-                    <img
-                      src={userAvatar}
-                      alt={displayName}
-                      referrerPolicy="no-referrer"
-                      onError={() => setProfileAvatarError(true)}
-                      className="w-9 h-9 rounded-full object-cover shrink-0"
-                      style={{ border: '2px solid var(--acc)' }}
-                    />
-                  ) : (
-                    <div
-                      className="w-9 h-9 rounded-full font-bold text-xs flex items-center justify-center shrink-0"
-                      style={{
-                        background: 'color-mix(in srgb, var(--acc) 18%, transparent)',
-                        color: 'var(--acc)',
-                        border: '2px solid var(--acc)',
-                      }}
-                    >
-                      {initials}
+                  <div className="min-w-0">
+                    <div className="text-[13px] font-semibold" style={{ color: 'var(--text)' }}>
+                      {t('tour.rewatch')}
                     </div>
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <div className="text-[13px] font-semibold truncate">{userName || displayName}</div>
-                    <div className="text-[11.5px] truncate" style={{ color: 'var(--muted)' }}>
-                      {displayEmail}
+                    <div className="text-[11.5px]" style={{ color: 'var(--muted)' }}>
+                      {t('tour.rewatchSub')}
                     </div>
                   </div>
-                </div>
-
-                <div className="space-y-1">
-                  <label
-                    htmlFor="pv-s2-display-name"
-                    className="text-[11.5px] font-medium block"
-                    style={{ color: 'var(--muted)' }}
-                  >
-                    Display Name
-                  </label>
-                  <input
-                    id="pv-s2-display-name"
-                    type="text"
-                    value={userName}
-                    onChange={(e) => setUserName(e.target.value)}
-                    placeholder="Your name"
-                    className="w-full rounded-xl px-3 py-2 text-[13px] outline-none"
+                  <button
+                    type="button"
+                    onClick={onRewatchTour}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[12px] font-semibold cursor-pointer transition-colors"
                     style={{
                       background: 'var(--field)',
                       border: '1px solid var(--line)',
                       color: 'var(--text)',
                     }}
-                  />
-                </div>
-
-                <label
-                  className="w-full flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-[12px] font-semibold cursor-pointer"
-                  style={{
-                    background: 'var(--field)',
-                    border: '1px solid var(--line)',
-                    color: 'var(--text)',
-                  }}
-                >
-                  <Camera className="w-3.5 h-3.5" style={{ color: 'var(--acc)' }} />
-                  <span>Upload Custom Photo</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handleAvatarUpload}
-                    className="hidden"
-                  />
-                </label>
-
-                <div className="flex flex-wrap gap-1.5">
-                  {PRESET_AVATARS.map((url, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => {
-                        setUserAvatar(url);
-                        setProfileAvatarError(false);
-                      }}
-                      className="w-8 h-8 rounded-full overflow-hidden cursor-pointer"
-                      style={{
-                        border:
-                          userAvatar === url
-                            ? '2px solid var(--acc)'
-                            : '2px solid transparent',
-                      }}
-                    >
-                      <img
-                        src={url}
-                        alt={`Monogram ${idx + 1}`}
-                        className="w-full h-full object-cover"
-                      />
-                    </button>
-                  ))}
-                </div>
-
-                <div className="flex items-center justify-between gap-2 pt-1">
-                  {isProfileSaved ? (
-                    <span
-                      className="inline-flex items-center gap-1 text-[11.5px] font-semibold"
-                      style={{ color: 'var(--acc)' }}
-                    >
-                      <Check className="w-3.5 h-3.5" /> Saved
-                    </span>
-                  ) : (
-                    <span className="text-[11.5px]" style={{ color: 'var(--muted)' }}>
-                      Synced to your journal
-                    </span>
-                  )}
-                  <button
-                    type="submit"
-                    className="px-3.5 py-1.5 rounded-xl text-[12px] font-semibold cursor-pointer"
-                    style={{ background: 'var(--acc)', color: accentBtnFg }}
                   >
-                    Save Changes
+                    <Compass className="w-3.5 h-3.5 text-emerald-500" />
+                    <span>{t('tour.rewatch')}</span>
                   </button>
                 </div>
-              </form>
-
-              {onLogoutGoogle && (
-                <button
-                  type="button"
-                  disabled={isSigningOut}
-                  onClick={() => void handleSignOut()}
-                  className="w-full py-2 px-3.5 rounded-xl text-[12px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
-                  style={{
-                    background: 'var(--field)',
-                    border: '1px solid var(--line)',
-                    color: '#f87171',
-                  }}
-                >
-                  {isSigningOut ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <LogOut className="w-3.5 h-3.5" />
-                  )}
-                  <span>
-                    {isSigningOut
-                      ? 'Signing out…'
-                      : metadata.isGuest
-                        ? 'Exit Guest Mode'
-                        : 'Sign Out'}
-                  </span>
-                </button>
               )}
-
-              <div
-                className="rounded-xl p-3 space-y-2"
-                style={{
-                  background: 'rgba(217, 71, 63, 0.08)',
-                  border: '1px solid rgba(217, 71, 63, 0.25)',
-                }}
-              >
-                <div className="flex items-center gap-1.5 text-[12px] font-semibold text-[#f87171]">
-                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                  <span>Delete Account &amp; Data</span>
+                  </div>
                 </div>
-                <p className="text-[11.5px] leading-relaxed" style={{ color: 'var(--muted)' }}>
-                  Schedule permanent deletion of your PipVault account and all associated
-                  trades, accounts, playbooks, and notes (7-day grace window).
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setIsDeleteAccountModalOpen(true)}
-                  className="w-full py-1.5 px-3 rounded-lg text-[11.5px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
-                  style={{
-                    background: 'rgba(217, 71, 63, 0.16)',
-                    color: '#f87171',
-                  }}
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>Delete Account &amp; Data</span>
-                </button>
               </div>
-            </div>
-          </div>
+            </>
+          )}
 
-          {/* GROUP 2: SUPPORT */}
-          <h3>Support</h3>
-          <div className="list glass pv-glass-card pv-roundable-card">
-            {/* 6. Support (Telegram, Instagram, Discord links) */}
-            <button
-              type="button"
-              className={`row${openSection === 'community' ? ' open' : ''}`}
-              aria-expanded={openSection === 'community'}
-              onClick={() => toggleSection('community')}
-            >
-              <span className="ic">
-                <SvgIcon name="chat" strokeWidth={1.75} />
-              </span>
-              <span className="t">Support</span>
-              <span className="val">Telegram · Discord</span>
-              <SvgIcon name="chev" className="chev" />
-            </button>
+          {/* 4. MT5 SYNC & CLOUD SYNC */}
+          {activeSection === 'broker-sync' && (
+            <>
+              {renderSubViewBar('MT5 Sync')}
+              <div className="pv-pref-stack">
+                <header className="px-0.5 pb-1">
+                  <h1 className="text-[28px] sm:text-[32px] font-extrabold tracking-tight text-[#0b1310] dark:text-white leading-tight">
+                    MT5 Sync
+                  </h1>
+                  <p className="text-[14px] text-[#475569] dark:text-slate-400 mt-1">
+                    Live Auto-Sync EA, mobile screenshot import &amp; history reports.
+                  </p>
+                </header>
 
-            <div className={`exp${openSection === 'community' ? ' on' : ''}`}>
-              <div className="flex flex-col gap-1.5">
-                {PIPVAULT_COMMUNITY_LINKS.map((link) => (
-                  <a
-                    key={link.id}
-                    href={link.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center gap-2.5 px-3 py-2 rounded-xl transition-colors"
-                    style={{
-                      background: 'var(--field)',
-                      border: '1px solid var(--line)',
-                      color: 'var(--text)',
-                      textDecoration: 'none',
-                    }}
-                  >
-                    <span
-                      className="w-8 h-8 rounded-[10px] flex items-center justify-center shrink-0"
+                {/* MetaTrader 5 Suite Card */}
+                <section className="pv-glass-card pv-roundable-card pv-pref-card space-y-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="pv-pref-kicker flex items-center gap-1.5">
+                        <Radio className="w-3.5 h-3.5 text-emerald-500" />
+                        <span>$0/mo Sync Suite</span>
+                      </div>
+                      <h2 className="pv-pref-card-title">MetaTrader 5 Sync</h2>
+                      <p className="pv-pref-helper mt-1">
+                        Zero third-party broker fees. Sync automatically from desktop/VPS or import
+                        directly from your phone.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div className="rounded-xl p-3 bg-slate-900/[0.03] dark:bg-white/[0.035] border border-slate-900/[0.08] dark:border-white/[0.08]">
+                      <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[#0b1310] dark:text-white">
+                        <Radio className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                        <span>Live EA</span>
+                      </div>
+                      <p className="text-[11.5px] text-[#475569] dark:text-slate-400 mt-1 leading-relaxed">
+                        Zero-DLL MQL5 script pushes closed trades automatically.
+                      </p>
+                    </div>
+                    <div className="rounded-xl p-3 bg-slate-900/[0.03] dark:bg-white/[0.035] border border-slate-900/[0.08] dark:border-white/[0.08]">
+                      <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[#0b1310] dark:text-white">
+                        <CameraIcon className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                        <span>Screenshot AI</span>
+                      </div>
+                      <p className="text-[11.5px] text-[#475569] dark:text-slate-400 mt-1 leading-relaxed">
+                        Upload mobile MT5 History screenshots for instant extraction.
+                      </p>
+                    </div>
+                    <div className="rounded-xl p-3 bg-slate-900/[0.03] dark:bg-white/[0.035] border border-slate-900/[0.08] dark:border-white/[0.08]">
+                      <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[#0b1310] dark:text-white">
+                        <FileText className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                        <span>Report File</span>
+                      </div>
+                      <p className="text-[11.5px] text-[#475569] dark:text-slate-400 mt-1 leading-relaxed">
+                        100% client-side .html &amp; .xlsx MT5 statement import.
+                      </p>
+                    </div>
+                  </div>
+
+                  {onOpenMt5Sync && (
+                    <button
+                      type="button"
+                      onClick={onOpenMt5Sync}
+                      className="w-full min-h-[46px] px-4 rounded-xl text-[13.5px] font-semibold flex items-center justify-center gap-2 cursor-pointer transition-transform active:scale-[0.99]"
+                      style={{ background: 'var(--acc)', color: accentBtnFg }}
+                    >
+                      <Radio className="w-4 h-4" />
+                      <span>Open MetaTrader 5 Sync</span>
+                    </button>
+                  )}
+                </section>
+
+                {/* Cloud Firestore Sync Card */}
+                <section className="pv-glass-card pv-roundable-card pv-pref-card space-y-3.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <div className="pv-pref-kicker flex items-center gap-1.5">
+                        <Database className="w-3.5 h-3.5 text-emerald-500" />
+                        <span>Workspace Cloud</span>
+                      </div>
+                      <h2 className="pv-pref-card-title">Cloud Firestore Sync</h2>
+                    </div>
+                    <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-mono font-semibold bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">
+                      {isCloudSignedIn ? 'Connected' : metadata.isGuest ? 'Guest' : 'Local'}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 text-[12.5px] text-[#475569] dark:text-slate-400">
+                    <span>Last workspace sync</span>
+                    <span className="font-mono tabular-nums">
+                      {metadata.lastSyncedAt ? metadata.lastSyncedAt : 'Ready'}
+                    </span>
+                  </div>
+
+                  {syncFeedback && (
+                    <div
+                      className="p-3 rounded-xl text-[12px] font-medium flex items-start gap-2"
                       style={{
-                        background: 'color-mix(in srgb, var(--acc) 14%, transparent)',
-                        color: 'var(--acc)',
+                        background: syncFeedback.success
+                          ? 'color-mix(in srgb, var(--acc) 14%, transparent)'
+                          : 'rgba(217, 71, 63, 0.14)',
+                        color: syncFeedback.success ? 'var(--acc)' : '#f87171',
+                        border: '1px solid var(--line)',
                       }}
                     >
-                      <CommunityPlatformIcon platform={link.platform} className="w-3.5 h-3.5" />
-                    </span>
-                    <span className="flex-1 min-w-0">
-                      <span className="block text-[13px] font-semibold truncate">{link.label}</span>
-                      <span
-                        className="block text-[11.5px] truncate"
-                        style={{ color: 'var(--muted)' }}
+                      {syncFeedback.success ? (
+                        <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                      ) : (
+                        <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                      )}
+                      <span>{syncFeedback.message}</span>
+                    </div>
+                  )}
+
+                  <div className="flex flex-col gap-2.5 pt-1">
+                    {!isCloudSignedIn && onOpenAuthModal && (
+                      <button
+                        type="button"
+                        onClick={onOpenAuthModal}
+                        className="w-full min-h-[44px] px-4 rounded-xl text-[13px] font-semibold flex items-center justify-center gap-2 cursor-pointer"
+                        style={{ background: 'var(--acc)', color: accentBtnFg }}
                       >
-                        {link.sublabel}
+                        <LogIn className="w-4 h-4" />
+                        <span>Sign In to Enable Cloud Sync</span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => void handleManualSync()}
+                      disabled={isSyncing}
+                      className="w-full min-h-[44px] px-4 rounded-xl text-[13px] font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                      style={{
+                        background: isCloudSignedIn ? 'var(--acc)' : 'var(--field)',
+                        color: isCloudSignedIn ? accentBtnFg : 'var(--text)',
+                        border: isCloudSignedIn ? 'none' : '1px solid var(--line)',
+                      }}
+                    >
+                      <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} />
+                      <span>{isSyncing ? 'Syncing…' : 'Sync Now to Cloud'}</span>
+                    </button>
+
+                    {isCloudSignedIn && (
+                      <button
+                        type="button"
+                        onClick={() => void handleForceFreshSyncClick()}
+                        disabled={isFreshSyncing || isSyncing}
+                        className="w-full min-h-[44px] px-4 rounded-xl text-[13px] font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                        style={{
+                          background: 'var(--field)',
+                          border: '1px solid var(--line)',
+                          color: 'var(--text)',
+                        }}
+                      >
+                        <HardDrive className="w-4 h-4" style={{ color: 'var(--acc)' }} />
+                        <span>
+                          {isFreshSyncing
+                            ? 'Refreshing Cache…'
+                            : 'Clear Cache & Force Fresh Sync'}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                </section>
+              </div>
+            </>
+          )}
+
+          {/* 5. PRIVACY & DATA */}
+          {activeSection === 'privacy-data' && (
+            <>
+              {renderSubViewBar('Privacy & Data')}
+              <div className="pv-pref-stack">
+                <header className="px-0.5 pb-1">
+                  <h1 className="text-[28px] sm:text-[32px] font-extrabold tracking-tight text-[#0b1310] dark:text-white leading-tight">
+                    Privacy &amp; Data
+                  </h1>
+                  <p className="text-[14px] text-[#475569] dark:text-slate-400 mt-1">
+                    Privacy Mode masking, export backup, reset &amp; data controls.
+                  </p>
+                </header>
+
+                {/* Privacy Mode Card */}
+                <section className="pv-glass-card pv-roundable-card pv-pref-card">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-3.5 min-w-0">
+                      <span className="pv-notif-icon-box" aria-hidden="true">
+                        <Eye className="w-[18px] h-[18px]" />
                       </span>
-                    </span>
-                    <ExternalLink
-                      className="w-3.5 h-3.5 shrink-0"
-                      style={{ color: 'var(--muted)' }}
+                      <div className="min-w-0">
+                        <h2 className="text-[15.5px] font-semibold text-[#0b1310] dark:text-white">
+                          {t('nav.privacyMode')}
+                        </h2>
+                        <p className="text-[13px] text-[#475569] dark:text-slate-400 leading-relaxed mt-0.5">
+                          Masks balances, dollar P&amp;L, and sensitive figures across Overview,
+                          Analytics, VaultRoom, and Trade Certificates.
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={isPrivacyMode}
+                      aria-label="Privacy mode"
+                      onClick={() => {
+                        const next = !isPrivacyMode;
+                        onTogglePrivacyMode();
+                        showToast(`Privacy mode ${next ? 'on' : 'off'}`);
+                      }}
+                      className="pv-toggle-switch mt-1"
                     />
-                  </a>
-                ))}
-              </div>
+                  </div>
+                </section>
 
-              <div
-                className="flex items-center justify-between gap-2 pt-1 text-[11.5px]"
-                style={{ color: 'var(--muted)' }}
-              >
-                <span className="font-mono">pipvault.com</span>
-                <div className="flex items-center gap-2.5">
-                  <a
-                    href="/privacy"
-                    onClick={(e) => {
-                      if (
-                        !onNavigateLegal ||
-                        e.metaKey ||
-                        e.ctrlKey ||
-                        e.shiftKey ||
-                        e.altKey ||
-                        e.button !== 0
-                      ) {
-                        return;
-                      }
-                      e.preventDefault();
-                      onNavigateLegal('/privacy');
-                    }}
-                    style={{ color: 'var(--text)' }}
+                {/* Export & Backup Card */}
+                <section className="pv-glass-card pv-roundable-card pv-pref-card space-y-3.5">
+                  <div>
+                    <div className="pv-pref-kicker">Portable Backups</div>
+                    <h2 className="pv-pref-card-title">Export &amp; Import Data</h2>
+                    <p className="pv-pref-helper mt-1">
+                      Export theme-synced Excel workbooks or create a full portable JSON snapshot of
+                      your journal.
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => void handleExportTradesExcel()}
+                    disabled={isCsvExporting}
+                    className="w-full min-h-[44px] px-4 rounded-xl text-[13px] font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                    style={{ background: 'var(--acc)', color: accentBtnFg }}
                   >
-                    Privacy
-                  </a>
-                  <span aria-hidden="true">·</span>
-                  <a
-                    href="/terms"
-                    onClick={(e) => {
-                      if (
-                        !onNavigateLegal ||
-                        e.metaKey ||
-                        e.ctrlKey ||
-                        e.shiftKey ||
-                        e.altKey ||
-                        e.button !== 0
-                      ) {
-                        return;
-                      }
-                      e.preventDefault();
-                      onNavigateLegal('/terms');
-                    }}
-                    style={{ color: 'var(--text)' }}
-                  >
-                    Terms
-                  </a>
-                </div>
+                    {isCsvExporting ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <FileSpreadsheet className="w-4 h-4" />
+                    )}
+                    <span>
+                      {isCsvExporting
+                        ? 'Exporting…'
+                        : `Export Excel / CSV (${currentTrades.length} trades)`}
+                    </span>
+                  </button>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {onExportData && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onExportData();
+                          showToast('JSON backup exported');
+                        }}
+                        className="min-h-[44px] px-3.5 rounded-xl text-[13px] font-semibold flex items-center justify-center gap-2 cursor-pointer"
+                        style={{
+                          background: 'var(--field)',
+                          border: '1px solid var(--line)',
+                          color: 'var(--text)',
+                        }}
+                      >
+                        <Download className="w-4 h-4" />
+                        <span>Export JSON</span>
+                      </button>
+                    )}
+                    {onImportData && (
+                      <label
+                        className="min-h-[44px] px-3.5 rounded-xl text-[13px] font-semibold flex items-center justify-center gap-2 cursor-pointer"
+                        style={{
+                          background: 'var(--field)',
+                          border: '1px solid var(--line)',
+                          color: 'var(--text)',
+                        }}
+                      >
+                        <Upload className="w-4 h-4" />
+                        <span>Import JSON</span>
+                        <input
+                          type="file"
+                          accept=".json"
+                          onChange={handleJsonImport}
+                          className="hidden"
+                        />
+                      </label>
+                    )}
+                  </div>
+                </section>
               </div>
-            </div>
+            </>
+          )}
 
-            {/* 7. About PipVault */}
-            <button
-              type="button"
-              className="row"
-              onClick={() => {
-                if (onOpenAboutModal) {
-                  onOpenAboutModal();
-                } else {
-                  showToast('PipVault v3.0');
-                }
-              }}
-            >
-              <span className="ic">
-                <SvgIcon name="info" strokeWidth={1.75} />
-              </span>
-              <span className="t">About PipVault</span>
-              <span className="val">v3.0</span>
-              <SvgIcon name="chev" className="chev" />
-            </button>
-          </div>
+          {/* 6. ACCOUNT & SECURITY */}
+          {activeSection === 'account' && (
+            <>
+              {renderSubViewBar('Account & Security')}
+              <div className="pv-pref-stack">
+                <header className="px-0.5 pb-1">
+                  <h1 className="text-[28px] sm:text-[32px] font-extrabold tracking-tight text-[#0b1310] dark:text-white leading-tight">
+                    Account &amp; Security
+                  </h1>
+                  <p className="text-[14px] text-[#475569] dark:text-slate-400 mt-1">
+                    Sign out, session info, community support &amp; account deletion.
+                  </p>
+                </header>
 
-          <div className="foot">PipVault v3.0</div>
+                {/* Session Info & Sign Out */}
+                <section className="pv-glass-card pv-roundable-card pv-pref-card space-y-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-3.5 min-w-0">
+                      <span className="pv-notif-icon-box" aria-hidden="true">
+                        <Smartphone className="w-[18px] h-[18px]" />
+                      </span>
+                      <div className="min-w-0">
+                        <h2 className="text-[15.5px] font-semibold text-[#0b1310] dark:text-white">
+                          Active Session
+                        </h2>
+                        <p className="text-[13px] font-mono text-[#475569] dark:text-slate-400 truncate mt-0.5">
+                          {displayEmail}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-mono font-semibold bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 shrink-0">
+                      {isCloudSignedIn ? 'Cloud' : metadata.isGuest ? 'Guest' : 'Local'}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row gap-2.5">
+                    {!isCloudSignedIn && onOpenAuthModal && (
+                      <button
+                        type="button"
+                        onClick={onOpenAuthModal}
+                        className="flex-1 min-h-[44px] px-4 rounded-xl text-[13px] font-semibold flex items-center justify-center gap-2 cursor-pointer"
+                        style={{ background: 'var(--acc)', color: accentBtnFg }}
+                      >
+                        <LogIn className="w-4 h-4" />
+                        <span>Sign In</span>
+                      </button>
+                    )}
+
+                    {onLogoutGoogle && (
+                      <button
+                        type="button"
+                        disabled={isSigningOut}
+                        onClick={() => void handleSignOut()}
+                        className="flex-1 min-h-[44px] px-4 rounded-xl text-[13px] font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                        style={{
+                          background: 'var(--field)',
+                          border: '1px solid var(--line)',
+                          color: '#f87171',
+                        }}
+                      >
+                        {isSigningOut ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <LogOut className="w-4 h-4" />
+                        )}
+                        <span>
+                          {isSigningOut
+                            ? 'Signing out…'
+                            : metadata.isGuest
+                              ? 'Exit Guest Mode'
+                              : 'Sign Out'}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                </section>
+
+                {/* Community Support & Legal */}
+                <section className="pv-glass-card pv-roundable-card pv-pref-card space-y-3.5">
+                  <div>
+                    <div className="pv-pref-kicker">Support &amp; About</div>
+                    <h2 className="pv-pref-card-title">PipVault Community</h2>
+                  </div>
+
+                  <div className="flex flex-col gap-2">
+                    {PIPVAULT_COMMUNITY_LINKS.map((link) => (
+                      <a
+                        key={link.id}
+                        href={link.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-colors min-h-[52px]"
+                        style={{
+                          background: 'var(--field)',
+                          border: '1px solid var(--line)',
+                          color: 'var(--text)',
+                          textDecoration: 'none',
+                        }}
+                      >
+                        <span
+                          className="w-9 h-9 rounded-[11px] flex items-center justify-center shrink-0"
+                          style={{
+                            background: 'color-mix(in srgb, var(--acc) 14%, transparent)',
+                            color: 'var(--acc)',
+                          }}
+                        >
+                          <CommunityPlatformIcon platform={link.platform} className="w-4 h-4" />
+                        </span>
+                        <span className="flex-1 min-w-0">
+                          <span className="block text-[13.5px] font-semibold truncate">
+                            {link.label}
+                          </span>
+                          <span
+                            className="block text-[12px] truncate"
+                            style={{ color: 'var(--muted)' }}
+                          >
+                            {link.sublabel}
+                          </span>
+                        </span>
+                        <ExternalLink
+                          className="w-4 h-4 shrink-0"
+                          style={{ color: 'var(--muted)' }}
+                        />
+                      </a>
+                    ))}
+                  </div>
+
+                  <div
+                    className="flex flex-wrap items-center justify-between gap-2 pt-2 text-[12px]"
+                    style={{ color: 'var(--muted)', borderTop: '1px solid var(--line)' }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (onOpenAboutModal) {
+                          onOpenAboutModal();
+                        } else {
+                          showToast('PipVault v3.0');
+                        }
+                      }}
+                      className="font-mono font-semibold hover:underline cursor-pointer"
+                      style={{ color: 'var(--text)' }}
+                    >
+                      About PipVault v3.0
+                    </button>
+                    <div className="flex items-center gap-3">
+                      <a
+                        href="/privacy"
+                        onClick={(e) => {
+                          if (
+                            !onNavigateLegal ||
+                            e.metaKey ||
+                            e.ctrlKey ||
+                            e.shiftKey ||
+                            e.altKey ||
+                            e.button !== 0
+                          ) {
+                            return;
+                          }
+                          e.preventDefault();
+                          onNavigateLegal('/privacy');
+                        }}
+                        style={{ color: 'var(--text)' }}
+                      >
+                        Privacy
+                      </a>
+                      <span aria-hidden="true">·</span>
+                      <a
+                        href="/terms"
+                        onClick={(e) => {
+                          if (
+                            !onNavigateLegal ||
+                            e.metaKey ||
+                            e.ctrlKey ||
+                            e.shiftKey ||
+                            e.altKey ||
+                            e.button !== 0
+                          ) {
+                            return;
+                          }
+                          e.preventDefault();
+                          onNavigateLegal('/terms');
+                        }}
+                        style={{ color: 'var(--text)' }}
+                      >
+                        Terms
+                      </a>
+                    </div>
+                  </div>
+                </section>
+
+                {/* Danger Zone: Delete Account & Data */}
+                <section
+                  className="pv-glass-card pv-roundable-card pv-pref-card space-y-3"
+                  style={{
+                    borderColor: 'rgba(217, 71, 63, 0.3)',
+                  }}
+                >
+                  <div className="flex items-center gap-2 text-[14px] font-semibold text-rose-500 dark:text-[#f87171]">
+                    <AlertTriangle className="w-4 h-4 shrink-0" />
+                    <span>Delete Account &amp; Data</span>
+                  </div>
+                  <p className="text-[12.5px] leading-relaxed text-[#475569] dark:text-slate-400">
+                    Schedule permanent deletion of your PipVault account and all associated trades,
+                    accounts, playbooks, and notes (7-day grace window).
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setIsDeleteAccountModalOpen(true)}
+                    className="w-full min-h-[44px] px-4 rounded-xl text-[13px] font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                    style={{
+                      background: 'rgba(217, 71, 63, 0.14)',
+                      border: '1px solid rgba(217, 71, 63, 0.28)',
+                      color: '#f87171',
+                    }}
+                  >
+                    <Trash2 className="w-4 h-4" />
+                    <span>Delete Account &amp; Data</span>
+                  </button>
+                </section>
+              </div>
+            </>
+          )}
         </div>
-      </div>
+      )}
 
       {/* Compact #toast pill */}
       <div id="toast" role="status" className={`glass${toastVisible ? ' show' : ''}`}>

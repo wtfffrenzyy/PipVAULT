@@ -18,9 +18,11 @@ import {
   Award,
   Loader2,
   Copy,
+  Radio,
 } from 'lucide-react';
 import { Trade, Account } from '../../types';
 import { computeTradeRiskAndR, formatRMultiple, formatRiskDollar } from '../../utils/instruments';
+import { formatTradeSize } from '../../utils/marketEngine';
 import { exportAnalyticsPdf } from '../../utils/analyticsPdfExport';
 import { exportAnalyticsExcel } from '../../utils/exportAnalyticsExcel';
 import { ConfirmationModal } from '../ConfirmationModal';
@@ -32,6 +34,8 @@ import {
   SPRING_SNAPPY,
   EASE_OBSIDIAN,
 } from '../../utils/motionVariants';
+import { useLanguage } from '../../contexts/LanguageContext';
+import { usePreferences } from '../../contexts/PreferencesContext';
 
 interface TradesViewProps {
   trades: Trade[];
@@ -51,6 +55,7 @@ interface TradesViewProps {
   onNavigateAddTrade: () => void;
   onDeleteTrade: (id: string) => void;
   onBulkDeleteTrades?: (ids: string[]) => void;
+  onOpenMt5Sync?: () => void;
   onNotify?: (message: string, type: 'success' | 'info' | 'error') => void;
 }
 
@@ -58,6 +63,7 @@ interface TradeLogRowProps {
   trade: Trade;
   account?: Account | null;
   isSelected: boolean;
+  isFirstRow?: boolean;
   sessionFilter: string;
   tagFilter: string;
   onSelectTrade: (trade: Trade) => void;
@@ -73,6 +79,7 @@ const TradeLogRow = React.memo<TradeLogRowProps>(
     trade,
     account,
     isSelected,
+    isFirstRow,
     sessionFilter,
     tagFilter,
     onSelectTrade,
@@ -82,6 +89,7 @@ const TradeLogRow = React.memo<TradeLogRowProps>(
     onCopyTrade,
     onDeleteTrade,
   }) => {
+    const { formatDate, formatTime } = usePreferences();
     const { riskAmount: displayRisk, rMultiple: displayR } = computeTradeRiskAndR(trade, account);
     return (
       <tr
@@ -109,22 +117,35 @@ const TradeLogRow = React.memo<TradeLogRowProps>(
             )}
           </button>
         </td>
-        <td className="py-2.5 px-3 font-mono tabular-nums text-[#94a3b8]">{trade.date}</td>
+        <td className="py-2.5 px-3 font-mono tabular-nums text-[#94a3b8]">
+          <span>{formatDate(trade.date, { includeYear: true })}</span>
+          {trade.time && (
+            <span className="ml-1.5 text-[10.5px] text-[#64748b]">
+              {formatTime(trade.time, trade.date)}
+            </span>
+          )}
+        </td>
         <td className="py-2.5 px-3">
           <div className="font-semibold text-white group-hover:text-[var(--acc)] transition-colors">
             {trade.instrument}
           </div>
-          {(sessionFilter !== 'ALL' || tagFilter !== 'ALL') && (
-            <div className="flex items-center gap-1.5 text-[10px] font-mono text-[#64748b] mt-0.5">
-              {sessionFilter !== 'ALL' && <span>{trade.session}</span>}
-              {tagFilter !== 'ALL' && (
-                <span className="inline-flex items-center gap-0.5 text-sky-400">
-                  <Tag className="w-2.5 h-2.5" />
-                  {tagFilter}
-                </span>
-              )}
-            </div>
-          )}
+          <div className="flex items-center gap-1.5 text-[10px] font-mono text-[#64748b] mt-0.5">
+            {trade.lotSize > 0 && (
+              <span>
+                {formatTradeSize(trade.lotSize, trade.instrument, undefined, {
+                  compact: true,
+                  assetClass: trade.assetClass,
+                })}
+              </span>
+            )}
+            {sessionFilter !== 'ALL' && <span>{trade.session}</span>}
+            {tagFilter !== 'ALL' && (
+              <span className="inline-flex items-center gap-0.5 text-sky-400">
+                <Tag className="w-2.5 h-2.5" />
+                {tagFilter}
+              </span>
+            )}
+          </div>
         </td>
         <td className="py-2.5 px-3">
           <span
@@ -178,6 +199,7 @@ const TradeLogRow = React.memo<TradeLogRowProps>(
             {onOpenCertificate && (
               <button
                 type="button"
+                data-tour-id={isFirstRow ? 'trade-certificate-btn' : undefined}
                 onClick={() => onOpenCertificate(trade)}
                 className="pv-glass-icon p-1.5 text-[#475569] dark:text-[#94a3b8] hover:text-[var(--acc)] hover:bg-[var(--acc-soft)] rounded-lg transition-colors cursor-pointer"
                 title="Generate Trade Certificate"
@@ -247,8 +269,11 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
   onNavigateAddTrade,
   onDeleteTrade,
   onBulkDeleteTrades,
+  onOpenMt5Sync,
   onNotify,
 }) => {
+  const { t } = useLanguage();
+  const { formatDate, formatTime } = usePreferences();
   const [search, setSearch] = useState('');
   const [assetFilter, setAssetFilter] = useState<string>('ALL');
   const [directionFilter, setDirectionFilter] = useState<string>('ALL');
@@ -508,6 +533,20 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
               <span>{isExportingPdf ? 'Preparing PDF...' : 'PDF'}</span>
             </motion.button>
 
+            {onOpenMt5Sync && (
+              <motion.button
+                type="button"
+                data-tour-id="mt5-sync-btn"
+                whileTap={{ scale: 0.97 }}
+                onClick={onOpenMt5Sync}
+                title="Sync trades from MetaTrader 5 (Live EA, Screenshot AI, or Report File)"
+                className="pv-glass-btn h-9 flex items-center gap-1.5 px-3 rounded-xl bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Radio className="w-3.5 h-3.5" />
+                <span>{t('nav.mt5Sync')}</span>
+              </motion.button>
+            )}
+
             <motion.button
               type="button"
               whileHover={{ scale: 1.02 }}
@@ -516,7 +555,7 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
               className="pv-glass-btn pv-glass-btn-primary h-9 flex items-center gap-1.5 px-3.5 rounded-xl btn-primary-obsidian text-xs cursor-pointer whitespace-nowrap"
             >
               <Plus className="w-4 h-4" />
-              <span>Add Trade</span>
+              <span>{t('nav.addTrade')}</span>
             </motion.button>
           </div>
         </div>
@@ -599,11 +638,16 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
       </SpotlightCard>
 
       {/* Mobile Stacked Trade Cards (< 768px) + High-Density Trades Table (>= 768px) */}
-      <SpotlightCard variants={itemVariants} spotlight={false} className="rounded-2xl overflow-hidden min-w-0">
+      <SpotlightCard
+        data-tour-id="trades-list"
+        variants={itemVariants}
+        spotlight={false}
+        className="rounded-2xl overflow-hidden min-w-0"
+      >
         {/* Mobile Card Stack (< 768px) */}
         <div className="md:hidden divide-y divide-[rgba(255,255,255,0.06)]">
           {paginatedTrades.length > 0 ? (
-            paginatedTrades.map((trade) => {
+            paginatedTrades.map((trade, idx) => {
               const isSelected = selectedTradeIds.has(trade.id);
               const { riskAmount: displayRisk, rMultiple: displayR } = computeTradeRiskAndR(trade, account);
               return (
@@ -643,9 +687,18 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
                           >
                             {trade.direction}
                           </span>
+                          {trade.lotSize > 0 && (
+                            <span className="font-mono text-[10px] text-[#64748b] shrink-0">
+                              · {formatTradeSize(trade.lotSize, trade.instrument, undefined, {
+                                compact: true,
+                                assetClass: trade.assetClass,
+                              })}
+                            </span>
+                          )}
                         </div>
                         <div className="text-[11px] text-[#94a3b8] font-mono tabular-nums truncate">
-                          {trade.date} · {trade.setup}
+                          {formatDate(trade.date, { includeYear: true })}
+                          {trade.time ? ` ${formatTime(trade.time, trade.date)}` : ''} · {trade.setup}
                         </div>
                       </div>
                     </div>
@@ -688,6 +741,7 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
                       {onOpenCertificate && (
                         <button
                           type="button"
+                          data-tour-id={idx === 0 ? 'trade-certificate-btn' : undefined}
                           onClick={() => onOpenCertificate(trade)}
                           className="p-1.5 text-[#94a3b8] hover:text-[var(--acc)] rounded-lg cursor-pointer"
                           aria-label={`Certificate for ${trade.instrument}`}
@@ -783,12 +837,13 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
             </thead>
             <tbody className="divide-y divide-[rgba(255,255,255,0.04)] bg-transparent">
               {paginatedTrades.length > 0 ? (
-                paginatedTrades.map((trade) => (
+                paginatedTrades.map((trade, idx) => (
                   <TradeLogRow
                     key={trade.id}
                     trade={trade}
                     account={account}
                     isSelected={selectedTradeIds.has(trade.id)}
+                    isFirstRow={idx === 0}
                     sessionFilter={sessionFilter}
                     tagFilter={tagFilter}
                     onSelectTrade={onSelectTrade}

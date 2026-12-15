@@ -5,6 +5,8 @@ import { createServer as createViteServer } from 'vite';
 import dotenv from 'dotenv';
 import coachHandler from './api/coach';
 import roboVoiceHandler from './api/robo-voice';
+import mt5SyncHandler from './api/mt5-sync';
+import mt5ScreenshotHandler from './api/mt5-screenshot';
 
 dotenv.config();
 
@@ -71,6 +73,16 @@ async function startServer() {
   // PipVault Robot Studio Voice (Groq Orpheus TTS + Immutable Edge Cache)
   app.get('/api/robo-voice', async (req: Request, res: Response) => {
     await roboVoiceHandler(req, res);
+  });
+
+  // MetaTrader 5 Live EA Auto-Sync Webhook
+  app.all('/api/mt5-sync', async (req: Request, res: Response) => {
+    await mt5SyncHandler(req, res);
+  });
+
+  // MetaTrader 5 Mobile Screenshot AI Vision Importer
+  app.all('/api/mt5-screenshot', async (req: Request, res: Response) => {
+    await mt5ScreenshotHandler(req, res);
   });
 
   // Standard JSON error handling middleware

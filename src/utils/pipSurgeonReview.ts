@@ -1,4 +1,5 @@
 import { AnalyticsSummary, AnalyticsTimeframe } from './analyticsEngine';
+import { readCachedTraderProfile } from './onboardingAutoFill';
 
 export interface PipSurgeonActionPoint {
   title: string;
@@ -51,17 +52,25 @@ export function buildPipSurgeonAnalyticsReview(
   options: PipSurgeonReviewOptions
 ): PipSurgeonReview {
   const { timeframe } = options;
+  const traderProfile = readCachedTraderProfile();
 
   // Empty-account onboarding checklist (zero NaN / division-by-zero)
   if (summary.totalTrades === 0) {
+    const marketLabel = traderProfile?.primaryMarket || 'your primary market';
+    const edgeLabel = traderProfile?.edges?.[0] || 'your A+ playbook setups';
+    const goalLabel = traderProfile?.goals?.[0];
+    const isPropFocus =
+      traderProfile?.tradingCapital === 'Prop firm accounts' ||
+      traderProfile?.tradingCapital === 'Both';
+
     return {
       badge: 'PipSurgeon · Onboarding Checklist',
-      verdict: `No closed executions are recorded in the ${timeframe} window yet. Log your first 10–15 trades with setup, session, entry timeframe, and rule-adherence tags so PipSurgeon can isolate your highest-expectancy edge and quantify any execution leaks.`,
+      verdict: `No closed executions are recorded in the ${timeframe} window yet. Log your first 10–15 ${marketLabel} trades with ${edgeLabel} setup, session, entry timeframe, and rule-adherence tags so PipSurgeon can isolate your highest-expectancy edge${goalLabel ? ` and keep you locked onto "${goalLabel}"` : ''}.`,
       points: [
         {
           title: 'Scale Your Best Edge',
           tag: 'Setup Tagging',
-          body: 'Tag every entry with its Playbook Setup and Entry Timeframe so Win Rate Candlesticks and the Setup Leaderboard can rank your true A+ models.',
+          body: `Tag every entry with its ${edgeLabel} Playbook Setup and Entry Timeframe so Win Rate Candlesticks and the Setup Leaderboard can rank your true A+ models.`,
         },
         {
           title: 'Plug Your Biggest Leak',
@@ -70,16 +79,20 @@ export function buildPipSurgeonAnalyticsReview(
         },
         {
           title: 'Payoff & Risk Calibration',
-          tag: 'R-Multiple Tracking',
-          body: 'Record fixed risk per trade on every entry so PipVault can compute real R-Multiples, Profit Factor, and Prop Guardrail buffers accurately.',
+          tag: isPropFocus ? 'Prop Guardrails' : 'R-Multiple Tracking',
+          body: isPropFocus
+            ? 'Record fixed 0.5%–1.0% risk per trade so PipVault accurately tracks your 5% daily loss limit, 10% max drawdown, and 8% prop target buffer.'
+            : 'Record fixed risk per trade on every entry so PipVault can compute real R-Multiples, Profit Factor, and drawdown buffers accurately.',
         },
         {
           title: 'Next 10-Trade Rule',
           tag: 'Execution Mandate',
-          body: 'Commit to one primary session, one A+ setup, and fixed risk across your next 10 executions before expanding instrument or timeframe scope.',
+          body: `Commit to one primary session, one ${edgeLabel} setup, and fixed risk across your next 10 ${marketLabel} executions before expanding scope.`,
         },
       ],
-      primaryFocus: 'Log 10+ fully tagged executions to establish your baseline edge profile',
+      primaryFocus: goalLabel
+        ? `Anchor your next 10 tagged trades around "${goalLabel}"`
+        : 'Log 10+ fully tagged executions to establish your baseline edge profile',
       targetMetric: '100% setup & session tagging · >= 85% Rule-Followed rate',
     };
   }

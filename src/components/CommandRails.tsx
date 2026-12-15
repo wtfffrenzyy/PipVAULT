@@ -9,26 +9,63 @@ import {
   CheckSquare,
   ShieldCheck,
   Building2,
-  Target,
   Settings as SettingsIcon,
   Info,
   Rewind,
+  Calculator,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { ActiveView } from '../types';
 import { PipSurgeonMascot } from './PipSurgeonMascot';
 import { SPRING_SNAPPY, EASE_OBSIDIAN } from '../utils/motionVariants';
 import { useDockOnlyMode } from '../hooks/useDockOnlyMode';
+import { useLanguage } from '../contexts/LanguageContext';
+import type { TranslationKey } from '../i18n/translations';
 
 const PipSurgeonNavIcon: React.FC<{ className?: string }> = () => (
   <PipSurgeonMascot size={24} className="relative z-10" />
 );
 
+// Architectural sanctuary arch icon for VaultRoom
+export const VaultRoomIcon: React.FC<{ className?: string }> = ({ className = 'w-[18px] h-[18px]' }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.9"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+    aria-hidden="true"
+  >
+    <path d="M4 20h16" />
+    <path d="M6 20V11a6 6 0 0 1 12 0v9" />
+    <path d="M10 20v-5a2 2 0 0 1 4 0v5" />
+    <path d="M12 5V3" />
+  </svg>
+);
+
 export interface CommandNavItem {
   id: ActiveView | 'about';
   label: string;
+  labelKey?: TranslationKey;
   icon: React.ElementType;
 }
+
+export const NAV_ITEM_LABEL_KEYS: Partial<Record<ActiveView | 'about', TranslationKey>> = {
+  overview: 'nav.overview',
+  trades: 'nav.tradesLog',
+  analytics: 'nav.analytics',
+  calendar: 'nav.calendar',
+  backtest: 'nav.backtest',
+  'mindset-logs': 'nav.dailyMindset',
+  setups: 'nav.playbook',
+  'trading-plan': 'nav.tradingPlan',
+  'prop-firm': 'nav.propFirm',
+  accounts: 'nav.accounts',
+  settings: 'nav.settings',
+  about: 'nav.about',
+};
 
 export const PRIMARY_TOP_NAV: CommandNavItem[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -39,6 +76,7 @@ export const PRIMARY_TOP_NAV: CommandNavItem[] = [
 
 export const LEFT_RAIL_ITEMS: CommandNavItem[] = [
   { id: 'ai-coach', label: 'PipSurgeon', icon: PipSurgeonNavIcon },
+  { id: 'risk-calculator', label: 'Risk Calculator', icon: Calculator },
   { id: 'backtest', label: 'Backtest', icon: Rewind },
   { id: 'mindset-logs', label: 'Daily Mindset', icon: HeartPulse },
   { id: 'setups', label: 'Playbook Setups', icon: Layers },
@@ -48,7 +86,7 @@ export const LEFT_RAIL_ITEMS: CommandNavItem[] = [
 export const RIGHT_RAIL_ITEMS: CommandNavItem[] = [
   { id: 'prop-firm', label: 'Prop Firm Desk', icon: ShieldCheck },
   { id: 'accounts', label: 'Accounts', icon: Building2 },
-  { id: 'goals', label: 'Goals Tracker', icon: Target },
+  { id: 'vaultroom', label: 'VaultRoom', icon: VaultRoomIcon },
   { id: 'settings', label: 'Settings', icon: SettingsIcon },
   { id: 'about', label: 'About', icon: Info },
 ];
@@ -84,6 +122,7 @@ const VerticalRail: React.FC<VerticalRailProps> = ({
   isZenMode = false,
   onSelect,
 }) => {
+  const { t } = useLanguage();
   const isLeft = side === 'left';
 
   return (
@@ -106,9 +145,13 @@ const VerticalRail: React.FC<VerticalRailProps> = ({
       <div className="command-rail pv-glass-card w-[58px] rounded-2xl p-1.5 flex flex-col items-center gap-1.5">
         {items.map((item) => {
           const Icon = item.icon;
+          const labelKey = NAV_ITEM_LABEL_KEYS[item.id];
+          const displayLabel = labelKey ? t(labelKey) : item.label;
           const isActive =
             item.id === 'about'
               ? Boolean(isAboutModalOpen)
+              : item.id === 'vaultroom'
+              ? activeView === 'vaultroom' || activeView === 'goals'
               : activeView === item.id;
 
           return (
@@ -119,7 +162,7 @@ const VerticalRail: React.FC<VerticalRailProps> = ({
                 whileTap={{ scale: 0.94 }}
                 transition={{ duration: 0.16, ease: EASE_OBSIDIAN }}
                 onClick={() => onSelect(item.id)}
-                aria-label={item.label}
+                aria-label={displayLabel}
                 aria-current={isActive ? 'page' : undefined}
                 tabIndex={isZenMode ? -1 : 0}
                 className={`pv-nav-item relative w-11 h-11 rounded-[10px] flex items-center justify-center transition-colors cursor-pointer ${
@@ -169,7 +212,7 @@ const VerticalRail: React.FC<VerticalRailProps> = ({
                       isActive ? 'text-[var(--acc)]' : 'text-slate-900 dark:text-white'
                     }`}
                   >
-                    {item.label}
+                    {displayLabel}
                   </span>
                   <span className="text-[10px] font-mono text-slate-500 dark:text-[#64748b]">· {groupTitle}</span>
                 </div>

@@ -68,6 +68,13 @@ export interface Trade {
   updatedAtMs?: number;
   deleted?: boolean;
   syncStatus: SyncStatus;
+  source?: 'manual' | 'mt5-ea' | 'mt5-screenshot' | 'mt5-report' | string;
+  commission?: number;
+  swap?: number;
+  mt5PositionId?: string;
+  mt5Login?: string;
+  openTime?: string;
+  closeTime?: string;
 }
 
 export interface BacktestBrokerConfig {
@@ -90,6 +97,7 @@ export interface Account {
   name: string;
   type: AccountType;
   accountType?: AccountCategory;
+  marketType?: 'forex' | 'futures' | 'crypto';
   currency: string;
   initialBalance: number;
   currentBalance: number;
@@ -183,6 +191,7 @@ export interface AppMetadata {
   uid?: string;
   userEmail?: string;
   userName?: string;
+  userHandle?: string;
   userAvatar?: string;
   lastSyncedAt?: string;
   isLoggedIn: boolean;
@@ -190,6 +199,7 @@ export interface AppMetadata {
   syncEnabled: boolean;
   authLoading?: boolean;
   privacyMode?: boolean;
+  onboardingCompleted?: boolean;
 }
 
 export type ActiveView =
@@ -205,8 +215,10 @@ export type ActiveView =
   | 'prop-firm'
   | 'accounts'
   | 'goals'
+  | 'vaultroom'
   | 'settings'
   | 'backtest'
-  | 'ai-coach';
+  | 'ai-coach'
+  | 'risk-calculator';
 
 

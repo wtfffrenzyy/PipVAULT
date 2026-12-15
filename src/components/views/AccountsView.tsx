@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
-import { motion } from 'motion/react';
-import { Plus, Trash2, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
+import { motion, AnimatePresence } from 'motion/react';
+import { Plus, Trash2, AlertTriangle, CheckCircle2, Radio, Pencil, X } from 'lucide-react';
 import { Account, AccountType } from '../../types';
 import { generateUUID } from '../../utils/uuid';
 import { formatCurrency } from '../../utils/calculations';
@@ -8,14 +9,25 @@ import { mapAccountTypeToCategory } from '../../utils/accountHelpers';
 import { ConfirmDeleteModal } from '../ConfirmDeleteModal';
 import { AnimatedGlassNumber } from '../AnimatedGlassNumber';
 import { SpotlightCard } from '../SpotlightCard';
-import { containerVariants, itemVariants, gridItemVariants } from '../../utils/motionVariants';
+import { MarketSegmentedControl, MarketBadge } from '../MarketSegmentedControl';
+import {
+  getAccountMarketType,
+  getDefaultMarketFromProfile,
+  MARKET_META,
+  type MarketType,
+} from '../../utils/marketEngine';
+import { repository } from '../../services/repository';
+import { containerVariants, itemVariants, gridItemVariants, EASE_OBSIDIAN } from '../../utils/motionVariants';
+import { useLanguage } from '../../contexts/LanguageContext';
 
 interface AccountsViewProps {
   accounts: Account[];
   activeAccount: Account;
   onSelectAccount: (id: string) => void;
   onAddAccount: (acc: Account) => void;
+  onUpdateAccount?: (acc: Account) => void;
   onDeleteAccount: (id: string) => void;
+  onOpenMt5Sync?: () => void;
 }
 
 export const AccountsView: React.FC<AccountsViewProps> = ({
@@ -23,13 +35,79 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
   activeAccount,
   onSelectAccount,
   onAddAccount,
+  onUpdateAccount,
   onDeleteAccount,
+  onOpenMt5Sync,
 }) => {
+  const { t } = useLanguage();
   const [name, setName] = useState('');
   const [type, setType] = useState<AccountType>('Funded');
+  const [marketType, setMarketType] = useState<MarketType>(() =>
+    getDefaultMarketFromProfile(repository.getMetadata().uid)
+  );
   const [initialBalance, setInitialBalance] = useState<string>('');
   const [accountToDelete, setAccountToDelete] = useState<Account | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
+
+  // Edit Account Modal (.pv-popup-surface)
+  const [editingAccount, setEditingAccount] = useState<Account | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editType, setEditType] = useState<AccountType>('Funded');
+  const [editMarketType, setEditMarketType] = useState<MarketType>('forex');
+  const [editInitialBalance, setEditInitialBalance] = useState('');
+  const [editError, setEditError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!editingAccount) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setEditingAccount(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [editingAccount]);
+
+  const openEditModal = (acc: Account) => {
+    setEditingAccount(acc);
+    setEditName(acc.name);
+    setEditType(acc.type);
+    setEditMarketType(getAccountMarketType(acc));
+    setEditInitialBalance(String(acc.initialBalance ?? 0));
+    setEditError(null);
+  };
+
+  const handleSaveEdit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingAccount) return;
+    const cleanedName = editName.trim();
+    if (!cleanedName) {
+      setEditError('Please enter an account name.');
+      return;
+    }
+    const duplicate = accounts.some(
+      (a) =>
+        a.id !== editingAccount.id &&
+        a.name.trim().toLowerCase() === cleanedName.toLowerCase()
+    );
+    if (duplicate) {
+      setEditError(`An account named "${cleanedName}" already exists.`);
+      return;
+    }
+    const parsedInitial = Math.max(0, parseFloat(editInitialBalance) || 0);
+    const updated: Account = {
+      ...editingAccount,
+      name: cleanedName,
+      type: editType,
+      accountType: mapAccountTypeToCategory(editType),
+      marketType: editMarketType,
+      initialBalance: parsedInitial,
+    };
+    if (onUpdateAccount) {
+      onUpdateAccount(updated);
+    } else {
+      repository.updateAccount(updated);
+    }
+    setEditingAccount(null);
+  };
 
   const trimmedName = name.trim();
   const isDuplicateName =
@@ -56,6 +134,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
       name: trimmedName,
       type,
       accountType: mapAccountTypeToCategory(type),
+      marketType,
       currency: 'USD',
       initialBalance: balanceNum,
       currentBalance: balanceNum,
@@ -81,18 +160,30 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
       className="py-4 sm:py-6 lg:py-7 space-y-5 sm:space-y-6 w-full min-w-0 font-sans text-[#f5f7fa]"
     >
       {/* Header Banner */}
-      <SpotlightCard variants={itemVariants} className="rounded-2xl p-5 sm:p-6 flex items-center justify-between">
+      <SpotlightCard variants={itemVariants} className="rounded-2xl p-5 sm:p-6 flex flex-wrap items-center justify-between gap-3">
         <div className="relative z-10">
           <h2 className="font-display text-xl sm:text-2xl font-bold text-white tracking-tight">
             Trading Accounts
           </h2>
           <p className="text-xs sm:text-sm text-[#94a3b8] mt-0.5">
-            Switch between funded, evaluation, and personal accounts or add a new ledger.
+            Switch between Forex, Futures, and Crypto accounts or add a new ledger.
           </p>
         </div>
-        <span className="relative z-10 text-xs font-mono text-[#94a3b8] shrink-0">
-          {accounts.length} account{accounts.length === 1 ? '' : 's'}
-        </span>
+        <div className="relative z-10 flex items-center gap-3 shrink-0">
+          {onOpenMt5Sync && (
+            <button
+              type="button"
+              onClick={onOpenMt5Sync}
+              className="pv-glass-btn h-9 inline-flex items-center gap-1.5 px-3.5 rounded-xl bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Radio className="w-3.5 h-3.5" />
+              <span>{t('nav.mt5Sync')}</span>
+            </button>
+          )}
+          <span className="text-xs font-mono text-[#94a3b8]">
+            {accounts.length} account{accounts.length === 1 ? '' : 's'}
+          </span>
+        </div>
       </SpotlightCard>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 sm:gap-6">
@@ -113,6 +204,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
             >
               {accounts.map((acc) => {
                 const isActive = acc.id === activeAccount.id;
+                const accMarket = getAccountMarketType(acc);
                 return (
                   <SpotlightCard
                     key={acc.id}
@@ -128,12 +220,15 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
                     )}
 
                     <div className="relative z-10 flex items-center justify-between gap-2">
-                      <span className="text-xs font-mono text-[#475569] dark:text-[#94a3b8] truncate">
-                        {acc.type}
-                      </span>
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="text-xs font-mono text-[#475569] dark:text-[#94a3b8] truncate">
+                          {acc.type}
+                        </span>
+                        <MarketBadge marketType={accMarket} />
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
                         {isActive && (
-                          <span className="text-[11px] font-mono font-semibold text-[var(--acc)] inline-flex items-center gap-1">
+                          <span className="text-[11px] font-mono font-semibold text-[var(--acc)] inline-flex items-center gap-1 mr-1">
                             <CheckCircle2 className="w-3.5 h-3.5" /> Active
                           </span>
                         )}
@@ -141,9 +236,22 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
+                            openEditModal(acc);
+                          }}
+                          title="Edit account & market"
+                          aria-label={`Edit ${acc.name}`}
+                          className="pv-glass-icon p-1.5 text-[#475569] dark:text-[#94a3b8] hover:text-emerald-500 dark:hover:text-emerald-400 rounded-lg hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
                             setAccountToDelete(acc);
                           }}
                           title="Delete account"
+                          aria-label={`Delete ${acc.name}`}
                           className="pv-glass-icon p-1.5 text-[#475569] dark:text-[#94a3b8] hover:text-red-500 dark:hover:text-red-400 rounded-lg hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -178,6 +286,21 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
             Add New Account
           </h3>
           <form onSubmit={handleCreate} className="relative z-10 space-y-3.5 text-xs">
+            {/* Prominent 3-Segment Market Selector */}
+            <div>
+              <label className="text-[#8B989E] font-medium block mb-1.5">Market</label>
+              <MarketSegmentedControl
+                value={marketType}
+                onChange={setMarketType}
+                fullWidth
+                size="md"
+                ariaLabel="New account market"
+              />
+              <p className="text-[11px] text-[#475569] dark:text-[#94a3b8] mt-1.5">
+                {MARKET_META[marketType].description}
+              </p>
+            </div>
+
             <div>
               <div className="flex items-center justify-between mb-1.5">
                 <label className="text-[#8B989E] font-medium">Account Name</label>
@@ -192,8 +315,14 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
                   setName(e.target.value);
                   if (nameError) setNameError(null);
                 }}
-                placeholder="e.g. FTMO $100k Challenge"
-                className={`w-full rounded-xl px-3.5 py-2.5 text-[#F8FAFC] bg-white/[0.025] border focus:outline-none transition-colors ${
+                placeholder={
+                  marketType === 'futures'
+                    ? 'e.g. Topstep $50k Combine'
+                    : marketType === 'crypto'
+                    ? 'e.g. Bybit USDT Perps'
+                    : 'e.g. FTMO $100k Challenge'
+                }
+                className={`pv-calc-input w-full rounded-xl px-3.5 py-2.5 text-[#F8FAFC] bg-white/[0.025] border focus:outline-none transition-colors ${
                   isDuplicateName || nameError
                     ? 'border-red-500/70 focus:border-red-400'
                     : 'border-white/[0.05] focus:border-[var(--acc)]'
@@ -237,7 +366,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
                 placeholder="e.g. 50000"
                 min="0"
                 step="any"
-                className="w-full bg-white/[0.025] border border-white/[0.05] focus:border-[var(--acc)] rounded-xl px-3.5 py-2.5 text-[#F8FAFC] font-mono tabular-nums focus:outline-none transition-colors"
+                className="pv-calc-input w-full bg-white/[0.025] border border-white/[0.05] focus:border-[var(--acc)] rounded-xl px-3.5 py-2.5 text-[#F8FAFC] font-mono tabular-nums focus:outline-none transition-colors"
               />
             </div>
 
@@ -252,6 +381,146 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
           </form>
         </SpotlightCard>
       </div>
+
+      {/* Edit Account Modal (.pv-popup-surface) */}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {editingAccount && (
+              <motion.div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="edit-account-modal-title"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.16 }}
+                onClick={() => setEditingAccount(null)}
+                className="fixed inset-0 z-[110] flex items-center justify-center p-4 glass-overlay font-sans"
+              >
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.96, y: 8 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.96, y: 8 }}
+                  transition={{ duration: 0.2, ease: EASE_OBSIDIAN }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="w-full max-w-md pv-popup-surface pv-locked-frost rounded-2xl shadow-2xl overflow-hidden relative"
+                >
+                  <div className="silk-shimmer-line" />
+                  <div className="pv-popup-bar pv-locked-frost-bar px-5 py-4 border-b border-slate-900/[0.08] dark:border-white/[0.09] flex items-center justify-between">
+                    <div>
+                      <h3
+                        id="edit-account-modal-title"
+                        className="font-display text-base font-bold text-slate-900 dark:text-white tracking-tight"
+                      >
+                        Edit Trading Account
+                      </h3>
+                      <p className="text-[11px] text-slate-500 dark:text-[#94a3b8] mt-0.5">
+                        Switch market mode or update account details.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setEditingAccount(null)}
+                      aria-label="Close edit account modal"
+                      className="p-1.5 text-slate-500 dark:text-[#94a3b8] hover:text-slate-900 dark:hover:text-white rounded-xl hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <form onSubmit={handleSaveEdit} className="p-5 space-y-4 text-xs">
+                    {editError && (
+                      <div className="p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-rose-600 dark:text-red-400 text-[11px] font-medium">
+                        {editError}
+                      </div>
+                    )}
+
+                    <div>
+                      <label className="text-[11px] font-semibold text-slate-600 dark:text-[#94a3b8] block mb-1.5">
+                        Market
+                      </label>
+                      <MarketSegmentedControl
+                        value={editMarketType}
+                        onChange={setEditMarketType}
+                        fullWidth
+                        size="md"
+                        ariaLabel="Edit account market"
+                      />
+                      <p className="text-[11px] text-slate-500 dark:text-[#94a3b8] mt-1.5">
+                        {MARKET_META[editMarketType].description}
+                      </p>
+                    </div>
+
+                    <div>
+                      <label className="text-[11px] font-semibold text-slate-600 dark:text-[#94a3b8] block mb-1.5">
+                        Account Name
+                      </label>
+                      <input
+                        type="text"
+                        value={editName}
+                        onChange={(e) => {
+                          setEditName(e.target.value);
+                          if (editError) setEditError(null);
+                        }}
+                        className="pv-calc-input w-full rounded-xl px-3.5 py-2.5 text-slate-900 dark:text-white bg-slate-900/[0.03] dark:bg-white/[0.04] border border-slate-900/[0.12] dark:border-white/[0.09] focus:border-emerald-500/50 focus:outline-none"
+                        required
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="text-[11px] font-semibold text-slate-600 dark:text-[#94a3b8] block mb-1.5">
+                          Account Type
+                        </label>
+                        <select
+                          value={editType}
+                          onChange={(e) => setEditType(e.target.value as AccountType)}
+                          className="w-full rounded-xl px-3 py-2.5 text-slate-900 dark:text-white bg-slate-900/[0.03] dark:bg-white/[0.04] border border-slate-900/[0.12] dark:border-white/[0.09] focus:border-emerald-500/50 focus:outline-none"
+                        >
+                          <option value="Funded">Funded Live</option>
+                          <option value="Evaluation">Evaluation</option>
+                          <option value="Personal">Personal</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="text-[11px] font-semibold text-slate-600 dark:text-[#94a3b8] block mb-1.5">
+                          Initial Balance ($)
+                        </label>
+                        <input
+                          type="number"
+                          value={editInitialBalance}
+                          onChange={(e) => setEditInitialBalance(e.target.value)}
+                          min="0"
+                          step="any"
+                          className="pv-calc-input w-full rounded-xl px-3 py-2.5 font-mono tabular-nums text-slate-900 dark:text-white bg-slate-900/[0.03] dark:bg-white/[0.04] border border-slate-900/[0.12] dark:border-white/[0.09] focus:border-emerald-500/50 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-end gap-2 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => setEditingAccount(null)}
+                        className="pv-glass-btn px-4 py-2 rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.05] border border-slate-900/[0.09] dark:border-white/[0.09] text-slate-700 dark:text-[#cbd5e1] font-semibold cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        className="pv-glass-btn pv-glass-btn-primary px-5 py-2 rounded-xl btn-primary-obsidian font-bold cursor-pointer"
+                      >
+                        Save Changes
+                      </button>
+                    </div>
+                  </form>
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
+        )}
 
       {/* Delete Account Confirmation Modal */}
       <ConfirmDeleteModal

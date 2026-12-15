@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, X } from 'lucide-react';
 import { Trade } from '../../types';
 import { containerVariants, itemVariants } from '../../utils/motionVariants';
+import { usePreferences } from '../../contexts/PreferencesContext';
 
 interface CalendarViewProps {
   trades: Trade[];
@@ -20,6 +21,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   onSelectTrade,
   resetToTodaySignal = 0,
 }) => {
+  const { formatDate, formatTime } = usePreferences();
   const [currentMonthDate, setCurrentMonthDate] = useState<Date>(() => getLiveCurrentMonthStart());
   const [selectedDayStr, setSelectedDayStr] = useState<string | null>(null);
 
@@ -205,7 +207,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       {stat.trades.slice(0, 4).map((t, tIdx) => (
                         <span
                           key={tIdx}
-                          title={`${t.instrument} ${t.direction}: ${t.result} (${t.netPnL >= 0 ? '+' : ''}$${t.netPnL.toFixed(2)})`}
+                          title={`${t.instrument} ${t.direction}${t.time ? ` (${formatTime(t.time, t.date)})` : ''}: ${t.result} (${t.netPnL >= 0 ? '+' : ''}$${t.netPnL.toFixed(2)})`}
                           className={`w-1.5 h-1.5 rounded-full ${
                             t.result === 'WIN'
                               ? 'bg-[#22c55e]'
@@ -262,7 +264,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             >
               <div className="pv-popup-bar shrink-0 flex items-center justify-between border-b border-slate-900/[0.08] dark:border-white/[0.09] px-4 sm:px-6 py-4 gap-3">
                 <div className="min-w-0">
-                  <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-[#F8FAFC] truncate">Daily Executions - {selectedDayStr}</h3>
+                  <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-[#F8FAFC] truncate">
+                    Daily Executions - {formatDate(selectedDayStr, { includeYear: true })}
+                  </h3>
                   <p className="text-xs text-slate-600 dark:text-[#8B989E] truncate">Click any trade to review execution case study.</p>
                 </div>
                 <motion.button
@@ -292,7 +296,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                         {t.direction}
                       </span>
                       <span className="font-bold text-slate-900 dark:text-[#f5f5f5] text-xs">{t.instrument}</span>
-                      <span className="text-slate-600 dark:text-[#9ca3af] text-xs font-mono">{t.time || '10:00'}</span>
+                      <span className="text-slate-600 dark:text-[#9ca3af] text-xs font-mono">
+                        {formatTime(t.time || '10:00', t.date)}
+                      </span>
                       <span className="text-slate-600 dark:text-[#9ca3af] text-xs">{t.setup}</span>
                     </div>
 

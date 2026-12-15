@@ -22,6 +22,21 @@ import {
   clearQuickLogDraft,
 } from '../utils/firebaseCache';
 import { useDockOnlyMode } from '../hooks/useDockOnlyMode';
+import { MarketSegmentedControl } from './MarketSegmentedControl';
+import {
+  type MarketType,
+  MARKET_META,
+  MARKET_QUICK_CHIPS,
+  getAccountMarketType,
+  getDefaultInstrumentForMarket,
+  isSymbolInMarket,
+  findFuturesSpec,
+  findMarketInstrumentSpec,
+  formatFuturesSpecBadge,
+  inferAssetClassForMarket,
+  extractCryptoBaseCoin,
+  calculateTradePnL,
+} from '../utils/marketEngine';
 
 interface QuickLogTradeModalProps {
   isOpen: boolean;
@@ -62,9 +77,30 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
     }
     return account?.id || accounts[0]?.id || '';
   });
-  const [instrument, setInstrument] = useState(initialDraft?.instrument || 'XAUUSD');
+  const selectedAccObj = useMemo(
+    () => accounts.find((a) => a.id === accountId) || account,
+    [accounts, accountId, account]
+  );
+  const [marketType, setMarketType] = useState<MarketType>(() =>
+    getAccountMarketType(accounts.find((a) => a.id === (initialDraft?.accountId || account?.id)) || account)
+  );
+  const [instrument, setInstrument] = useState(() => {
+    const initialMkt = getAccountMarketType(
+      accounts.find((a) => a.id === (initialDraft?.accountId || account?.id)) || account
+    );
+    if (initialDraft?.instrument && isSymbolInMarket(initialDraft.instrument, initialMkt)) {
+      return initialDraft.instrument;
+    }
+    return getDefaultInstrumentForMarket(initialMkt);
+  });
   const [direction, setDirection] = useState<TradeDirection>(initialDraft?.direction || 'BUY');
-  const [lotSizeInput, setLotSizeInput] = useState(initialDraft?.lotSizeInput ?? '1.00');
+  const [lotSizeInput, setLotSizeInput] = useState(() => {
+    if (initialDraft?.lotSizeInput) return initialDraft.lotSizeInput;
+    const initialMkt = getAccountMarketType(account);
+    return initialMkt === 'futures' ? '1' : initialMkt === 'crypto' ? '0.1' : '1.00';
+  });
+  const [feesInput, setFeesInput] = useState('');
+  const [leverageInput, setLeverageInput] = useState('10');
   const [entryInput, setEntryInput] = useState(initialDraft?.entryInput || '');
   const [exitInput, setExitInput] = useState(initialDraft?.exitInput || '');
   const [setup, setSetup] = useState(initialDraft?.setup || setups[0]?.name || 'General Setup');
@@ -72,6 +108,30 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
   const [notes, setNotes] = useState(initialDraft?.notes || '');
   const [screenshots, setScreenshots] = useState<string[]>(initialDraft?.screenshots || []);
   const [error, setError] = useState<string | null>(null);
+
+  // Sync marketType when selected account changes
+  const prevSelectedAccIdRef = useRef<string>(selectedAccObj?.id || '');
+  const prevSelectedAccMarketRef = useRef<MarketType>(getAccountMarketType(selectedAccObj));
+  useEffect(() => {
+    const nextAccId = selectedAccObj?.id || '';
+    const nextAccMarket = getAccountMarketType(selectedAccObj);
+    if (
+      nextAccId !== prevSelectedAccIdRef.current ||
+      nextAccMarket !== prevSelectedAccMarketRef.current
+    ) {
+      prevSelectedAccIdRef.current = nextAccId;
+      prevSelectedAccMarketRef.current = nextAccMarket;
+      setMarketType(nextAccMarket);
+    }
+  }, [selectedAccObj]);
+
+  // Keep instrument strictly valid for active marketType
+  useEffect(() => {
+    if (!isSymbolInMarket(instrument, marketType)) {
+      setInstrument(getDefaultInstrumentForMarket(marketType));
+      setLotSizeInput(marketType === 'futures' ? '1' : marketType === 'crypto' ? '0.1' : '1.00');
+    }
+  }, [marketType, instrument]);
 
   // Responsive bottom-sheet detection (phones, tablets <=1199px, and vertical/portrait desktops)
   const isMobileViewport = useDockOnlyMode();
@@ -315,10 +375,15 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
     hasPendingWriteRef.current = false;
     hadDraftRef.current = false;
     clearQuickLogDraft(draftUidRef.current);
-    setAccountId(account?.id || accounts[0]?.id || '');
-    setInstrument('XAUUSD');
+    const resetAcc = account || accounts[0];
+    const resetMarket = getAccountMarketType(resetAcc);
+    setAccountId(resetAcc?.id || '');
+    setMarketType(resetMarket);
+    setInstrument(getDefaultInstrumentForMarket(resetMarket));
     setDirection('BUY');
-    setLotSizeInput('1.00');
+    setLotSizeInput(resetMarket === 'futures' ? '1' : resetMarket === 'crypto' ? '0.1' : '1.00');
+    setFeesInput('');
+    setLeverageInput('10');
     setEntryInput('');
     setExitInput('');
     setSetup(setups[0]?.name || 'General Setup');
@@ -340,21 +405,43 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
   const parsedLot = lotSizeInput.trim() === '' ? null : parseFloat(lotSizeInput);
   const parsedEntry = entryInput.trim() === '' ? null : parseFloat(entryInput);
   const parsedExit = exitInput.trim() === '' ? null : parseFloat(exitInput);
+  const parsedFees = feesInput.trim() === '' ? 0 : Math.max(0, parseFloat(feesInput) || 0);
+  const parsedLeverage = Math.max(1, Math.min(125, parseInt(leverageInput, 10) || 10));
 
   const calc = useMemo(
     () =>
       calculateTradeAutoMetrics({
         instrument,
+        assetClass: inferAssetClassForMarket(instrument, marketType),
+        marketType,
         direction,
         entry: parsedEntry,
         exit: parsedExit,
         lotSize: parsedLot,
+        fees: parsedFees,
       }),
-    [instrument, direction, parsedEntry, parsedExit, parsedLot]
+    [instrument, marketType, direction, parsedEntry, parsedExit, parsedLot, parsedFees]
   );
 
+  const marketPnLDetail = useMemo(() => {
+    if (!parsedEntry || !parsedExit || !parsedLot) return null;
+    return calculateTradePnL({
+      marketType,
+      symbol: instrument,
+      direction,
+      entryPrice: parsedEntry,
+      exitPrice: parsedExit,
+      size: parsedLot,
+      fees: parsedFees,
+    });
+  }, [marketType, instrument, direction, parsedEntry, parsedExit, parsedLot, parsedFees]);
+
+  const selectedSpec = findMarketInstrumentSpec(instrument, marketType);
   const instMeta = getInstrumentOption(instrument);
-  const placeholderPrice = instMeta?.placeholderPrice || '2650.00';
+  const placeholderPrice = selectedSpec?.placeholderPrice || instMeta?.placeholderPrice || '2650.00';
+  const futuresSpecBadge = marketType === 'futures' ? formatFuturesSpecBadge(instrument) : null;
+  const cryptoCoin = marketType === 'crypto' ? extractCryptoBaseCoin(instrument) : '';
+  const futuresSpecObj = marketType === 'futures' ? findFuturesSpec(instrument) : undefined;
 
   if (typeof document === 'undefined') return null;
 
@@ -367,9 +454,10 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
     }
 
     if (parsedLot === null || isNaN(parsedLot) || parsedLot <= 0) {
-      setError('Enter a valid Lot Size greater than 0.');
+      setError(`Enter a valid ${MARKET_META[marketType].unitLabel} value greater than 0.`);
       return;
     }
+    const finalSize = marketType === 'futures' ? Math.max(1, Math.round(parsedLot)) : parsedLot;
 
     if (parsedEntry === null || isNaN(parsedEntry) || parsedEntry <= 0) {
       setError('Enter a valid Entry Price.');
@@ -391,19 +479,30 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
       now.getMinutes()
     ).padStart(2, '0')}`;
 
-    const netPnL = calc.netPnL;
+    const resolvedAssetClass = inferAssetClassForMarket(sym, marketType) || inferInstrumentAssetClass(sym);
+    const finalCalc = calculateTradeAutoMetrics({
+      instrument: sym,
+      assetClass: resolvedAssetClass,
+      marketType,
+      direction,
+      entry: parsedEntry,
+      exit: parsedExit,
+      lotSize: finalSize,
+      fees: parsedFees,
+    });
+    const netPnL = finalCalc.netPnL;
     const result: 'WIN' | 'LOSS' | 'BE' =
       netPnL > 0 ? 'WIN' : netPnL < 0 ? 'LOSS' : 'BE';
 
     const computedRiskAndR = computeTradeRiskAndR(
       {
         instrument: sym,
-        assetClass: inferInstrumentAssetClass(sym),
+        assetClass: resolvedAssetClass,
         direction,
         entry: parsedEntry,
         exit: parsedExit,
         sl: 0,
-        lotSize: parsedLot,
+        lotSize: finalSize,
         riskAmount: 0,
         netPnL,
         rMultiple: 0,
@@ -417,14 +516,16 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
       date: dateLocal,
       time: timeLocal,
       instrument: sym,
-      assetClass: inferInstrumentAssetClass(sym),
+      assetClass: resolvedAssetClass,
       direction,
       session,
       entry: parsedEntry,
       exit: parsedExit,
       sl: 0,
       tp: 0,
-      lotSize: parsedLot,
+      lotSize: finalSize,
+      ...(marketType === 'crypto' ? { leverage: parsedLeverage, positionSize: Number((finalSize * parsedEntry).toFixed(2)) } : {}),
+      ...(parsedFees > 0 ? { commission: Number(parsedFees.toFixed(2)) } : {}),
       riskAmount: computedRiskAndR.riskAmount,
       netPnL,
       rMultiple: computedRiskAndR.rMultiple,
@@ -570,15 +671,42 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
                 </div>
               )}
 
-              {/* Categorized Instrument Selector + BUY / SELL */}
+              {/* Compact 3-Market Selector Pill */}
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-medium text-slate-600 dark:text-[#94a3b8]">
+                  Market Mode
+                </span>
+                <MarketSegmentedControl
+                  value={marketType}
+                  onChange={(nextMkt) => {
+                    setMarketType(nextMkt);
+                    setInstrument(getDefaultInstrumentForMarket(nextMkt));
+                    setLotSizeInput(nextMkt === 'futures' ? '1' : nextMkt === 'crypto' ? '0.1' : '1.00');
+                    setFeesInput('');
+                    if (error) setError(null);
+                  }}
+                  size="sm"
+                  ariaLabel="Quick trade market mode"
+                />
+              </div>
+
+              {/* Strictly Filtered Instrument Selector + BUY / SELL */}
               <div className="space-y-1.5">
-                <label className="text-[11px] font-medium text-slate-600 dark:text-[#94a3b8] block">
-                  Instrument &amp; Side
-                </label>
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-[11px] font-medium text-slate-600 dark:text-[#94a3b8]">
+                    Instrument &amp; Side
+                  </label>
+                  {futuresSpecBadge && (
+                    <span className="text-[10px] font-mono font-semibold text-emerald-700 dark:text-emerald-400">
+                      {futuresSpecBadge}
+                    </span>
+                  )}
+                </div>
                 <div className="grid grid-cols-12 gap-2.5">
                   <div className="col-span-7">
                     <InstrumentSelect
                       value={instrument}
+                      marketType={marketType}
                       onChange={(sym) => {
                         setInstrument(sym);
                         if (error) setError(null);
@@ -611,25 +739,49 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
                     </button>
                   </div>
                 </div>
+                {/* Strict Market Quick Instrument Chips */}
+                <div className="flex flex-wrap gap-1 pt-0.5">
+                  {MARKET_QUICK_CHIPS[marketType].map((chip) => {
+                    const active = instrument.toUpperCase() === chip;
+                    return (
+                      <button
+                        key={chip}
+                        type="button"
+                        onClick={() => setInstrument(chip)}
+                        className={`px-2 py-0.5 rounded-md font-mono text-[10px] font-bold transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-emerald-500/18 text-emerald-700 dark:text-emerald-300 border border-emerald-500/35'
+                            : 'bg-slate-900/[0.04] dark:bg-white/[0.04] text-slate-600 dark:text-[#94a3b8] border border-slate-900/[0.08] dark:border-white/[0.06]'
+                        }`}
+                      >
+                        {chip}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
-              {/* Lot Size, Entry Price, Exit Price */}
+              {/* Market-Native Size, Entry Price, Exit Price */}
               <div className="grid grid-cols-3 gap-2.5">
                 <div>
-                  <label className="text-[11px] font-medium text-slate-600 dark:text-[#94a3b8] block mb-1">
-                    Lot Size
+                  <label className="text-[11px] font-medium text-slate-600 dark:text-[#94a3b8] block mb-1 truncate">
+                    {marketType === 'futures'
+                      ? 'Contracts'
+                      : marketType === 'crypto'
+                      ? `Qty (${cryptoCoin})`
+                      : 'Lot Size'}
                   </label>
                   <input
                     type="number"
-                    step="0.01"
-                    min="0.01"
+                    step={marketType === 'futures' ? '1' : marketType === 'crypto' ? 'any' : '0.01'}
+                    min={marketType === 'futures' ? '1' : '0.0001'}
                     value={lotSizeInput}
                     onChange={(e) => {
                       setLotSizeInput(e.target.value);
                       if (error) setError(null);
                     }}
-                    placeholder="1.00"
-                    className="w-full rounded-xl bg-slate-900/[0.03] dark:bg-white/[0.04] border border-slate-900/[0.12] dark:border-white/[0.09] focus:border-emerald-500/50 px-3 py-2 font-mono tabular-nums font-semibold text-slate-900 dark:text-white focus:outline-none"
+                    placeholder={marketType === 'futures' ? '1' : marketType === 'crypto' ? '0.25' : '1.00'}
+                    className="pv-calc-input w-full rounded-xl bg-slate-900/[0.03] dark:bg-white/[0.04] border border-slate-900/[0.12] dark:border-white/[0.09] focus:border-emerald-500/50 px-3 py-2 font-mono tabular-nums font-semibold text-slate-900 dark:text-white focus:outline-none"
                     required
                   />
                 </div>
@@ -648,7 +800,7 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
                       if (error) setError(null);
                     }}
                     placeholder={placeholderPrice}
-                    className="w-full rounded-xl bg-slate-900/[0.03] dark:bg-white/[0.04] border border-slate-900/[0.12] dark:border-white/[0.09] focus:border-emerald-500/50 px-3 py-2 font-mono tabular-nums font-semibold text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-[#64748b] focus:outline-none"
+                    className="pv-calc-input w-full rounded-xl bg-slate-900/[0.03] dark:bg-white/[0.04] border border-slate-900/[0.12] dark:border-white/[0.09] focus:border-emerald-500/50 px-3 py-2 font-mono tabular-nums font-semibold text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-[#64748b] focus:outline-none"
                     required
                   />
                 </div>
@@ -666,11 +818,60 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
                       if (error) setError(null);
                     }}
                     placeholder={placeholderPrice}
-                    className="w-full rounded-xl bg-slate-900/[0.03] dark:bg-white/[0.04] border border-slate-900/[0.12] dark:border-white/[0.09] focus:border-emerald-500/50 px-3 py-2 font-mono tabular-nums font-semibold text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-[#64748b] focus:outline-none"
+                    className="pv-calc-input w-full rounded-xl bg-slate-900/[0.03] dark:bg-white/[0.04] border border-slate-900/[0.12] dark:border-white/[0.09] focus:border-emerald-500/50 px-3 py-2 font-mono tabular-nums font-semibold text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-[#64748b] focus:outline-none"
                     required
                   />
                 </div>
               </div>
+
+              {/* Optional Fees (Futures & Crypto) + Leverage (Crypto) */}
+              {(marketType === 'futures' || marketType === 'crypto') && (
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="text-[11px] font-medium text-slate-600 dark:text-[#94a3b8] block mb-1">
+                      {marketType === 'futures' ? 'RT Fees ($)' : 'Fees ($)'}{' '}
+                      <span className="opacity-60">(Optional)</span>
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={feesInput}
+                      onChange={(e) => setFeesInput(e.target.value)}
+                      placeholder={
+                        marketType === 'futures' && futuresSpecObj?.defaultFeeRT && parsedLot
+                          ? (futuresSpecObj.defaultFeeRT * Math.max(1, Math.round(parsedLot))).toFixed(2)
+                          : '0.00'
+                      }
+                      className="pv-calc-input w-full rounded-xl bg-slate-900/[0.03] dark:bg-white/[0.04] border border-slate-900/[0.12] dark:border-white/[0.09] focus:border-emerald-500/50 px-3 py-1.5 font-mono tabular-nums text-xs text-slate-900 dark:text-white focus:outline-none"
+                    />
+                  </div>
+                  {marketType === 'crypto' ? (
+                    <div>
+                      <label className="text-[11px] font-medium text-slate-600 dark:text-[#94a3b8] block mb-1">
+                        Leverage (x)
+                      </label>
+                      <input
+                        type="number"
+                        min="1"
+                        max="125"
+                        step="1"
+                        value={leverageInput}
+                        onChange={(e) => setLeverageInput(e.target.value)}
+                        className="pv-calc-input w-full rounded-xl bg-slate-900/[0.03] dark:bg-white/[0.04] border border-slate-900/[0.12] dark:border-white/[0.09] focus:border-emerald-500/50 px-3 py-1.5 font-mono tabular-nums text-xs text-slate-900 dark:text-white focus:outline-none"
+                      />
+                    </div>
+                  ) : (
+                    <div className="flex flex-col justify-end">
+                      <div className="rounded-xl bg-slate-900/[0.03] dark:bg-white/[0.03] border border-slate-900/[0.08] dark:border-white/[0.07] px-3 py-1.5 font-mono text-[11px] text-slate-600 dark:text-[#94a3b8] tabular-nums">
+                        {marketPnLDetail && calc.hasExitData
+                          ? `${marketPnLDetail.pointsMoved! >= 0 ? '+' : ''}${marketPnLDetail.pointsMoved} pts (${marketPnLDetail.ticksMoved! >= 0 ? '+' : ''}${marketPnLDetail.ticksMoved} ticks)`
+                          : 'Points / Ticks live'}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Account, Session, Setup */}
               <div className="grid grid-cols-2 gap-2.5">

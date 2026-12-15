@@ -6,6 +6,13 @@ import { TradeDetailModal } from './components/TradeDetailModal';
 import { AuthModal } from './components/AuthModal';
 import { AboutModal } from './components/AboutModal';
 import { LoginGate } from './components/LoginGate';
+import { OnboardingFlow, OnboardingWelcomeData } from './components/onboarding/OnboardingFlow';
+import { FirstTimeThemePicker } from './components/onboarding/FirstTimeThemePicker';
+import {
+  AppSpotlightTour,
+  shouldAutoLaunchAppTour,
+} from './components/onboarding/AppSpotlightTour';
+import { PENDING_THEME_PICKER_KEY } from './utils/onboardingAutoFill';
 import {
   LegalDocumentPage,
   LegalPageType,
@@ -17,6 +24,7 @@ import { ConfirmationModal } from './components/ConfirmationModal';
 import { QuickLogTradeModal } from './components/QuickLogTradeModal';
 import { EditTradeModal } from './components/EditTradeModal';
 import { TradeCertificateModal } from './components/TradeCertificateModal';
+import { Mt5SyncModal } from './components/mt5/Mt5SyncModal';
 import { AccountPurgeOverlay } from './components/AccountPurgeOverlay';
 import { CommunityFeedbackModal } from './components/CommunityFeedbackModal';
 import {
@@ -42,14 +50,23 @@ import { TradingPlanView } from './components/views/TradingPlanView';
 import { JournalView } from './components/views/JournalView';
 import { PropFirmView } from './components/views/PropFirmView';
 import { AccountsView } from './components/views/AccountsView';
-import { GoalsView } from './components/views/GoalsView';
+import { VaultRoomView } from './components/vaultroom/VaultRoomView';
 import { SettingsView } from './components/views/SettingsView';
 import { BacktestView } from './components/views/BacktestView';
 import { AiCoachView } from './components/views/AiCoachView';
+import { RiskCalculatorView } from './components/views/RiskCalculatorView';
+import type { RiskCalculatorPrefill } from './components/RiskCalculatorPanel';
 import { GlobalBackgroundLayer } from './components/GlobalBackgroundLayer';
 import { SnowfallOverlay } from './components/SnowfallOverlay';
 import { PipSurgeonCompanion } from './components/PipSurgeonCompanion';
 import { useAppearance } from './context/AppearanceContext';
+import { useLanguage } from './contexts/LanguageContext';
+import {
+  useNotifications,
+  evaluateSmartTradeAlert,
+  pickSaidByYouReminder,
+  SAID_BY_YOU_SESSION_KEY,
+} from './contexts/NotificationContext';
 
 import { repository, AccountPurgeState, LoginStatusBanner } from './services/repository';
 import { exportAnalyticsExcel } from './utils/exportAnalyticsExcel';
@@ -74,11 +91,33 @@ const VALID_VIEWS: ActiveView[] = [
   'journal',
   'prop-firm',
   'accounts',
+  'vaultroom',
   'goals',
   'settings',
   'backtest',
   'ai-coach',
+  'risk-calculator',
 ];
+
+const VAULTROOM_LEGACY_ALIASES = new Set<string>([
+  'vaultroom',
+  'sanctum',
+  'pipsanctum',
+  'goals',
+  'discipline',
+  'mindset',
+]);
+
+function normalizeRouteView(raw: string | undefined | null): ActiveView | null {
+  if (!raw) return null;
+  const cleaned = raw.trim().toLowerCase();
+  if (!cleaned) return null;
+  if (VAULTROOM_LEGACY_ALIASES.has(cleaned)) return 'vaultroom';
+  if (VALID_VIEWS.includes(cleaned as ActiveView)) {
+    return cleaned as ActiveView;
+  }
+  return null;
+}
 
 type RootRoute =
   | { kind: 'landing' }
@@ -100,7 +139,9 @@ function isAppRoutePath(pathname: string): boolean {
     normalized === '/app' ||
     normalized.startsWith('/app/') ||
     normalized === '/login' ||
-    normalized === '/backtest'
+    normalized === '/onboarding' ||
+    normalized === '/backtest' ||
+    normalized === '/vaultroom'
   );
 }
 
@@ -112,10 +153,10 @@ function resolveRootRoute(pathname: string, hash: string): RootRoute {
     return { kind: 'app' };
   }
 
-  // Backward-compatible support for legacy journal hash bookmarks (e.g. /#trades, /#analytics)
+  // Backward-compatible support for legacy journal hash bookmarks (e.g. /#trades, /#analytics, /#goals, /#vaultroom)
   const normalized = pathname.replace(/\/+$/, '').toLowerCase();
-  const hashView = hash.replace('#', '').split('?')[0] as ActiveView;
-  if ((normalized === '' || normalized === '/') && VALID_VIEWS.includes(hashView)) {
+  const hashView = normalizeRouteView(hash.replace('#', '').split('?')[0]);
+  if ((normalized === '' || normalized === '/') && hashView) {
     return { kind: 'app' };
   }
 
@@ -134,6 +175,8 @@ function PipVaultWorkspace({
   skipWelcomeSplash = false,
 }: PipVaultWorkspaceProps) {
   const { bgType, customVideoUrl, tuning } = useAppearance();
+  const { t } = useLanguage();
+  const { prefs: notifPrefs, pushNotification } = useNotifications();
   const isDockOnly = useDockOnlyMode();
   const isVideoBgActive = bgType === 'video' && Boolean(customVideoUrl);
   const [activeView, setActiveView] = useState<ActiveView>('overview');
@@ -157,6 +200,17 @@ function PipVaultWorkspace({
   const [certificateTrade, setCertificateTrade] = useState<Trade | null>(null);
   const [isWrappedOpen, setIsWrappedOpen] = useState(false);
   const [isCommunityModalOpen, setIsCommunityModalOpen] = useState(false);
+  const [isMt5SyncModalOpen, setIsMt5SyncModalOpen] = useState(false);
+  const [isAppTourOpen, setIsAppTourOpen] = useState(false);
+  const tourLaunchTimerRef = useRef<number | null>(null);
+  const [pendingCalculatorPrefill, setPendingCalculatorPrefill] =
+    useState<RiskCalculatorPrefill | null>(null);
+  const [unauthScreen, setUnauthScreen] = useState<'onboarding' | 'login'>(() => {
+    const p = window.location.pathname.replace(/\/+$/, '').toLowerCase();
+    return p === '/login' ? 'login' : 'onboarding';
+  });
+  const [onboardingWelcomeData, setOnboardingWelcomeData] =
+    useState<OnboardingWelcomeData | null>(null);
   const hasShownCommunityThisSessionRef = useRef(false);
   const initialMetadata = repository.getMetadata();
   const initialSessionKey = initialMetadata.isLoggedIn
@@ -252,7 +306,8 @@ function PipVaultWorkspace({
   }, []);
 
   // View navigation handler with browser history support
-  const handleNavigateView = useCallback((newView: ActiveView, replace = false) => {
+  const handleNavigateView = useCallback((rawView: ActiveView, replace = false) => {
+    const newView: ActiveView = rawView === 'goals' ? 'vaultroom' : rawView;
     if (newView === 'settings' && activeViewRef.current !== 'settings') {
       previousViewRef.current = activeViewRef.current;
     }
@@ -316,6 +371,36 @@ function PipVaultWorkspace({
     handleNavigateView(target);
   }, [handleNavigateView]);
 
+  const schedulePendingTourLaunch = useCallback(() => {
+    if (!shouldAutoLaunchAppTour()) return;
+    if (tourLaunchTimerRef.current !== null) {
+      window.clearTimeout(tourLaunchTimerRef.current);
+    }
+    tourLaunchTimerRef.current = window.setTimeout(() => {
+      tourLaunchTimerRef.current = null;
+      if (!shouldAutoLaunchAppTour()) return;
+      setIsMobileMoreOpen(false);
+      if (activeViewRef.current !== 'overview') {
+        handleNavigateView('overview', true);
+      }
+      setIsAppTourOpen(true);
+    }, 320);
+  }, [handleNavigateView]);
+
+  const handleRewatchTour = useCallback(() => {
+    setIsMobileMoreOpen(false);
+    handleNavigateView('overview');
+    setIsAppTourOpen(true);
+  }, [handleNavigateView]);
+
+  useEffect(() => {
+    return () => {
+      if (tourLaunchTimerRef.current !== null) {
+        window.clearTimeout(tourLaunchTimerRef.current);
+      }
+    };
+  }, []);
+
   const handleSelectTrade = useCallback((trade: Trade | null) => {
     setSelectedTrade(trade);
     if (trade) {
@@ -354,17 +439,17 @@ function PipVaultWorkspace({
     );
   }, []);
 
-  // Set up popstate and initial hash/pathname router (supporting /app, /app#view, /app/backtest, and /backtest)
+  // Set up popstate and initial hash/pathname router (supporting /app, /app#view, /app/backtest, /backtest, and VaultRoom aliases)
   useEffect(() => {
     const normalizedPath = window.location.pathname.replace(/\/+$/, '').toLowerCase();
-    const rawHash = window.location.hash.replace('#', '').split('?')[0] as ActiveView;
+    const rawHash = window.location.hash.replace('#', '').split('?')[0];
     const isBacktestPath = normalizedPath === '/backtest' || normalizedPath === '/app/backtest';
-    const initialView: ActiveView =
-      isBacktestPath
-        ? 'backtest'
-        : VALID_VIEWS.includes(rawHash)
-        ? rawHash
-        : 'overview';
+    const pathSegment = normalizedPath.startsWith('/app/')
+      ? normalizedPath.slice('/app/'.length)
+      : normalizedPath.replace(/^\/+/, '');
+    const initialView: ActiveView = isBacktestPath
+      ? 'backtest'
+      : normalizeRouteView(pathSegment) || normalizeRouteView(rawHash) || 'overview';
     setActiveView(initialView);
     window.history.replaceState(
       { view: initialView, isRoot: true },
@@ -403,17 +488,23 @@ function PipVaultWorkspace({
         return;
       }
 
-      // Priority 2: Restore view from state, pathname (/app/backtest), or URL hash
+      // Priority 2: Restore view from state, pathname (/app/backtest, /app/vaultroom), or URL hash
       const state = e.state;
       const popPath = window.location.pathname.replace(/\/+$/, '').toLowerCase();
-      if (state && state.view && VALID_VIEWS.includes(state.view)) {
-        setActiveView(state.view);
+      const stateView = state && typeof state.view === 'string' ? normalizeRouteView(state.view) : null;
+      const popSegment = popPath.startsWith('/app/')
+        ? popPath.slice('/app/'.length)
+        : popPath.replace(/^\/+/, '');
+      if (stateView) {
+        setActiveView(stateView);
       } else if (popPath === '/backtest' || popPath === '/app/backtest') {
         setActiveView('backtest');
       } else {
-        const hash = window.location.hash.replace('#', '').split('?')[0] as ActiveView;
-        if (VALID_VIEWS.includes(hash)) {
-          setActiveView(hash);
+        const resolved =
+          normalizeRouteView(popSegment) ||
+          normalizeRouteView(window.location.hash.replace('#', '').split('?')[0]);
+        if (resolved) {
+          setActiveView(resolved);
         } else {
           setActiveView('overview');
           window.history.replaceState({ view: 'overview', isRoot: true }, '', '#overview');
@@ -480,6 +571,10 @@ function PipVaultWorkspace({
       localStorage.setItem('pipvault_theme', theme);
     } catch {
       // Ignore storage access errors in restricted/private browsers
+    }
+    const surface = document.documentElement.getAttribute('data-pv-surface');
+    if (surface === 'onboarding' || surface === 'landing') {
+      return;
     }
     document.documentElement.classList.toggle('dark', isDark);
     document.documentElement.classList.toggle('light', !isDark);
@@ -559,6 +654,23 @@ function PipVaultWorkspace({
     repository.getLoginStatusBanner()
   );
 
+  const isTourAutoLaunchEligible = Boolean(
+    metadata.isLoggedIn && !metadata.isGuest && !onboardingWelcomeData && !showWelcomeSplash
+  );
+
+  useEffect(() => {
+    if (!isTourAutoLaunchEligible || isAppTourOpen) return;
+    try {
+      // Wait for FirstTimeThemePicker if it hasn't been confirmed yet
+      if (window.localStorage.getItem(PENDING_THEME_PICKER_KEY) === '1') return;
+    } catch {
+      return;
+    }
+    if (shouldAutoLaunchAppTour()) {
+      schedulePendingTourLaunch();
+    }
+  }, [isTourAutoLaunchEligible, isAppTourOpen, schedulePendingTourLaunch]);
+
   useEffect(() => {
     const unsubscribe = repository.subscribe(() => {
       setTrades(repository.getTrades());
@@ -581,6 +693,26 @@ function PipVaultWorkspace({
     };
   }, []);
 
+  // Strictly scope Light Theme onboarding surface without ever touching saved /app theme
+  const isShowingOnboarding =
+    (!metadata.isLoggedIn && !accountPurgeState && unauthScreen === 'onboarding') ||
+    Boolean(onboardingWelcomeData);
+
+  useLayoutEffect(() => {
+    const html = document.documentElement;
+    if (isShowingOnboarding) {
+      html.setAttribute('data-pv-surface', 'onboarding');
+      return;
+    }
+    html.setAttribute('data-pv-surface', 'app');
+    const isDark = theme === 'dark';
+    html.classList.toggle('dark', isDark);
+    html.classList.toggle('light', !isDark);
+    html.setAttribute('data-theme', isDark ? 'dark' : 'light');
+    html.setAttribute('data-theme-mode', isDark ? 'dark' : 'light');
+    html.style.colorScheme = isDark ? 'dark' : 'light';
+  }, [isShowingOnboarding, theme]);
+
   // Trigger the frosted-glass Welcome Splash on every login or page open/refresh while authenticated
   const authenticatedSessionKey = metadata.isLoggedIn
     ? metadata.isGuest
@@ -595,12 +727,72 @@ function PipVaultWorkspace({
       setIsWelcomeHolding(false);
       return;
     }
+    if (onboardingWelcomeData) {
+      lastWelcomedSessionRef.current = authenticatedSessionKey;
+      setShowWelcomeSplash(false);
+      setIsWelcomeHolding(false);
+      return;
+    }
     if (lastWelcomedSessionRef.current !== authenticatedSessionKey) {
       lastWelcomedSessionRef.current = authenticatedSessionKey;
       setShowWelcomeSplash(true);
       setIsWelcomeHolding(true);
     }
-  }, [authenticatedSessionKey]);
+  }, [authenticatedSessionKey, onboardingWelcomeData]);
+
+  // Quiet once-per-session "Said by You" reflection reminder (zero Firestore reads)
+  useEffect(() => {
+    if (
+      !metadata.isLoggedIn ||
+      isShowingOnboarding ||
+      showWelcomeSplash ||
+      accountPurgeState ||
+      !notifPrefs.inAppEnabled ||
+      !notifPrefs.saidByYou
+    ) {
+      return;
+    }
+    try {
+      if (window.sessionStorage.getItem(SAID_BY_YOU_SESSION_KEY)) return;
+    } catch {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      try {
+        if (window.sessionStorage.getItem(SAID_BY_YOU_SESSION_KEY)) return;
+      } catch {
+        return;
+      }
+      const picked = pickSaidByYouReminder(trades, setups, plan);
+      if (picked.sourceLabel.startsWith('Sample')) return;
+      try {
+        window.sessionStorage.setItem(SAID_BY_YOU_SESSION_KEY, '1');
+      } catch {
+        // Ignore sessionStorage errors
+      }
+      pushNotification({
+        category: 'said-by-you',
+        title: 'Said by You',
+        message: picked.message,
+        sourceLabel: picked.sourceLabel,
+        bookmarkable: true,
+      });
+    }, 6500);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    metadata.isLoggedIn,
+    isShowingOnboarding,
+    showWelcomeSplash,
+    accountPurgeState,
+    notifPrefs.inAppEnabled,
+    notifPrefs.saidByYou,
+    trades,
+    setups,
+    plan,
+    pushNotification,
+  ]);
 
   const handleWelcomeFadeOutStart = useCallback(() => {
     setIsWelcomeHolding(false);
@@ -863,6 +1055,17 @@ function PipVaultWorkspace({
         return;
       }
       triggerTradeOutcomeShine(stampedTrade.netPnL);
+      const copySmartAlert = evaluateSmartTradeAlert({
+        allAccountTrades: repository
+          .getTrades()
+          .filter((t) => !t.deleted && t.accountId === resolvedAccountId),
+        newlyLoggedTrade: stampedTrade,
+        account: accounts.find((a) => a.id === resolvedAccountId) || activeAccount,
+        prefs: notifPrefs,
+      });
+      if (copySmartAlert) {
+        pushNotification(copySmartAlert);
+      }
       setToast({
         type: 'success',
         message:
@@ -875,6 +1078,17 @@ function PipVaultWorkspace({
 
     repository.addTrade(stampedTrade);
     triggerTradeOutcomeShine(stampedTrade.netPnL);
+    const smartAlert = evaluateSmartTradeAlert({
+      allAccountTrades: repository
+        .getTrades()
+        .filter((t) => !t.deleted && t.accountId === resolvedAccountId),
+      newlyLoggedTrade: stampedTrade,
+      account: accounts.find((a) => a.id === resolvedAccountId) || activeAccount,
+      prefs: notifPrefs,
+    });
+    if (smartAlert) {
+      pushNotification(smartAlert);
+    }
     setToast({
       type: 'success',
       message: `Trade for ${stampedTrade.instrument} saved successfully!`,
@@ -1003,8 +1217,60 @@ function PipVaultWorkspace({
     return repository.sendPasswordReset(email);
   };
 
+  const handleOnboardingGoogle = async (): Promise<{ ok: boolean; error?: string }> => {
+    const ok = await handleConnectGoogle();
+    if (ok) return { ok: true };
+    const authErr = repository.getLastAuthError();
+    if (
+      authErr?.code === 'auth/popup-closed-by-user' ||
+      authErr?.code === 'auth/cancelled-popup-request'
+    ) {
+      return { ok: false };
+    }
+    return {
+      ok: false,
+      error: authErr?.message || 'Google sign-in could not be completed. Please try again.',
+    };
+  };
+
+  const handleOnboardingCreateAccountWithEmail = async (
+    fullName: string,
+    email: string,
+    password: string
+  ): Promise<{ ok: boolean; error?: string }> => {
+    const ok = await handleCreateAccountWithEmail(fullName, email, password);
+    if (ok) return { ok: true };
+    const authErr = repository.getLastAuthError();
+    return {
+      ok: false,
+      error: authErr?.message || 'Could not create your account. Please try again.',
+    };
+  };
+
+  const handleOnboardingSignupSucceeded = useCallback((welcome: OnboardingWelcomeData) => {
+    if (!repository.wasLastLoginBrandNewUser()) {
+      // Returning user signed in with Google from Step 10 — enter existing workspace untouched
+      setOnboardingWelcomeData(null);
+      return;
+    }
+    const meta = repository.getMetadata();
+    setOnboardingWelcomeData({
+      ...welcome,
+      name: welcome.name || meta.userName || 'Trader',
+      handle: welcome.handle || meta.userHandle,
+    });
+  }, []);
+
+  const handleEnterJournalFromOnboarding = useCallback(() => {
+    setOnboardingWelcomeData(null);
+    setShowWelcomeSplash(false);
+    setIsWelcomeHolding(false);
+  }, []);
+
   const handleLogoutGoogle = async () => {
     await repository.logoutGoogle();
+    setOnboardingWelcomeData(null);
+    setUnauthScreen('login');
     setSelectedTrade(null);
     setEditingTrade(null);
     setCertificateTrade(null);
@@ -1114,6 +1380,24 @@ function PipVaultWorkspace({
     );
   }
 
+  if (onboardingWelcomeData || (!metadata.isLoggedIn && unauthScreen === 'onboarding')) {
+    return (
+      <OnboardingFlow
+        onNavigateHome={onNavigateHome}
+        onSwitchToLogin={() => {
+          setOnboardingWelcomeData(null);
+          setUnauthScreen('login');
+        }}
+        onNavigateLegal={onNavigateLegal}
+        onSignInWithGoogle={handleOnboardingGoogle}
+        onCreateAccountWithEmail={handleOnboardingCreateAccountWithEmail}
+        welcomeData={onboardingWelcomeData}
+        onSignupSucceeded={handleOnboardingSignupSucceeded}
+        onEnterJournal={handleEnterJournalFromOnboarding}
+      />
+    );
+  }
+
   if (!metadata.isLoggedIn) {
     return (
       <LoginGate
@@ -1145,6 +1429,31 @@ function PipVaultWorkspace({
         mode={tuning.ambientEffect}
         themeMode={theme}
         isVideoBgActive={isVideoBgActive}
+      />
+
+      {/* One-Time First-Signup Theme Picker (Dark Mode · Snow) */}
+      <FirstTimeThemePicker
+        isEligible={Boolean(
+          metadata.isLoggedIn && !metadata.isGuest && !onboardingWelcomeData && !showWelcomeSplash
+        )}
+        currentTheme={theme}
+        onSelectTheme={setTheme}
+        onClosed={schedulePendingTourLaunch}
+      />
+
+      {/* Interactive 12-Step Spotlight App Tour (Auto-launches 320ms after Theme Picker, replayable from Settings) */}
+      <AppSpotlightTour
+        isOpen={isAppTourOpen}
+        activeView={activeView}
+        theme={theme}
+        isDockOnly={isDockOnly}
+        onNavigateView={(view) => handleNavigateView(view)}
+        onSetMobileMoreOpen={setIsMobileMoreOpen}
+        onClose={() => setIsAppTourOpen(false)}
+        onLogTrade={() => {
+          setIsAppTourOpen(false);
+          setIsQuickLogOpen(true);
+        }}
       />
 
       <div
@@ -1322,6 +1631,7 @@ function PipVaultWorkspace({
                       message: `Deleted ${ids.length} trade${ids.length === 1 ? '' : 's'}.`,
                     });
                   }}
+                  onOpenMt5Sync={() => setIsMt5SyncModalOpen(true)}
                   onNotify={(message, type) => setToast({ type, message })}
                 />
               )}
@@ -1333,11 +1643,25 @@ function PipVaultWorkspace({
                   plan={plan}
                   setups={setups}
                   isLoggedIn={metadata.isLoggedIn}
+                  isPrivacyMode={isPrivacyMode}
+                  calculatorPrefill={pendingCalculatorPrefill}
+                  onConsumeCalculatorPrefill={() => setPendingCalculatorPrefill(null)}
                   onSaveTrade={handleSaveTrade}
                   onNavigateOverview={() => handleNavigateView('overview')}
                   onSignInWithGoogle={handleConnectGoogle}
                   onCreateTradingAccount={(acc) => repository.addAccount(acc)}
                   onSelectAccount={handleSelectAccount}
+                />
+              )}
+
+              {activeView === 'risk-calculator' && (
+                <RiskCalculatorView
+                  account={activeAccount}
+                  isPrivacyMode={isPrivacyMode}
+                  onUseInTrade={(prefill) => {
+                    setPendingCalculatorPrefill(prefill);
+                    handleNavigateView('add-trade');
+                  }}
                 />
               )}
 
@@ -1458,6 +1782,7 @@ function PipVaultWorkspace({
                   activeAccount={activeAccount}
                   onSelectAccount={handleSelectAccount}
                   onAddAccount={(acc) => repository.addAccount(acc)}
+                  onUpdateAccount={(acc) => repository.updateAccount(acc)}
                   onDeleteAccount={async (id) => {
                     const deletedAcc = accounts.find((a) => a.id === id);
                     const res = await repository.deleteAccount(id);
@@ -1478,13 +1803,19 @@ function PipVaultWorkspace({
                         : 'Trading account permanently deleted.',
                     });
                   }}
+                  onOpenMt5Sync={() => setIsMt5SyncModalOpen(true)}
                 />
               )}
 
-              {activeView === 'goals' && (
-                <GoalsView
+              {(activeView === 'vaultroom' || activeView === 'goals') && (
+                <VaultRoomView
+                  trades={activeAccountTrades}
                   goals={goals}
+                  plan={plan}
+                  isPrivacyMode={isPrivacyMode}
+                  theme={theme}
                   onAddGoal={(g) => repository.addGoal(g)}
+                  onUpdateGoal={(g) => repository.updateGoal(g)}
                   onToggleGoal={(id) => repository.toggleGoal(id)}
                   onDeleteGoal={async (id) => {
                     const res = await repository.deleteGoal(id);
@@ -1493,13 +1824,9 @@ function PipVaultWorkspace({
                         type: 'error',
                         message: res.error || 'Failed to delete goal from Firestore.',
                       });
-                    } else {
-                      setToast({
-                        type: 'info',
-                        message: 'Goal deleted.',
-                      });
                     }
                   }}
+                  onNotify={(message, type = 'success') => setToast({ type, message })}
                 />
               )}
 
@@ -1557,6 +1884,8 @@ function PipVaultWorkspace({
                   onForceFreshSync={handleForceFreshSync}
                   onOpenAuthModal={() => setIsAuthModalOpen(true)}
                   onOpenAboutModal={() => setIsAboutModalOpen(true)}
+                  onOpenMt5Sync={() => setIsMt5SyncModalOpen(true)}
+                  onRewatchTour={handleRewatchTour}
                   onLogoutGoogle={handleLogoutGoogle}
                   onScheduleAccountDeletion={handleScheduleAccountDeletion}
                   onNavigateLegal={onNavigateLegal}
@@ -1573,6 +1902,7 @@ function PipVaultWorkspace({
       {/* Dock-Only Bottom Navigation Bar (Phones, Tablets <=1199px, and Vertical/Portrait Desktops) */}
       {!showWelcomeSplash && isDockOnly && (
       <nav
+        data-tour-id="nav-dock"
         aria-label="Primary Bottom Navigation"
         aria-hidden={activeView === 'settings'}
         style={{
@@ -1601,8 +1931,8 @@ function PipVaultWorkspace({
 
         {(
           [
-            { id: 'overview', label: 'Home', icon: LayoutDashboard },
-            { id: 'trades', label: 'Trades', icon: List },
+            { id: 'overview', label: t('nav.overview'), icon: LayoutDashboard },
+            { id: 'trades', label: t('nav.trades'), icon: List },
           ] as const
         ).map((tab) => {
           const Icon = tab.icon;
@@ -1628,8 +1958,9 @@ function PipVaultWorkspace({
         {/* Elevated Center Add Trade Action (Tactile Spring + 45deg Icon Rotation) */}
         <button
           type="button"
+          data-tour-id="nav-add-trade"
           onClick={handleToggleQuickLogMobile}
-          aria-label={isQuickLogOpen ? 'Close Add Trade' : 'Add Trade'}
+          aria-label={isQuickLogOpen ? `Close ${t('nav.addTrade')}` : t('nav.addTrade')}
           aria-expanded={isQuickLogOpen}
           className="pv-glass-btn pv-glass-btn-primary pv-glass-icon relative z-10 flex items-center justify-center w-11 h-11 rounded-2xl btn-primary-obsidian shadow-xl -mt-3 transition-transform duration-150 active:scale-[0.91] cursor-pointer"
         >
@@ -1654,7 +1985,7 @@ function PipVaultWorkspace({
           <BarChart3
             className={`w-4 h-4 ${activeMobileDockTab === 'analytics' ? 'text-[var(--acc)]' : ''}`}
           />
-          <span className="text-[10px]">Analytics</span>
+          <span className="text-[10px]">{t('nav.analytics')}</span>
         </button>
 
         {/* More Sheet Trigger (Replaces Calendar & Left Sidebar in Dock-Only Mode) */}
@@ -1662,7 +1993,7 @@ function PipVaultWorkspace({
           ref={mobileDockPill.registerItem('more')}
           type="button"
           onClick={handleToggleMobileMore}
-          aria-label="Open More Navigation"
+          aria-label={t('nav.more')}
           aria-expanded={isMobileMoreOpen}
           className={`pv-glass-icon relative z-10 flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition-transform duration-150 active:scale-[0.96] cursor-pointer ${
             activeMobileDockTab === 'more'
@@ -1673,7 +2004,7 @@ function PipVaultWorkspace({
           <LayoutGrid
             className={`w-4 h-4 ${activeMobileDockTab === 'more' ? 'text-[var(--acc)]' : ''}`}
           />
-          <span className="text-[10px]">More</span>
+          <span className="text-[10px]">{t('nav.more')}</span>
         </button>
         </div>
       </nav>
@@ -1852,6 +2183,33 @@ function PipVaultWorkspace({
         onCancel={() => setTradePendingDelete(null)}
       />
 
+      {/* MetaTrader 5 Sync Modal (Live EA · Screenshot AI · Report File) */}
+      <Mt5SyncModal
+        isOpen={isMt5SyncModalOpen}
+        onClose={() => setIsMt5SyncModalOpen(false)}
+        accounts={accounts}
+        activeAccount={activeAccount}
+        userUid={repository.getCurrentUid()}
+        isGuest={Boolean(metadata.isGuest)}
+        isPrivacyMode={isPrivacyMode}
+        onOpenAuthModal={() => {
+          setIsMt5SyncModalOpen(false);
+          setIsAuthModalOpen(true);
+        }}
+        onNotify={(message, type) => {
+          setToast({ type, message });
+          if (type === 'success' && /sync|import|trade/i.test(message)) {
+            pushNotification({
+              category: 'trade',
+              title: 'MT5 Sync Complete',
+              message,
+              sourceLabel: 'MetaTrader 5',
+              bookmarkable: true,
+            });
+          }
+        }}
+      />
+
       {/* Global Floating PipSurgeon Companion (Overview Perch + Random Edge Peeping on All Other Tabs) */}
       <PipSurgeonCompanion
         activeView={activeView}
@@ -1871,6 +2229,8 @@ function PipVaultWorkspace({
           isQuickLogOpen ||
           isMobileMoreOpen ||
           isCommunityModalOpen ||
+          isMt5SyncModalOpen ||
+          isAppTourOpen ||
           Boolean(selectedTrade) ||
           Boolean(editingTrade) ||
           Boolean(certificateTrade) ||

@@ -128,6 +128,7 @@ export const SetupsView: React.FC<SetupsViewProps> = ({
     >
       {/* Header Banner - Standalone Header */}
       <motion.div
+        data-tour-id="playbook-view"
         variants={itemVariants}
         className="flex items-center justify-between pv-glass-card glass-card rounded-2xl p-4 sm:p-5"
       >

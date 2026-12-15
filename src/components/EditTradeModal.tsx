@@ -14,6 +14,18 @@ import {
 } from '../utils/instruments';
 import { getTradeScreenshots } from '../utils/screenshots';
 import { UnifiedScreenshotUploader } from './UnifiedScreenshotUploader';
+import { MarketSegmentedControl } from './MarketSegmentedControl';
+import {
+  type MarketType,
+  MARKET_META,
+  getAccountMarketType,
+  getDefaultInstrumentForMarket,
+  inferMarketTypeFromSymbol,
+  inferAssetClassForMarket,
+  findMarketInstrumentSpec,
+  formatFuturesSpecBadge,
+  extractCryptoBaseCoin,
+} from '../utils/marketEngine';
 
 interface EditTradeModalProps {
   trade: Trade | null;
@@ -35,9 +47,11 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
   onOpenCertificate,
 }) => {
   const [accountId, setAccountId] = useState('');
+  const [marketType, setMarketType] = useState<MarketType>('forex');
   const [instrument, setInstrument] = useState('XAUUSD');
   const [direction, setDirection] = useState<TradeDirection>('BUY');
   const [lotSizeInput, setLotSizeInput] = useState('1.00');
+  const [feesInput, setFeesInput] = useState('');
   const [entryInput, setEntryInput] = useState('');
   const [exitInput, setExitInput] = useState('');
   const [slInput, setSlInput] = useState('');
@@ -51,10 +65,16 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
 
   useEffect(() => {
     if (!trade) return;
+    const acc = accounts.find((a) => a.id === trade.accountId) || accounts[0];
+    const resolvedMarket = trade.instrument
+      ? inferMarketTypeFromSymbol(trade.instrument, trade.assetClass)
+      : getAccountMarketType(acc);
     setAccountId(trade.accountId || accounts[0]?.id || '');
-    setInstrument(trade.instrument || 'XAUUSD');
+    setMarketType(resolvedMarket);
+    setInstrument(trade.instrument || getDefaultInstrumentForMarket(resolvedMarket));
     setDirection(trade.direction || 'BUY');
-    setLotSizeInput(trade.lotSize ? String(trade.lotSize) : '1.00');
+    setLotSizeInput(trade.lotSize ? String(trade.lotSize) : resolvedMarket === 'futures' ? '1' : '1.00');
+    setFeesInput(typeof trade.commission === 'number' && trade.commission > 0 ? String(trade.commission) : '');
     setEntryInput(trade.entry > 0 ? String(trade.entry) : '');
     setExitInput(trade.exit > 0 ? String(trade.exit) : '');
     setSlInput(trade.sl > 0 ? String(trade.sl) : '');
@@ -82,6 +102,7 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
   }, [trade, onClose]);
 
   const parsedLot = lotSizeInput.trim() === '' ? null : parseFloat(lotSizeInput);
+  const parsedFees = feesInput.trim() === '' ? 0 : Math.max(0, parseFloat(feesInput) || 0);
   const parsedEntry = entryInput.trim() === '' ? null : parseFloat(entryInput);
   const parsedExit = exitInput.trim() === '' ? null : parseFloat(exitInput);
   const parsedSL = slInput.trim() === '' ? null : parseFloat(slInput);
@@ -90,13 +111,16 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
     () =>
       calculateTradeAutoMetrics({
         instrument,
+        assetClass: inferAssetClassForMarket(instrument, marketType),
+        marketType,
         direction,
         entry: parsedEntry,
         exit: parsedExit,
         stopLoss: parsedSL,
         lotSize: parsedLot,
+        fees: parsedFees,
       }),
-    [instrument, direction, parsedEntry, parsedExit, parsedSL, parsedLot]
+    [instrument, marketType, direction, parsedEntry, parsedExit, parsedSL, parsedLot, parsedFees]
   );
 
   const targetAccount = useMemo(
@@ -156,8 +180,11 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
   const effectiveRiskAmount = computedRiskAndR.riskAmount;
   const effectiveRMultiple = computedRiskAndR.rMultiple;
 
+  const selectedSpec = findMarketInstrumentSpec(instrument, marketType);
   const instMeta = getInstrumentOption(instrument);
-  const placeholderPrice = instMeta?.placeholderPrice || '2650.00';
+  const placeholderPrice = selectedSpec?.placeholderPrice || instMeta?.placeholderPrice || '2650.00';
+  const futuresSpecBadge = marketType === 'futures' ? formatFuturesSpecBadge(instrument) : null;
+  const cryptoCoin = marketType === 'crypto' ? extractCryptoBaseCoin(instrument) : '';
 
   const setupOptions = useMemo(() => {
     const names = setups.map((s) => s.name);
@@ -180,7 +207,7 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
     }
 
     if (parsedLot === null || isNaN(parsedLot) || parsedLot <= 0) {
-      setError('Enter a valid Lot Size greater than 0.');
+      setError(`Enter a valid ${MARKET_META[marketType].unitLabel} value greater than 0.`);
       return;
     }
 
@@ -190,6 +217,7 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
       return;
     }
 
+    const finalSize = marketType === 'futures' ? Math.max(1, Math.round(parsedLot)) : parsedLot;
     const result: 'WIN' | 'LOSS' | 'BE' =
       effectiveNetPnL > 0 ? 'WIN' : effectiveNetPnL < 0 ? 'LOSS' : 'BE';
 
@@ -211,9 +239,10 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
       ...baseTrade,
       accountId: accountId || trade.accountId,
       instrument: sym,
-      assetClass: inferInstrumentAssetClass(sym, trade.assetClass),
+      assetClass: inferAssetClassForMarket(sym, marketType) || inferInstrumentAssetClass(sym, trade.assetClass),
       direction,
-      lotSize: parsedLot,
+      lotSize: finalSize,
+      ...(parsedFees > 0 ? { commission: Number(parsedFees.toFixed(2)) } : {}),
       entry: parsedEntry && !isNaN(parsedEntry) && parsedEntry > 0 ? parsedEntry : 0,
       exit: parsedExit && !isNaN(parsedExit) && parsedExit > 0 ? parsedExit : 0,
       sl: parsedSL && !isNaN(parsedSL) && parsedSL > 0 ? parsedSL : 0,
@@ -303,15 +332,42 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
                 </div>
               )}
 
+              {/* Compact Market Switcher */}
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-medium text-slate-600 dark:text-[#94a3b8]">
+                  Market Mode
+                </span>
+                <MarketSegmentedControl
+                  value={marketType}
+                  onChange={(nextMkt) => {
+                    setMarketType(nextMkt);
+                    setInstrument(getDefaultInstrumentForMarket(nextMkt));
+                    if (nextMkt === 'futures' && parsedLot && !Number.isInteger(parsedLot)) {
+                      setLotSizeInput(String(Math.max(1, Math.round(parsedLot))));
+                    }
+                  }}
+                  size="sm"
+                  ariaLabel="Edit trade market mode"
+                />
+              </div>
+
               {/* Instrument + BUY/SELL */}
               <div className="space-y-1.5">
-                <label className="text-[11px] font-medium text-slate-600 dark:text-[#94a3b8] block">
-                  Instrument &amp; Side
-                </label>
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-[11px] font-medium text-slate-600 dark:text-[#94a3b8]">
+                    Instrument &amp; Side
+                  </label>
+                  {futuresSpecBadge && (
+                    <span className="text-[10px] font-mono font-semibold text-emerald-700 dark:text-emerald-400">
+                      {futuresSpecBadge}
+                    </span>
+                  )}
+                </div>
                 <div className="grid grid-cols-12 gap-2.5">
                   <div className="col-span-7">
                     <InstrumentSelect
                       value={instrument}
+                      marketType={marketType}
                       onChange={(sym) => {
                         setInstrument(sym);
                         if (error) setError(null);
@@ -346,22 +402,26 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
                 </div>
               </div>
 
-              {/* Lot Size, Entry, Exit, Stop Loss */}
+              {/* Market-Native Size, Stop Loss, Entry, Exit */}
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
                   <label className="text-[11px] font-medium text-[#94a3b8] block mb-1">
-                    Lot Size
+                    {marketType === 'futures'
+                      ? 'Contracts'
+                      : marketType === 'crypto'
+                      ? `Qty (${cryptoCoin})`
+                      : 'Lot Size'}
                   </label>
                   <input
                     type="number"
-                    step="0.01"
-                    min="0.01"
+                    step={marketType === 'futures' ? '1' : marketType === 'crypto' ? 'any' : '0.01'}
+                    min={marketType === 'futures' ? '1' : '0.0001'}
                     value={lotSizeInput}
                     onChange={(e) => {
                       setLotSizeInput(e.target.value);
                       if (error) setError(null);
                     }}
-                    className="w-full rounded-xl bg-white/[0.03] border border-white/[0.08] focus:border-emerald-500/40 px-3 py-2 font-mono tabular-nums font-semibold text-white focus:outline-none"
+                    className="pv-calc-input w-full rounded-xl bg-white/[0.03] border border-white/[0.08] focus:border-emerald-500/40 px-3 py-2 font-mono tabular-nums font-semibold text-white focus:outline-none"
                     required
                   />
                 </div>

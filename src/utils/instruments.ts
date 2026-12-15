@@ -1,4 +1,5 @@
 import { Account, AssetClass, Trade, TradeDirection } from '../types';
+import { findFuturesSpec, type MarketType } from './marketEngine';
 
 export type InstrumentCategory =
   | 'Metals'
@@ -81,13 +82,23 @@ export function getInstrumentOption(symbol: string): InstrumentOption | undefine
 }
 
 export function inferInstrumentAssetClass(symbol: string, fallback?: AssetClass): AssetClass {
+  const futuresSpec = findFuturesSpec(symbol);
+  if (futuresSpec) return 'Futures';
   const known = getInstrumentOption(symbol);
   if (known) return known.assetClass;
   const up = (symbol || '').trim().toUpperCase();
   if (up.includes('XAU') || up.includes('XAG') || up.includes('XPT') || up.includes('GOLD')) {
     return 'XAUUSD';
   }
-  if (up.includes('BTC') || up.includes('ETH') || up.includes('SOL')) return 'Crypto';
+  if (
+    up.includes('BTC') ||
+    up.includes('ETH') ||
+    up.includes('SOL') ||
+    up.endsWith('USDT') ||
+    up.endsWith('USDC')
+  ) {
+    return 'Crypto';
+  }
   if (
     up.includes('NAS') ||
     up.includes('US100') ||
@@ -142,9 +153,24 @@ export function computeDollarPnLFromPriceDiff(
   priceDiff: number,
   lotSize: number,
   referencePrice: number,
-  assetClass?: AssetClass
+  assetClass?: AssetClass,
+  marketType?: MarketType
 ): number {
   if (!isFinite(priceDiff) || !isFinite(lotSize) || lotSize <= 0) return 0;
+
+  // Futures contract-native pointValue multiplier (NQ1! = $20/pt, MNQ1! = $2/pt, ES1! = $50/pt, etc.)
+  if (marketType === 'futures' || assetClass === 'Futures' || findFuturesSpec(instrument)) {
+    const futuresSpec = findFuturesSpec(instrument);
+    if (futuresSpec && typeof futuresSpec.pointValue === 'number' && futuresSpec.pointValue > 0) {
+      return priceDiff * futuresSpec.pointValue * lotSize;
+    }
+  }
+
+  // Crypto qty-native formula (priceDiff * coin qty)
+  if (marketType === 'crypto') {
+    return priceDiff * lotSize;
+  }
+
   const formula = resolveFormulaType(instrument, assetClass);
 
   switch (formula) {
@@ -167,18 +193,21 @@ export function computeDollarPnLFromPriceDiff(
 export interface AutoTradeCalcInput {
   instrument: string;
   assetClass?: AssetClass;
+  marketType?: MarketType;
   direction: TradeDirection;
   entry: number | null;
   exit: number | null;
   stopLoss?: number | null;
   takeProfit?: number | null;
   lotSize: number | null;
+  fees?: number | null;
 }
 
 export interface AutoTradeCalcResult {
   hasExitData: boolean;
   hasRiskData: boolean;
   hasRewardData: boolean;
+  grossPnL: number;
   netPnL: number;
   dollarRisk: number;
   dollarReward: number;
@@ -189,18 +218,21 @@ export interface AutoTradeCalcResult {
 export function calculateTradeAutoMetrics({
   instrument,
   assetClass,
+  marketType,
   direction,
   entry,
   exit,
   stopLoss = null,
   takeProfit = null,
   lotSize,
+  fees = 0,
 }: AutoTradeCalcInput): AutoTradeCalcResult {
   const validEntry = typeof entry === 'number' && isFinite(entry) && entry > 0;
   const validExit = typeof exit === 'number' && isFinite(exit) && exit > 0;
   const validSL = typeof stopLoss === 'number' && isFinite(stopLoss) && stopLoss > 0;
   const validTP = typeof takeProfit === 'number' && isFinite(takeProfit) && takeProfit > 0;
   const validLot = typeof lotSize === 'number' && isFinite(lotSize) && lotSize > 0;
+  const safeFees = typeof fees === 'number' && isFinite(fees) && fees > 0 ? fees : 0;
 
   const isBuy = direction === 'BUY';
   const hasExitData = validEntry && validExit && validLot;
@@ -211,11 +243,13 @@ export function calculateTradeAutoMetrics({
   const tpPriceDiff = hasRewardData ? (isBuy ? takeProfit - entry : entry - takeProfit) : 0;
   const riskPriceDiff = hasRiskData ? Math.abs(entry - stopLoss) : 0;
 
-  const rawNetPnL = hasExitData
-    ? computeDollarPnLFromPriceDiff(instrument, exitPriceDiff, lotSize, exit, assetClass)
+  const rawGrossPnL = hasExitData
+    ? computeDollarPnLFromPriceDiff(instrument, exitPriceDiff, lotSize, exit, assetClass, marketType)
     : hasRewardData
-    ? computeDollarPnLFromPriceDiff(instrument, tpPriceDiff, lotSize, takeProfit, assetClass)
+    ? computeDollarPnLFromPriceDiff(instrument, tpPriceDiff, lotSize, takeProfit, assetClass, marketType)
     : 0;
+
+  const rawNetPnL = hasExitData || hasRewardData ? rawGrossPnL - safeFees : 0;
 
   const rawDollarRisk = hasRiskData
     ? Math.abs(
@@ -224,7 +258,8 @@ export function calculateTradeAutoMetrics({
           riskPriceDiff,
           lotSize,
           validExit ? exit : entry,
-          assetClass
+          assetClass,
+          marketType
         )
       )
     : 0;
@@ -232,19 +267,28 @@ export function calculateTradeAutoMetrics({
   const rawDollarReward = hasRewardData
     ? Math.max(
         0,
-        computeDollarPnLFromPriceDiff(instrument, tpPriceDiff, lotSize, takeProfit, assetClass)
+        computeDollarPnLFromPriceDiff(
+          instrument,
+          tpPriceDiff,
+          lotSize,
+          takeProfit,
+          assetClass,
+          marketType
+        ) - safeFees
       )
     : 0;
 
   const rrRatio = rawDollarRisk > 0 ? rawDollarReward / rawDollarRisk : 0;
 
-  // R-Multiple: (Exit - Entry) / (Entry - StopLoss) adjusted for BUY/SELL
+  // R-Multiple: exact net P&L / dollarRisk when fees present or price move ratio otherwise
   let rMultiple: number | null = null;
   if (validEntry && validSL && entry !== stopLoss) {
     const directionalRisk = isBuy ? entry - stopLoss : stopLoss - entry;
     const denom = Math.abs(directionalRisk);
     if (denom > 0) {
-      if (validExit) {
+      if (safeFees > 0 && rawDollarRisk > 0 && (hasExitData || hasRewardData)) {
+        rMultiple = Number((rawNetPnL / rawDollarRisk).toFixed(2));
+      } else if (validExit) {
         const directionalMove = isBuy ? exit - entry : entry - exit;
         rMultiple = Number((directionalMove / denom).toFixed(2));
       } else if (validTP) {
@@ -258,6 +302,7 @@ export function calculateTradeAutoMetrics({
     hasExitData,
     hasRiskData,
     hasRewardData,
+    grossPnL: Number(rawGrossPnL.toFixed(2)),
     netPnL: Number(rawNetPnL.toFixed(2)),
     dollarRisk: Number(rawDollarRisk.toFixed(2)),
     dollarReward: Number(rawDollarReward.toFixed(2)),

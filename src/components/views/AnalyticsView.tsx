@@ -18,6 +18,7 @@ import {
 import { AnalyticsHeroRow } from '../analytics/AnalyticsHeroRow';
 import { AnalyticsEdgeRows } from '../analytics/AnalyticsEdgeRows';
 import { AnalyticsBreakdowns } from '../analytics/AnalyticsBreakdowns';
+import { useLanguage } from '../../contexts/LanguageContext';
 
 interface AnalyticsViewProps {
   trades: Trade[];
@@ -57,6 +58,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
 }) => {
   const [analyticsScope, setAnalyticsScope] = useState<'active' | 'combined'>('active');
   const [timeframe, setTimeframe] = useState<AnalyticsTimeframe>('30D');
+  const { t } = useLanguage();
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
   const [isGeneratingExcel, setIsGeneratingExcel] = useState(false);
   const [tooltip, setTooltip] = useState<FloatingTooltipState | null>(null);
@@ -243,7 +245,10 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   return (
     <div className="w-full space-y-6 pb-8">
       {/* ==================== HEADER & CONTROLS ==================== */}
-      <header className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+      <header
+        data-tour-id="analytics-flow"
+        className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between"
+      >
         <div>
           <h1 className="text-2xl sm:text-[26px] font-bold tracking-tight text-[#0b1310] dark:text-[#f8fafc]">
             Analytics
@@ -351,7 +356,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
             ) : (
               <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-[#2ee6a6]" />
             )}
-            <span>{isGeneratingExcel ? 'Preparing Excel...' : 'Export Excel'}</span>
+            <span>{isGeneratingExcel ? 'Preparing Excel...' : t('nav.exportExcel')}</span>
           </button>
 
           {/* PDF Export */}
@@ -367,7 +372,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
             ) : (
               <Download className="w-3.5 h-3.5" />
             )}
-            <span>{isGeneratingPdf ? 'Preparing PDF...' : 'Export PDF'}</span>
+            <span>{isGeneratingPdf ? 'Preparing PDF...' : t('nav.exportPdf')}</span>
           </button>
         </div>
       </header>
