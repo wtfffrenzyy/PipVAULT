@@ -1427,8 +1427,7 @@ function PipVaultWorkspace({
       {/* Lightweight 60fps Ambient Effects Overlay (above background, behind interactive UI) */}
       <SnowfallOverlay
         mode={tuning.ambientEffect}
-        themeMode={theme}
-        isVideoBgActive={isVideoBgActive}
+        theme={theme}
       />
 
       {/* One-Time First-Signup Theme Picker (Dark Mode · Snow) */}

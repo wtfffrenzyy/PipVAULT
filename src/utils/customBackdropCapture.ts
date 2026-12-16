@@ -74,7 +74,7 @@ function detectMatchingPresetLabel(tuning: AppearanceTuning): string | null {
       tuning.cardFinish === v.cardFinish &&
       tuning.cardRadius === v.cardRadius &&
       tuning.bgGrade === v.bgGrade &&
-      Math.abs((tuning.cardAlpha ?? 0.56) - (v.cardAlpha ?? 0.56)) <= 0.08
+      Math.abs((tuning.bgBlur ?? 4) - (v.bgBlur ?? 4)) <= 1.5
     ) {
       return preset.label;
     }
@@ -150,8 +150,8 @@ function drawCoverMediaToCanvas(
   const brightness = Math.max(50, Math.min(150, tuning.bgBrightness || 100));
   const contrast = Math.max(60, Math.min(150, tuning.bgContrast || 100));
   const saturation =
-    tuning.bgGrade === 'noir'
-      ? 0
+    tuning.bgGrade === 'monochrome_noir'
+      ? 10
       : Math.max(0, Math.min(180, tuning.bgSaturation ?? 100));
   const blurPx = Math.max(0, Math.min(10, (tuning.bgBlur || 0) * 0.55));
 
@@ -170,38 +170,52 @@ function drawCoverMediaToCanvas(
   ctx.drawImage(source, dx, dy, drawW, drawH);
   ctx.restore();
 
-  // Apply atmospheric color grade tint if configured
-  if (tuning.bgGrade === 'obsidian_green') {
+  // Apply atmospheric colour grade tint if configured
+  const gradeStops: Record<string, { dark: [string, string]; light: [string, string] }> = {
+    obsidian_emerald: {
+      dark: ['rgba(4, 28, 19, 0.36)', 'rgba(2, 11, 8, 0.28)'],
+      light: ['rgba(16, 185, 129, 0.09)', 'rgba(5, 150, 105, 0.04)'],
+    },
+    midnight_cobalt: {
+      dark: ['rgba(8, 22, 48, 0.40)', 'rgba(4, 10, 24, 0.30)'],
+      light: ['rgba(37, 99, 235, 0.09)', 'rgba(59, 130, 246, 0.04)'],
+    },
+    golden_amber: {
+      dark: ['rgba(44, 28, 8, 0.34)', 'rgba(18, 11, 4, 0.28)'],
+      light: ['rgba(245, 158, 11, 0.09)', 'rgba(217, 119, 6, 0.04)'],
+    },
+    cyber_violet: {
+      dark: ['rgba(38, 14, 62, 0.38)', 'rgba(14, 8, 30, 0.30)'],
+      light: ['rgba(139, 92, 246, 0.09)', 'rgba(124, 58, 237, 0.04)'],
+    },
+    monochrome_noir: {
+      dark: ['rgba(12, 12, 14, 0.24)', 'rgba(5, 5, 7, 0.22)'],
+      light: ['rgba(15, 23, 42, 0.05)', 'rgba(15, 23, 42, 0.03)'],
+    },
+    crimson_dusk: {
+      dark: ['rgba(52, 12, 22, 0.36)', 'rgba(20, 6, 12, 0.28)'],
+      light: ['rgba(225, 29, 72, 0.08)', 'rgba(190, 18, 60, 0.04)'],
+    },
+    alpine_pine: {
+      dark: ['rgba(10, 36, 30, 0.38)', 'rgba(5, 18, 16, 0.30)'],
+      light: ['rgba(13, 148, 136, 0.08)', 'rgba(15, 118, 110, 0.04)'],
+    },
+    arctic_ice: {
+      dark: ['rgba(12, 38, 52, 0.32)', 'rgba(6, 20, 32, 0.26)'],
+      light: ['rgba(14, 165, 233, 0.09)', 'rgba(56, 189, 248, 0.04)'],
+    },
+    rose_quartz: {
+      dark: ['rgba(56, 22, 38, 0.32)', 'rgba(26, 12, 22, 0.26)'],
+      light: ['rgba(244, 114, 182, 0.10)', 'rgba(236, 72, 153, 0.04)'],
+    },
+  };
+
+  const activeStops = gradeStops[tuning.bgGrade];
+  if (activeStops) {
     const g = ctx.createLinearGradient(0, 0, targetW, targetH);
-    if (theme === 'dark') {
-      g.addColorStop(0, 'rgba(4, 24, 17, 0.34)');
-      g.addColorStop(1, 'rgba(2, 10, 8, 0.26)');
-    } else {
-      g.addColorStop(0, 'rgba(16, 185, 129, 0.08)');
-      g.addColorStop(1, 'rgba(16, 185, 129, 0.04)');
-    }
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, targetW, targetH);
-  } else if (tuning.bgGrade === 'midnight_slate') {
-    const g = ctx.createLinearGradient(0, 0, targetW, targetH);
-    if (theme === 'dark') {
-      g.addColorStop(0, 'rgba(8, 17, 34, 0.38)');
-      g.addColorStop(1, 'rgba(4, 9, 18, 0.28)');
-    } else {
-      g.addColorStop(0, 'rgba(59, 130, 246, 0.08)');
-      g.addColorStop(1, 'rgba(59, 130, 246, 0.04)');
-    }
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, targetW, targetH);
-  } else if (tuning.bgGrade === 'warm_gold') {
-    const g = ctx.createLinearGradient(0, 0, targetW, targetH);
-    if (theme === 'dark') {
-      g.addColorStop(0, 'rgba(34, 24, 8, 0.32)');
-      g.addColorStop(1, 'rgba(14, 10, 4, 0.26)');
-    } else {
-      g.addColorStop(0, 'rgba(234, 179, 8, 0.07)');
-      g.addColorStop(1, 'rgba(234, 179, 8, 0.03)');
-    }
+    const pair = theme === 'dark' ? activeStops.dark : activeStops.light;
+    g.addColorStop(0, pair[0]);
+    g.addColorStop(1, pair[1]);
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, targetW, targetH);
   }

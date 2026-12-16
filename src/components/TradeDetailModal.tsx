@@ -347,6 +347,29 @@ export const TradeDetailModal: React.FC<TradeDetailModalProps> = ({
               </p>
             </div>
 
+            {Array.isArray(trade.tradeNotes) && trade.tradeNotes.filter((n) => n.trim().length > 0).length > 0 && (
+              <div className="p-4 bg-white/[0.025] border border-white/[0.05] rounded-xl space-y-2.5">
+                <div className="text-[11px] font-semibold text-[#94a3b8]">
+                  Additional Notes ({trade.tradeNotes.filter((n) => n.trim().length > 0).length})
+                </div>
+                <div className="space-y-2">
+                  {trade.tradeNotes
+                    .filter((n) => n.trim().length > 0)
+                    .map((noteText, idx) => (
+                      <div
+                        key={idx}
+                        className="p-2.5 rounded-lg bg-white/[0.02] border border-white/[0.05] text-[#F8FAFC] text-xs leading-relaxed"
+                      >
+                        <span className="text-[10px] font-mono text-[#64748b] mr-2">
+                          #{idx + 4}
+                        </span>
+                        <span>{noteText}</span>
+                      </div>
+                    ))}
+                </div>
+              </div>
+            )}
+
             {/* Custom Tags */}
             <div className="p-4 bg-white/[0.025] border border-white/[0.05] rounded-xl space-y-3">
               <div className="flex items-center justify-between">

@@ -857,12 +857,12 @@ export async function renderTradeCertificateCanvas(
   ctx.textBaseline = 'middle';
   ctx.fillText(getCertificateDisplayName(userName, userEmail), footerX, footerCenterY + 1);
 
-  // Bottom-Right: pipvault.app
+  // Bottom-Right: pipvaultjournal.com
   ctx.fillStyle = 'rgba(255, 255, 255, 0.50)';
   ctx.font = `500 23px ${fontSans}`;
   ctx.textAlign = 'right';
   ctx.textBaseline = 'middle';
-  ctx.fillText('pipvault.app', W - padX, footerCenterY + 1);
+  ctx.fillText('pipvaultjournal.com', W - padX, footerCenterY + 1);
 
   ctx.restore();
 

@@ -30,7 +30,7 @@ import { getTradeScreenshots } from '../../utils/screenshots';
 import { evictMediaFromCache } from '../../utils/mediaCache';
 import { repository } from '../../services/repository';
 import { CountUpText } from '../CountUpText';
-import { AnimatedCounter } from '../AnimatedCounter';
+import { AnimatedCounter, AnimatedNumber } from '../AnimatedCounter';
 import { SpotlightCard } from '../SpotlightCard';
 import { OnDemandScreenshot } from '../OnDemandScreenshot';
 import {
@@ -1330,9 +1330,152 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
             exit="exit"
             className="space-y-5 sm:space-y-6"
           >
-            {/* Hero Performance Centerpiece with Dynamic Ambient Glow */}
+            {/* Hero Balance on Blank Borderless Surface (Directly Above Equity Card) */}
+            <motion.div
+              variants={itemVariants}
+              className="pv-overview-blank-balance relative z-10 flex flex-col items-center text-center pt-1 pb-2 px-1 overflow-visible"
+            >
+              {/* Centered Account Metadata */}
+              <div
+                className={`text-xs font-medium flex flex-wrap items-center justify-center gap-2 ${
+                  theme === 'light' ? 'text-[#475569]' : 'text-[#94a3b8]'
+                }`}
+              >
+                <span
+                  className={`truncate max-w-[260px] sm:max-w-none font-semibold ${
+                    theme === 'light' ? 'text-[#0b1310]' : 'text-[#f8fafc]'
+                  }`}
+                >
+                  {account.name}
+                </span>
+                <span className={theme === 'light' ? 'text-[#94a3b8]' : 'text-[#64748b]'} aria-hidden="true">·</span>
+                <span className="text-[var(--acc)] font-medium shrink-0">{account.type}</span>
+                <span className={theme === 'light' ? 'text-[#94a3b8]' : 'text-[#64748b]'} aria-hidden="true">·</span>
+                <span
+                  className={`font-mono tabular-nums text-[11px] shrink-0 ${
+                    theme === 'light' ? 'text-[#475569]' : 'text-[#94a3b8]'
+                  }`}
+                >
+                  <AnimatedCounter
+                    value={periodTrades.length}
+                    type="integer"
+                    replayKey={countReplayKey}
+                  />{' '}
+                  trade{periodTrades.length === 1 ? '' : 's'}
+                </span>
+              </div>
+
+              {/* Centered Large Balance (0 -> Current Count-Up) + Privacy Eye Toggle */}
+              <div className="mt-2 flex items-center justify-center gap-2.5 sm:gap-3 max-w-full min-w-0 overflow-visible">
+                <div
+                  className={`text-[28px] sm:text-[40px] lg:text-[46px] leading-tight font-bold font-mono tabular-nums tracking-[-0.025em] pv-balance-glow whitespace-nowrap overflow-visible ${
+                    theme === 'light' ? 'text-[#0a0a0c]' : 'text-white'
+                  }`}
+                >
+                  <span
+                    key={privacyMorphTick}
+                    className={privacyMorphTick > 0 ? 'pv-privacy-morph' : undefined}
+                  >
+                    {isPrivacyMode ? (
+                      '$••••••'
+                    ) : (
+                      <AnimatedNumber
+                        value={account.currentBalance}
+                        decimals={2}
+                        prefix="$"
+                        duration={800}
+                        replayKey={account.id}
+                      />
+                    )}
+                  </span>
+                </div>
+
+                {onTogglePrivacyMode && (
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.9 }}
+                    onClick={onTogglePrivacyMode}
+                    title={isPrivacyMode ? 'Show dollar balances' : 'Hide dollar balances (Privacy Mode)'}
+                    aria-label={isPrivacyMode ? 'Show balances' : 'Hide balances'}
+                    aria-pressed={isPrivacyMode}
+                    className={`p-2 rounded-xl border transition-colors cursor-pointer shrink-0 ${
+                      isPrivacyMode
+                        ? 'bg-[var(--acc-soft)] border-[var(--acc-border)] text-[var(--acc)]'
+                        : theme === 'light'
+                        ? 'bg-black/[0.04] border-black/[0.09] text-[#475569] hover:text-[#0b1310] hover:border-black/[0.18]'
+                        : 'pv-glass-subtile bg-white/[0.03] border-white/[0.07] text-[#94a3b8] hover:text-white hover:border-white/[0.15]'
+                    }`}
+                  >
+                    {isPrivacyMode ? (
+                      <EyeOff className="w-4 h-4" />
+                    ) : (
+                      <Eye className="w-4 h-4" />
+                    )}
+                  </motion.button>
+                )}
+              </div>
+
+              {/* Centered Growth Line */}
+              <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 mt-2 text-xs font-medium">
+                <span
+                  className={`inline-flex items-center gap-1 font-mono tabular-nums font-semibold ${
+                    periodGainDollar >= 0
+                      ? theme === 'light'
+                        ? 'text-emerald-600'
+                        : 'text-emerald-400'
+                      : theme === 'light'
+                      ? 'text-rose-600'
+                      : 'text-red-400'
+                  }`}
+                >
+                  {periodGainDollar >= 0 ? (
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  ) : (
+                    <ArrowDownRight className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {isPrivacyMode ? (
+                      '$••••••'
+                    ) : (
+                      <AnimatedCounter
+                        value={periodGainDollar}
+                        tier="hero"
+                        type="currency"
+                        decimals={2}
+                        showSign
+                        replayKey={countReplayKey}
+                      />
+                    )}
+                  </span>
+                </span>
+                <span className={theme === 'light' ? 'text-[#94a3b8]' : 'text-[#64748b]'} aria-hidden="true">·</span>
+                <span
+                  className={`font-mono tabular-nums font-semibold ${
+                    periodGainPercent >= 0
+                      ? theme === 'light'
+                        ? 'text-emerald-600'
+                        : 'text-emerald-400'
+                      : theme === 'light'
+                      ? 'text-rose-600'
+                      : 'text-red-400'
+                  }`}
+                >
+                  <AnimatedCounter
+                    value={periodGainPercent}
+                    type="percentage"
+                    decimals={2}
+                    showSign
+                    replayKey={countReplayKey}
+                  />
+                </span>
+                <span className={theme === 'light' ? 'text-[#94a3b8]' : 'text-[#64748b]'} aria-hidden="true">·</span>
+                <span className={theme === 'light' ? 'text-[#475569]' : 'text-[#94a3b8]'}>{timeframeLabel}</span>
+              </div>
+            </motion.div>
+
+            {/* Hero Equity Card + Today's P&L Strip */}
             <div className="relative">
-              {/* Subtle Monochrome Ambient Radial Glow behind Hero Balance Card (Zero Green) */}
+              {/* Subtle Monochrome Ambient Radial Glow behind Equity Card (Zero Green) */}
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute -inset-4 rounded-3xl transition-opacity duration-700 opacity-100"
@@ -1350,107 +1493,10 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                 className="pv-overview-hero relative z-10 rounded-2xl p-5 sm:p-6"
               >
                 <div className="relative z-10 flex flex-col items-center text-center overflow-visible">
-                  {/* Centered Account & Balance Hero Block */}
-                  <div className="text-xs font-medium text-[#94a3b8] flex flex-wrap items-center justify-center gap-2">
-                    <span className="truncate max-w-[260px] sm:max-w-none text-[#f8fafc] font-semibold">
-                      {account.name}
-                    </span>
-                    <span className="text-[#64748b]" aria-hidden="true">·</span>
-                    <span className="text-[var(--acc)] font-medium shrink-0">{account.type}</span>
-                    <span className="text-[#64748b]" aria-hidden="true">·</span>
-                    <span className="font-mono tabular-nums text-[11px] text-[#94a3b8] shrink-0">
-                      <AnimatedCounter
-                        value={periodTrades.length}
-                        type="integer"
-                        replayKey={countReplayKey}
-                      />{' '}
-                      trade{periodTrades.length === 1 ? '' : 's'}
-                    </span>
-                  </div>
-
-                  {/* Centered Large Balance + Privacy Eye Toggle (Static Instant Value + Privacy Cross-Dissolve) */}
-                  <div className="mt-2 flex items-center justify-center gap-2.5 sm:gap-3 max-w-full min-w-0 overflow-visible">
-                    <div className="text-[27px] sm:text-[39px] lg:text-[45px] leading-tight font-bold font-mono tabular-nums text-white tracking-[-0.025em] pv-balance-glow whitespace-nowrap overflow-visible">
-                      <span
-                        key={privacyMorphTick}
-                        className={privacyMorphTick > 0 ? 'pv-privacy-morph' : undefined}
-                      >
-                        {isPrivacyMode ? '$••••••' : `$${formatUsd2(account.currentBalance)}`}
-                      </span>
-                    </div>
-
-                    {onTogglePrivacyMode && (
-                      <motion.button
-                        type="button"
-                        whileTap={{ scale: 0.9 }}
-                        onClick={onTogglePrivacyMode}
-                        title={isPrivacyMode ? 'Show dollar balances' : 'Hide dollar balances (Privacy Mode)'}
-                        aria-label={isPrivacyMode ? 'Show balances' : 'Hide balances'}
-                        aria-pressed={isPrivacyMode}
-                        className={`p-2 rounded-xl border transition-colors cursor-pointer shrink-0 ${
-                          isPrivacyMode
-                            ? 'bg-[var(--acc-soft)] border-[var(--acc-border)] text-[var(--acc)]'
-                            : 'pv-glass-subtile bg-white/[0.03] border-white/[0.07] text-[#94a3b8] hover:text-white hover:border-white/[0.15]'
-                        }`}
-                      >
-                        {isPrivacyMode ? (
-                          <EyeOff className="w-4 h-4" />
-                        ) : (
-                          <Eye className="w-4 h-4" />
-                        )}
-                      </motion.button>
-                    )}
-                  </div>
-
-                  {/* Centered Growth Line */}
-                  <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 mt-2 text-xs font-medium">
-                    <span
-                      className={`inline-flex items-center gap-1 font-mono tabular-nums font-semibold ${
-                        periodGainDollar >= 0 ? 'text-emerald-400' : 'text-red-400'
-                      }`}
-                    >
-                      {periodGainDollar >= 0 ? (
-                        <ArrowUpRight className="w-3.5 h-3.5" />
-                      ) : (
-                        <ArrowDownRight className="w-3.5 h-3.5" />
-                      )}
-                      <span>
-                        {isPrivacyMode ? (
-                          '$••••••'
-                        ) : (
-                          <AnimatedCounter
-                            value={periodGainDollar}
-                            tier="hero"
-                            type="currency"
-                            decimals={2}
-                            showSign
-                            replayKey={countReplayKey}
-                          />
-                        )}
-                      </span>
-                    </span>
-                    <span className="text-[#64748b]" aria-hidden="true">·</span>
-                    <span
-                      className={`font-mono tabular-nums font-semibold ${
-                        periodGainPercent >= 0 ? 'text-emerald-400' : 'text-red-400'
-                      }`}
-                    >
-                      <AnimatedCounter
-                        value={periodGainPercent}
-                        type="percentage"
-                        decimals={2}
-                        showSign
-                        replayKey={countReplayKey}
-                      />
-                    </span>
-                    <span className="text-[#64748b]" aria-hidden="true">·</span>
-                    <span className="text-[#94a3b8]">{timeframeLabel}</span>
-                  </div>
-
                   {/* Centered Symmetrical Today's P&L & Daily Loss Guardrail Strip */}
                   <div
                     id="overview-today-pnl-widget"
-                    className="relative overflow-hidden mt-4 inline-flex flex-col md:flex-row items-center justify-center gap-3 md:gap-5 px-4 sm:px-5 py-2.5 rounded-2xl frosted-pill pv-glass-subtile max-w-full"
+                    className="relative overflow-hidden inline-flex flex-col md:flex-row items-center justify-center gap-3 md:gap-5 px-4 sm:px-5 py-2.5 rounded-2xl frosted-pill pv-glass-subtile max-w-full"
                   >
                     {lastSavedTradeOutcome && (
                       <span

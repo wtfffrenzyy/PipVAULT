@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Plus, Calculator, AlertTriangle, LogIn, Tag, Hash, X, RotateCcw, Copy, Check, Scale, ChevronDown, ChevronUp } from 'lucide-react';
+import { Plus, Calculator, AlertTriangle, LogIn, Tag, Hash, X, RotateCcw, Copy, Check, Scale, ChevronDown, ChevronUp, Trash2 } from 'lucide-react';
 import { Trade, AssetClass, TradeDirection, SessionName, TimeFrame, Account, TradingPlan, Setup } from '../../types';
 import { generateUUID } from '../../utils/uuid';
 import { UnifiedScreenshotUploader } from '../UnifiedScreenshotUploader';
@@ -164,6 +164,7 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
   const [whyEntered, setWhyEntered] = useState(initialDraft?.whyEntered || '');
   const [whatHappened, setWhatHappened] = useState(initialDraft?.whatHappened || '');
   const [lessonLearned, setLessonLearned] = useState(initialDraft?.lessonLearned || '');
+  const [tradeNotes, setTradeNotes] = useState<string[]>(initialDraft?.tradeNotes || []);
   const [mistakes, setMistakes] = useState<string[]>(initialDraft?.mistakes || []);
   const [tags, setTags] = useState<string[]>(initialDraft?.tags || []);
   const [tagInput, setTagInput] = useState(initialDraft?.tagInput || '');
@@ -329,6 +330,7 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
     whyEntered.trim() !== '' ||
     whatHappened.trim() !== '' ||
     lessonLearned.trim() !== '' ||
+    tradeNotes.some((n) => n.trim() !== '') ||
     mistakes.length > 0 ||
     tags.length > 0 ||
     tagInput.trim() !== '' ||
@@ -374,6 +376,7 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
       whyEntered,
       whatHappened,
       lessonLearned,
+      tradeNotes,
       mistakes,
       tags,
       tagInput,
@@ -424,6 +427,7 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
     whyEntered,
     whatHappened,
     lessonLearned,
+    tradeNotes,
     mistakes,
     tags,
     tagInput,
@@ -485,6 +489,7 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
     setWhyEntered('');
     setWhatHappened('');
     setLessonLearned('');
+    setTradeNotes([]);
     setMistakes([]);
     setTags([]);
     setTagInput('');
@@ -619,6 +624,9 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
       whyEntered,
       whatHappened,
       lessonLearned,
+      ...(tradeNotes.map((n) => n.trim()).filter((n) => n.length > 0).length > 0
+        ? { tradeNotes: tradeNotes.map((n) => n.trim()).filter((n) => n.length > 0) }
+        : {}),
       screenshots,
       psychology: {
         confidence,
@@ -1335,6 +1343,45 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
                     placeholder="Key takeaway for your trading rulebook..."
                     className="w-full bg-white/[0.025] border border-white/[0.05] rounded-xl p-3 text-xs text-[#F8FAFC] focus:outline-none focus:border-emerald-500/40"
                   />
+                </div>
+
+                {tradeNotes.map((noteVal, idx) => (
+                  <div key={idx}>
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <label className="text-[11px] font-semibold text-[#8B989E]">
+                        Additional Note #{idx + 4}
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setTradeNotes((prev) => prev.filter((_, i) => i !== idx))}
+                        aria-label={`Remove additional note ${idx + 4}`}
+                        className="p-1 rounded-lg text-[#8B989E] hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <textarea
+                      rows={2}
+                      value={noteVal}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setTradeNotes((prev) => prev.map((item, i) => (i === idx ? val : item)));
+                      }}
+                      placeholder="Additional observation, context, or adjustment..."
+                      className="w-full bg-white/[0.025] border border-white/[0.05] rounded-xl p-3 text-xs text-[#F8FAFC] focus:outline-none focus:border-emerald-500/40"
+                    />
+                  </div>
+                ))}
+
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => setTradeNotes((prev) => [...prev, ''])}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-500/30 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 transition-colors cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add note</span>
+                  </button>
                 </div>
               </div>
 

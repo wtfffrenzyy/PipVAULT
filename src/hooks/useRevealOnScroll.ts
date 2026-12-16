@@ -12,8 +12,8 @@ interface UseRevealOnScrollOptions {
  * whenever replayKey (account/timeframe/scope) changes.
  */
 export function useRevealOnScroll<T extends HTMLElement = HTMLDivElement>({
-  threshold = 0.12,
-  rootMargin = '0px 0px -30px 0px',
+  threshold = 0.01,
+  rootMargin = '80px 0px',
   replayKey = '',
 }: UseRevealOnScrollOptions = {}) {
   const ref = useRef<T | null>(null);
@@ -42,11 +42,10 @@ export function useRevealOnScroll<T extends HTMLElement = HTMLDivElement>({
       return;
     }
 
-    // Reset briefly when replayKey changes so visible cards replay their smooth glide
     let raf1 = 0;
     let raf2 = 0;
     const rect = el.getBoundingClientRect();
-    const currentlyInViewport = rect.top < window.innerHeight - 20 && rect.bottom > 0;
+    const currentlyInViewport = rect.top < window.innerHeight + 80 && rect.bottom > -80;
 
     if (currentlyInViewport) {
       setRevealed(false);
@@ -60,6 +59,13 @@ export function useRevealOnScroll<T extends HTMLElement = HTMLDivElement>({
       isVisibleRef.current = false;
       setRevealed(false);
     }
+
+    const failsafeTimer = window.setTimeout(() => {
+      if (!isVisibleRef.current) {
+        isVisibleRef.current = true;
+        setRevealed(true);
+      }
+    }, 400);
 
     const observer = new IntersectionObserver(
       (entries) => {
@@ -80,6 +86,7 @@ export function useRevealOnScroll<T extends HTMLElement = HTMLDivElement>({
     return () => {
       cancelAnimationFrame(raf1);
       cancelAnimationFrame(raf2);
+      window.clearTimeout(failsafeTimer);
       observer.disconnect();
     };
   }, [threshold, rootMargin, replayKey]);

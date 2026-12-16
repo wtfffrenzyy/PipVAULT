@@ -2693,6 +2693,11 @@ export class LocalRepository {
             : '15M',
         confidence: typeof raw.confidence === 'number' ? raw.confidence : 3,
         ...(typeof raw.whyEntered === 'string' && raw.whyEntered ? { whyEntered: raw.whyEntered } : {}),
+        ...(typeof raw.whatHappened === 'string' && raw.whatHappened ? { whatHappened: raw.whatHappened } : {}),
+        ...(typeof raw.lessonLearned === 'string' && raw.lessonLearned ? { lessonLearned: raw.lessonLearned } : {}),
+        ...(Array.isArray(raw.tradeNotes)
+          ? { tradeNotes: raw.tradeNotes.filter((n): n is string => typeof n === 'string' && n.trim().length > 0) }
+          : {}),
         screenshots: Array.isArray(raw.screenshots) ? (raw.screenshots as Trade['screenshots']) : [],
         psychology:
           raw.psychology && typeof raw.psychology === 'object'
@@ -2957,6 +2962,7 @@ export class LocalRepository {
           whyEntered: existing.whyEntered,
           whatHappened: existing.whatHappened,
           lessonLearned: existing.lessonLearned,
+          tradeNotes: existing.tradeNotes,
           mistakes: existing.mistakes,
           screenshots: existing.screenshots,
           psychology: existing.psychology,

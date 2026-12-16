@@ -141,7 +141,7 @@ export const PortraitTradeCertificatePreview: React.FC<PortraitTradeCertificateP
   );
 
   // =========================================================================
-  // FAMILY 2: MONOLITH // F1 — Exact Landscape Visuals Reflowed for 1:1 / 9:16
+  // FAMILY 2: MONOLITH // F1 — Centered 1:1 & 9:16 Composition
   // =========================================================================
   if (isMonolithF1) {
     const specCols = [
@@ -153,15 +153,34 @@ export const PortraitTradeCertificatePreview: React.FC<PortraitTradeCertificateP
     const heroFontSize =
       monolithData.pnlText.length >= 11
         ? isPortrait
-          ? '9.4cqw'
-          : '8.6cqw'
+          ? '10.6cqw'
+          : '9.4cqw'
         : monolithData.pnlText.length >= 9
         ? isPortrait
-          ? '10.8cqw'
-          : '9.8cqw'
+          ? '12.2cqw'
+          : '10.8cqw'
         : isPortrait
-        ? '12.2cqw'
-        : '10.9cqw';
+        ? '13.8cqw'
+        : '12.2cqw';
+
+    const rBadgeTone =
+      monolithData.rColor === '#2DE5A0' || monolithData.rColor === '#6EE7B7'
+        ? {
+            bg: 'rgba(45, 229, 160, 0.14)',
+            border: 'rgba(45, 229, 160, 0.34)',
+            text: '#2DE5A0',
+          }
+        : monolithData.rColor === '#F87171' || monolithData.rColor === '#FCA5A5'
+        ? {
+            bg: 'rgba(248, 113, 113, 0.14)',
+            border: 'rgba(248, 113, 113, 0.34)',
+            text: '#FCA5A5',
+          }
+        : {
+            bg: 'rgba(255, 255, 255, 0.08)',
+            border: 'rgba(255, 255, 255, 0.18)',
+            text: '#CBD5E1',
+          };
 
     return (
       <div
@@ -238,19 +257,19 @@ export const PortraitTradeCertificatePreview: React.FC<PortraitTradeCertificateP
           </svg>
         </div>
 
-        {/* Pure Typographic Editorial Layout (Safe-Zone Aware) */}
+        {/* Centered Editorial Layout (Safe-Zone Aware) */}
         <div
-          className="relative z-10 h-full w-full flex flex-col justify-between"
+          className="relative z-10 h-full w-full flex flex-col justify-between items-center text-center"
           style={{
-            paddingLeft: isPortrait ? '7.8cqw' : '7.2cqw',
-            paddingRight: isPortrait ? '7.8cqw' : '7.2cqw',
-            paddingTop: isPortrait ? '11.2cqh' : '7.6cqh',
-            paddingBottom: isPortrait ? '13.2cqh' : '7.2cqh',
+            paddingLeft: isPortrait ? '7.4cqw' : '6.8cqw',
+            paddingRight: isPortrait ? '7.4cqw' : '6.8cqw',
+            paddingTop: isPortrait ? '10.6cqh' : '6.8cqh',
+            paddingBottom: isPortrait ? '12.6cqh' : '6.2cqh',
           }}
         >
-          {/* Top Header Bar — Zero Boxes */}
-          <div className={isPortrait ? 'flex flex-col gap-[1.2cqh]' : 'flex items-center justify-between gap-[2cqw]'}>
-            <div className="flex items-center gap-[2cqw] min-w-0">
+          {/* Centered Top Header Bar */}
+          <div className="flex flex-col items-center text-center gap-[1.1cqh] w-full">
+            <div className="flex items-center justify-center gap-[2cqw] min-w-0">
               <span
                 className="font-display font-bold tracking-tight text-[#F6F8F7] shrink-0 leading-none"
                 style={{ fontSize: '3.0cqw' }}
@@ -271,8 +290,8 @@ export const PortraitTradeCertificatePreview: React.FC<PortraitTradeCertificateP
             </div>
 
             <div
-              className="font-mono font-medium uppercase tracking-[0.16em] text-[#A1ABB0] truncate shrink-0 leading-none"
-              style={{ fontSize: isPortrait ? '1.75cqw' : '1.52cqw' }}
+              className="font-mono font-medium uppercase tracking-[0.16em] text-[#A1ABB0] truncate leading-none"
+              style={{ fontSize: isPortrait ? '1.78cqw' : '1.55cqw' }}
             >
               {monolithData.symbol}
               <span className="mx-[1.1cqw] opacity-45">•</span>
@@ -282,30 +301,30 @@ export const PortraitTradeCertificatePreview: React.FC<PortraitTradeCertificateP
             </div>
           </div>
 
-          {/* Centerpiece Hero — Left-Aligned, Airy & Sculptural */}
-          <div className="my-auto">
+          {/* Dead-Center Hero P&L + Centered R-Multiple Badge */}
+          <div className="my-auto flex flex-col items-center text-center w-full">
             <div
               style={{
                 width: '4.6cqw',
                 height: '0.38cqw',
                 minHeight: '2px',
                 backgroundColor: '#E10600',
-                marginBottom: isPortrait ? '1.5cqh' : '2.0cqh',
+                marginBottom: isPortrait ? '1.4cqh' : '1.8cqh',
               }}
             />
             <div
               className="font-semibold uppercase tracking-[0.24em] text-[#7C858B] leading-none"
-              style={{ fontSize: isPortrait ? '1.85cqw' : '1.65cqw' }}
+              style={{ fontSize: isPortrait ? '1.9cqw' : '1.7cqw' }}
             >
               {monolithData.executionLabel}
             </div>
             <div
-              className="font-display font-bold text-[#F6F8F7] leading-[1.03]"
+              className="font-display font-bold text-[#F6F8F7] leading-[1.02] text-center"
               style={{
                 fontSize: heroFontSize,
                 letterSpacing: '-0.045em',
                 fontVariantNumeric: 'tabular-nums',
-                marginTop: isPortrait ? '1.0cqh' : '1.3cqh',
+                marginTop: isPortrait ? '1.0cqh' : '1.2cqh',
               }}
             >
               {monolithData.pnlText}
@@ -313,33 +332,27 @@ export const PortraitTradeCertificatePreview: React.FC<PortraitTradeCertificateP
 
             {(monolithData.rText || monolithData.setupText) && (
               <div
-                className="flex items-center flex-wrap gap-x-[1.8cqw] gap-y-[0.6cqh] font-mono tabular-nums"
-                style={{ marginTop: isPortrait ? '1.6cqh' : '2.0cqh' }}
+                className="flex flex-col items-center justify-center gap-[1.1cqh] font-mono tabular-nums"
+                style={{ marginTop: isPortrait ? '1.6cqh' : '1.8cqh' }}
               >
                 {monolithData.rText && !hideDollarPnL && (
                   <span
-                    className="font-bold leading-none"
+                    className="inline-flex items-center justify-center rounded-full font-bold leading-none"
                     style={{
-                      color: monolithData.rColor,
-                      fontSize: isPortrait ? '2.95cqw' : '2.6cqw',
+                      backgroundColor: rBadgeTone.bg,
+                      border: `1px solid ${rBadgeTone.border}`,
+                      color: rBadgeTone.text,
+                      fontSize: isPortrait ? '2.75cqw' : '2.4cqw',
+                      padding: isPortrait ? '1.0cqw 2.6cqw' : '0.85cqw 2.2cqw',
                     }}
                   >
                     {monolithData.rText}
                   </span>
                 )}
-                {monolithData.rText && !hideDollarPnL && monolithData.setupText && (
-                  <span
-                    className="text-white/25 leading-none"
-                    style={{ fontSize: '2.0cqw' }}
-                    aria-hidden="true"
-                  >
-                    •
-                  </span>
-                )}
                 {monolithData.setupText && (
                   <span
-                    className="font-medium tracking-[0.12em] text-[#A1ABB0] truncate leading-none"
-                    style={{ fontSize: isPortrait ? '2.05cqw' : '1.85cqw' }}
+                    className="font-medium tracking-[0.14em] text-[#A1ABB0] truncate leading-none max-w-[85cqw]"
+                    style={{ fontSize: isPortrait ? '1.95cqw' : '1.75cqw' }}
                   >
                     {monolithData.setupText}
                   </span>
@@ -348,33 +361,45 @@ export const PortraitTradeCertificatePreview: React.FC<PortraitTradeCertificateP
             )}
           </div>
 
-          {/* Bottom Spec Rail — Zero Boxes, Pure Hairline Alignment */}
-          <div
-            className={`border-t border-white/[0.08] grid ${
-              isPortrait ? 'grid-cols-2 gap-x-[4cqw] gap-y-[2.6cqh]' : 'grid-cols-4 gap-x-[2.5cqw]'
-            }`}
-            style={{ paddingTop: isPortrait ? '2.4cqh' : '3.2cqh' }}
-          >
-            {specCols.map((col) => (
-              <div key={col.label} className="min-w-0">
-                <div
-                  className="font-semibold uppercase tracking-[0.22em] text-[#6E777D] truncate leading-none"
-                  style={{ fontSize: isPortrait ? '1.58cqw' : '1.38cqw' }}
-                >
-                  {col.label}
+          {/* Centered Bottom Spec Rail + Domain Signature */}
+          <div className="w-full flex flex-col items-center">
+            <div
+              className={`w-full border-t border-white/[0.08] grid ${
+                isPortrait ? 'grid-cols-2 gap-x-[4cqw] gap-y-[2.3cqh]' : 'grid-cols-4 gap-x-[2.2cqw]'
+              }`}
+              style={{ paddingTop: isPortrait ? '2.2cqh' : '2.6cqh' }}
+            >
+              {specCols.map((col) => (
+                <div key={col.label} className="min-w-0 text-center">
+                  <div
+                    className="font-semibold uppercase tracking-[0.22em] text-[#6E777D] truncate leading-none"
+                    style={{ fontSize: isPortrait ? '1.55cqw' : '1.35cqw' }}
+                  >
+                    {col.label}
+                  </div>
+                  <div
+                    className="font-mono tabular-nums font-medium truncate leading-tight"
+                    style={{
+                      color: col.color,
+                      fontSize: isPortrait ? '3.25cqw' : '2.5cqw',
+                      marginTop: isPortrait ? '0.6cqh' : '0.8cqh',
+                    }}
+                  >
+                    {col.value}
+                  </div>
                 </div>
-                <div
-                  className="font-mono tabular-nums font-medium truncate leading-tight"
-                  style={{
-                    color: col.color,
-                    fontSize: isPortrait ? '3.35cqw' : '2.6cqw',
-                    marginTop: isPortrait ? '0.65cqh' : '0.9cqh',
-                  }}
-                >
-                  {col.value}
-                </div>
-              </div>
-            ))}
+              ))}
+            </div>
+
+            <div
+              className="font-medium text-white/45 leading-none text-center"
+              style={{
+                fontSize: isPortrait ? '1.9cqw' : '1.75cqw',
+                marginTop: isPortrait ? '2.2cqh' : '2.2cqh',
+              }}
+            >
+              {displayName} <span className="mx-[1cqw] opacity-45">•</span> pipvaultjournal.com
+            </div>
           </div>
         </div>
       </div>
@@ -382,7 +407,7 @@ export const PortraitTradeCertificatePreview: React.FC<PortraitTradeCertificateP
   }
 
   // =========================================================================
-  // FAMILY 3: VERSTAPPEN // 01 — Exact Landscape Apple TV+ Cinema Title Card
+  // FAMILY 3: VERSTAPPEN // 01 — Centered 1:1 & 9:16 Cinema Title Card
   // =========================================================================
   if (isVerstappenVideo) {
     const vFocal =
@@ -395,15 +420,34 @@ export const PortraitTradeCertificatePreview: React.FC<PortraitTradeCertificateP
     const heroFontSize =
       monolithData.pnlText.length >= 11
         ? isPortrait
-          ? '8.4cqw'
-          : '7.2cqw'
+          ? '9.6cqw'
+          : '8.4cqw'
         : monolithData.pnlText.length >= 9
         ? isPortrait
-          ? '9.4cqw'
-          : '8.0cqw'
+          ? '10.8cqw'
+          : '9.4cqw'
         : isPortrait
-        ? '10.4cqw'
-        : '8.7cqw';
+        ? '12.0cqw'
+        : '10.4cqw';
+
+    const rBadgeTone =
+      monolithData.rColor === '#2DE5A0' || monolithData.rColor === '#6EE7B7'
+        ? {
+            bg: 'rgba(45, 229, 160, 0.18)',
+            border: 'rgba(110, 231, 183, 0.36)',
+            text: '#6EE7B7',
+          }
+        : monolithData.rColor === '#F87171' || monolithData.rColor === '#FCA5A5'
+        ? {
+            bg: 'rgba(239, 68, 68, 0.18)',
+            border: 'rgba(252, 165, 165, 0.36)',
+            text: '#FCA5A5',
+          }
+        : {
+            bg: 'rgba(255, 255, 255, 0.12)',
+            border: 'rgba(255, 255, 255, 0.24)',
+            text: '#E2E8F0',
+          };
 
     return (
       <div
@@ -459,44 +503,44 @@ export const PortraitTradeCertificatePreview: React.FC<PortraitTradeCertificateP
           </div>
         )}
 
-        {/* Exact Landscape Floating Cinema Typography (Zero Dark Scrims — Crisp Text Shadow Only) */}
+        {/* Centered Floating Cinema Typography (Zero Dark Scrims — Crisp Text Shadow Only) */}
         {(!videoLoadFailed || localVideoUrl) && (
           <div
-            className="relative z-20 h-full w-full flex flex-col justify-between pointer-events-none"
+            className="relative z-20 h-full w-full flex flex-col justify-between items-center text-center pointer-events-none"
             style={{
-              paddingLeft: isPortrait ? '6.6cqw' : '5.8cqw',
-              paddingRight: isPortrait ? '6.6cqw' : '5.8cqw',
-              paddingTop: isPortrait ? '10.2cqh' : '5.6cqh',
-              paddingBottom: isPortrait ? '13.6cqh' : '6.6cqh',
+              paddingLeft: isPortrait ? '6.4cqw' : '5.8cqw',
+              paddingRight: isPortrait ? '6.4cqw' : '5.8cqw',
+              paddingTop: isPortrait ? '10.2cqh' : '5.8cqh',
+              paddingBottom: isPortrait ? '13.4cqh' : '6.4cqh',
             }}
           >
-            {/* Whisper-Quiet Top Bar (0.0s -> end, Zero Box) */}
+            {/* Whisper-Quiet Centered Top Bar */}
             <div
-              className="flex items-center justify-between gap-[2cqw]"
+              className="flex items-center justify-center flex-wrap gap-x-[1.8cqw] gap-y-[0.8cqh]"
               style={{ textShadow: '0 2px 10px rgba(0, 0, 0, 0.72)' }}
             >
-              <div className="flex items-center gap-[1.8cqw] min-w-0">
-                <span
-                  className="font-display font-bold tracking-tight text-[#F6F8F7] leading-none shrink-0"
-                  style={{ fontSize: isPortrait ? '2.8cqw' : '2.4cqw' }}
-                >
-                  PipVault<span className="text-[#2DE5A0]">.</span>
-                </span>
-                <span
-                  className="w-px bg-white/30 shrink-0"
-                  style={{ height: '1.9cqw' }}
-                  aria-hidden="true"
-                />
-                <span
-                  className="font-semibold uppercase tracking-[0.22em] text-white/[0.78] leading-none truncate"
-                  style={{ fontSize: isPortrait ? '1.68cqw' : '1.48cqw' }}
-                >
-                  VER 01
-                </span>
-              </div>
-
               <span
-                className="font-mono font-semibold uppercase tracking-[0.18em] text-white/[0.82] leading-none shrink-0"
+                className="font-display font-bold tracking-tight text-[#F6F8F7] leading-none shrink-0"
+                style={{ fontSize: isPortrait ? '2.8cqw' : '2.4cqw' }}
+              >
+                PipVault<span className="text-[#2DE5A0]">.</span>
+              </span>
+              <span
+                className="w-px bg-white/30 shrink-0"
+                style={{ height: '1.9cqw' }}
+                aria-hidden="true"
+              />
+              <span
+                className="font-semibold uppercase tracking-[0.22em] text-white/[0.78] leading-none"
+                style={{ fontSize: isPortrait ? '1.68cqw' : '1.48cqw' }}
+              >
+                VER 01
+              </span>
+              <span className="text-white/40 leading-none" style={{ fontSize: '1.6cqw' }} aria-hidden="true">
+                •
+              </span>
+              <span
+                className="font-mono font-semibold uppercase tracking-[0.18em] text-white/[0.85] leading-none shrink-0"
                 style={{ fontSize: isPortrait ? '1.68cqw' : '1.48cqw' }}
               >
                 {monolithData.symbol}
@@ -505,21 +549,21 @@ export const PortraitTradeCertificatePreview: React.FC<PortraitTradeCertificateP
               </span>
             </div>
 
-            {/* Bottom-Left Unboxed Editorial Reveal (3.2s -> end, 650ms cubic-bezier(0.16,1,0.3,1)) */}
+            {/* Dead-Center Unboxed Editorial Reveal (3.2s -> end) */}
             <div
-              className="transition-all"
+              className="my-auto flex flex-col items-center text-center transition-all"
               style={{
-                maxWidth: isPortrait ? '100%' : '88%',
+                maxWidth: '94%',
                 opacity: isTitleCardVisible ? 1 : 0,
                 transform: isTitleCardVisible ? 'translateY(0px)' : 'translateY(14px)',
                 transitionDuration: '650ms',
                 transitionTimingFunction: 'cubic-bezier(0.16, 1, 0.3, 1)',
-                textShadow: '0 2px 10px rgba(0, 0, 0, 0.72)',
+                textShadow: '0 2px 12px rgba(0, 0, 0, 0.78)',
               }}
             >
               <div
-                className="flex items-center gap-[1.5cqw]"
-                style={{ marginBottom: isPortrait ? '0.6cqh' : '0.8cqh' }}
+                className="flex items-center justify-center gap-[1.4cqw]"
+                style={{ marginBottom: isPortrait ? '0.8cqh' : '1.0cqh' }}
               >
                 <span
                   className="shrink-0"
@@ -532,7 +576,7 @@ export const PortraitTradeCertificatePreview: React.FC<PortraitTradeCertificateP
                   }}
                 />
                 <span
-                  className="font-semibold uppercase tracking-[0.22em] text-white/[0.78] leading-none"
+                  className="font-semibold uppercase tracking-[0.22em] text-white/[0.82] leading-none"
                   style={{ fontSize: isPortrait ? '1.76cqw' : '1.52cqw' }}
                 >
                   VERSTAPPEN // P1
@@ -540,7 +584,7 @@ export const PortraitTradeCertificatePreview: React.FC<PortraitTradeCertificateP
               </div>
 
               <div
-                className="font-display font-bold text-white leading-[1.03]"
+                className="font-display font-bold text-white leading-[1.02] text-center"
                 style={{
                   fontSize: heroFontSize,
                   letterSpacing: '-0.04em',
@@ -550,23 +594,31 @@ export const PortraitTradeCertificatePreview: React.FC<PortraitTradeCertificateP
                 {monolithData.pnlText}
               </div>
 
+              {monolithData.rText && (
+                <div style={{ marginTop: isPortrait ? '1.1cqh' : '1.3cqh' }}>
+                  <span
+                    className="inline-flex items-center justify-center rounded-full font-mono font-bold leading-none backdrop-blur-sm"
+                    style={{
+                      backgroundColor: rBadgeTone.bg,
+                      border: `1px solid ${rBadgeTone.border}`,
+                      color: rBadgeTone.text,
+                      fontSize: isPortrait ? '2.6cqw' : '2.25cqw',
+                      padding: isPortrait ? '0.9cqw 2.4cqw' : '0.75cqw 2.0cqw',
+                      textShadow: 'none',
+                    }}
+                  >
+                    {monolithData.rText}
+                  </span>
+                </div>
+              )}
+
               <div
-                className="flex items-center flex-wrap gap-x-[1.4cqw] gap-y-[0.4cqh] font-mono font-medium text-white/[0.88] tabular-nums"
+                className="flex items-center justify-center flex-wrap gap-x-[1.4cqw] gap-y-[0.4cqh] font-mono font-medium text-white/[0.88] tabular-nums"
                 style={{
-                  fontSize: isPortrait ? '2.15cqw' : '1.85cqw',
-                  marginTop: isPortrait ? '0.8cqh' : '1.1cqh',
+                  fontSize: isPortrait ? '2.1cqw' : '1.8cqw',
+                  marginTop: isPortrait ? '1.1cqh' : '1.2cqh',
                 }}
               >
-                {monolithData.rText && (
-                  <>
-                    <span className="font-semibold" style={{ color: monolithData.rColor }}>
-                      {monolithData.rText}
-                    </span>
-                    <span className="text-white/40" aria-hidden="true">
-                      •
-                    </span>
-                  </>
-                )}
                 <span>
                   {monolithData.entryText} → {monolithData.exitText}
                 </span>
@@ -587,6 +639,17 @@ export const PortraitTradeCertificatePreview: React.FC<PortraitTradeCertificateP
                   </>
                 )}
               </div>
+            </div>
+
+            {/* Subtle Centered Domain Footer */}
+            <div
+              className="font-medium text-white/60 leading-none text-center"
+              style={{
+                fontSize: isPortrait ? '1.95cqw' : '1.75cqw',
+                textShadow: '0 2px 10px rgba(0, 0, 0, 0.72)',
+              }}
+            >
+              {displayName} <span className="mx-[1cqw] opacity-45">•</span> pipvaultjournal.com
             </div>
           </div>
         )}
@@ -658,30 +721,47 @@ export const PortraitTradeCertificatePreview: React.FC<PortraitTradeCertificateP
   }
 
   // =========================================================================
-  // FAMILY 1: STANDARD EDITORIAL — Obsidian Aurora, Matte Charcoal, 6 Image
-  // Presets (Wall Street, Silver Surfer, etc.) & Custom Photo.
-  // Exact same Landscape UI, typography, glows, pills, hairline dividers & footer.
+  // FAMILY 1: STANDARD EDITORIAL — Centered 1:1 & 9:16 Composition
   // =========================================================================
   const heroFontSize =
     heroValue.length >= 11
       ? isPortrait
-        ? '9.0cqw'
-        : '8.2cqw'
+        ? '10.6cqw'
+        : '9.4cqw'
       : heroValue.length >= 9
       ? isPortrait
-        ? '10.4cqw'
-        : '9.4cqw'
+        ? '12.0cqw'
+        : '10.8cqw'
       : isPortrait
-      ? '11.6cqw'
-      : '10.6cqw';
+      ? '13.6cqw'
+      : '12.2cqw';
 
   const setupLabel = (trade.setup || '').trim();
   const fourthCellLabel = setupLabel ? 'SETUP' : 'DATE';
   const fourthCellValue = setupLabel || formatCertificateDate(trade.date);
 
+  const stdRBadgeTone =
+    returnInfo?.tone === 'win'
+      ? {
+          bg: 'rgba(16, 185, 129, 0.18)',
+          border: 'rgba(110, 231, 183, 0.34)',
+          text: '#6EE7B7',
+        }
+      : returnInfo?.tone === 'loss'
+      ? {
+          bg: 'rgba(239, 68, 68, 0.18)',
+          border: 'rgba(252, 165, 165, 0.34)',
+          text: '#FCA5A5',
+        }
+      : {
+          bg: 'rgba(255, 255, 255, 0.10)',
+          border: 'rgba(255, 255, 255, 0.22)',
+          text: '#CBD5E1',
+        };
+
   return (
     <div className="relative w-full h-full overflow-hidden select-none">
-      {/* Background Layer — Exact Landscape Parity with Subject-Smart Cover Crop */}
+      {/* Background Layer — Subject-Smart Cover Crop */}
       {customImageUrl ? (
         <img
           src={customImageUrl}
@@ -728,7 +808,7 @@ export const PortraitTradeCertificatePreview: React.FC<PortraitTradeCertificateP
         />
       )}
 
-      {/* Exact Landscape Directional + Bottom Readability Scrim */}
+      {/* Readability Scrim */}
       <div
         className="absolute inset-0 pointer-events-none"
         style={{
@@ -745,25 +825,25 @@ export const PortraitTradeCertificatePreview: React.FC<PortraitTradeCertificateP
         </div>
       )}
 
-      {/* Foreground Content — Exact Landscape Hierarchy Reflowed for 1:1 & 9:16 */}
+      {/* Foreground Content — Centered 1:1 & 9:16 Composition */}
       <div
-        className="relative z-10 h-full w-full flex flex-col justify-between"
+        className="relative z-10 h-full w-full flex flex-col justify-between items-center text-center"
         style={{
-          paddingLeft: isPortrait ? '7.4cqw' : '6.8cqw',
-          paddingRight: isPortrait ? '7.4cqw' : '6.8cqw',
+          paddingLeft: isPortrait ? '7.0cqw' : '6.4cqw',
+          paddingRight: isPortrait ? '7.0cqw' : '6.4cqw',
           paddingTop: isPortrait ? '10.6cqh' : '6.6cqh',
-          paddingBottom: isPortrait ? '13.2cqh' : '5.6cqh',
+          paddingBottom: isPortrait ? '12.8cqh' : '5.6cqh',
         }}
       >
-        {/* Top Bar: Instrument Badge + Symbol + Direction Pill + Date Pill + Optional Backtest Pill */}
-        <div className="flex items-center flex-wrap gap-x-[2.2cqw] gap-y-[1.2cqh]">
+        {/* Centered Top Header Pill Row */}
+        <div className="flex items-center justify-center flex-wrap gap-x-[2.0cqw] gap-y-[1.1cqh] w-full">
           {isGold ? (
             <span
               aria-hidden="true"
               className="rounded-full flex items-center justify-center shrink-0 border border-amber-100/45"
               style={{
-                width: isPortrait ? '6.0cqw' : '5.4cqw',
-                height: isPortrait ? '6.0cqw' : '5.4cqw',
+                width: isPortrait ? '5.6cqw' : '5.0cqw',
+                height: isPortrait ? '5.6cqw' : '5.0cqw',
                 background: 'linear-gradient(135deg, #FDE68A 0%, #F59E0B 50%, #B45309 100%)',
               }}
             >
@@ -777,9 +857,9 @@ export const PortraitTradeCertificatePreview: React.FC<PortraitTradeCertificateP
               aria-hidden="true"
               className="rounded-full bg-white/[0.12] border border-white/[0.22] flex items-center justify-center font-bold text-white shrink-0 font-display leading-none"
               style={{
-                width: isPortrait ? '6.0cqw' : '5.4cqw',
-                height: isPortrait ? '6.0cqw' : '5.4cqw',
-                fontSize: isPortrait ? '2.1cqw' : '1.9cqw',
+                width: isPortrait ? '5.6cqw' : '5.0cqw',
+                height: isPortrait ? '5.6cqw' : '5.0cqw',
+                fontSize: isPortrait ? '2.0cqw' : '1.8cqw',
               }}
             >
               {trade.assetClass === 'Forex'
@@ -792,7 +872,7 @@ export const PortraitTradeCertificatePreview: React.FC<PortraitTradeCertificateP
 
           <span
             className="font-display font-bold uppercase tracking-tight text-white leading-none"
-            style={{ fontSize: isPortrait ? '5.2cqw' : '4.6cqw' }}
+            style={{ fontSize: isPortrait ? '4.8cqw' : '4.3cqw' }}
           >
             {symbol}
           </span>
@@ -800,8 +880,8 @@ export const PortraitTradeCertificatePreview: React.FC<PortraitTradeCertificateP
           <span
             className="rounded-full font-bold uppercase tracking-wider leading-none"
             style={{
-              padding: isPortrait ? '1.1cqw 2.4cqw' : '0.95cqw 2.1cqw',
-              fontSize: isPortrait ? '2.15cqw' : '1.95cqw',
+              padding: isPortrait ? '1.05cqw 2.3cqw' : '0.9cqw 2.0cqw',
+              fontSize: isPortrait ? '2.05cqw' : '1.85cqw',
               background: isLong ? 'rgba(16, 185, 129, 0.18)' : 'rgba(239, 68, 68, 0.18)',
               color: isLong ? '#6EE7B7' : '#FCA5A5',
               border: isLong
@@ -815,8 +895,8 @@ export const PortraitTradeCertificatePreview: React.FC<PortraitTradeCertificateP
           <span
             className="rounded-full font-medium text-slate-100/80 leading-none"
             style={{
-              padding: isPortrait ? '1.1cqw 2.4cqw' : '0.95cqw 2.1cqw',
-              fontSize: isPortrait ? '2.05cqw' : '1.9cqw',
+              padding: isPortrait ? '1.05cqw 2.3cqw' : '0.9cqw 2.0cqw',
+              fontSize: isPortrait ? '2.0cqw' : '1.8cqw',
               background: 'rgba(255, 255, 255, 0.10)',
               border: '1px solid rgba(255, 255, 255, 0.12)',
             }}
@@ -828,8 +908,8 @@ export const PortraitTradeCertificatePreview: React.FC<PortraitTradeCertificateP
             <span
               className="rounded-full font-bold uppercase tracking-wider leading-none"
               style={{
-                padding: isPortrait ? '1.1cqw 2.4cqw' : '0.95cqw 2.1cqw',
-                fontSize: isPortrait ? '2.0cqw' : '1.85cqw',
+                padding: isPortrait ? '1.05cqw 2.3cqw' : '0.9cqw 2.0cqw',
+                fontSize: isPortrait ? '1.95cqw' : '1.75cqw',
                 background: 'rgba(16, 185, 129, 0.16)',
                 color: '#6EE7B7',
                 border: '1px solid rgba(52, 211, 153, 0.34)',
@@ -840,152 +920,152 @@ export const PortraitTradeCertificatePreview: React.FC<PortraitTradeCertificateP
           )}
         </div>
 
-        {/* Center Hero + Unboxed Hairline Metrics */}
+        {/* Dead-Center Hero P&L + Centered R-Multiple Pill + Centered Metrics */}
         <div
-          className="my-auto flex flex-col"
-          style={{ gap: isPortrait ? '4.4cqh' : '4.6cqh' }}
+          className="my-auto flex flex-col items-center text-center w-full"
+          style={{ gap: isPortrait ? '4.0cqh' : '4.0cqh' }}
         >
-          <div>
+          <div className="flex flex-col items-center text-center w-full">
             <div
-              className="font-semibold uppercase tracking-[0.18em] text-white/60 leading-none"
-              style={{ fontSize: isPortrait ? '2.2cqw' : '2.0cqw' }}
+              className="font-semibold uppercase tracking-[0.20em] text-white/65 leading-none text-center"
+              style={{ fontSize: isPortrait ? '2.2cqw' : '1.95cqw' }}
             >
               {heroLabel}
             </div>
             <div
-              className="font-display font-bold text-white leading-[1.04] tracking-tight"
+              className="font-display font-bold text-white leading-[1.02] tracking-tight text-center"
               style={{
                 fontSize: heroFontSize,
                 fontVariantNumeric: 'tabular-nums',
-                marginTop: isPortrait ? '0.9cqh' : '1.0cqh',
+                marginTop: isPortrait ? '1.0cqh' : '1.0cqh',
               }}
             >
               {heroValue}
             </div>
+
             {!hideDollarPnL && returnInfo && (
-              <div
-                className="font-semibold leading-snug"
-                style={{
-                  fontSize: isPortrait ? '3.5cqw' : '3.2cqw',
-                  marginTop: isPortrait ? '0.9cqh' : '1.2cqh',
-                  color:
-                    returnInfo.tone === 'win'
-                      ? '#6EE7B7'
-                      : returnInfo.tone === 'loss'
-                      ? '#FCA5A5'
-                      : '#CBD5E1',
-                }}
-              >
-                {returnInfo.subLineText}
+              <div style={{ marginTop: isPortrait ? '1.3cqh' : '1.3cqh' }}>
+                <span
+                  className="inline-flex items-center justify-center rounded-full font-semibold leading-none"
+                  style={{
+                    backgroundColor: stdRBadgeTone.bg,
+                    border: `1px solid ${stdRBadgeTone.border}`,
+                    color: stdRBadgeTone.text,
+                    fontSize: isPortrait ? '3.05cqw' : '2.7cqw',
+                    padding: isPortrait ? '1.05cqw 2.8cqw' : '0.9cqw 2.4cqw',
+                  }}
+                >
+                  {returnInfo.subLineText}
+                </span>
               </div>
             )}
+
             {hideDollarPnL && (
-              <div
-                className="font-medium leading-snug"
-                style={{
-                  fontSize: isPortrait ? '3.0cqw' : '2.7cqw',
-                  marginTop: isPortrait ? '0.9cqh' : '1.2cqh',
-                  color:
-                    returnInfo?.tone === 'win'
-                      ? '#6EE7B7'
-                      : returnInfo?.tone === 'loss'
-                      ? '#FCA5A5'
-                      : 'rgba(255, 255, 255, 0.65)',
-                }}
-              >
-                {trade.result === 'WIN'
-                  ? 'Winning execution'
-                  : trade.result === 'LOSS'
-                  ? 'Managed loss'
-                  : 'Breakeven execution'}
+              <div style={{ marginTop: isPortrait ? '1.3cqh' : '1.3cqh' }}>
+                <span
+                  className="inline-flex items-center justify-center rounded-full font-medium leading-none"
+                  style={{
+                    backgroundColor: stdRBadgeTone.bg,
+                    border: `1px solid ${stdRBadgeTone.border}`,
+                    color: stdRBadgeTone.text,
+                    fontSize: isPortrait ? '2.7cqw' : '2.4cqw',
+                    padding: isPortrait ? '1.0cqw 2.6cqw' : '0.85cqw 2.2cqw',
+                  }}
+                >
+                  {trade.result === 'WIN'
+                    ? 'Winning execution'
+                    : trade.result === 'LOSS'
+                    ? 'Managed loss'
+                    : 'Breakeven execution'}
+                </span>
               </div>
             )}
           </div>
 
-          {/* Unboxed Hairline-Divided Metrics: 3-col on 4×4 Square, 2×2 Grid on 9:16 Portrait */}
+          {/* Centered Hairline-Divided Metrics: 3-col on 4×4 Square, 2×2 Grid on 9:16 Portrait */}
           {!isPortrait ? (
-            <div className="flex items-stretch">
-              <div className="pr-[4.5cqw] min-w-0">
+            <div className="grid grid-cols-3 w-full max-w-[92%]">
+              <div className="px-[2.4cqw] min-w-0 text-center">
                 <div
                   className="font-semibold uppercase tracking-[0.15em] text-white/55 leading-none"
-                  style={{ fontSize: '1.75cqw' }}
+                  style={{ fontSize: '1.7cqw' }}
                 >
                   ENTRY
                 </div>
                 <div
-                  className="font-display font-semibold text-white leading-tight mt-[0.9cqh] truncate"
-                  style={{ fontSize: '3.2cqw', fontVariantNumeric: 'tabular-nums' }}
+                  className="font-display font-semibold text-white leading-tight mt-[0.85cqh] truncate"
+                  style={{ fontSize: '3.1cqw', fontVariantNumeric: 'tabular-nums' }}
                 >
                   {formatCertificatePrice(trade.entry, symbol, trade.assetClass)}
                 </div>
               </div>
 
               <div
-                className="px-[4.5cqw] min-w-0"
+                className="px-[2.4cqw] min-w-0 text-center"
                 style={{ borderLeft: '1px solid rgba(255, 255, 255, 0.18)' }}
               >
                 <div
                   className="font-semibold uppercase tracking-[0.15em] text-white/55 leading-none"
-                  style={{ fontSize: '1.75cqw' }}
+                  style={{ fontSize: '1.7cqw' }}
                 >
                   EXIT
                 </div>
                 <div
-                  className="font-display font-semibold text-white leading-tight mt-[0.9cqh] truncate"
-                  style={{ fontSize: '3.2cqw', fontVariantNumeric: 'tabular-nums' }}
+                  className="font-display font-semibold text-white leading-tight mt-[0.85cqh] truncate"
+                  style={{ fontSize: '3.1cqw', fontVariantNumeric: 'tabular-nums' }}
                 >
                   {formatCertificatePrice(trade.exit, symbol, trade.assetClass)}
                 </div>
               </div>
 
               <div
-                className="pl-[4.5cqw] min-w-0"
+                className="px-[2.4cqw] min-w-0 text-center"
                 style={{ borderLeft: '1px solid rgba(255, 255, 255, 0.18)' }}
               >
                 <div
                   className="font-semibold uppercase tracking-[0.15em] text-white/55 leading-none"
-                  style={{ fontSize: '1.75cqw' }}
+                  style={{ fontSize: '1.7cqw' }}
                 >
                   SIZE
                 </div>
                 <div
-                  className="font-display font-semibold text-white leading-tight mt-[0.9cqh] truncate"
-                  style={{ fontSize: '3.2cqw', fontVariantNumeric: 'tabular-nums' }}
+                  className="font-display font-semibold text-white leading-tight mt-[0.85cqh] truncate"
+                  style={{ fontSize: '3.1cqw', fontVariantNumeric: 'tabular-nums' }}
                 >
                   {formatCertificateSize(trade.lotSize, symbol, trade.assetClass)}
                 </div>
               </div>
             </div>
           ) : (
-            <div className="flex flex-col gap-[2.8cqh]">
+            <div className="flex flex-col gap-[2.6cqh] w-full max-w-[92%]">
               <div className="grid grid-cols-2">
-                <div className="pr-[4cqw] min-w-0">
+                <div className="px-[2.4cqw] min-w-0 text-center">
                   <div
                     className="font-semibold uppercase tracking-[0.15em] text-white/55 leading-none"
-                    style={{ fontSize: '1.9cqw' }}
+                    style={{ fontSize: '1.85cqw' }}
                   >
                     ENTRY
                   </div>
                   <div
                     className="font-display font-semibold text-white leading-tight mt-[0.7cqh] truncate"
-                    style={{ fontSize: '3.7cqw', fontVariantNumeric: 'tabular-nums' }}
+                    style={{ fontSize: '3.6cqw', fontVariantNumeric: 'tabular-nums' }}
                   >
                     {formatCertificatePrice(trade.entry, symbol, trade.assetClass)}
                   </div>
                 </div>
                 <div
-                  className="pl-[4.5cqw] min-w-0"
+                  className="px-[2.4cqw] min-w-0 text-center"
                   style={{ borderLeft: '1px solid rgba(255, 255, 255, 0.18)' }}
                 >
                   <div
                     className="font-semibold uppercase tracking-[0.15em] text-white/55 leading-none"
-                    style={{ fontSize: '1.9cqw' }}
+                    style={{ fontSize: '1.85cqw' }}
                   >
                     EXIT
                   </div>
                   <div
                     className="font-display font-semibold text-white leading-tight mt-[0.7cqh] truncate"
-                    style={{ fontSize: '3.7cqw', fontVariantNumeric: 'tabular-nums' }}
+                    style={{ fontSize: '3.6cqw', fontVariantNumeric: 'tabular-nums' }}
                   >
                     {formatCertificatePrice(trade.exit, symbol, trade.assetClass)}
                   </div>
@@ -996,33 +1076,33 @@ export const PortraitTradeCertificatePreview: React.FC<PortraitTradeCertificateP
                 className="grid grid-cols-2 pt-[2.2cqh]"
                 style={{ borderTop: '1px solid rgba(255, 255, 255, 0.14)' }}
               >
-                <div className="pr-[4cqw] min-w-0">
+                <div className="px-[2.4cqw] min-w-0 text-center">
                   <div
                     className="font-semibold uppercase tracking-[0.15em] text-white/55 leading-none"
-                    style={{ fontSize: '1.9cqw' }}
+                    style={{ fontSize: '1.85cqw' }}
                   >
                     SIZE
                   </div>
                   <div
                     className="font-display font-semibold text-white leading-tight mt-[0.7cqh] truncate"
-                    style={{ fontSize: '3.7cqw', fontVariantNumeric: 'tabular-nums' }}
+                    style={{ fontSize: '3.6cqw', fontVariantNumeric: 'tabular-nums' }}
                   >
                     {formatCertificateSize(trade.lotSize, symbol, trade.assetClass)}
                   </div>
                 </div>
                 <div
-                  className="pl-[4.5cqw] min-w-0"
+                  className="px-[2.4cqw] min-w-0 text-center"
                   style={{ borderLeft: '1px solid rgba(255, 255, 255, 0.18)' }}
                 >
                   <div
                     className="font-semibold uppercase tracking-[0.15em] text-white/55 leading-none"
-                    style={{ fontSize: '1.9cqw' }}
+                    style={{ fontSize: '1.85cqw' }}
                   >
                     {fourthCellLabel}
                   </div>
                   <div
                     className="font-display font-semibold text-white leading-tight mt-[0.7cqh] truncate"
-                    style={{ fontSize: '3.7cqw', fontVariantNumeric: 'tabular-nums' }}
+                    style={{ fontSize: '3.6cqw', fontVariantNumeric: 'tabular-nums' }}
                   >
                     {fourthCellValue}
                   </div>
@@ -1032,64 +1112,68 @@ export const PortraitTradeCertificatePreview: React.FC<PortraitTradeCertificateP
           )}
         </div>
 
-        {/* Footer — Exact Landscape Signature: PipVault. × [Avatar] Name | pipvault.app */}
+        {/* Centered Signature Footer: PipVault. × [Avatar] Name • pipvaultjournal.com */}
         <div
-          className="flex items-center justify-between gap-[2.5cqw]"
+          className="w-full flex items-center justify-center flex-wrap gap-x-[1.8cqw] gap-y-[0.8cqh]"
           style={{
             borderTop: '1px solid rgba(255, 255, 255, 0.16)',
-            paddingTop: isPortrait ? '2.1cqh' : '2.8cqh',
+            paddingTop: isPortrait ? '2.1cqh' : '2.6cqh',
           }}
         >
-          <div className="flex items-center gap-[1.9cqw] min-w-0">
-            <span
-              className="font-display font-extrabold tracking-tight text-white shrink-0 leading-none"
-              style={{ fontSize: isPortrait ? '3.5cqw' : '3.2cqw' }}
-            >
-              PipVault<span className="text-[#10B981]">.</span>
-            </span>
-            <span
-              className="text-white/40 shrink-0 leading-none"
-              style={{ fontSize: isPortrait ? '2.7cqw' : '2.4cqw' }}
-            >
-              ×
-            </span>
-            {showAvatarPhoto ? (
-              <img
-                src={userAvatar}
-                alt={displayName}
-                referrerPolicy="no-referrer"
-                onError={onAvatarError}
-                className="rounded-full object-cover border border-white/25 shrink-0"
-                style={{
-                  width: isPortrait ? '4.4cqw' : '4.0cqw',
-                  height: isPortrait ? '4.4cqw' : '4.0cqw',
-                }}
-              />
-            ) : (
-              <span
-                className="rounded-full bg-emerald-500/20 border border-emerald-300/35 text-emerald-200 font-bold flex items-center justify-center shrink-0 leading-none"
-                style={{
-                  width: isPortrait ? '4.4cqw' : '4.0cqw',
-                  height: isPortrait ? '4.4cqw' : '4.0cqw',
-                  fontSize: isPortrait ? '1.7cqw' : '1.55cqw',
-                }}
-              >
-                {initials}
-              </span>
-            )}
-            <span
-              className="font-medium text-[#F8FAFC] truncate leading-none"
-              style={{ fontSize: isPortrait ? '2.4cqw' : '2.25cqw' }}
-            >
-              {displayName}
-            </span>
-          </div>
-
           <span
-            className="font-medium text-white/50 shrink-0 leading-none"
-            style={{ fontSize: isPortrait ? '2.15cqw' : '2.05cqw' }}
+            className="font-display font-extrabold tracking-tight text-white shrink-0 leading-none"
+            style={{ fontSize: isPortrait ? '3.3cqw' : '3.0cqw' }}
           >
-            pipvault.app
+            PipVault<span className="text-[#10B981]">.</span>
+          </span>
+          <span
+            className="text-white/40 shrink-0 leading-none"
+            style={{ fontSize: isPortrait ? '2.5cqw' : '2.25cqw' }}
+          >
+            ×
+          </span>
+          {showAvatarPhoto ? (
+            <img
+              src={userAvatar}
+              alt={displayName}
+              referrerPolicy="no-referrer"
+              onError={onAvatarError}
+              className="rounded-full object-cover border border-white/25 shrink-0"
+              style={{
+                width: isPortrait ? '4.2cqw' : '3.8cqw',
+                height: isPortrait ? '4.2cqw' : '3.8cqw',
+              }}
+            />
+          ) : (
+            <span
+              className="rounded-full bg-emerald-500/20 border border-emerald-300/35 text-emerald-200 font-bold flex items-center justify-center shrink-0 leading-none"
+              style={{
+                width: isPortrait ? '4.2cqw' : '3.8cqw',
+                height: isPortrait ? '4.2cqw' : '3.8cqw',
+                fontSize: isPortrait ? '1.65cqw' : '1.5cqw',
+              }}
+            >
+              {initials}
+            </span>
+          )}
+          <span
+            className="font-medium text-[#F8FAFC] truncate max-w-[30cqw] leading-none"
+            style={{ fontSize: isPortrait ? '2.25cqw' : '2.1cqw' }}
+          >
+            {displayName}
+          </span>
+          <span
+            className="text-white/35 shrink-0 leading-none"
+            style={{ fontSize: isPortrait ? '2.0cqw' : '1.9cqw' }}
+            aria-hidden="true"
+          >
+            •
+          </span>
+          <span
+            className="font-medium text-white/55 shrink-0 leading-none"
+            style={{ fontSize: isPortrait ? '2.05cqw' : '1.95cqw' }}
+          >
+            pipvaultjournal.com
           </span>
         </div>
       </div>

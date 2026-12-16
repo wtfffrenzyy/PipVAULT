@@ -260,7 +260,7 @@ export const Mt5SyncModal: React.FC<Mt5SyncModalProps> = ({
     [selectableAccounts, targetAccountId, activeAccount]
   );
 
-  const originUrl = typeof window !== 'undefined' ? window.location.origin : 'https://pipvault.app';
+  const originUrl = typeof window !== 'undefined' ? window.location.origin : 'https://pipvaultjournal.com';
   const webhookUrl = `${originUrl}/api/mt5-sync`;
 
   // Sync default tab & target account when modal opens

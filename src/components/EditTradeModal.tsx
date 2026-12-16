@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, CheckCircle2, TrendingUp, TrendingDown, Award } from 'lucide-react';
+import { X, CheckCircle2, TrendingUp, TrendingDown, Award, Plus, Trash2 } from 'lucide-react';
 import { Account, Setup, Trade, SessionName, TradeDirection } from '../types';
 import { EASE_OBSIDIAN } from '../utils/motionVariants';
 import { InstrumentSelect } from './InstrumentSelect';
@@ -59,7 +59,10 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
   const [timeInput, setTimeInput] = useState('');
   const [session, setSession] = useState<SessionName>('New York');
   const [setup, setSetup] = useState('General Setup');
-  const [notes, setNotes] = useState('');
+  const [whyEntered, setWhyEntered] = useState('');
+  const [whatHappened, setWhatHappened] = useState('');
+  const [lessonLearned, setLessonLearned] = useState('');
+  const [extraNotes, setExtraNotes] = useState<string[]>([]);
   const [screenshots, setScreenshots] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
 
@@ -82,7 +85,10 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
     setTimeInput(trade.time || '12:00');
     setSession(SESSIONS.includes(trade.session) ? trade.session : 'New York');
     setSetup(trade.setup || setups[0]?.name || 'General Setup');
-    setNotes(trade.whyEntered || '');
+    setWhyEntered(trade.whyEntered || '');
+    setWhatHappened(trade.whatHappened || '');
+    setLessonLearned(trade.lessonLearned || '');
+    setExtraNotes(Array.isArray(trade.tradeNotes) ? [...trade.tradeNotes] : []);
     setScreenshots(getTradeScreenshots(trade));
     setError(null);
   }, [trade, accounts, setups]);
@@ -250,7 +256,10 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
       time: timeInput || trade.time,
       session,
       setup: setup || 'General Setup',
-      whyEntered: notes.trim() || undefined,
+      whyEntered: whyEntered.trim(),
+      whatHappened: whatHappened.trim(),
+      lessonLearned: lessonLearned.trim(),
+      tradeNotes: extraNotes.map((n) => n.trim()).filter((n) => n.length > 0),
       screenshots,
       riskAmount: effectiveRiskAmount,
       netPnL: Number(effectiveNetPnL.toFixed(2)),
@@ -556,17 +565,92 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
                 </select>
               </div>
 
-              <div>
-                <label className="text-[11px] font-medium text-[#94a3b8] block mb-1">
-                  Notes
-                </label>
-                <textarea
-                  rows={2}
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Entry thesis, execution notes, or adjustments..."
-                  className="w-full rounded-xl bg-white/[0.03] border border-white/[0.08] focus:border-emerald-500/40 px-3 py-2 text-xs text-white placeholder-[#64748b] focus:outline-none resize-none"
-                />
+              {/* Structured Reflection Notes + Additional Notes */}
+              <div className="space-y-3 pt-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold text-slate-700 dark:text-[#cbd5e1]">
+                    Trade Notes &amp; Reflections
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setExtraNotes((prev) => [...prev, ''])}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-500/30 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 transition-colors cursor-pointer"
+                  >
+                    <Plus className="w-3 h-3" />
+                    <span>Add note</span>
+                  </button>
+                </div>
+
+                <div>
+                  <label className="text-[11px] font-medium text-slate-600 dark:text-[#94a3b8] block mb-1">
+                    1. Why Entered (Entry Thesis)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={whyEntered}
+                    onChange={(e) => setWhyEntered(e.target.value)}
+                    placeholder="Confluences, entry trigger, key level..."
+                    className="w-full rounded-xl bg-slate-900/[0.03] dark:bg-white/[0.03] border border-slate-900/[0.12] dark:border-white/[0.08] focus:border-emerald-500/45 px-3 py-2 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-[#64748b] focus:outline-none resize-y"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[11px] font-medium text-slate-600 dark:text-[#94a3b8] block mb-1">
+                    2. What Happened &amp; Execution
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={whatHappened}
+                    onChange={(e) => setWhatHappened(e.target.value)}
+                    placeholder="Trade management, partials, slippage, emotional reaction..."
+                    className="w-full rounded-xl bg-slate-900/[0.03] dark:bg-white/[0.03] border border-slate-900/[0.12] dark:border-white/[0.08] focus:border-emerald-500/45 px-3 py-2 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-[#64748b] focus:outline-none resize-y"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[11px] font-medium text-slate-600 dark:text-[#94a3b8] block mb-1">
+                    3. Lesson Learned
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={lessonLearned}
+                    onChange={(e) => setLessonLearned(e.target.value)}
+                    placeholder="Key takeaway for your playbook & rulebook..."
+                    className="w-full rounded-xl bg-slate-900/[0.03] dark:bg-white/[0.03] border border-slate-900/[0.12] dark:border-white/[0.08] focus:border-emerald-500/45 px-3 py-2 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-[#64748b] focus:outline-none resize-y"
+                  />
+                </div>
+
+                {extraNotes.map((noteVal, idx) => (
+                  <div key={idx}>
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <label className="text-[11px] font-medium text-slate-600 dark:text-[#94a3b8]">
+                        {idx + 4}. Additional Note
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExtraNotes((prev) => prev.filter((_, i) => i !== idx))
+                        }
+                        aria-label={`Remove note ${idx + 4}`}
+                        className="p-1 rounded-lg text-slate-500 dark:text-[#94a3b8] hover:text-rose-600 dark:hover:text-red-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
+                    <textarea
+                      rows={2}
+                      value={noteVal}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setExtraNotes((prev) =>
+                          prev.map((item, i) => (i === idx ? val : item))
+                        );
+                      }}
+                      placeholder="Write additional observation or follow-up note..."
+                      className="w-full rounded-xl bg-slate-900/[0.03] dark:bg-white/[0.03] border border-slate-900/[0.12] dark:border-white/[0.08] focus:border-emerald-500/45 px-3 py-2 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-[#64748b] focus:outline-none resize-y"
+                    />
+                  </div>
+                ))}
               </div>
 
               {/* Unified Screenshots */}

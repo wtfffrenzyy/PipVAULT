@@ -1474,7 +1474,7 @@ export const TradeCertificateModal: React.FC<TradeCertificateModalProps> = ({
                         </div>
 
                         <span className="text-[10px] sm:text-xs font-medium text-white/50 shrink-0">
-                          pipvault.app
+                          pipvaultjournal.com
                         </span>
                       </div>
                     </div>

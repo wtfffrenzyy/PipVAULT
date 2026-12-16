@@ -58,6 +58,7 @@ export interface Trade {
   whyEntered?: string;
   whatHappened?: string;
   lessonLearned?: string;
+  tradeNotes?: string[];
   screenshots: TradeScreenshot[];
   screenshotIds?: string[];
   psychology: TradePsychology;

@@ -384,6 +384,7 @@ export interface AddTradeDraft {
   whyEntered: string;
   whatHappened: string;
   lessonLearned: string;
+  tradeNotes?: string[];
   mistakes: string[];
   tags: string[];
   tagInput: string;
@@ -459,6 +460,9 @@ export function readAddTradeDraft(uid?: string): AddTradeDraft | null {
       whyEntered: typeof parsed.whyEntered === 'string' ? parsed.whyEntered : '',
       whatHappened: typeof parsed.whatHappened === 'string' ? parsed.whatHappened : '',
       lessonLearned: typeof parsed.lessonLearned === 'string' ? parsed.lessonLearned : '',
+      tradeNotes: Array.isArray(parsed.tradeNotes)
+        ? parsed.tradeNotes.filter((n): n is string => typeof n === 'string')
+        : [],
       mistakes: Array.isArray(parsed.mistakes)
         ? parsed.mistakes.filter((m): m is string => typeof m === 'string')
         : [],

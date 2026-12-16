@@ -1672,13 +1672,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </>
                 )}
 
-                {/* Live Mini Snowfall Preview */}
+                {/* Live Mini Snowflakes Preview */}
                 {tuning.snowfall !== 'off' && (
                   <SnowfallOverlay
                     mode={tuning.snowfall}
-                    themeMode={theme}
+                    theme={theme}
                     contained
-                    isVideoBgActive={isVideoBgActive}
                   />
                 )}
 

@@ -331,18 +331,15 @@ export const TopBar: React.FC<TopBarProps> = ({
       >
         {/* Command Palette Trigger */}
         <motion.button
-          whileTap={{ scale: 0.97 }}
+          whileTap={{ scale: 0.94 }}
           type="button"
           id="topbar-search-trigger-btn"
           onClick={onOpenCommandPalette}
-          title="Search trades & shortcuts (⌘K)"
-          className="pv-topbar-pill pv-glass-btn hidden sm:flex h-9 w-9 xl:w-auto items-center justify-center xl:justify-start gap-2 px-0 xl:px-3 rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.03] hover:bg-slate-900/[0.07] dark:hover:bg-white/[0.05] border border-slate-900/[0.10] dark:border-white/[0.06] hover:border-slate-900/[0.18] dark:hover:border-white/[0.12] text-slate-700 dark:text-[#8B989E] hover:text-slate-900 dark:hover:text-[#F8FAFC] text-xs font-medium transition-colors flex-shrink-0 cursor-pointer whitespace-nowrap"
+          aria-label="Search"
+          title="Search"
+          className="pv-topbar-pill pv-glass-icon flex h-8 w-8 items-center justify-center rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.03] hover:bg-slate-900/[0.07] dark:hover:bg-white/[0.05] border border-slate-900/[0.10] dark:border-white/[0.06] hover:border-slate-900/[0.18] dark:hover:border-white/[0.12] text-slate-700 dark:text-[#8B989E] hover:text-slate-900 dark:hover:text-[#F8FAFC] transition-colors flex-shrink-0 cursor-pointer"
         >
-          <Search className="w-3.5 h-3.5 shrink-0" />
-          <span className="hidden xl:inline">Search...</span>
-          <kbd className="hidden 2xl:inline-block ml-0.5 px-1.5 py-0.5 text-[10px] bg-slate-900/[0.05] dark:bg-white/[0.04] text-slate-600 dark:text-[#8B989E] rounded-md border border-slate-900/[0.08] dark:border-white/[0.06] font-mono leading-none">
-            ⌘K
-          </kbd>
+          <Search className="w-[15px] h-[15px] shrink-0" />
         </motion.button>
 
         {/* Animated Theme Toggle */}

@@ -294,20 +294,6 @@ function drawTrackedTextLeft(
   return cx - x;
 }
 
-function drawTrackedTextRight(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  rightX: number,
-  y: number,
-  trackingPx: number
-) {
-  const totalW = measureTrackedText(ctx, text, trackingPx);
-  const prevAlign = ctx.textAlign;
-  ctx.textAlign = 'left';
-  drawTrackedTextLeft(ctx, text, rightX - totalW, y, trackingPx);
-  ctx.textAlign = prevAlign;
-}
-
 function fitTextWidth(
   ctx: CanvasRenderingContext2D,
   text: string,
@@ -404,6 +390,54 @@ function drawStandardScrim(
   ctx.fillRect(0, 0, W, H);
 }
 
+function drawCenteredPill(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  text: string,
+  opts: {
+    font: string;
+    padX: number;
+    height: number;
+    bgColor: string;
+    borderColor: string;
+    textColor: string;
+  }
+) {
+  ctx.save();
+  ctx.font = opts.font;
+  const textW = ctx.measureText(text).width;
+  const pillW = textW + opts.padX * 2;
+  const x = cx - pillW / 2;
+  const y = cy - opts.height / 2;
+  drawRoundedRectPath(ctx, x, y, pillW, opts.height, opts.height / 2);
+  ctx.fillStyle = opts.bgColor;
+  ctx.fill();
+  ctx.lineWidth = 1.25;
+  ctx.strokeStyle = opts.borderColor;
+  ctx.stroke();
+
+  ctx.fillStyle = opts.textColor;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, cx, cy + 1);
+  ctx.restore();
+}
+
+function drawTrackedTextCenter(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  cx: number,
+  y: number,
+  trackingPx: number
+) {
+  const totalW = measureTrackedText(ctx, text, trackingPx);
+  const prevAlign = ctx.textAlign;
+  ctx.textAlign = 'left';
+  drawTrackedTextLeft(ctx, text, cx - totalW / 2, y, trackingPx);
+  ctx.textAlign = prevAlign;
+}
+
 async function renderStandardReflowCanvas(
   ctx: CanvasRenderingContext2D,
   W: number,
@@ -427,6 +461,7 @@ async function renderStandardReflowCanvas(
 
   const isPortrait = format === 'portrait';
   const radius = 36;
+  const centerX = W / 2;
 
   ctx.save();
   drawRoundedRectPath(ctx, 0, 0, W, H, radius);
@@ -455,20 +490,44 @@ async function renderStandardReflowCanvas(
     drawStandardStudioBackdrop(ctx, W, H, preset);
   }
 
-  // 2. Exact Landscape Readability Scrim
+  // 2. Readability Scrim
   drawStandardScrim(ctx, W, H, overlayDimness);
 
   // Spatial layout coordinates per aspect ratio (Square 1080x1080 vs Portrait 1080x1920)
-  const padX = isPortrait ? 80 : 76;
-  const headerCenterY = isPortrait ? 238 : 104; // 10.5% Story top safe zone on Portrait
+  const padX = isPortrait ? 76 : 68;
+  const headerCenterY = isPortrait ? 236 : 102; // Story top safe zone on Portrait
 
-  // 3. TOP-LEFT INSTRUMENT HEADER (Exact same circular badge, bold symbol, LONG/SHORT pill, Date pill)
+  // 3. CENTERED TOP HEADER BAR: Circular Badge + Symbol + Direction Pill + Date Pill + Optional Backtest
   const symbol = (trade.instrument || 'XAUUSD').toUpperCase();
   const isGold = isGoldOrMetalInstrument(symbol, trade.assetClass);
   const isLong = trade.direction === 'BUY';
+  const dateLabel = formatCertificateDate(trade.date);
+  const dirLabel = isLong ? 'LONG' : 'SHORT';
 
-  const badgeRadius = 28;
-  const badgeCx = padX + badgeRadius;
+  const badgeSize = isPortrait ? 58 : 52;
+  const badgeRadius = badgeSize / 2;
+  const gapPx = 20;
+
+  ctx.font = `700 ${isPortrait ? 48 : 42}px ${FONT_DISPLAY}`;
+  const symW = ctx.measureText(symbol).width;
+
+  const pillH = isPortrait ? 40 : 36;
+  ctx.font = `700 ${isPortrait ? 21 : 19}px ${FONT_SANS}`;
+  const dirPillW = measureTrackedText(ctx, dirLabel, 1.4) + 36;
+
+  ctx.font = `500 ${isPortrait ? 20 : 18.5}px ${FONT_SANS}`;
+  const datePillW = ctx.measureText(dateLabel).width + 34;
+
+  const btLabel = 'BACKTEST SESSION';
+  ctx.font = `700 ${isPortrait ? 19 : 17}px ${FONT_SANS}`;
+  const btPillW = showBacktestBadge ? measureTrackedText(ctx, btLabel, 1.2) + 32 : 0;
+
+  const row1ItemsW = badgeSize + gapPx + symW + gapPx + dirPillW + gapPx + datePillW;
+  const totalWithBt = showBacktestBadge ? row1ItemsW + gapPx + btPillW : row1ItemsW;
+  const fitsSingleRow = totalWithBt <= W - padX * 2;
+
+  let cursorX = centerX - (fitsSingleRow ? totalWithBt : row1ItemsW) / 2;
+  const badgeCx = cursorX + badgeRadius;
   const badgeCy = headerCenterY;
 
   ctx.save();
@@ -515,7 +574,7 @@ async function renderStandardReflowCanvas(
     ctx.stroke();
 
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = `700 18px ${FONT_DISPLAY}`;
+    ctx.font = `700 ${isPortrait ? 20 : 18}px ${FONT_DISPLAY}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const badgeChars =
@@ -528,81 +587,55 @@ async function renderStandardReflowCanvas(
   }
   ctx.restore();
 
-  let cursorX = badgeCx + badgeRadius + 18;
+  cursorX += badgeSize + gapPx;
   ctx.fillStyle = '#FFFFFF';
-  ctx.font = `700 40px ${FONT_DISPLAY}`;
+  ctx.font = `700 ${isPortrait ? 48 : 42}px ${FONT_DISPLAY}`;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillText(symbol, cursorX, headerCenterY + 1);
-  cursorX += ctx.measureText(symbol).width + 18;
+  cursorX += symW + gapPx;
 
-  // Direction Pill (exact Landscape fill/border/text)
-  const dirLabel = isLong ? 'LONG' : 'SHORT';
-  ctx.font = `700 19px ${FONT_SANS}`;
-  const dirTextW = measureTrackedText(ctx, dirLabel, 1.4);
-  const dirPillW = dirTextW + 32;
-  const pillH = 40;
-  let pillRowY = headerCenterY;
+  // Direction Pill
+  drawRoundedRectPath(ctx, cursorX, headerCenterY - pillH / 2, dirPillW, pillH, pillH / 2);
+  ctx.fillStyle = isLong ? 'rgba(16, 185, 129, 0.18)' : 'rgba(239, 68, 68, 0.18)';
+  ctx.fill();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = isLong ? 'rgba(110, 231, 183, 0.25)' : 'rgba(252, 165, 165, 0.25)';
+  ctx.stroke();
+  ctx.fillStyle = isLong ? '#6EE7B7' : '#FCA5A5';
+  ctx.font = `700 ${isPortrait ? 21 : 19}px ${FONT_SANS}`;
+  ctx.textBaseline = 'middle';
+  drawTrackedTextLeft(ctx, dirLabel, cursorX + 18, headerCenterY + 1, 1.4);
+  cursorX += dirPillW + gapPx;
 
-  const drawDirPill = (x: number, yCenter: number) => {
-    const py = yCenter - pillH / 2;
-    drawRoundedRectPath(ctx, x, py, dirPillW, pillH, pillH / 2);
-    ctx.fillStyle = isLong ? 'rgba(16, 185, 129, 0.18)' : 'rgba(239, 68, 68, 0.18)';
-    ctx.fill();
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = isLong ? 'rgba(110, 231, 183, 0.25)' : 'rgba(252, 165, 165, 0.25)';
-    ctx.stroke();
-    ctx.fillStyle = isLong ? '#6EE7B7' : '#FCA5A5';
-    ctx.font = `700 19px ${FONT_SANS}`;
-    ctx.textBaseline = 'middle';
-    drawTrackedTextLeft(ctx, dirLabel, x + 16, yCenter + 1, 1.4);
-  };
-
-  if (cursorX + dirPillW > W - padX) {
-    cursorX = padX;
-    pillRowY = headerCenterY + 56;
-  }
-  drawDirPill(cursorX, pillRowY);
-  cursorX += dirPillW + 14;
-
-  // Date Pill (exact Landscape fill/border/text)
-  const dateLabel = formatCertificateDate(trade.date);
-  ctx.font = `500 19px ${FONT_SANS}`;
-  const datePillW = ctx.measureText(dateLabel).width + 32;
-  if (cursorX + datePillW > W - padX) {
-    cursorX = padX;
-    pillRowY += 54;
-  }
-  drawRoundedRectPath(ctx, cursorX, pillRowY - pillH / 2, datePillW, pillH, pillH / 2);
+  // Date Pill
+  drawRoundedRectPath(ctx, cursorX, headerCenterY - pillH / 2, datePillW, pillH, pillH / 2);
   ctx.fillStyle = 'rgba(255, 255, 255, 0.10)';
   ctx.fill();
   ctx.lineWidth = 1;
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
   ctx.stroke();
   ctx.fillStyle = 'rgba(241, 245, 249, 0.82)';
-  ctx.fillText(dateLabel, cursorX + 16, pillRowY + 1);
-  cursorX += datePillW + 14;
+  ctx.font = `500 ${isPortrait ? 20 : 18.5}px ${FONT_SANS}`;
+  ctx.fillText(dateLabel, cursorX + 17, headerCenterY + 1);
+  cursorX += datePillW + gapPx;
 
   if (showBacktestBadge) {
-    const btLabel = 'BACKTEST SESSION';
-    ctx.font = `700 17px ${FONT_SANS}`;
-    const btPillW = measureTrackedText(ctx, btLabel, 1.3) + 30;
-    if (cursorX + btPillW > W - padX) {
-      cursorX = padX;
-      pillRowY += 54;
-    }
-    drawRoundedRectPath(ctx, cursorX, pillRowY - pillH / 2, btPillW, pillH, pillH / 2);
+    const btX = fitsSingleRow ? cursorX : centerX - btPillW / 2;
+    const btY = fitsSingleRow ? headerCenterY : headerCenterY + 52;
+    drawRoundedRectPath(ctx, btX, btY - pillH / 2, btPillW, pillH, pillH / 2);
     ctx.fillStyle = 'rgba(16, 185, 129, 0.16)';
     ctx.fill();
     ctx.lineWidth = 1;
     ctx.strokeStyle = 'rgba(52, 211, 153, 0.34)';
     ctx.stroke();
     ctx.fillStyle = '#6EE7B7';
+    ctx.font = `700 ${isPortrait ? 19 : 17}px ${FONT_SANS}`;
     ctx.textBaseline = 'middle';
-    drawTrackedTextLeft(ctx, btLabel, cursorX + 15, pillRowY + 1, 1.3);
+    drawTrackedTextLeft(ctx, btLabel, btX + 16, btY + 1, 1.2);
   }
 
-  // 4. HERO NET P&L BLOCK (Exact same left-aligned bold white typography & emerald/rose sub-line)
+  // 4. DEAD-CENTER HERO NET P&L + CENTERED R-MULTIPLE PILL
   const returnInfo = getCertificateReturnInfo(trade, accountBalance);
   const heroLabel = hideDollarPnL ? 'RETURN' : 'NET P&L';
   const heroValue = hideDollarPnL
@@ -610,57 +643,61 @@ async function renderStandardReflowCanvas(
       (trade.result === 'WIN' ? 'WIN' : trade.result === 'LOSS' ? 'LOSS' : 'BE')
     : formatCertificatePnL(trade.netPnL);
 
-  const heroLabelY = isPortrait ? 650 : 326;
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.60)';
+  const heroLabelY = isPortrait ? 650 : 300;
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
   ctx.font = `600 ${isPortrait ? 24 : 21}px ${FONT_SANS}`;
-  ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
-  drawTrackedTextLeft(ctx, heroLabel, padX, heroLabelY, 3.6);
+  drawTrackedTextCenter(ctx, heroLabel, centerX, heroLabelY, 3.8);
 
-  // Auto-fit crisp bold white hero figure (identical aesthetic to Landscape 124px)
   const maxHeroW = W - padX * 2;
-  let heroSize = isPortrait ? 136 : 124;
-  while (heroSize > 72) {
+  let heroSize = isPortrait ? 152 : 136;
+  while (heroSize > 76) {
     ctx.font = `700 ${heroSize}px ${FONT_DISPLAY}`;
     if (ctx.measureText(heroValue).width <= maxHeroW) break;
     heroSize -= 6;
   }
-  const heroValueY = heroLabelY + heroSize + 14;
+  const heroValueY = heroLabelY + heroSize + 18;
   ctx.fillStyle = '#FFFFFF';
   ctx.font = `700 ${heroSize}px ${FONT_DISPLAY}`;
-  ctx.fillText(heroValue, padX - 4, heroValueY);
+  ctx.textAlign = 'center';
+  ctx.fillText(heroValue, centerX, heroValueY);
 
-  // R-Multiple / Return sub-line directly underneath
-  const subLineY = heroValueY + (isPortrait ? 68 : 60);
+  // Centered R-Multiple Badge Pill directly beneath Net P&L
+  const badgeCenterY = heroValueY + (isPortrait ? 64 : 56);
+  const toneColors =
+    returnInfo?.tone === 'win'
+      ? { bg: 'rgba(16, 185, 129, 0.18)', border: 'rgba(110, 231, 183, 0.34)', text: '#6EE7B7' }
+      : returnInfo?.tone === 'loss'
+      ? { bg: 'rgba(239, 68, 68, 0.18)', border: 'rgba(252, 165, 165, 0.34)', text: '#FCA5A5' }
+      : { bg: 'rgba(255, 255, 255, 0.10)', border: 'rgba(255, 255, 255, 0.22)', text: '#CBD5E1' };
+
   if (!hideDollarPnL && returnInfo) {
-    ctx.font = `600 ${isPortrait ? 38 : 34}px ${FONT_SANS}`;
-    ctx.fillStyle =
-      returnInfo.tone === 'win'
-        ? '#6EE7B7'
-        : returnInfo.tone === 'loss'
-        ? '#FCA5A5'
-        : '#CBD5E1';
-    ctx.fillText(returnInfo.subLineText, padX, subLineY);
+    drawCenteredPill(ctx, centerX, badgeCenterY, returnInfo.subLineText, {
+      font: `600 ${isPortrait ? 33 : 29}px ${FONT_SANS}`,
+      padX: isPortrait ? 32 : 28,
+      height: isPortrait ? 58 : 52,
+      bgColor: toneColors.bg,
+      borderColor: toneColors.border,
+      textColor: toneColors.text,
+    });
   } else if (hideDollarPnL) {
-    ctx.font = `500 ${isPortrait ? 32 : 28}px ${FONT_SANS}`;
-    ctx.fillStyle =
-      returnInfo?.tone === 'win'
-        ? '#6EE7B7'
-        : returnInfo?.tone === 'loss'
-        ? '#FCA5A5'
-        : 'rgba(255, 255, 255, 0.65)';
-    ctx.fillText(
+    const privText =
       trade.result === 'WIN'
         ? 'Winning execution'
         : trade.result === 'LOSS'
         ? 'Managed loss'
-        : 'Breakeven execution',
-      padX,
-      subLineY
-    );
+        : 'Breakeven execution';
+    drawCenteredPill(ctx, centerX, badgeCenterY, privText, {
+      font: `500 ${isPortrait ? 29 : 26}px ${FONT_SANS}`,
+      padX: isPortrait ? 30 : 26,
+      height: isPortrait ? 54 : 48,
+      bgColor: toneColors.bg,
+      borderColor: toneColors.border,
+      textColor: toneColors.text,
+    });
   }
 
-  // 5. EXECUTION METRICS ROW (Exact same unboxed hairline-divided Landscape styling)
+  // 5. CENTERED EXECUTION METRICS ROW
   const cleanSetup = (trade.setup || '').trim();
   const metricItems = [
     { label: 'ENTRY', value: formatCertificatePrice(trade.entry, symbol, trade.assetClass) },
@@ -672,39 +709,38 @@ async function renderStandardReflowCanvas(
   ];
 
   if (!isPortrait) {
-    // 4x4 Square: exact 3-column horizontal row with vertical hairline dividers matching Landscape 1-to-1
-    const metricsTopY = 720;
-    const colW = (W - padX * 2) / 3;
+    const metricsTopY = 710;
+    const gridW = W - padX * 2;
+    const colW = gridW / 3;
     metricItems.forEach((item, idx) => {
-      const mx = padX + idx * colW;
+      const colCenterX = padX + colW * idx + colW / 2;
       if (idx > 0) {
         ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
-        ctx.fillRect(mx - 22, metricsTopY - 12, 1.5, 76);
+        ctx.fillRect(padX + idx * colW, metricsTopY - 12, 1.5, 76);
       }
       ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
       ctx.font = `600 18px ${FONT_SANS}`;
       ctx.textBaseline = 'alphabetic';
-      ctx.textAlign = 'left';
-      drawTrackedTextLeft(ctx, item.label, mx, metricsTopY + 8, 2.4);
+      drawTrackedTextCenter(ctx, item.label, colCenterX, metricsTopY + 8, 2.4);
 
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = `600 36px ${FONT_DISPLAY}`;
-      ctx.fillText(fitTextWidth(ctx, item.value, colW - 36), mx, metricsTopY + 56);
+      ctx.font = `600 34px ${FONT_DISPLAY}`;
+      ctx.textAlign = 'center';
+      ctx.fillText(fitTextWidth(ctx, item.value, colW - 36), colCenterX, metricsTopY + 56);
     });
   } else {
-    // Portrait 9:16: crisp 2x2 hairline-divided grid using exact same unboxed Landscape typography
-    const gridTopY = 1140;
-    const colW = (W - padX * 2) / 2;
+    const gridTopY = 1148;
+    const gridW = W - padX * 2;
+    const colW = gridW / 2;
     const rowH = 148;
 
-    // Horizontal middle hairline
     ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
-    ctx.fillRect(padX, gridTopY + rowH - 22, W - padX * 2, 1.5);
+    ctx.fillRect(padX, gridTopY + rowH - 22, gridW, 1.5);
 
     metricItems.forEach((item, idx) => {
       const col = idx % 2;
       const row = Math.floor(idx / 2);
-      const mx = padX + col * colW + (col === 1 ? 32 : 0);
+      const colCenterX = padX + col * colW + colW / 2;
       const my = gridTopY + row * rowH;
 
       if (col === 1) {
@@ -714,42 +750,66 @@ async function renderStandardReflowCanvas(
 
       ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
       ctx.font = `600 20px ${FONT_SANS}`;
-      ctx.textAlign = 'left';
       ctx.textBaseline = 'alphabetic';
-      drawTrackedTextLeft(ctx, item.label, mx, my + 12, 2.8);
+      drawTrackedTextCenter(ctx, item.label, colCenterX, my + 12, 2.8);
 
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = `600 40px ${FONT_DISPLAY}`;
-      ctx.fillText(fitTextWidth(ctx, item.value, colW - 44), mx, my + 68);
+      ctx.font = `600 39px ${FONT_DISPLAY}`;
+      ctx.textAlign = 'center';
+      ctx.fillText(fitTextWidth(ctx, item.value, colW - 44), colCenterX, my + 68);
     });
   }
 
-  // 6. BOTTOM FOOTER BAR (Exact same PipVault. × [Avatar] Name | pipvault.app)
+  // 6. CENTERED BOTTOM FOOTER BAR: PipVault. × [Avatar] Name • pipvaultjournal.com
   const footerLineY = isPortrait ? 1536 : 906;
-  const footerCenterY = isPortrait ? 1608 : 978; // Leaves ~16% Story bottom safe zone on Portrait
+  const footerCenterY = isPortrait ? 1608 : 978;
 
   ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
   ctx.fillRect(padX, footerLineY, W - padX * 2, 1.5);
 
-  let footerX = padX;
-  ctx.font = `800 34px ${FONT_DISPLAY}`;
+  const displayName = getCertificateDisplayName(userName, userEmail);
+  const siteText = 'pipvaultjournal.com';
+
+  ctx.font = `800 33px ${FONT_DISPLAY}`;
+  const pvW = ctx.measureText('PipVault').width;
+  const dotW = ctx.measureText('.').width;
+
+  ctx.font = `400 26px ${FONT_SANS}`;
+  const xW = ctx.measureText('×').width;
+
+  const avatarR = 21;
+  const avatarD = avatarR * 2;
+
+  ctx.font = `500 23px ${FONT_SANS}`;
+  const siteW = ctx.measureText(siteText).width;
+  const dotSepW = ctx.measureText('•').width;
+
+  const fixedW = pvW + dotW + 18 + xW + 18 + avatarD + 14 + 18 + dotSepW + 18 + siteW;
+  const maxNameW = Math.max(100, W - padX * 2 - fixedW);
+  ctx.font = `500 24px ${FONT_SANS}`;
+  const fittedName = fitTextWidth(ctx, displayName, maxNameW);
+  const nameW = ctx.measureText(fittedName).width;
+
+  const totalFooterW = fixedW + nameW;
+  let fx = centerX - totalFooterW / 2;
+
+  ctx.font = `800 33px ${FONT_DISPLAY}`;
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
   ctx.fillStyle = '#FFFFFF';
-  ctx.fillText('PipVault', footerX, footerCenterY);
-  footerX += ctx.measureText('PipVault').width;
+  ctx.fillText('PipVault', fx, footerCenterY);
+  fx += pvW;
 
   ctx.fillStyle = '#10B981';
-  ctx.fillText('.', footerX, footerCenterY);
-  footerX += ctx.measureText('.').width + 20;
+  ctx.fillText('.', fx, footerCenterY);
+  fx += dotW + 18;
 
   ctx.fillStyle = 'rgba(255, 255, 255, 0.42)';
   ctx.font = `400 26px ${FONT_SANS}`;
-  ctx.fillText('×', footerX, footerCenterY + 1);
-  footerX += ctx.measureText('×').width + 20;
+  ctx.fillText('×', fx, footerCenterY + 1);
+  fx += xW + 18;
 
-  const avatarR = 22;
-  const avatarCx = footerX + avatarR;
+  const avatarCx = fx + avatarR;
   const avatarCy = footerCenterY;
 
   let drewAvatarPhoto = false;
@@ -760,7 +820,7 @@ async function renderStandardReflowCanvas(
       ctx.beginPath();
       ctx.arc(avatarCx, avatarCy, avatarR, 0, Math.PI * 2);
       ctx.clip();
-      ctx.drawImage(avatarImg, avatarCx - avatarR, avatarCy - avatarR, avatarR * 2, avatarR * 2);
+      ctx.drawImage(avatarImg, avatarCx - avatarR, avatarCy - avatarR, avatarD, avatarD);
       ctx.restore();
 
       ctx.beginPath();
@@ -790,27 +850,26 @@ async function renderStandardReflowCanvas(
     ctx.restore();
   }
 
-  footerX = avatarCx + avatarR + 15;
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.50)';
-  ctx.font = `500 23px ${FONT_SANS}`;
-  const siteW = ctx.measureText('pipvault.app').width;
-  const maxNameW = Math.max(120, W - padX - siteW - 24 - footerX);
-
+  fx = avatarCx + avatarR + 14;
   ctx.fillStyle = '#F8FAFC';
-  ctx.font = `500 25px ${FONT_SANS}`;
+  ctx.font = `500 24px ${FONT_SANS}`;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText(fitTextWidth(ctx, getCertificateDisplayName(userName, userEmail), maxNameW), footerX, footerCenterY + 1);
+  ctx.fillText(fittedName, fx, footerCenterY + 1);
+  fx += nameW + 18;
 
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.50)';
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+  ctx.font = `500 22px ${FONT_SANS}`;
+  ctx.fillText('•', fx, footerCenterY + 1);
+  fx += dotSepW + 18;
+
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
   ctx.font = `500 23px ${FONT_SANS}`;
-  ctx.textAlign = 'right';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('pipvault.app', W - padX, footerCenterY + 1);
+  ctx.fillText(siteText, fx, footerCenterY + 1);
 
   ctx.restore();
 
-  // Exact Landscape outer hairline
+  // Outer hairline
   drawRoundedRectPath(ctx, 1, 1, W - 2, H - 2, radius - 1);
   ctx.lineWidth = 2;
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.10)';
@@ -818,9 +877,7 @@ async function renderStandardReflowCanvas(
 }
 
 // =============================================================================
-// FAMILY 2: MONOLITH // F1 — Porsche Design × PipVault Obsidian
-// EXACT same Landscape visual styling — cropped "01", razor apex curve + red dot,
-// red micro-bar, sculptural P&L, unboxed hairline bottom spec rail.
+// FAMILY 2: MONOLITH // F1 — Centered 1:1 & 9:16 Composition
 // =============================================================================
 
 function renderMonolithF1ReflowCanvas(
@@ -831,6 +888,7 @@ function renderMonolithF1ReflowCanvas(
   format: ReflowCertificateFormat
 ) {
   const isPortrait = format === 'portrait';
+  const centerX = W / 2;
   const data = computeMonolithF1Summary(
     options.trade,
     options.accountBalance,
@@ -838,6 +896,7 @@ function renderMonolithF1ReflowCanvas(
     options.userEmail,
     options.hideDollarPnL
   );
+  const displayName = getCertificateDisplayName(options.userName, options.userEmail);
 
   const radius = 32;
   ctx.save();
@@ -868,7 +927,7 @@ function renderMonolithF1ReflowCanvas(
     ctx.fillRect(0, 0, W, H);
   }
 
-  // 2. Architectural Detail: Massive Cropped "01" + Razor Apex Curve + Glowing #E10600 Dot
+  // 2. Architectural Detail: Cropped "01" + Razor Apex Curve + Glowing #E10600 Dot
   ctx.save();
   ctx.fillStyle = 'rgba(255, 255, 255, 0.025)';
   ctx.font = `800 ${isPortrait ? 520 : 480}px ${FONT_DISPLAY}`;
@@ -907,89 +966,92 @@ function renderMonolithF1ReflowCanvas(
   ctx.fill();
   ctx.restore();
 
-  const padX = isPortrait ? 84 : 78;
-  const topY = isPortrait ? 228 : 96;
+  const padX = isPortrait ? 80 : 74;
+  const topY = isPortrait ? 228 : 88;
 
-  // 3. TOP HEADER BAR (Zero Boxes — Exact Landscape MONOLITH // F1)
-  ctx.textAlign = 'left';
+  // 3. CENTERED TOP HEADER BAR
   ctx.textBaseline = 'middle';
+  ctx.font = `700 32px ${FONT_DISPLAY}`;
+  const brandW = ctx.measureText('PipVault').width;
+  const dotW = ctx.measureText('.').width;
+  ctx.font = `600 16px ${FONT_DISPLAY}`;
+  const apexLabelW = measureTrackedText(ctx, 'APEX EDITION', 4.6);
+  const topTotalW = brandW + dotW + 22 + 1.5 + 22 + apexLabelW;
+  let tx = centerX - topTotalW / 2;
 
+  ctx.textAlign = 'left';
   ctx.font = `700 32px ${FONT_DISPLAY}`;
   ctx.fillStyle = '#F6F8F7';
-  const brandW = ctx.measureText('PipVault').width;
-  ctx.fillText('PipVault', padX, topY);
+  ctx.fillText('PipVault', tx, topY);
+  tx += brandW;
   ctx.fillStyle = '#2DE5A0';
-  ctx.fillText('.', padX + brandW, topY);
-  const dotW = ctx.measureText('.').width;
+  ctx.fillText('.', tx, topY);
+  tx += dotW + 22;
 
-  const divX = padX + brandW + dotW + 22;
   ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
-  ctx.fillRect(divX, topY - 12, 1.5, 24);
+  ctx.fillRect(tx, topY - 12, 1.5, 24);
+  tx += 23.5;
 
   ctx.font = `600 16px ${FONT_DISPLAY}`;
   ctx.fillStyle = '#7C858B';
-  drawTrackedTextLeft(ctx, 'APEX EDITION', divX + 22, topY + 1, 4.6);
+  drawTrackedTextLeft(ctx, 'APEX EDITION', tx, topY + 1, 4.6);
 
-  const rightMeta = `${data.symbol}  •  ${data.directionLabel}  •  ${data.fullDateText}`;
-  ctx.font = `500 ${isPortrait ? 19 : 16.5}px ${FONT_MONO}`;
+  const subMeta = `${data.symbol}  •  ${data.directionLabel}  •  ${data.fullDateText}`;
+  ctx.font = `500 ${isPortrait ? 19 : 17}px ${FONT_MONO}`;
   ctx.fillStyle = '#A1ABB0';
-  if (isPortrait) {
-    drawTrackedTextLeft(ctx, rightMeta, padX, topY + 52, 3.0);
-  } else {
-    drawTrackedTextRight(ctx, rightMeta, W - padX, topY + 1, 2.4);
-  }
+  drawTrackedTextCenter(ctx, subMeta, centerX, topY + 42, 2.8);
 
-  // 4. CENTERPIECE HERO (Left-Aligned, Airy & Sculptural)
-  const barY = isPortrait ? 650 : 352;
+  // 4. DEAD-CENTER HERO P&L + CENTERED R-MULTIPLE PILL
+  const barY = isPortrait ? 650 : 316;
   ctx.fillStyle = '#E10600';
-  ctx.fillRect(padX, barY, 50, 4);
+  ctx.fillRect(centerX - 25, barY, 50, 4);
 
-  ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
   ctx.font = `600 ${isPortrait ? 20 : 18}px ${FONT_DISPLAY}`;
   ctx.fillStyle = '#7C858B';
-  drawTrackedTextLeft(ctx, data.executionLabel, padX, barY + 38, 4.6);
+  drawTrackedTextCenter(ctx, data.executionLabel, centerX, barY + 42, 4.6);
 
-  // Massive razor-tight Net P&L numeral (#F6F8F7)
   const maxHeroW = W - padX * 2;
-  let heroSize = isPortrait ? 132 : 118;
+  let heroSize = isPortrait ? 148 : 132;
   while (heroSize > 72) {
     ctx.font = `700 ${heroSize}px ${FONT_DISPLAY}`;
     if (measureTrackedText(ctx, data.pnlText, -heroSize * 0.042) <= maxHeroW) break;
     heroSize -= 6;
   }
-  const heroBaselineY = barY + 38 + heroSize + 24;
+  const heroBaselineY = barY + 42 + heroSize + 22;
   ctx.fillStyle = '#F6F8F7';
-  drawTrackedTextLeft(ctx, data.pnlText, padX - 4, heroBaselineY, -heroSize * 0.042);
+  drawTrackedTextCenter(ctx, data.pnlText, centerX, heroBaselineY, -heroSize * 0.042);
 
-  // Clean inline subtitle: +2.40R • SETUP NAME
-  const subY = heroBaselineY + (isPortrait ? 68 : 60);
-  let subX = padX;
+  // Centered R-Multiple Badge + optional Setup below
+  let nextSubY = heroBaselineY + (isPortrait ? 66 : 56);
   if (data.rText && !options.hideDollarPnL) {
-    ctx.font = `700 ${isPortrait ? 32 : 28}px ${FONT_MONO}`;
-    ctx.fillStyle = data.rColor;
-    ctx.fillText(data.rText, subX, subY);
-    subX += ctx.measureText(data.rText).width;
-    if (data.setupText) {
-      ctx.font = `500 22px ${FONT_DISPLAY}`;
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
-      ctx.fillText('   •   ', subX, subY - 1);
-      subX += ctx.measureText('   •   ').width;
-    }
-  }
-  if (data.setupText) {
-    ctx.font = `500 ${isPortrait ? 22 : 20}px ${FONT_MONO}`;
-    ctx.fillStyle = '#A1ABB0';
-    drawTrackedTextLeft(
-      ctx,
-      fitTextWidth(ctx, data.setupText, Math.max(160, W - padX - subX)),
-      subX,
-      subY - 1,
-      2.2
-    );
+    const rTone =
+      data.rColor === '#2DE5A0' || data.rColor === '#6EE7B7'
+        ? { bg: 'rgba(45, 229, 160, 0.14)', border: 'rgba(45, 229, 160, 0.34)', text: '#2DE5A0' }
+        : data.rColor === '#F87171' || data.rColor === '#FCA5A5'
+        ? { bg: 'rgba(248, 113, 113, 0.14)', border: 'rgba(248, 113, 113, 0.34)', text: '#FCA5A5' }
+        : { bg: 'rgba(255, 255, 255, 0.08)', border: 'rgba(255, 255, 255, 0.18)', text: '#CBD5E1' };
+
+    drawCenteredPill(ctx, centerX, nextSubY, data.rText, {
+      font: `700 ${isPortrait ? 30 : 26}px ${FONT_MONO}`,
+      padX: isPortrait ? 28 : 24,
+      height: isPortrait ? 52 : 46,
+      bgColor: rTone.bg,
+      borderColor: rTone.border,
+      textColor: rTone.text,
+    });
+    nextSubY += isPortrait ? 54 : 46;
   }
 
-  // 5. BOTTOM SPEC RAIL (Zero Boxes — Exact Landscape Hairline + Spec Columns)
+  if (data.setupText) {
+    ctx.font = `500 ${isPortrait ? 21 : 19}px ${FONT_MONO}`;
+    ctx.fillStyle = '#A1ABB0';
+    ctx.textBaseline = 'middle';
+    const fittedSetup = fitTextWidth(ctx, data.setupText, W - padX * 2);
+    drawTrackedTextCenter(ctx, fittedSetup, centerX, nextSubY, 2.4);
+  }
+
+  // 5. CENTERED BOTTOM SPEC RAIL + DOMAIN SIGNATURE
   const specCols = [
     { label: 'ENTRY', value: data.entryText, color: '#F6F8F7' },
     { label: 'EXIT', value: data.exitText, color: '#F6F8F7' },
@@ -998,52 +1060,58 @@ function renderMonolithF1ReflowCanvas(
   ];
 
   if (!isPortrait) {
-    const railLineY = 852;
+    const railLineY = 812;
     ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
     ctx.fillRect(padX, railLineY, W - padX * 2, 1.5);
 
     const specColW = (W - padX * 2) / 4;
     specCols.forEach((col, i) => {
-      const cx = padX + i * specColW;
-      ctx.textAlign = 'left';
+      const colCenterX = padX + i * specColW + specColW / 2;
       ctx.textBaseline = 'alphabetic';
       ctx.font = `600 15px ${FONT_DISPLAY}`;
       ctx.fillStyle = '#6E777D';
-      drawTrackedTextLeft(ctx, col.label, cx, railLineY + 52, 3.6);
+      drawTrackedTextCenter(ctx, col.label, colCenterX, railLineY + 50, 3.4);
 
-      ctx.font = `500 28px ${FONT_MONO}`;
+      ctx.font = `500 27px ${FONT_MONO}`;
       ctx.fillStyle = col.color;
-      ctx.fillText(fitTextWidth(ctx, col.value, specColW - 20), cx, railLineY + 96);
+      ctx.textAlign = 'center';
+      ctx.fillText(fitTextWidth(ctx, col.value, specColW - 20), colCenterX, railLineY + 94);
     });
   } else {
-    // Portrait 9:16: 2x2 hairline spec rail sitting comfortably above 13.5% bottom Story safe zone
-    const railLineY = 1280;
+    const railLineY = 1236;
     ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
     ctx.fillRect(padX, railLineY, W - padX * 2, 1.5);
 
     const colW = (W - padX * 2) / 2;
-    const rowH = 156;
+    const rowH = 152;
     specCols.forEach((col, i) => {
       const c = i % 2;
       const r = Math.floor(i / 2);
-      const cx = padX + c * colW;
-      const baseY = railLineY + 62 + r * rowH;
+      const colCenterX = padX + c * colW + colW / 2;
+      const baseY = railLineY + 60 + r * rowH;
 
-      ctx.textAlign = 'left';
       ctx.textBaseline = 'alphabetic';
       ctx.font = `600 17px ${FONT_DISPLAY}`;
       ctx.fillStyle = '#6E777D';
-      drawTrackedTextLeft(ctx, col.label, cx, baseY, 4.0);
+      drawTrackedTextCenter(ctx, col.label, colCenterX, baseY, 3.8);
 
-      ctx.font = `500 36px ${FONT_MONO}`;
+      ctx.font = `500 35px ${FONT_MONO}`;
       ctx.fillStyle = col.color;
-      ctx.fillText(fitTextWidth(ctx, col.value, colW - 28), cx, baseY + 52);
+      ctx.textAlign = 'center';
+      ctx.fillText(fitTextWidth(ctx, col.value, colW - 28), colCenterX, baseY + 52);
     });
   }
 
+  // Centered Domain Signature
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+  ctx.font = `500 ${isPortrait ? 21 : 19}px ${FONT_SANS}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(`${displayName}  •  pipvaultjournal.com`, centerX, isPortrait ? 1630 : 986);
+
   ctx.restore();
 
-  // Whisper-thin architectural outer hairline matching Landscape MONOLITH // F1
+  // Whisper-thin architectural outer hairline
   drawRoundedRectPath(ctx, 1, 1, W - 2, H - 2, radius - 1);
   ctx.lineWidth = 1.5;
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.09)';
@@ -1051,9 +1119,7 @@ function renderMonolithF1ReflowCanvas(
 }
 
 // =============================================================================
-// FAMILY 3: VERSTAPPEN // 01 — Apple TV+ Cinema Title Card (1:1 & 9:16)
-// EXACT same Landscape floating cinema typography, zero dark scrims, crisp text
-// shadows, 3.2s -> 3.85s glide-in reveal, crimson bar, emerald progress line.
+// FAMILY 3: VERSTAPPEN // 01 — Centered 1:1 & 9:16 Cinema Title Card
 // =============================================================================
 
 export function drawReflowVerstappenHudOnCanvas(
@@ -1076,126 +1142,148 @@ export function drawReflowVerstappenHudOnCanvas(
 
   const DW = refW;
   const DH = refH;
-  const padX = isPortrait ? 72 : 62;
-  const topY = isPortrait ? 204 : 66; // ~10.6% top Story safe zone on Portrait
+  const centerX = DW / 2;
+  const padX = isPortrait ? 68 : 62;
+  const topY = isPortrait ? 204 : 66;
 
   // ---------------------------------------------------------------------------
-  // 1. WHISPER-QUIET TOP BAR (0.0s -> end, ZERO BOX — Exact Landscape Match)
+  // 1. CENTERED WHISPER-QUIET TOP BAR (0.0s -> end, ZERO BOX)
   // ---------------------------------------------------------------------------
-  ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
   ctx.shadowBlur = 12;
   ctx.shadowOffsetY = 2;
 
-  ctx.font = `700 ${isPortrait ? 30 : 26}px ${FONT_DISPLAY}`;
-  ctx.fillStyle = '#F6F8F7';
+  const brandFont = `700 ${isPortrait ? 30 : 26}px ${FONT_DISPLAY}`;
+  const verFont = `600 ${isPortrait ? 18 : 16}px ${FONT_DISPLAY}`;
+  const symFont = `600 ${isPortrait ? 18 : 16}px ${FONT_MONO}`;
+
+  ctx.font = brandFont;
   const pvW = ctx.measureText('PipVault').width;
-  ctx.fillText('PipVault', padX, topY);
-  ctx.fillStyle = '#2DE5A0';
-  ctx.fillText('.', padX + pvW, topY);
   const dotW = ctx.measureText('.').width;
+  ctx.font = verFont;
+  const verW = measureTrackedText(ctx, 'VER 01', 3.6);
+  ctx.font = symFont;
+  const sideMeta = `${data.symbol}  •  ${data.sideLabel}`;
+  const sideW = measureTrackedText(ctx, sideMeta, 2.8);
 
-  const sepX = padX + pvW + dotW + 18;
+  const topTotalW = pvW + dotW + 18 + 1.5 + 18 + verW + 24 + sideW;
+  let tx = centerX - topTotalW / 2;
+
+  ctx.textAlign = 'left';
+  ctx.font = brandFont;
+  ctx.fillStyle = '#F6F8F7';
+  ctx.fillText('PipVault', tx, topY);
+  tx += pvW;
+  ctx.fillStyle = '#2DE5A0';
+  ctx.fillText('.', tx, topY);
+  tx += dotW + 18;
+
   ctx.fillStyle = 'rgba(255, 255, 255, 0.30)';
-  ctx.fillRect(sepX, topY - 10, 1.5, 20);
+  ctx.fillRect(tx, topY - 10, 1.5, 20);
+  tx += 19.5;
 
-  ctx.font = `600 ${isPortrait ? 18 : 16}px ${FONT_DISPLAY}`;
+  ctx.font = verFont;
   ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
-  drawTrackedTextLeft(ctx, 'VER 01', sepX + 18, topY + 0.5, 3.8);
+  drawTrackedTextLeft(ctx, 'VER 01', tx, topY + 0.5, 3.6);
+  tx += verW + 12;
 
-  ctx.font = `600 ${isPortrait ? 18 : 16}px ${FONT_MONO}`;
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
-  drawTrackedTextRight(ctx, `${data.symbol}  •  ${data.sideLabel}`, DW - padX, topY + 0.5, 3.0);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.42)';
+  ctx.fillText('•', tx, topY + 0.5);
+  tx += 14;
+
+  ctx.font = symFont;
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+  drawTrackedTextLeft(ctx, sideMeta, tx, topY + 0.5, 2.8);
 
   ctx.shadowColor = 'transparent';
   ctx.shadowBlur = 0;
   ctx.shadowOffsetY = 0;
 
   // ---------------------------------------------------------------------------
-  // 2. FLOATING BOTTOM-LEFT EDITORIAL REVEAL (3.2s -> end, 650ms Eased Reveal)
+  // 2. DEAD-CENTER FLOATING EDITORIAL REVEAL (3.2s -> end, 650ms Eased Reveal)
   // ---------------------------------------------------------------------------
   const reveal = easeEditorialOut(seg(tSec, 3.2, 3.85));
   if (reveal > 0.005) {
     ctx.save();
     ctx.globalAlpha = reveal;
     const translateY = (1 - reveal) * 24;
-    // Portrait leaves ~13.5% bottom Reels/TikTok safe zone; Square anchors cleanly near bottom
-    const baseY = (isPortrait ? DH - 268 : DH - 74) + translateY;
+    const heroCenterY = (isPortrait ? DH * 0.49 : DH * 0.51) + translateY;
 
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
-    ctx.shadowBlur = 12;
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.78)';
+    ctx.shadowBlur = 14;
     ctx.shadowOffsetY = 2;
 
-    // Crimson accent micro-bar + VERSTAPPEN // P1
-    const kickerY = baseY - (isPortrait ? 186 : 158);
-    ctx.fillStyle = '#E10600';
-    ctx.fillRect(padX, kickerY - 2, 30, 3.5);
+    // Centered Crimson accent micro-bar + VERSTAPPEN // P1
+    const kickerY = heroCenterY - (isPortrait ? 132 : 108);
+    ctx.font = `600 ${isPortrait ? 19 : 16.5}px ${FONT_DISPLAY}`;
+    const kickerText = 'VERSTAPPEN // P1';
+    const kickerTextW = measureTrackedText(ctx, kickerText, 4.0);
+    const kickerTotalW = 30 + 16 + kickerTextW;
+    const kx = centerX - kickerTotalW / 2;
 
+    ctx.fillStyle = '#E10600';
+    ctx.fillRect(kx, kickerY - 2, 30, 3.5);
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.font = `600 ${isPortrait ? 19 : 16.5}px ${FONT_DISPLAY}`;
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
-    drawTrackedTextLeft(ctx, 'VERSTAPPEN // P1', padX + 44, kickerY, 4.0);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
+    drawTrackedTextLeft(ctx, kickerText, kx + 46, kickerY, 4.0);
 
-    // Sculptural pure white Net P&L numeral
+    // Massive Centered Pure White Net P&L numeral
     const maxPnlW = DW - padX * 2;
-    let pnlSize = isPortrait ? 112 : 94;
-    while (pnlSize > 58) {
+    let pnlSize = isPortrait ? 130 : 112;
+    while (pnlSize > 62) {
       ctx.font = `700 ${pnlSize}px ${FONT_DISPLAY}`;
       if (measureTrackedText(ctx, data.pnlText, -pnlSize * 0.04) <= maxPnlW) break;
       pnlSize -= 4;
     }
     ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = '#FFFFFF';
-    drawTrackedTextLeft(
+    drawTrackedTextCenter(
       ctx,
       data.pnlText,
-      padX - 2,
-      baseY - (isPortrait ? 64 : 46),
+      centerX,
+      heroCenterY + pnlSize * 0.34,
       -pnlSize * 0.04
     );
 
-    // Refined monospace telemetry strip (wraps gracefully onto line 2 if needed so zero clipping)
-    const line1Y = baseY - (isPortrait ? 18 : 6);
-    const monoFontSize = isPortrait ? 23 : 20;
-    ctx.font = `500 ${monoFontSize}px ${FONT_MONO}`;
-
-    const parts: Array<{ text: string; color: string; bold?: boolean }> = [];
+    // Centered R-Multiple Badge Pill directly beneath Net P&L
+    let statsY = heroCenterY + pnlSize * 0.34 + (isPortrait ? 60 : 50);
     if (data.rText) {
-      parts.push({ text: data.rText, color: data.rColor, bold: true });
-    }
-    parts.push({ text: `${data.entryText} → ${data.exitText}`, color: 'rgba(255, 255, 255, 0.88)' });
-    if (data.riskCompactText) {
-      parts.push({ text: data.riskCompactText, color: 'rgba(255, 255, 255, 0.88)' });
-    }
-    if (data.setupText) {
-      parts.push({ text: data.setupText, color: 'rgba(255, 255, 255, 0.88)' });
+      const rTone =
+        data.rColor === '#2DE5A0' || data.rColor === '#6EE7B7'
+          ? { bg: 'rgba(45, 229, 160, 0.18)', border: 'rgba(110, 231, 183, 0.36)', text: '#6EE7B7' }
+          : data.rColor === '#F87171' || data.rColor === '#FCA5A5'
+          ? { bg: 'rgba(239, 68, 68, 0.18)', border: 'rgba(252, 165, 165, 0.36)', text: '#FCA5A5' }
+          : { bg: 'rgba(255, 255, 255, 0.12)', border: 'rgba(255, 255, 255, 0.24)', text: '#E2E8F0' };
+
+      ctx.save();
+      ctx.shadowColor = 'transparent';
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetY = 0;
+      drawCenteredPill(ctx, centerX, statsY, data.rText, {
+        font: `700 ${isPortrait ? 28 : 24}px ${FONT_MONO}`,
+        padX: isPortrait ? 26 : 22,
+        height: isPortrait ? 48 : 42,
+        bgColor: rTone.bg,
+        borderColor: rTone.border,
+        textColor: rTone.text,
+      });
+      ctx.restore();
+      statsY += isPortrait ? 52 : 44;
     }
 
-    const sepStr = '  •  ';
-    const sepW = ctx.measureText(sepStr).width;
-    let cx = padX;
-    let cy = line1Y;
-    const maxLineX = DW - padX - (isPortrait ? 0 : 56);
-
-    parts.forEach((part, idx) => {
-      ctx.font = `${part.bold ? 600 : 500} ${monoFontSize}px ${FONT_MONO}`;
-      const partW = ctx.measureText(part.text).width;
-      const needsSep = cx > padX;
-      if (needsSep && cx + sepW + partW > maxLineX) {
-        cx = padX;
-        cy += Math.round(monoFontSize * 1.45);
-      } else if (needsSep && idx > 0) {
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.42)';
-        ctx.fillText(sepStr, cx, cy);
-        cx += sepW;
-      }
-      ctx.fillStyle = part.color;
-      const fitted = fitTextWidth(ctx, part.text, maxLineX - cx);
-      ctx.fillText(fitted, cx, cy);
-      cx += ctx.measureText(fitted).width;
-    });
+    // Centered Telemetry Line
+    const statsParts = [`${data.entryText} → ${data.exitText}`];
+    if (data.riskCompactText) statsParts.push(data.riskCompactText);
+    if (data.setupText) statsParts.push(data.setupText);
+    const statsLine = statsParts.join('  •  ');
+    const monoFontSize = isPortrait ? 22 : 19;
+    ctx.font = `500 ${monoFontSize}px ${FONT_MONO}`;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(fitTextWidth(ctx, statsLine, maxPnlW), centerX, statsY);
 
     ctx.shadowColor = 'transparent';
     ctx.shadowBlur = 0;
@@ -1203,8 +1291,21 @@ export function drawReflowVerstappenHudOnCanvas(
     ctx.restore();
   }
 
+  // Subtle Centered Domain Signature above bottom safe zone
+  ctx.save();
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
+  ctx.shadowBlur = 10;
+  ctx.shadowOffsetY = 2;
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.60)';
+  ctx.font = `500 ${isPortrait ? 21 : 19}px ${FONT_SANS}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const verFooterName = data.traderName ? `${data.traderName}  •  pipvaultjournal.com` : 'pipvaultjournal.com';
+  ctx.fillText(verFooterName, centerX, isPortrait ? DH - 256 : DH - 68);
+  ctx.restore();
+
   // ---------------------------------------------------------------------------
-  // 3. RAZOR-THIN BOTTOM PROGRESS LINE (Exact Landscape Match)
+  // 3. RAZOR-THIN BOTTOM PROGRESS LINE
   // ---------------------------------------------------------------------------
   const prog = clamp01(durationSec > 0 ? tSec / durationSec : 0);
   const trackH = isPortrait ? 4 : 3;
