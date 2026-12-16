@@ -1,15 +1,18 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X, PlusCircle, CheckCircle2 } from 'lucide-react';
+import { X, PlusCircle, CheckCircle2, Sparkles } from 'lucide-react';
 import { Account, AccountType } from '../types';
 import { generateUUID } from '../utils/uuid';
+import { mapAccountTypeToCategory } from '../utils/accountHelpers';
 import { repository } from '../services/repository';
 import { MarketSegmentedControl } from './MarketSegmentedControl';
+import { PropAccountPresetPanel } from './PropAccountPresetModal';
 import {
   getDefaultMarketFromProfile,
   MARKET_META,
   type MarketType,
 } from '../utils/marketEngine';
+import { sanitizeDecimalInput, parseDecimalOrNull } from '../utils/decimalInput';
 
 interface AccountRequiredModalProps {
   isOpen: boolean;
@@ -30,7 +33,7 @@ export const AccountRequiredModal: React.FC<AccountRequiredModalProps> = ({
   onSignInWithGoogle,
   onCreateTradingAccount,
 }) => {
-  const [activeTab, setActiveTab] = useState<'prompt' | 'create-account'>('prompt');
+  const [activeTab, setActiveTab] = useState<'prompt' | 'create-account' | 'prop-preset'>('prompt');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -84,7 +87,7 @@ export const AccountRequiredModal: React.FC<AccountRequiredModalProps> = ({
 
   const handleCreateAccountSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const balanceNum = parseFloat(initialBalance);
+    const balanceNum = parseDecimalOrNull(initialBalance);
     if (!trimmedAccountName) {
       setError('Please provide an account name.');
       return;
@@ -93,22 +96,25 @@ export const AccountRequiredModal: React.FC<AccountRequiredModalProps> = ({
       setError(`An account named "${trimmedAccountName}" already exists. Please choose a different name.`);
       return;
     }
-    if (isNaN(balanceNum) || balanceNum <= 0) {
+    if (balanceNum === null || !Number.isFinite(balanceNum) || balanceNum <= 0) {
       setError('Please enter a valid starting balance greater than 0.');
       return;
     }
 
+    const isProp = accountType === 'Evaluation' || accountType === 'Funded';
     const newAcc: Account = {
       id: generateUUID(),
       name: trimmedAccountName,
       type: accountType,
+      accountType: mapAccountTypeToCategory(accountType),
       marketType,
       currency,
       initialBalance: balanceNum,
       currentBalance: balanceNum,
-      profitTarget: accountType.includes('Prop') ? balanceNum * 0.08 : undefined,
-      dailyDrawdownLimit: accountType.includes('Prop') ? balanceNum * 0.05 : undefined,
-      overallDrawdownLimit: accountType.includes('Prop') ? balanceNum * 0.1 : undefined,
+      profitTarget: isProp ? (accountType === 'Evaluation' ? balanceNum * 0.08 : 0) : undefined,
+      dailyDrawdownLimit: isProp ? balanceNum * 0.05 : undefined,
+      overallDrawdownLimit: isProp ? balanceNum * 0.1 : undefined,
+      propPhase: accountType === 'Evaluation' ? 'Phase 1' : accountType === 'Funded' ? 'Funded' : undefined,
       riskLimitPerTradePercent: 1.0,
       active: true,
       createdAt: new Date().toISOString(),
@@ -122,7 +128,11 @@ export const AccountRequiredModal: React.FC<AccountRequiredModalProps> = ({
 
   return createPortal(
     <div className="fixed inset-0 glass-overlay z-[100] flex items-center justify-center p-4 font-sans animate-fade-in">
-      <div className="w-full max-w-md pv-popup-surface pv-locked-frost rounded-2xl shadow-2xl overflow-hidden relative">
+      <div
+        className={`w-full ${
+          activeTab === 'prop-preset' ? 'max-w-2xl max-h-[90vh] overflow-y-auto' : 'max-w-md'
+        } pv-popup-surface pv-locked-frost rounded-2xl shadow-2xl overflow-hidden relative`}
+      >
         {/* Close Button */}
         <button
           onClick={onClose}
@@ -182,6 +192,16 @@ export const AccountRequiredModal: React.FC<AccountRequiredModalProps> = ({
                 <span>Create Trading Portfolio Account</span>
               </button>
 
+              {/* Option 3: Market-First Preloaded Prop Firm Account */}
+              <button
+                type="button"
+                onClick={() => setActiveTab('prop-preset')}
+                className="pv-grade-soft-btn w-full py-3 px-4 rounded-2xl bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
+              >
+                <Sparkles className="w-4 h-4 pv-grade-accent-icon" />
+                <span>Load Preloaded Prop Firm Account</span>
+              </button>
+
               <button
                 type="button"
                 onClick={onClose}
@@ -190,9 +210,23 @@ export const AccountRequiredModal: React.FC<AccountRequiredModalProps> = ({
                 Cancel
               </button>
             </div>
+          ) : activeTab === 'prop-preset' ? (
+            <div className="text-left">
+              <PropAccountPresetPanel
+                existingAccounts={existingAccounts}
+                initialMarket={null}
+                cancelLabel="Back"
+                submitLabel="Create & Continue"
+                onCancel={() => setActiveTab('prompt')}
+                onSaveAccount={(acc) => {
+                  onCreateTradingAccount({ ...acc, active: true });
+                  onClose();
+                }}
+              />
+            </div>
           ) : (
             /* Quick Account Creation Form */
-            <form onSubmit={handleCreateAccountSubmit} className="space-y-4 text-left text-xs">
+            <form onSubmit={handleCreateAccountSubmit} noValidate className="space-y-4 text-left text-xs">
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="text-[11px] font-bold text-slate-600 dark:text-[#9ca3af]">
@@ -211,7 +245,7 @@ export const AccountRequiredModal: React.FC<AccountRequiredModalProps> = ({
                     setAccountName(e.target.value);
                     if (error) setError(null);
                   }}
-                  placeholder="e.g. Apex 50k / Live IC Markets"
+                  placeholder="e.g. Topstep 50k / Live IC Markets"
                   className={`w-full rounded-xl px-3 py-2 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none transition-colors ${
                     isDuplicateName
                       ? 'bg-[rgba(239,68,68,0.1)] border border-[rgba(239,68,68,0.4)]'
@@ -255,7 +289,6 @@ export const AccountRequiredModal: React.FC<AccountRequiredModalProps> = ({
                     <option value="Personal">Personal / Live</option>
                     <option value="Evaluation">Prop Evaluation</option>
                     <option value="Funded">Prop Funded</option>
-                    <option value="Demo">Demo Practice</option>
                   </select>
                 </div>
 
@@ -264,12 +297,16 @@ export const AccountRequiredModal: React.FC<AccountRequiredModalProps> = ({
                     Starting Balance ($)
                   </label>
                   <input
-                    type="number"
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
                     value={initialBalance}
-                    onChange={(e) => setInitialBalance(e.target.value)}
+                    onChange={(e) => {
+                      setInitialBalance(sanitizeDecimalInput(e.target.value));
+                      if (error) setError(null);
+                    }}
                     placeholder="10000"
                     className="w-full bg-slate-900/[0.03] dark:bg-white/[0.05] border border-slate-900/[0.12] dark:border-white/[0.10] rounded-xl px-3 py-2 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500/50"
-                    required
                   />
                 </div>
               </div>

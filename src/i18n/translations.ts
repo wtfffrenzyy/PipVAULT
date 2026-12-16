@@ -245,7 +245,7 @@ const EN = {
   'nav.tradingPlan': 'Trading Plan',
   'nav.dailyMindset': 'Daily Mindset',
   'nav.backtest': 'Backtest',
-  'nav.propFirm': 'Prop Firm Desk',
+  'nav.propFirm': 'Prop Desk & Plan',
   'nav.accounts': 'Accounts',
   'nav.goals': 'Goals Tracker',
   'nav.settings': 'Settings',

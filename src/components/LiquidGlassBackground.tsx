@@ -60,7 +60,7 @@ export const LiquidGlassBackground: React.FC<LiquidGlassBackgroundProps> = ({
   return (
     <div
       className={`fixed inset-0 z-0 overflow-hidden pointer-events-none ${
-        isDark ? 'bg-[#070909]' : 'bg-[#F4F7F6]'
+        isDark ? 'bg-[#060908]' : 'bg-[#f2f6f5]'
       } ${className}`}
       aria-hidden="true"
     >

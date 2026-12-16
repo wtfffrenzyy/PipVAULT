@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Layers, Plus, CheckCircle2, X, Trash2, Edit3, AlertTriangle } from 'lucide-react';
 import { Setup, Trade } from '../../types';
@@ -6,6 +6,7 @@ import { calculateSetupStats } from '../../utils/calculations';
 import { generateUUID } from '../../utils/uuid';
 import { ConfirmDeleteModal } from '../ConfirmDeleteModal';
 import { containerVariants, itemVariants } from '../../utils/motionVariants';
+import { useScrollBlurRevealGroup } from '../../hooks/useScrollBlurReveal';
 
 interface SetupsViewProps {
   setups: Setup[];
@@ -30,6 +31,8 @@ export const SetupsView: React.FC<SetupsViewProps> = ({
   const [rules, setRules] = useState<string[]>(['']);
   const [setupToDelete, setSetupToDelete] = useState<Setup | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
+  const setupsRootRef = useRef<HTMLDivElement | null>(null);
+  useScrollBlurRevealGroup(setupsRootRef, [setups.length]);
 
   const trimmedName = name.trim();
   const isDuplicateName = trimmedName !== '' && setups.some((s) => {
@@ -121,6 +124,7 @@ export const SetupsView: React.FC<SetupsViewProps> = ({
 
   return (
     <motion.div
+      ref={setupsRootRef}
       variants={containerVariants}
       initial="hidden"
       animate="show"
@@ -167,7 +171,7 @@ export const SetupsView: React.FC<SetupsViewProps> = ({
         </motion.div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {setups.map((setup) => {
+          {setups.map((setup, idx) => {
             const setupStat = stats.find((s) => s.name.toLowerCase() === setup.name.toLowerCase()) || {
               winRate: 0,
               avgR: 0,
@@ -176,9 +180,10 @@ export const SetupsView: React.FC<SetupsViewProps> = ({
             };
 
             return (
-              <motion.div
+              <div
                 key={setup.id}
-                variants={itemVariants}
+                data-pv-reveal=""
+                data-pv-reveal-stagger={idx % 4}
                 className="pv-glass-card glass-card glass-card-interactive rounded-2xl p-6 space-y-4 flex flex-col justify-between"
               >
                 <div>
@@ -240,9 +245,9 @@ export const SetupsView: React.FC<SetupsViewProps> = ({
                   </div>
                 </div>
               </div>
-            </motion.div>
-          );
-        })}
+              </div>
+            );
+          })}
       </div>
       )}
 

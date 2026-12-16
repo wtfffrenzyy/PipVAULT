@@ -37,6 +37,7 @@ import {
   extractCryptoBaseCoin,
   calculateTradePnL,
 } from '../utils/marketEngine';
+import { sanitizeDecimalInput, parseDecimalOrNull } from '../utils/decimalInput';
 
 interface QuickLogTradeModalProps {
   isOpen: boolean;
@@ -402,11 +403,13 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
     };
   }, [isOpen]);
 
-  const parsedLot = lotSizeInput.trim() === '' ? null : parseFloat(lotSizeInput);
-  const parsedEntry = entryInput.trim() === '' ? null : parseFloat(entryInput);
-  const parsedExit = exitInput.trim() === '' ? null : parseFloat(exitInput);
-  const parsedFees = feesInput.trim() === '' ? 0 : Math.max(0, parseFloat(feesInput) || 0);
-  const parsedLeverage = Math.max(1, Math.min(125, parseInt(leverageInput, 10) || 10));
+  const parsedLot = parseDecimalOrNull(lotSizeInput);
+  const parsedEntry = parseDecimalOrNull(entryInput);
+  const parsedExit = parseDecimalOrNull(exitInput);
+  const parsedFees = Math.max(0, parseDecimalOrNull(feesInput) ?? 0);
+  const parsedLevNum = parseDecimalOrNull(leverageInput);
+  const parsedLeverage =
+    parsedLevNum !== null && parsedLevNum >= 1 ? Math.min(125, Math.round(parsedLevNum)) : 10;
 
   const calc = useMemo(
     () =>
@@ -662,7 +665,7 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
               </div>
             </div>
 
-            <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col overflow-hidden text-xs">
+            <form onSubmit={handleSubmit} noValidate className="flex-1 min-h-0 flex flex-col overflow-hidden text-xs">
               <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5">
               <div className={isMobileViewport ? 'w-full max-w-2xl mx-auto space-y-4' : 'space-y-4'}>
               {error && (
@@ -717,6 +720,7 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
                   <div className="col-span-5 grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.04] border border-slate-900/[0.10] dark:border-white/[0.09] h-[38px]">
                     <button
                       type="button"
+                      data-pv-semantic-pnl="true"
                       onClick={() => setDirection('BUY')}
                       className={`flex items-center justify-center gap-1 rounded-lg font-mono font-bold text-[11px] transition-colors cursor-pointer ${
                         direction === 'BUY'
@@ -750,7 +754,7 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
                         onClick={() => setInstrument(chip)}
                         className={`px-2 py-0.5 rounded-md font-mono text-[10px] font-bold transition-colors cursor-pointer ${
                           active
-                            ? 'bg-emerald-500/18 text-emerald-700 dark:text-emerald-300 border border-emerald-500/35'
+                            ? 'pv-grade-soft-active bg-emerald-500/18 text-emerald-700 dark:text-emerald-300 border border-emerald-500/35'
                             : 'bg-slate-900/[0.04] dark:bg-white/[0.04] text-slate-600 dark:text-[#94a3b8] border border-slate-900/[0.08] dark:border-white/[0.06]'
                         }`}
                       >
@@ -772,17 +776,20 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
                       : 'Lot Size'}
                   </label>
                   <input
-                    type="number"
-                    step={marketType === 'futures' ? '1' : marketType === 'crypto' ? 'any' : '0.01'}
-                    min={marketType === 'futures' ? '1' : '0.0001'}
+                    type="text"
+                    inputMode={marketType === 'futures' ? 'numeric' : 'decimal'}
+                    autoComplete="off"
                     value={lotSizeInput}
                     onChange={(e) => {
-                      setLotSizeInput(e.target.value);
+                      setLotSizeInput(
+                        sanitizeDecimalInput(e.target.value, {
+                          allowDecimal: marketType !== 'futures',
+                        })
+                      );
                       if (error) setError(null);
                     }}
-                    placeholder={marketType === 'futures' ? '1' : marketType === 'crypto' ? '0.25' : '1.00'}
+                    placeholder={marketType === 'futures' ? '1' : marketType === 'crypto' ? '0.25' : '0.11'}
                     className="pv-calc-input w-full rounded-xl bg-slate-900/[0.03] dark:bg-white/[0.04] border border-slate-900/[0.12] dark:border-white/[0.09] focus:border-emerald-500/50 px-3 py-2 font-mono tabular-nums font-semibold text-slate-900 dark:text-white focus:outline-none"
-                    required
                   />
                 </div>
 
@@ -791,17 +798,17 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
                     Entry Price
                   </label>
                   <input
-                    type="number"
-                    step="any"
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
                     autoFocus
                     value={entryInput}
                     onChange={(e) => {
-                      setEntryInput(e.target.value);
+                      setEntryInput(sanitizeDecimalInput(e.target.value));
                       if (error) setError(null);
                     }}
                     placeholder={placeholderPrice}
                     className="pv-calc-input w-full rounded-xl bg-slate-900/[0.03] dark:bg-white/[0.04] border border-slate-900/[0.12] dark:border-white/[0.09] focus:border-emerald-500/50 px-3 py-2 font-mono tabular-nums font-semibold text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-[#64748b] focus:outline-none"
-                    required
                   />
                 </div>
 
@@ -810,16 +817,16 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
                     Exit Price
                   </label>
                   <input
-                    type="number"
-                    step="any"
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
                     value={exitInput}
                     onChange={(e) => {
-                      setExitInput(e.target.value);
+                      setExitInput(sanitizeDecimalInput(e.target.value));
                       if (error) setError(null);
                     }}
                     placeholder={placeholderPrice}
                     className="pv-calc-input w-full rounded-xl bg-slate-900/[0.03] dark:bg-white/[0.04] border border-slate-900/[0.12] dark:border-white/[0.09] focus:border-emerald-500/50 px-3 py-2 font-mono tabular-nums font-semibold text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-[#64748b] focus:outline-none"
-                    required
                   />
                 </div>
               </div>
@@ -833,11 +840,14 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
                       <span className="opacity-60">(Optional)</span>
                     </label>
                     <input
-                      type="number"
-                      step="0.01"
-                      min="0"
+                      type="text"
+                      inputMode="decimal"
+                      autoComplete="off"
                       value={feesInput}
-                      onChange={(e) => setFeesInput(e.target.value)}
+                      onChange={(e) => {
+                        setFeesInput(sanitizeDecimalInput(e.target.value));
+                        if (error) setError(null);
+                      }}
                       placeholder={
                         marketType === 'futures' && futuresSpecObj?.defaultFeeRT && parsedLot
                           ? (futuresSpecObj.defaultFeeRT * Math.max(1, Math.round(parsedLot))).toFixed(2)
@@ -852,12 +862,14 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
                         Leverage (x)
                       </label>
                       <input
-                        type="number"
-                        min="1"
-                        max="125"
-                        step="1"
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="off"
                         value={leverageInput}
-                        onChange={(e) => setLeverageInput(e.target.value)}
+                        onChange={(e) => {
+                          setLeverageInput(sanitizeDecimalInput(e.target.value, { allowDecimal: false }));
+                          if (error) setError(null);
+                        }}
                         className="pv-calc-input w-full rounded-xl bg-slate-900/[0.03] dark:bg-white/[0.04] border border-slate-900/[0.12] dark:border-white/[0.09] focus:border-emerald-500/50 px-3 py-1.5 font-mono tabular-nums text-xs text-slate-900 dark:text-white focus:outline-none"
                       />
                     </div>
@@ -962,6 +974,7 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
                     Calculated Net P&amp;L
                   </div>
                   <div
+                    data-pv-semantic-pnl="true"
                     className={`text-base font-bold font-mono tabular-nums mt-0.5 ${
                       !calc.hasExitData
                         ? 'text-slate-500 dark:text-[#64748b]'

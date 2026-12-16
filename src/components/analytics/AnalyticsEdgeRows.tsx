@@ -174,6 +174,8 @@ export const AnalyticsEdgeRows: React.FC<AnalyticsEdgeRowsProps> = ({
       {/* ROW 2 — WIN QUALITY & EDGE MATHS (Full-Width 12-Col Showcase Card, ALWAYS OPEN) */}
       <section
         ref={qualityRef}
+        data-pv-reveal=""
+        data-pv-reveal-stagger="0"
         className="pv-glass-card pv-roundable-card pv-analytics-card rounded-2xl p-5 sm:p-6 min-w-0"
       >
         <div className="flex flex-wrap items-baseline justify-between gap-2 pb-4 border-b border-slate-900/10 dark:border-white/[0.08]">
@@ -480,6 +482,8 @@ export const AnalyticsEdgeRows: React.FC<AnalyticsEdgeRowsProps> = ({
       {/* ROW 3 — 6-POINT EDGE RADAR & SCORE (Full-Width 12-Col Showcase Card, ALWAYS OPEN) */}
       <section
         ref={radarRef}
+        data-pv-reveal=""
+        data-pv-reveal-stagger="0"
         className="pv-glass-card pv-roundable-card pv-analytics-card rounded-2xl p-5 sm:p-6 min-w-0"
       >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-900/10 dark:border-white/[0.08]">

@@ -38,6 +38,11 @@ import {
   clearAddTradeDraft,
 } from '../../utils/firebaseCache';
 import { getOnboardingQuickTradeDefaults } from '../../utils/onboardingAutoFill';
+import {
+  sanitizeDecimalInput,
+  parseDecimalOrNull,
+  formatInitialDecimal,
+} from '../../utils/decimalInput';
 
 interface AddTradeViewProps {
   account: Account;
@@ -137,16 +142,31 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
   const [date, setDate] = useState(initialDraft?.date || mountDefaultDateRef.current);
   const [time, setTime] = useState(initialDraft?.time || mountDefaultTimeRef.current);
 
-  const [entry, setEntry] = useState<number | ''>(initialDraft ? initialDraft.entry : '');
-  const [exit, setExit] = useState<number | ''>(initialDraft ? initialDraft.exit : '');
-  const [sl, setSl] = useState<number | ''>(initialDraft ? initialDraft.sl : '');
-  const [tp, setTp] = useState<number | ''>(initialDraft ? initialDraft.tp : '');
-  const [lotSize, setLotSize] = useState<number | ''>(initialDraft ? initialDraft.lotSize : '');
-  const [fees, setFees] = useState<number | ''>('');
-  const [leverage, setLeverage] = useState<number | ''>(10);
+  const [entryInput, setEntryInput] = useState<string>(() => formatInitialDecimal(initialDraft?.entry));
+  const [exitInput, setExitInput] = useState<string>(() => formatInitialDecimal(initialDraft?.exit));
+  const [slInput, setSlInput] = useState<string>(() => formatInitialDecimal(initialDraft?.sl));
+  const [tpInput, setTpInput] = useState<string>(() => formatInitialDecimal(initialDraft?.tp));
+  const [lotSizeInput, setLotSizeInput] = useState<string>(() => formatInitialDecimal(initialDraft?.lotSize));
+  const [feesInput, setFeesInput] = useState<string>('');
+  const [leverageInput, setLeverageInput] = useState<string>('10');
   const [cryptoSizeMode, setCryptoSizeMode] = useState<'qty' | 'usdt'>('qty');
   const [cryptoUsdtInput, setCryptoUsdtInput] = useState<string>('');
   const [isInlineCalcOpen, setIsInlineCalcOpen] = useState<boolean>(false);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const parsedEntryVal = parseDecimalOrNull(entryInput);
+  const parsedExitVal = parseDecimalOrNull(exitInput);
+  const parsedSlVal = parseDecimalOrNull(slInput);
+  const parsedTpVal = parseDecimalOrNull(tpInput);
+  const parsedLotSizeVal = parseDecimalOrNull(lotSizeInput);
+  const parsedFeesVal = parseDecimalOrNull(feesInput);
+  const parsedLeverageVal = parseDecimalOrNull(leverageInput);
+
+  const entry: number | '' = parsedEntryVal ?? '';
+  const exit: number | '' = parsedExitVal ?? '';
+  const sl: number | '' = parsedSlVal ?? '';
+  const tp: number | '' = parsedTpVal ?? '';
+  const lotSize: number | '' = parsedLotSizeVal ?? '';
 
   const [setup, setSetup] = useState<string>(() => {
     if (initialDraft?.setup) return initialDraft.setup;
@@ -239,8 +259,8 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
     } else {
       setAssetClass(inferAssetClassForMarket(instrument, nextMarket));
     }
-    if (nextMarket === 'futures' && typeof lotSize === 'number' && lotSize > 0 && !Number.isInteger(lotSize)) {
-      setLotSize(Math.max(1, Math.round(lotSize)));
+    if (nextMarket === 'futures' && parsedLotSizeVal !== null && parsedLotSizeVal > 0 && !Number.isInteger(parsedLotSizeVal)) {
+      setLotSizeInput(String(Math.max(1, Math.round(parsedLotSizeVal))));
     }
     if (nextMarket !== 'crypto') {
       setCryptoSizeMode('qty');
@@ -253,24 +273,25 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
     setInstrument(prefill.symbol);
     setAssetClass(inferAssetClassForMarket(prefill.symbol, prefill.marketType));
     setDirection(prefill.direction);
-    setEntry(prefill.entryPrice);
-    setSl(prefill.stopLoss);
+    setEntryInput(formatInitialDecimal(prefill.entryPrice));
+    setSlInput(formatInitialDecimal(prefill.stopLoss));
     if (typeof prefill.takeProfit === 'number' && prefill.takeProfit > 0) {
-      setTp(prefill.takeProfit);
+      setTpInput(formatInitialDecimal(prefill.takeProfit));
     }
-    setLotSize(prefill.size);
+    setLotSizeInput(formatInitialDecimal(prefill.size));
     if (prefill.marketType === 'crypto') {
       setCryptoSizeMode('qty');
       if (prefill.entryPrice > 0 && prefill.size > 0) {
         setCryptoUsdtInput((prefill.entryPrice * prefill.size).toFixed(2));
       }
       if (typeof prefill.leverage === 'number' && prefill.leverage >= 1) {
-        setLeverage(prefill.leverage);
+        setLeverageInput(String(prefill.leverage));
       }
     }
     if (typeof prefill.fees === 'number' && prefill.fees > 0) {
-      setFees(prefill.fees);
+      setFeesInput(formatInitialDecimal(prefill.fees));
     }
+    setFormError(null);
     setIsInlineCalcOpen(false);
   };
 
@@ -322,11 +343,11 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
   // Draft persistence refs & dirty detection
   const defaultSetupName = setups[0]?.name || 'General Setup';
   const hasDraftContent =
-    entry !== '' ||
-    exit !== '' ||
-    sl !== '' ||
-    tp !== '' ||
-    lotSize !== '' ||
+    entryInput !== '' ||
+    exitInput !== '' ||
+    slInput !== '' ||
+    tpInput !== '' ||
+    lotSizeInput !== '' ||
     whyEntered.trim() !== '' ||
     whatHappened.trim() !== '' ||
     lessonLearned.trim() !== '' ||
@@ -472,13 +493,14 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
     setDate(freshDate);
     setTime(freshTime);
     setSelectedAccountId(account?.id || (accounts[0]?.id ?? ''));
-    setEntry('');
-    setExit('');
-    setSl('');
-    setTp('');
-    setLotSize('');
-    setFees('');
-    setLeverage(10);
+    setEntryInput('');
+    setExitInput('');
+    setSlInput('');
+    setTpInput('');
+    setLotSizeInput('');
+    setFeesInput('');
+    setLeverageInput('10');
+    setFormError(null);
     setCryptoSizeMode('qty');
     setCryptoUsdtInput('');
     setSetup(setups[0]?.name || 'General Setup');
@@ -499,24 +521,27 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
   };
 
   // Parse Numbers Safely
-  const entryNum = typeof entry === 'number' && !isNaN(entry) ? entry : 0;
-  const exitNum = typeof exit === 'number' && !isNaN(exit) ? exit : 0;
-  const slNum = typeof sl === 'number' && !isNaN(sl) ? sl : 0;
-  const tpNum = typeof tp === 'number' && !isNaN(tp) ? tp : 0;
-  const lotSizeNum = typeof lotSize === 'number' && !isNaN(lotSize) ? lotSize : 0;
-  const feesNum = typeof fees === 'number' && !isNaN(fees) && fees > 0 ? fees : 0;
-  const leverageNum = typeof leverage === 'number' && !isNaN(leverage) && leverage >= 1 ? leverage : 10;
+  const entryNum = parsedEntryVal !== null && parsedEntryVal > 0 ? parsedEntryVal : 0;
+  const exitNum = parsedExitVal !== null && parsedExitVal > 0 ? parsedExitVal : 0;
+  const slNum = parsedSlVal !== null && parsedSlVal > 0 ? parsedSlVal : 0;
+  const tpNum = parsedTpVal !== null && parsedTpVal > 0 ? parsedTpVal : 0;
+  const lotSizeNum = parsedLotSizeVal !== null && parsedLotSizeVal > 0 ? parsedLotSizeVal : 0;
+  const feesNum = parsedFeesVal !== null && parsedFeesVal > 0 ? parsedFeesVal : 0;
+  const leverageNum =
+    parsedLeverageVal !== null && parsedLeverageVal >= 1
+      ? Math.min(125, Math.round(parsedLeverageVal))
+      : 10;
 
   const autoCalc = calculateTradeAutoMetrics({
     instrument,
     assetClass,
     marketType,
     direction,
-    entry: entry === '' ? null : entryNum,
-    exit: exit === '' ? null : exitNum,
-    stopLoss: sl === '' ? null : slNum,
-    takeProfit: tp === '' ? null : tpNum,
-    lotSize: lotSize === '' ? null : lotSizeNum,
+    entry: parsedEntryVal,
+    exit: parsedExitVal,
+    stopLoss: parsedSlVal,
+    takeProfit: parsedTpVal,
+    lotSize: parsedLotSizeVal,
     fees: feesNum,
   });
 
@@ -571,6 +596,44 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
       setIsAccountModalOpen(true);
       return;
     }
+
+    if (parsedEntryVal === null || !Number.isFinite(parsedEntryVal) || parsedEntryVal <= 0) {
+      setFormError('Enter a valid Entry Price greater than 0.');
+      return;
+    }
+
+    if (parsedLotSizeVal === null || !Number.isFinite(parsedLotSizeVal) || parsedLotSizeVal <= 0) {
+      const unitLabel =
+        marketType === 'futures'
+          ? 'Contracts'
+          : marketType === 'crypto'
+          ? 'Quantity'
+          : 'Lot Size';
+      setFormError(`Enter a valid ${unitLabel} greater than 0.`);
+      return;
+    }
+
+    if (exitInput.trim() !== '' && (parsedExitVal === null || !Number.isFinite(parsedExitVal) || parsedExitVal <= 0)) {
+      setFormError('Enter a valid Exit Price greater than 0.');
+      return;
+    }
+
+    if (slInput.trim() !== '' && (parsedSlVal === null || !Number.isFinite(parsedSlVal) || parsedSlVal <= 0)) {
+      setFormError('Enter a valid Stop Loss price greater than 0.');
+      return;
+    }
+
+    if (tpInput.trim() !== '' && (parsedTpVal === null || !Number.isFinite(parsedTpVal) || parsedTpVal <= 0)) {
+      setFormError('Enter a valid Take Profit price greater than 0.');
+      return;
+    }
+
+    if (feesInput.trim() !== '' && (parsedFeesVal === null || !Number.isFinite(parsedFeesVal) || parsedFeesVal < 0)) {
+      setFormError('Trading fees must be 0 or greater.');
+      return;
+    }
+
+    setFormError(null);
 
     const normalizedSize =
       marketType === 'futures' && lotSizeNum > 0
@@ -752,7 +815,13 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
         </motion.div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-6">
+      <form onSubmit={handleSubmit} noValidate className="space-y-6">
+        {formError && (
+          <div className="p-3 rounded-xl bg-rose-500/12 border border-rose-500/35 text-rose-700 dark:text-rose-300 text-xs font-semibold flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>{formError}</span>
+          </div>
+        )}
         {/* Top Header */}
         <motion.div
           variants={itemVariants}
@@ -783,11 +852,11 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
               onClick={() => setIsInlineCalcOpen((prev) => !prev)}
               className={`pv-glass-btn px-3.5 py-2 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                 isInlineCalcOpen
-                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-500 dark:text-emerald-400'
+                  ? 'pv-grade-soft-active bg-emerald-500/15 border-emerald-500/40 text-emerald-500 dark:text-emerald-400'
                   : 'bg-slate-900/[0.04] dark:bg-white/[0.025] hover:bg-slate-900/[0.08] dark:hover:bg-white/[0.05] border-slate-900/[0.08] dark:border-white/[0.06] text-[#0F172A] dark:text-[#F8FAFC]'
               }`}
             >
-              <Calculator className="w-3.5 h-3.5 text-emerald-500" />
+              <Calculator className="w-3.5 h-3.5 text-emerald-500 pv-grade-accent-icon" />
               <span>Calculate Risk &amp; Size</span>
               {isInlineCalcOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
             </motion.button>
@@ -902,7 +971,7 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
                       }}
                       className={`px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold border transition-colors cursor-pointer ${
                         active
-                          ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-600 dark:text-emerald-400'
+                          ? 'pv-grade-soft-active bg-emerald-500/15 border-emerald-500/45 text-emerald-600 dark:text-emerald-400'
                           : 'bg-slate-900/[0.03] dark:bg-white/[0.025] border-slate-900/[0.08] dark:border-white/[0.06] text-[#475569] dark:text-[#94a3b8] hover:text-[#0F172A] dark:hover:text-white'
                       }`}
                     >
@@ -911,7 +980,7 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
                   );
                 })}
                 {futuresBadge && (
-                  <span className="ml-auto text-[10px] font-mono font-semibold px-2 py-0.5 rounded-md bg-emerald-500/10 border border-emerald-500/25 text-emerald-600 dark:text-emerald-400">
+                  <span className="pv-grade-soft-badge ml-auto text-[10px] font-mono font-semibold px-2 py-0.5 rounded-md bg-emerald-500/10 border border-emerald-500/25 text-emerald-600 dark:text-emerald-400">
                     {futuresBadge}
                   </span>
                 )}
@@ -996,17 +1065,20 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
                 <div>
                   <label className="text-[11px] font-semibold text-[#8B989E] mb-1 block whitespace-nowrap truncate" title="Entry Price">Entry Price</label>
                   <input
-                    type="number"
-                    step="any"
-                    value={entry}
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    value={entryInput}
                     placeholder={`e.g. ${priceHint}`}
                     onChange={(e) => {
-                      const val = e.target.value === '' ? '' : parseFloat(e.target.value);
-                      setEntry(val);
-                      if (marketType === 'crypto' && cryptoSizeMode === 'usdt' && typeof val === 'number' && val > 0) {
-                        const usdt = parseFloat(cryptoUsdtInput);
-                        if (Number.isFinite(usdt) && usdt > 0) {
-                          setLotSize(Number((usdt / val).toFixed(4)));
+                      const clean = sanitizeDecimalInput(e.target.value);
+                      setEntryInput(clean);
+                      if (formError) setFormError(null);
+                      const val = parseDecimalOrNull(clean);
+                      if (marketType === 'crypto' && cryptoSizeMode === 'usdt' && val !== null && val > 0) {
+                        const usdt = parseDecimalOrNull(cryptoUsdtInput);
+                        if (usdt !== null && usdt > 0) {
+                          setLotSizeInput(String(Number((usdt / val).toFixed(4))));
                         }
                       }
                     }}
@@ -1017,11 +1089,15 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
                 <div>
                   <label className="text-[11px] font-semibold text-[#8B989E] mb-1 block whitespace-nowrap truncate" title="Exit Price">Exit Price</label>
                   <input
-                    type="number"
-                    step="any"
-                    value={exit}
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    value={exitInput}
                     placeholder={`e.g. ${priceHint}`}
-                    onChange={(e) => setExit(e.target.value === '' ? '' : parseFloat(e.target.value))}
+                    onChange={(e) => {
+                      setExitInput(sanitizeDecimalInput(e.target.value));
+                      if (formError) setFormError(null);
+                    }}
                     className="pv-calc-input w-full bg-white/[0.025] border border-white/[0.05] rounded-xl px-3 py-2 text-xs font-mono tabular-nums font-bold text-[#F8FAFC] focus:outline-none focus:border-emerald-500/40"
                   />
                 </div>
@@ -1029,11 +1105,15 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
                 <div>
                   <label className="text-[11px] font-semibold text-[#8B989E] mb-1 block whitespace-nowrap truncate" title="Stop Loss (SL)">Stop Loss (SL)</label>
                   <input
-                    type="number"
-                    step="any"
-                    value={sl}
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    value={slInput}
                     placeholder={`e.g. ${priceHint}`}
-                    onChange={(e) => setSl(e.target.value === '' ? '' : parseFloat(e.target.value))}
+                    onChange={(e) => {
+                      setSlInput(sanitizeDecimalInput(e.target.value));
+                      if (formError) setFormError(null);
+                    }}
                     className="pv-calc-input w-full bg-white/[0.025] border border-white/[0.05] rounded-xl px-3 py-2 text-xs font-mono font-bold text-[#F8FAFC] focus:outline-none focus:border-emerald-500/40"
                   />
                 </div>
@@ -1041,11 +1121,15 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
                 <div>
                   <label className="text-[11px] font-semibold text-[#8B989E] mb-1 block whitespace-nowrap truncate" title="Take Profit (TP)">Take Profit (TP)</label>
                   <input
-                    type="number"
-                    step="any"
-                    value={tp}
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    value={tpInput}
                     placeholder={`e.g. ${priceHint}`}
-                    onChange={(e) => setTp(e.target.value === '' ? '' : parseFloat(e.target.value))}
+                    onChange={(e) => {
+                      setTpInput(sanitizeDecimalInput(e.target.value));
+                      if (formError) setFormError(null);
+                    }}
                     className="pv-calc-input w-full bg-white/[0.025] border border-white/[0.05] rounded-xl px-3 py-2 text-xs font-mono font-bold text-[#F8FAFC] focus:outline-none focus:border-emerald-500/40"
                   />
                 </div>
@@ -1085,7 +1169,7 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
                             setCryptoSizeMode('qty');
                           }
                         }}
-                        className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-500 hover:bg-emerald-500/25 transition-colors cursor-pointer shrink-0"
+                        className="pv-grade-soft-btn text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-500 hover:bg-emerald-500/25 transition-colors cursor-pointer shrink-0"
                         title="Toggle between Coin Quantity and USDT Notional"
                       >
                         {cryptoSizeMode === 'qty' ? 'USDT' : cryptoBaseCoin}
@@ -1094,38 +1178,37 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
                   </div>
                   {marketType === 'crypto' && cryptoSizeMode === 'usdt' ? (
                     <input
-                      type="number"
-                      step="any"
-                      min="0"
+                      type="text"
+                      inputMode="decimal"
+                      autoComplete="off"
                       value={cryptoUsdtInput}
                       placeholder="e.g. 10000"
                       onChange={(e) => {
-                        const raw = e.target.value;
-                        setCryptoUsdtInput(raw);
-                        const usdt = parseFloat(raw);
-                        if (raw === '' || !Number.isFinite(usdt) || usdt <= 0) {
-                          setLotSize('');
+                        const clean = sanitizeDecimalInput(e.target.value);
+                        setCryptoUsdtInput(clean);
+                        if (formError) setFormError(null);
+                        const usdt = parseDecimalOrNull(clean);
+                        if (clean === '' || usdt === null || usdt <= 0) {
+                          setLotSizeInput('');
                         } else if (entryNum > 0) {
-                          setLotSize(Number((usdt / entryNum).toFixed(4)));
+                          setLotSizeInput(String(Number((usdt / entryNum).toFixed(4))));
                         }
                       }}
                       className="pv-calc-input w-full bg-white/[0.025] border border-white/[0.05] rounded-xl px-3 py-2 text-xs font-mono font-bold text-[#F8FAFC] focus:outline-none focus:border-emerald-500/40"
                     />
                   ) : (
                     <input
-                      type="number"
-                      step={marketType === 'futures' ? '1' : 'any'}
-                      min={marketType === 'futures' ? '1' : '0'}
-                      value={lotSize}
-                      placeholder={marketType === 'futures' ? '1' : marketType === 'crypto' ? '0.25' : '1.0'}
+                      type="text"
+                      inputMode={marketType === 'futures' ? 'numeric' : 'decimal'}
+                      autoComplete="off"
+                      value={lotSizeInput}
+                      placeholder={marketType === 'futures' ? '1' : marketType === 'crypto' ? '0.25' : '0.11'}
                       onChange={(e) => {
-                        if (e.target.value === '') {
-                          setLotSize('');
-                          return;
-                        }
-                        const parsed = parseFloat(e.target.value);
-                        if (!Number.isFinite(parsed)) return;
-                        setLotSize(marketType === 'futures' ? Math.max(0, Math.round(parsed)) : parsed);
+                        const clean = sanitizeDecimalInput(e.target.value, {
+                          allowDecimal: marketType !== 'futures',
+                        });
+                        setLotSizeInput(clean);
+                        if (formError) setFormError(null);
                       }}
                       className="pv-calc-input w-full bg-white/[0.025] border border-white/[0.05] rounded-xl px-3 py-2 text-xs font-mono font-bold text-[#F8FAFC] focus:outline-none focus:border-emerald-500/40"
                     />
@@ -1141,16 +1224,19 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
                       Total Fees / Commission ($)
                     </label>
                     <input
-                      type="number"
-                      step="any"
-                      min="0"
-                      value={fees}
+                      type="text"
+                      inputMode="decimal"
+                      autoComplete="off"
+                      value={feesInput}
                       placeholder={
                         futuresSpec?.defaultFeeRT && lotSizeNum > 0
                           ? `Est. $${(futuresSpec.defaultFeeRT * Math.max(1, Math.round(lotSizeNum))).toFixed(2)}`
                           : 'Optional e.g. 4.50'
                       }
-                      onChange={(e) => setFees(e.target.value === '' ? '' : Math.max(0, parseFloat(e.target.value)))}
+                      onChange={(e) => {
+                        setFeesInput(sanitizeDecimalInput(e.target.value));
+                        if (formError) setFormError(null);
+                      }}
                       className="pv-calc-input w-full bg-white/[0.025] border border-white/[0.05] rounded-xl px-3 py-2 text-xs font-mono font-bold text-[#F8FAFC] focus:outline-none focus:border-emerald-500/40"
                     />
                   </div>
@@ -1184,19 +1270,15 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
                       Leverage (x)
                     </label>
                     <input
-                      type="number"
-                      step="1"
-                      min="1"
-                      max="125"
-                      value={leverage}
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="off"
+                      value={leverageInput}
                       placeholder="10"
-                      onChange={(e) =>
-                        setLeverage(
-                          e.target.value === ''
-                            ? ''
-                            : Math.max(1, Math.min(125, Math.round(parseFloat(e.target.value))))
-                        )
-                      }
+                      onChange={(e) => {
+                        setLeverageInput(sanitizeDecimalInput(e.target.value, { allowDecimal: false }));
+                        if (formError) setFormError(null);
+                      }}
                       className="pv-calc-input w-full bg-white/[0.025] border border-white/[0.05] rounded-xl px-3 py-2 text-xs font-mono font-bold text-[#F8FAFC] focus:outline-none focus:border-emerald-500/40"
                     />
                   </div>
@@ -1205,12 +1287,15 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
                       Trading Fees ($)
                     </label>
                     <input
-                      type="number"
-                      step="any"
-                      min="0"
-                      value={fees}
+                      type="text"
+                      inputMode="decimal"
+                      autoComplete="off"
+                      value={feesInput}
                       placeholder="Optional e.g. 9.00"
-                      onChange={(e) => setFees(e.target.value === '' ? '' : Math.max(0, parseFloat(e.target.value)))}
+                      onChange={(e) => {
+                        setFeesInput(sanitizeDecimalInput(e.target.value));
+                        if (formError) setFormError(null);
+                      }}
                       className="pv-calc-input w-full bg-white/[0.025] border border-white/[0.05] rounded-xl px-3 py-2 text-xs font-mono font-bold text-[#F8FAFC] focus:outline-none focus:border-emerald-500/40"
                     />
                   </div>
@@ -1377,7 +1462,7 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setTradeNotes((prev) => [...prev, ''])}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-500/30 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 transition-colors cursor-pointer"
+                    className="pv-grade-soft-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-500/30 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 transition-colors cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>Add note</span>
@@ -1503,7 +1588,7 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <div className="text-[11px] font-bold text-[#8B989E] uppercase tracking-wider flex items-center gap-1.5">
-                      <Copy className="w-3.5 h-3.5 text-emerald-400" />
+                      <Copy className="w-3.5 h-3.5 text-emerald-400 pv-grade-accent-icon" />
                       <span>Copy to other accounts</span>
                     </div>
                     <div className="text-[11px] text-[#8B989E] mt-0.5">
@@ -1519,7 +1604,7 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
                         setCopyTargetAccountIds(otherAccounts.map((a) => a.id));
                       }
                     }}
-                    className="text-[11px] font-semibold text-emerald-400 hover:text-emerald-300 transition-colors cursor-pointer shrink-0"
+                    className="pv-grade-accent-text text-[11px] font-semibold text-emerald-400 hover:text-emerald-300 transition-colors cursor-pointer shrink-0"
                   >
                     {copyTargetAccountIds.length === otherAccounts.length ? 'Clear All' : 'Select All'}
                   </button>
@@ -1542,14 +1627,14 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
                         }}
                         className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
                           checked
-                            ? 'bg-emerald-500/[0.12] border-emerald-500/45 text-[#F8FAFC]'
+                            ? 'pv-grade-soft-active bg-emerald-500/[0.12] border-emerald-500/45 text-[#F8FAFC]'
                             : 'bg-white/[0.025] border-white/[0.06] text-[#8B989E] hover:text-[#F8FAFC] hover:bg-white/[0.045]'
                         }`}
                       >
                         <span
                           className={`w-3.5 h-3.5 rounded flex items-center justify-center border shrink-0 transition-colors ${
                             checked
-                              ? 'bg-emerald-500 border-emerald-500 text-black'
+                              ? 'pv-grade-solid-btn bg-emerald-500 border-emerald-500 text-black'
                               : 'border-white/[0.22] bg-transparent'
                           }`}
                         >
@@ -1574,7 +1659,7 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
                     className="w-full flex items-center justify-between gap-3 text-left cursor-pointer"
                   >
                     <div className="flex items-center gap-2 min-w-0">
-                      <Scale className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                      <Scale className="w-3.5 h-3.5 text-emerald-400 pv-grade-accent-icon shrink-0" />
                       <div className="min-w-0">
                         <span className="text-xs font-semibold text-[#F8FAFC]">
                           Scale Risk &amp; P&amp;L by account size
@@ -1588,7 +1673,7 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
                     </div>
                     <span
                       className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-                        scaleCopyByAccountSize ? 'bg-emerald-500' : 'bg-white/[0.15]'
+                        scaleCopyByAccountSize ? 'pv-grade-solid-fill bg-emerald-500' : 'bg-white/[0.15]'
                       }`}
                     >
                       <span

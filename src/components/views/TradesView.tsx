@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Search,
@@ -36,6 +36,7 @@ import {
 } from '../../utils/motionVariants';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { usePreferences } from '../../contexts/PreferencesContext';
+import { useScrollBlurRevealGroup } from '../../hooks/useScrollBlurReveal';
 
 interface TradesViewProps {
   trades: Trade[];
@@ -64,6 +65,7 @@ interface TradeLogRowProps {
   account?: Account | null;
   isSelected: boolean;
   isFirstRow?: boolean;
+  rowIndex: number;
   sessionFilter: string;
   tagFilter: string;
   onSelectTrade: (trade: Trade) => void;
@@ -80,6 +82,7 @@ const TradeLogRow = React.memo<TradeLogRowProps>(
     account,
     isSelected,
     isFirstRow,
+    rowIndex,
     sessionFilter,
     tagFilter,
     onSelectTrade,
@@ -93,6 +96,8 @@ const TradeLogRow = React.memo<TradeLogRowProps>(
     const { riskAmount: displayRisk, rMultiple: displayR } = computeTradeRiskAndR(trade, account);
     return (
       <tr
+        data-pv-reveal=""
+        data-pv-reveal-stagger={rowIndex % 4}
         onClick={() => onSelectTrade(trade)}
         className={`h-11 transition-colors cursor-pointer group ${
           isSelected ? 'bg-[var(--acc-soft)]' : 'bg-transparent hover:bg-white/[0.025]'
@@ -289,6 +294,7 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
   const [isExportingExcel, setIsExportingExcel] = useState(false);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const itemsPerPage = 12;
+  const tradesRootRef = useRef<HTMLDivElement | null>(null);
 
   // Reset pagination & selections cleanly when switching trading accounts
   useEffect(() => {
@@ -356,6 +362,7 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
     () => filtered.slice((safePage - 1) * itemsPerPage, safePage * itemsPerPage),
     [filtered, safePage]
   );
+  useScrollBlurRevealGroup(tradesRootRef, [account?.id, safePage, paginatedTrades.length]);
 
   const toggleSelectAll = useCallback(() => {
     setSelectedTradeIds((prev) => {
@@ -438,6 +445,7 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
 
   return (
     <motion.div
+      ref={tradesRootRef}
       variants={containerVariants}
       initial="hidden"
       animate="show"
@@ -539,8 +547,8 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
                 data-tour-id="mt5-sync-btn"
                 whileTap={{ scale: 0.97 }}
                 onClick={onOpenMt5Sync}
-                title="Sync trades from MetaTrader 5 (Live EA, Screenshot AI, or Report File)"
-                className="pv-glass-btn h-9 flex items-center gap-1.5 px-3 rounded-xl bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                title="Sync trades from MetaTrader 5 (Screenshot AI or Report File)"
+                className="pv-glass-btn pv-grade-soft-btn h-9 flex items-center gap-1.5 px-3 rounded-xl bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
               >
                 <Radio className="w-3.5 h-3.5" />
                 <span>{t('nav.mt5Sync')}</span>
@@ -653,6 +661,8 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
               return (
                 <div
                   key={trade.id}
+                  data-pv-reveal=""
+                  data-pv-reveal-stagger={idx % 4}
                   onClick={() => onSelectTrade(trade)}
                   className={`p-3.5 space-y-2.5 transition-colors cursor-pointer ${
                     isSelected ? 'bg-[var(--acc-soft)]' : 'hover:bg-white/[0.02]'
@@ -844,6 +854,7 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
                     account={account}
                     isSelected={selectedTradeIds.has(trade.id)}
                     isFirstRow={idx === 0}
+                    rowIndex={idx}
                     sessionFilter={sessionFilter}
                     tagFilter={tagFilter}
                     onSelectTrade={onSelectTrade}

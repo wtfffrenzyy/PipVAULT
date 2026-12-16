@@ -31,8 +31,8 @@ export const TOUR_EN = {
   'tour.s5.title': '1-tap Trade Certificates',
   'tour.s5.desc': 'Export Landscape, 4×4 Square, or Portrait certificates in F1, Wolf, or Obsidian themes.',
 
-  'tour.s6.title': 'MT5 Auto-Sync & Screenshots',
-  'tour.s6.desc': 'Connect the $0/mo MQL5 EA, upload history reports, or scan mobile MT5 screenshots with AI.',
+  'tour.s6.title': 'MT5 Reports & Screenshots',
+  'tour.s6.desc': 'Upload MT5 history reports (.html/.xlsx) or scan mobile MT5 screenshots with AI at $0/mo.',
 
   'tour.s7.title': 'Live equity & Privacy Mode',
   'tour.s7.desc': 'Track your curve in real time and tap the eye toggle to mask dollar balances when sharing.',
@@ -85,8 +85,8 @@ const TOUR_ES: TourDict = {
   'tour.s5.title': 'Certificados de Trade en 1 toque',
   'tour.s5.desc': 'Exporta certificados Horizontal, Cuadrado 4×4 o Vertical en temas F1, Wolf u Obsidian.',
 
-  'tour.s6.title': 'Auto-Sync MT5 y Capturas',
-  'tour.s6.desc': 'Conecta el EA MQL5 gratuito, sube reportes de historial o escanea capturas móviles de MT5 con IA.',
+  'tour.s6.title': 'Reportes y Capturas MT5',
+  'tour.s6.desc': 'Sube reportes de historial MT5 o escanea capturas móviles con IA sin costo mensual.',
 
   'tour.s7.title': 'Equidad en vivo y Modo Privacidad',
   'tour.s7.desc': 'Sigue tu curva en tiempo real y toca el ojo para ocultar saldos al compartir.',
@@ -136,8 +136,8 @@ const TOUR_DE: TourDict = {
   'tour.s5.title': '1-Tap Trade-Zertifikate',
   'tour.s5.desc': 'Exportiere Querformat-, 4×4-Quadrat- oder Hochformat-Zertifikate in F1, Wolf oder Obsidian.',
 
-  'tour.s6.title': 'MT5 Auto-Sync & Screenshots',
-  'tour.s6.desc': 'Verbinde den kostenlosen MQL5 EA, lade Berichte hoch oder scanne mobile MT5-Screenshots per KI.',
+  'tour.s6.title': 'MT5-Berichte & Screenshots',
+  'tour.s6.desc': 'Lade MT5-Verlaufsberichte hoch oder scanne mobile MT5-Screenshots per KI kostenlos.',
 
   'tour.s7.title': 'Live-Equity & Privatsphäre',
   'tour.s7.desc': 'Verfolge deine Kurve live und tippe auf das Auge, um Beträge beim Teilen auszublenden.',
@@ -187,8 +187,8 @@ const TOUR_FR: TourDict = {
   'tour.s5.title': 'Certificats de Trade en 1 clic',
   'tour.s5.desc': 'Exportez en Paysage, Carré 4×4 ou Portrait dans les thèmes F1, Wolf ou Obsidian.',
 
-  'tour.s6.title': 'Auto-Sync MT5 & Captures',
-  'tour.s6.desc': 'Connectez l’EA MQL5 gratuit, importez vos rapports ou scannez vos captures MT5 mobiles avec l’IA.',
+  'tour.s6.title': 'Rapports & Captures MT5',
+  'tour.s6.desc': 'Importez vos rapports MT5 ou scannez vos captures MT5 mobiles avec l’IA gratuitement.',
 
   'tour.s7.title': 'Courbe en direct & Mode Privé',
   'tour.s7.desc': 'Suivez votre courbe en temps réel et touchez l’œil pour masquer vos montants lors du partage.',
@@ -238,8 +238,8 @@ const TOUR_PT: TourDict = {
   'tour.s5.title': 'Certificados de Trade em 1 toque',
   'tour.s5.desc': 'Exporte certificados Paisagem, Quadrado 4×4 ou Retrato nos temas F1, Wolf ou Obsidian.',
 
-  'tour.s6.title': 'Auto-Sync MT5 e Capturas',
-  'tour.s6.desc': 'Conecte o EA MQL5 gratuito, envie relatórios ou escaneie capturas móveis do MT5 com IA.',
+  'tour.s6.title': 'Relatórios e Capturas MT5',
+  'tour.s6.desc': 'Envie relatórios de histórico MT5 ou escaneie capturas móveis com IA gratuitamente.',
 
   'tour.s7.title': 'Patrimônio ao vivo e Privacidade',
   'tour.s7.desc': 'Acompanhe sua curva em tempo real e toque no olho para ocultar saldos ao compartilhar.',
@@ -289,8 +289,8 @@ const TOUR_RU: TourDict = {
   'tour.s5.title': 'Сертификаты сделок в 1 клик',
   'tour.s5.desc': 'Экспортируйте карточки 16:9, 4×4 или 9:16 в стилях F1, Wolf или Obsidian.',
 
-  'tour.s6.title': 'Синхронизация MT5 и скриншоты',
-  'tour.s6.desc': 'Подключите бесплатный MQL5 EA, загрузите отчёт или отсканируйте скриншот MT5 с ИИ.',
+  'tour.s6.title': 'Отчёты MT5 и скриншоты',
+  'tour.s6.desc': 'Загрузите отчёты истории MT5 или отсканируйте скриншот MT5 с ИИ бесплатно.',
 
   'tour.s7.title': 'Кривая капитала и Приватность',
   'tour.s7.desc': 'Следите за балансом в реальном времени и скрывайте суммы нажатием на значок глаза.',
@@ -340,8 +340,8 @@ const TOUR_JA: TourDict = {
   'tour.s5.title': 'ワンタップでトレード証明書',
   'tour.s5.desc': 'F1・Wolf・Obsidianデザインで横長・4×4正方形・縦長の証明書を出力できます。',
 
-  'tour.s6.title': 'MT5自動同期＆スクショ読取',
-  'tour.s6.desc': '無料のMQL5 EA連携、履歴レポート取込、モバイルMT5スクショのAI解析に対応。',
+  'tour.s6.title': 'MT5レポート＆スクショ読取',
+  'tour.s6.desc': 'MT5履歴レポートの取込やモバイルMT5スクショのAI解析に無料で対応。',
 
   'tour.s7.title': '資産推移＆プライバシーモード',
   'tour.s7.desc': '資産曲線をリアルタイムで確認し、目のアイコンで共有時の金額表示を隠せます。',
@@ -391,8 +391,8 @@ const TOUR_ZH: TourDict = {
   'tour.s5.title': '一键生成交易证书',
   'tour.s5.desc': '支持横版、4×4 方形与竖版导出，提供 F1、Wolf 与 Obsidian 主题。',
 
-  'tour.s6.title': 'MT5 自动同步与截图识别',
-  'tour.s6.desc': '连接免费 MQL5 EA、上传历史报表，或用 AI 扫描手机端 MT5 历史截图。',
+  'tour.s6.title': 'MT5 报表与截图识别',
+  'tour.s6.desc': '免费上传 MT5 历史报表，或使用 AI 扫描手机端 MT5 历史截图。',
 
   'tour.s7.title': '实时净值与隐私模式',
   'tour.s7.desc': '实时追踪资金曲线，点击眼睛图标即可在分享时隐藏金额。',
@@ -442,8 +442,8 @@ const TOUR_VI: TourDict = {
   'tour.s5.title': 'Chứng nhận lệnh chỉ 1 chạm',
   'tour.s5.desc': 'Xuất chứng nhận Ngang, Vuông 4×4 hoặc Dọc theo giao diện F1, Wolf hoặc Obsidian.',
 
-  'tour.s6.title': 'Tự động đồng bộ MT5 & Ảnh chụp',
-  'tour.s6.desc': 'Kết nối MQL5 EA miễn phí, tải báo cáo lịch sử hoặc quét ảnh chụp MT5 bằng AI.',
+  'tour.s6.title': 'Báo cáo MT5 & Ảnh chụp',
+  'tour.s6.desc': 'Tải báo cáo lịch sử MT5 hoặc quét ảnh chụp màn hình MT5 bằng AI hoàn toàn miễn phí.',
 
   'tour.s7.title': 'Đường vốn & Chế độ riêng tư',
   'tour.s7.desc': 'Theo dõi đường vốn trực tiếp và nhấn biểu tượng mắt để ẩn số tiền khi chia sẻ.',

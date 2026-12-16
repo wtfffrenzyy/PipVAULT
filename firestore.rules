@@ -57,23 +57,11 @@ service cloud.firestore {
       }
     }
 
-    // MetaTrader 5 Live EA sync tokens — SHA-256 hashed doc IDs, strictly owner-only
-    match /mt5SyncTokens/{tokenHash} {
-      allow get: if isSignedIn() && isValidId(tokenHash) && resource.data.uid == request.auth.uid;
+    // Privacy-first global Leaderboard snapshot — server-written only, 1-read for signed-in users
+    match /leaderboards/{docId} {
+      allow get: if isSignedIn() && isValidId(docId);
       allow list: if false;
-      allow create: if isSignedIn()
-                    && isValidId(tokenHash)
-                    && request.resource.data.uid == request.auth.uid
-                    && request.resource.data.accountId is string
-                    && request.resource.data.accountId.size() > 0
-                    && request.resource.data.active is bool;
-      allow update: if isSignedIn()
-                    && isValidId(tokenHash)
-                    && resource.data.uid == request.auth.uid
-                    && request.resource.data.uid == resource.data.uid;
-      allow delete: if isSignedIn()
-                    && isValidId(tokenHash)
-                    && resource.data.uid == request.auth.uid;
+      allow write: if false;
     }
   }
 }

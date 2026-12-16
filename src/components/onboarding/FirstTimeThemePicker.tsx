@@ -15,9 +15,10 @@ interface FirstTimeThemePickerProps {
   currentTheme: FirstTimeThemeChoice;
   onSelectTheme: (next: FirstTimeThemeChoice) => void;
   onClosed?: () => void;
+  onVisibilityChange?: (visible: boolean) => void;
 }
 
-function shouldDisplayFirstTimeThemePicker(): boolean {
+export function shouldDisplayFirstTimeThemePicker(): boolean {
   if (typeof window === 'undefined') return false;
   try {
     return (
@@ -63,6 +64,7 @@ export const FirstTimeThemePicker: React.FC<FirstTimeThemePickerProps> = ({
   currentTheme,
   onSelectTheme,
   onClosed,
+  onVisibilityChange,
 }) => {
   const { t } = useLanguage();
   const [isVisible, setIsVisible] = useState(false);
@@ -70,6 +72,10 @@ export const FirstTimeThemePicker: React.FC<FirstTimeThemePickerProps> = ({
   const [selectedTheme, setSelectedTheme] = useState<FirstTimeThemeChoice>(currentTheme);
   const closeTimerRef = useRef<number | null>(null);
   const isConfirmingRef = useRef(false);
+
+  useEffect(() => {
+    onVisibilityChange?.(isVisible);
+  }, [isVisible, onVisibilityChange]);
 
   // Trigger once after ~220ms settle delay ONLY for brand-new signups inside /app
   useEffect(() => {
@@ -181,13 +187,13 @@ export const FirstTimeThemePicker: React.FC<FirstTimeThemePickerProps> = ({
         {/* Header */}
         <div className="text-center mb-5 sm:mb-6">
           <span
-            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold tracking-wide mb-3 border ${
+            className={`pv-grade-soft-badge inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold tracking-wide mb-3 border ${
               isLightPreview
                 ? 'bg-emerald-600/10 text-[#047857] border-emerald-600/20'
                 : 'bg-emerald-500/12 text-emerald-400 border-emerald-400/20'
             }`}
           >
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+            <span className="pv-grade-solid-dot w-1.5 h-1.5 rounded-full bg-emerald-500" />
             {t('tp.kicker')}
           </span>
 
@@ -233,7 +239,7 @@ export const FirstTimeThemePicker: React.FC<FirstTimeThemePickerProps> = ({
             {selectedTheme === 'dark' && (
               <span
                 aria-hidden="true"
-                className="pv-theme-picker-check preserve-white absolute top-2 right-2 z-10 w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-[#059669] text-white flex items-center justify-center shadow-md"
+                className="pv-grade-solid-btn pv-theme-picker-check preserve-white absolute top-2 right-2 z-10 w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-[#059669] text-white flex items-center justify-center shadow-md"
               >
                 <Check className="w-3 h-3 sm:w-3.5 sm:h-3.5 stroke-[3] text-white" />
               </span>
@@ -348,7 +354,7 @@ export const FirstTimeThemePicker: React.FC<FirstTimeThemePickerProps> = ({
             {selectedTheme === 'light' && (
               <span
                 aria-hidden="true"
-                className="pv-theme-picker-check preserve-white absolute top-2 right-2 z-10 w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-[#059669] text-white flex items-center justify-center shadow-md"
+                className="pv-grade-solid-btn pv-theme-picker-check preserve-white absolute top-2 right-2 z-10 w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-[#059669] text-white flex items-center justify-center shadow-md"
               >
                 <Check className="w-3 h-3 sm:w-3.5 sm:h-3.5 stroke-[3] text-white" />
               </span>
@@ -476,7 +482,7 @@ export const FirstTimeThemePicker: React.FC<FirstTimeThemePickerProps> = ({
         <button
           type="button"
           onClick={handleConfirm}
-          className="preserve-white w-full min-h-[48px] px-5 py-3 rounded-[14px] bg-[#059669] hover:bg-[#047857] active:scale-[0.985] text-white text-[14.5px] sm:text-[15px] font-semibold flex items-center justify-center gap-2 shadow-[0_10px_24px_rgba(5,150,105,0.28)] transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2"
+          className="pv-grade-solid-btn preserve-white w-full min-h-[48px] px-5 py-3 rounded-[14px] bg-[#059669] hover:bg-[#047857] active:scale-[0.985] text-white text-[14.5px] sm:text-[15px] font-semibold flex items-center justify-center gap-2 shadow-[0_10px_24px_rgba(5,150,105,0.28)] transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2"
         >
           <span className="text-white">
             {selectedTheme === 'dark' ? t('tp.continueDark') : t('tp.continueSnow')}

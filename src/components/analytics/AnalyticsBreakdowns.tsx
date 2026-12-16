@@ -267,7 +267,11 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
       {/* ==================== ROW 4: CANDLESTICKS (7) + SESSIONS & TIMEFRAMES (5) ==================== */}
       <section ref={row4Ref} className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Strategy Win Rate Candlesticks */}
-        <div className="lg:col-span-7 pv-glass-card pv-roundable-card pv-analytics-card rounded-2xl p-5 sm:p-6">
+        <div
+          data-pv-reveal=""
+          data-pv-reveal-stagger="0"
+          className="lg:col-span-7 pv-glass-card pv-roundable-card pv-analytics-card rounded-2xl p-5 sm:p-6"
+        >
           <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3.5">
             <h2 className="text-sm font-semibold tracking-tight text-[#0b1310] dark:text-[#f8fafc]">
               Strategy win rate
@@ -463,7 +467,11 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
         </div>
 
         {/* Open-Flow Right Column: Most Traded Sessions + Entry Timeframes */}
-        <div className="lg:col-span-5 pv-analytics-open space-y-6">
+        <div
+          data-pv-reveal=""
+          data-pv-reveal-stagger="1"
+          className="lg:col-span-5 pv-analytics-open space-y-6"
+        >
           {/* Most Traded Sessions */}
           <div>
             <div className="flex items-center justify-between gap-2 mb-3.5">
@@ -725,7 +733,11 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
       {/* ==================== ROW 5: SETUP LEADERBOARD (7) + R-MULTIPLE DISTRIBUTION (5) ==================== */}
       <section ref={row5Ref} className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
         {/* Playbook Setup Leaderboard */}
-        <div className="lg:col-span-7 pv-glass-card pv-roundable-card pv-analytics-card rounded-2xl p-5 sm:p-6 flex flex-col justify-between">
+        <div
+          data-pv-reveal=""
+          data-pv-reveal-stagger="0"
+          className="lg:col-span-7 pv-glass-card pv-roundable-card pv-analytics-card rounded-2xl p-5 sm:p-6 flex flex-col justify-between"
+        >
           <div>
             <div className="flex items-center justify-between gap-2 mb-4">
               <div>
@@ -873,7 +885,11 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
         </div>
 
         {/* R-Multiple Distribution */}
-        <div className="lg:col-span-5 pv-glass-card pv-roundable-card pv-analytics-card rounded-2xl p-5 sm:p-6 flex flex-col justify-between">
+        <div
+          data-pv-reveal=""
+          data-pv-reveal-stagger="1"
+          className="lg:col-span-5 pv-glass-card pv-roundable-card pv-analytics-card rounded-2xl p-5 sm:p-6 flex flex-col justify-between"
+        >
           <div>
             <div className="flex items-center justify-between gap-2 mb-4">
               <div>
@@ -1020,7 +1036,11 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
       {/* ==================== ROW 6: SESSION × WEEKDAY HEATMAP (8) + PROP GUARDRAILS (4) ==================== */}
       <section ref={row6Ref} className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
         {/* Session x Weekday Edge Heatmap */}
-        <div className="lg:col-span-8 pv-glass-card pv-roundable-card pv-analytics-card rounded-2xl p-5 sm:p-6 flex flex-col justify-between">
+        <div
+          data-pv-reveal=""
+          data-pv-reveal-stagger="0"
+          className="lg:col-span-8 pv-glass-card pv-roundable-card pv-analytics-card rounded-2xl p-5 sm:p-6 flex flex-col justify-between"
+        >
           <div>
             <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
               <div>
@@ -1199,7 +1219,11 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
         </div>
 
         {/* Prop Firm & Goal Guardrails */}
-        <div className="lg:col-span-4 pv-glass-card pv-roundable-card pv-analytics-card rounded-2xl p-5 sm:p-6 flex flex-col justify-between">
+        <div
+          data-pv-reveal=""
+          data-pv-reveal-stagger="1"
+          className="lg:col-span-4 pv-glass-card pv-roundable-card pv-analytics-card rounded-2xl p-5 sm:p-6 flex flex-col justify-between"
+        >
           <div>
             <div className="flex items-center justify-between gap-2 mb-4">
               <div>
@@ -1346,7 +1370,11 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
       {/* ==================== ROW 7: DISCIPLINE & MISTAKE COST (6) + DIRECTION/PAIRS/STREAKS (6) ==================== */}
       <section ref={row7Ref} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Discipline & Mistake Cost (Open-Flow) */}
-        <div className="lg:col-span-6 pv-analytics-open space-y-4">
+        <div
+          data-pv-reveal=""
+          data-pv-reveal-stagger="0"
+          className="lg:col-span-6 pv-analytics-open space-y-4"
+        >
           <div className="flex items-center justify-between gap-2">
             <div>
               <h2 className="text-[11px] font-mono uppercase tracking-[0.14em] text-[#475569] dark:text-[#94a3b8]">
@@ -1537,7 +1565,11 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
         </div>
 
         {/* Long/Short + Top Instruments + Win/Loss Streaks (Open-Flow) */}
-        <div className="lg:col-span-6 pv-analytics-open space-y-5">
+        <div
+          data-pv-reveal=""
+          data-pv-reveal-stagger="1"
+          className="lg:col-span-6 pv-analytics-open space-y-5"
+        >
           {/* Long vs Short */}
           <div>
             <div className="flex items-center justify-between gap-2 mb-2.5">
@@ -1804,6 +1836,8 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
       {/* ==================== ROW 8: DAILY P&L · LAST 12 WEEKS (FULL-WIDTH) ==================== */}
       <section
         ref={row8Ref}
+        data-pv-reveal=""
+        data-pv-reveal-stagger="0"
         className="pv-glass-card pv-roundable-card pv-analytics-card rounded-2xl p-5 sm:p-6"
       >
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">

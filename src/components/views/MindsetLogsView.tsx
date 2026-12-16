@@ -12,6 +12,7 @@ import {
 import { PsychologyLog, Account } from '../../types';
 import { ConfirmDeleteModal } from '../ConfirmDeleteModal';
 import { containerVariants, itemVariants } from '../../utils/motionVariants';
+import { sanitizeDecimalInput, parseDecimalOrNull } from '../../utils/decimalInput';
 
 interface MindsetLogsViewProps {
   logs: PsychologyLog[];
@@ -47,8 +48,8 @@ export const MindsetLogsView: React.FC<MindsetLogsViewProps> = ({
 
   const handlePsychSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const parsedSleep = typeof sleepHours === 'number' ? sleepHours : parseFloat(sleepHours);
-    const validSleepHours = isNaN(parsedSleep) ? 0 : parsedSleep;
+    const parsedSleep = parseDecimalOrNull(sleepHours);
+    const validSleepHours = parsedSleep === null ? 0 : Math.min(24, Math.max(0, parsedSleep));
 
     const newLog: PsychologyLog = {
       id: `psych_${Date.now()}`,
@@ -202,15 +203,13 @@ export const MindsetLogsView: React.FC<MindsetLogsViewProps> = ({
             <div>
               <label className="text-[#8B989E] font-semibold block mb-1">Sleep (Hours)</label>
               <input
-                type="number"
-                step="any"
-                min="0"
-                max="24"
+                type="text"
                 inputMode="decimal"
+                autoComplete="off"
                 value={sleepHours}
-                onChange={(e) => setSleepHours(e.target.value)}
+                onChange={(e) => setSleepHours(sanitizeDecimalInput(e.target.value))}
                 placeholder="e.g. 7.5"
-                className="w-full bg-white/[0.025] border border-white/[0.05] rounded-xl px-3 py-2 text-[#F8FAFC] font-mono focus:outline-none focus:border-emerald-500/40 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                className="w-full bg-white/[0.025] border border-white/[0.05] rounded-xl px-3 py-2 text-[#F8FAFC] font-mono focus:outline-none focus:border-emerald-500/40"
               />
             </div>
 

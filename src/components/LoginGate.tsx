@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   RefreshCw,
   AlertCircle,
@@ -12,6 +12,7 @@ import {
   KeyRound,
   Clock,
   ShieldAlert,
+  Mail,
   X,
 } from 'lucide-react';
 import { motion } from 'motion/react';
@@ -23,6 +24,8 @@ import { EASE_OBSIDIAN } from '../utils/motionVariants';
 const REQUIRED_ACCESS_CODE = 'VAULT26';
 const INVALID_ACCESS_CODE_MSG =
   'Invalid access code. Enter a valid PipVault invite code to continue.';
+const EMAIL_FORMAT_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const RESET_COOLDOWN_SECONDS = 45;
 
 interface LoginGateProps {
   onSignInWithGoogle: () => Promise<boolean>;
@@ -55,10 +58,15 @@ export const LoginGate: React.FC<LoginGateProps> = ({
 }) => {
   const [accessCode, setAccessCode] = useState('');
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
+  const [isResetMode, setIsResetMode] = useState(false);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+
+  const [resetEmail, setResetEmail] = useState('');
+  const [resetCooldown, setResetCooldown] = useState(0);
+  const [resetSuccessEmail, setResetSuccessEmail] = useState<string | null>(null);
 
   const [loadingProvider, setLoadingProvider] = useState<'google' | 'email' | 'reset' | null>(
     null
@@ -72,6 +80,14 @@ export const LoginGate: React.FC<LoginGateProps> = ({
   const isDark = theme === 'dark';
   const isBusy = loadingProvider !== null;
   const isAccessCodeValid = accessCode.trim().toUpperCase() === REQUIRED_ACCESS_CODE;
+
+  useEffect(() => {
+    if (resetCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setResetCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [resetCooldown]);
 
   const sanitizeAuthMessage = (raw?: string) => {
     const cleaned = (raw || '').replace(/oval-meridian-ht8c4\.firebaseapp\.com/gi, 'PipVault');
@@ -212,12 +228,32 @@ export const LoginGate: React.FC<LoginGateProps> = ({
     }
   };
 
-  const handleForgotPassword = async () => {
-    if (!validateAccessCodeGate()) return;
+  const handleOpenForgotPassword = () => {
+    setResetEmail(email.trim());
+    setResetSuccessEmail(null);
+    setErrorMsg(null);
+    setInfoMsg(null);
+    setAccessCodeError(null);
+    setIsResetMode(true);
+  };
 
-    const trimmedEmail = email.trim();
-    if (!trimmedEmail) {
-      setErrorMsg('Enter your email address above first to receive a password reset link.');
+  const handleBackToSignIn = () => {
+    if (resetEmail.trim()) {
+      setEmail(resetEmail.trim());
+    }
+    setIsResetMode(false);
+    setErrorMsg(null);
+    setInfoMsg(null);
+    setResetSuccessEmail(null);
+  };
+
+  const handleResetSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isBusy || resetCooldown > 0) return;
+
+    const trimmedEmail = resetEmail.trim();
+    if (!trimmedEmail || !EMAIL_FORMAT_REGEX.test(trimmedEmail)) {
+      setErrorMsg('Enter a valid email address.');
       setInfoMsg(null);
       return;
     }
@@ -229,7 +265,11 @@ export const LoginGate: React.FC<LoginGateProps> = ({
     try {
       const res = await onResetPassword(trimmedEmail);
       if (res.success) {
-        setInfoMsg(res.message);
+        setResetSuccessEmail(trimmedEmail);
+        setInfoMsg(
+          `Password reset link sent to ${trimmedEmail}. Check your inbox and spam folder.`
+        );
+        setResetCooldown(RESET_COOLDOWN_SECONDS);
       } else {
         setErrorMsg(sanitizeAuthMessage(res.message));
       }
@@ -532,194 +572,336 @@ export const LoginGate: React.FC<LoginGateProps> = ({
             />
           </div>
 
-          {/* 5. Email & Password Section */}
-          <div className="space-y-4">
-            {/* Segmented Toggle: Sign In | Create Account */}
-            <div
-              role="tablist"
-              aria-label="Email authentication mode"
-              className={`grid grid-cols-2 p-1 rounded-xl border ${
-                isDark
-                  ? 'bg-white/[0.03] border-white/[0.07]'
-                  : 'bg-slate-100/80 border-slate-200/90'
-              }`}
-            >
-              {(
-                [
-                  { id: 'signin', label: 'Sign In' },
-                  { id: 'signup', label: 'Create Account' },
-                ] as const
-              ).map((tab) => {
-                const active = authMode === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    disabled={isBusy}
-                    onClick={() => {
-                      setAuthMode(tab.id);
-                      setErrorMsg(null);
-                      setInfoMsg(null);
-                    }}
-                    className={`h-9 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                      active
-                        ? isDark
-                          ? 'bg-white/[0.10] text-[#F8FAFC]'
-                          : 'bg-white text-[#0f172a] shadow-xs'
-                        : isDark
-                        ? 'text-[#8B989E] hover:text-[#F8FAFC]'
-                        : 'text-slate-500 hover:text-slate-900'
+          {/* 5. Email & Password Section OR Inline Password Reset View */}
+          {isResetMode ? (
+            <div className="space-y-4">
+              <div className="space-y-1 text-left">
+                <div className="flex items-center gap-2">
+                  <div
+                    className={`w-7 h-7 rounded-lg flex items-center justify-center border ${
+                      isDark
+                        ? 'bg-emerald-500/12 border-emerald-500/25 text-emerald-400'
+                        : 'bg-emerald-50 border-emerald-200 text-emerald-600'
                     }`}
                   >
-                    {tab.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Inline Auth Error / Info Notices */}
-            {errorMsg && (
-              <motion.div
-                initial={{ opacity: 0, y: -4 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.16, ease: EASE_OBSIDIAN }}
-                className="p-3 rounded-xl bg-red-500/10 border border-red-500/25 text-red-300 text-xs flex items-start gap-2 text-left"
-                role="alert"
-              >
-                <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
-                <p className="leading-relaxed">{errorMsg}</p>
-              </motion.div>
-            )}
-
-            {infoMsg && (
-              <motion.div
-                initial={{ opacity: 0, y: -4 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.16, ease: EASE_OBSIDIAN }}
-                className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs flex items-start gap-2 text-left"
-                role="status"
-              >
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                <p className="leading-relaxed">{infoMsg}</p>
-              </motion.div>
-            )}
-
-            {/* Email & Password Form */}
-            <form onSubmit={handleEmailSubmit} className="space-y-3" noValidate>
-              {authMode === 'signup' && (
-                <div className="space-y-1">
-                  <label
-                    htmlFor="pipvault-full-name"
-                    className={`block text-[11px] font-medium ${
-                      isDark ? 'text-[#94A3B8]' : 'text-slate-600'
+                    <Mail className="w-3.5 h-3.5" />
+                  </div>
+                  <h2
+                    className={`text-base font-bold tracking-tight ${
+                      isDark ? 'text-[#F8FAFC]' : 'text-[#0f172a]'
                     }`}
                   >
-                    Full Name
-                  </label>
-                  <input
-                    id="pipvault-full-name"
-                    type="text"
-                    autoComplete="name"
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    placeholder="Alex Mercer"
-                    className={inputBaseClass}
-                  />
+                    Reset Password
+                  </h2>
                 </div>
-              )}
-
-              <div className="space-y-1">
-                <label
-                  htmlFor="pipvault-email"
-                  className={`block text-[11px] font-medium ${
+                <p
+                  className={`text-xs leading-relaxed ${
                     isDark ? 'text-[#94A3B8]' : 'text-slate-600'
                   }`}
                 >
-                  Email Address
-                </label>
-                <input
-                  id="pipvault-email"
-                  type="email"
-                  autoComplete="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="trader@domain.com"
-                  className={inputBaseClass}
-                />
+                  Enter your account email and we&apos;ll send a secure link to reset your password.
+                </p>
               </div>
 
-              <div className="space-y-1">
-                <div className="flex items-center justify-between">
+              {errorMsg && (
+                <motion.div
+                  initial={{ opacity: 0, y: -4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.16, ease: EASE_OBSIDIAN }}
+                  className={`p-3 rounded-xl border text-xs flex items-start gap-2 text-left ${
+                    isDark
+                      ? 'bg-red-500/10 border-red-500/25 text-red-300'
+                      : 'bg-rose-50 border-rose-200 text-rose-700'
+                  }`}
+                  role="alert"
+                >
+                  <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                  <p className="leading-relaxed">{errorMsg}</p>
+                </motion.div>
+              )}
+
+              {infoMsg && (
+                <motion.div
+                  initial={{ opacity: 0, y: -4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.16, ease: EASE_OBSIDIAN }}
+                  className={`p-3 rounded-xl border text-xs flex items-start gap-2 text-left ${
+                    isDark
+                      ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                      : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                  }`}
+                  role="status"
+                >
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                  <p className="leading-relaxed">{infoMsg}</p>
+                </motion.div>
+              )}
+
+              <form onSubmit={handleResetSubmit} className="space-y-3" noValidate>
+                <div className="space-y-1 text-left">
                   <label
-                    htmlFor="pipvault-password"
+                    htmlFor="pipvault-reset-email"
                     className={`block text-[11px] font-medium ${
                       isDark ? 'text-[#94A3B8]' : 'text-slate-600'
                     }`}
                   >
-                    Password
+                    Account Email
                   </label>
-                  {authMode === 'signin' && (
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={handleForgotPassword}
-                      className="text-[11px] font-medium text-[#8B989E] hover:text-emerald-400 transition-colors cursor-pointer disabled:opacity-50"
-                    >
-                      {loadingProvider === 'reset' ? 'Sending link...' : 'Forgot password?'}
-                    </button>
-                  )}
+                  <input
+                    id="pipvault-reset-email"
+                    type="email"
+                    autoFocus
+                    autoComplete="email"
+                    value={resetEmail}
+                    onChange={(e) => {
+                      setResetEmail(e.target.value);
+                      if (errorMsg) setErrorMsg(null);
+                    }}
+                    placeholder="trader@domain.com"
+                    className={inputBaseClass}
+                  />
                 </div>
 
-                <div className="relative">
-                  <input
-                    id="pipvault-password"
-                    type={showPassword ? 'text' : 'password'}
-                    autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder={
-                      authMode === 'signup' ? 'Minimum 6 characters' : 'Enter your password'
-                    }
-                    className={`${inputBaseClass} pr-10`}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-[#8B989E] hover:text-[#F8FAFC] transition-colors cursor-pointer"
-                  >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
+                <motion.button
+                  type="submit"
+                  disabled={isBusy || resetCooldown > 0}
+                  whileHover={isBusy || resetCooldown > 0 ? undefined : { scale: 1.01 }}
+                  whileTap={isBusy || resetCooldown > 0 ? undefined : { scale: 0.985 }}
+                  className={`w-full h-11 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-55 disabled:cursor-not-allowed cursor-pointer ${
+                    isDark
+                      ? 'bg-[#FFFFFF] hover:bg-[#F1F5F9] text-[#070909]'
+                      : 'bg-[#0f172a] hover:bg-slate-800 text-white'
+                  }`}
+                >
+                  {loadingProvider === 'reset' ? (
+                    <>
+                      <RefreshCw className="w-4 h-4 animate-spin" />
+                      <span>Sending reset link...</span>
+                    </>
+                  ) : resetCooldown > 0 ? (
+                    <span>Resend link in {resetCooldown}s</span>
+                  ) : resetSuccessEmail ? (
+                    <span>Resend Reset Link</span>
+                  ) : (
+                    <span>Send Reset Link</span>
+                  )}
+                </motion.button>
+
+                <button
+                  type="button"
+                  onClick={handleBackToSignIn}
+                  className={`w-full h-10 px-4 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 border transition-colors cursor-pointer ${
+                    isDark
+                      ? 'bg-white/[0.03] hover:bg-white/[0.07] border-white/[0.08] text-[#94A3B8] hover:text-[#F8FAFC]'
+                      : 'bg-slate-100/80 hover:bg-slate-200/70 border-slate-200 text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Back to Sign In</span>
+                </button>
+              </form>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {/* Segmented Toggle: Sign In | Create Account */}
+              <div
+                role="tablist"
+                aria-label="Email authentication mode"
+                className={`grid grid-cols-2 p-1 rounded-xl border ${
+                  isDark
+                    ? 'bg-white/[0.03] border-white/[0.07]'
+                    : 'bg-slate-100/80 border-slate-200/90'
+                }`}
+              >
+                {(
+                  [
+                    { id: 'signin', label: 'Sign In' },
+                    { id: 'signup', label: 'Create Account' },
+                  ] as const
+                ).map((tab) => {
+                  const active = authMode === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      disabled={isBusy}
+                      onClick={() => {
+                        setAuthMode(tab.id);
+                        setErrorMsg(null);
+                        setInfoMsg(null);
+                      }}
+                      className={`h-9 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                        active
+                          ? isDark
+                            ? 'bg-white/[0.10] text-[#F8FAFC]'
+                            : 'bg-white text-[#0f172a] shadow-xs'
+                          : isDark
+                          ? 'text-[#8B989E] hover:text-[#F8FAFC]'
+                          : 'text-slate-500 hover:text-slate-900'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
               </div>
 
-              {/* Solid White Primary Submit Button */}
-              <motion.button
-                type="submit"
-                id="email-auth-submit-button"
-                disabled={isBusy}
-                whileHover={isBusy ? undefined : { scale: 1.01 }}
-                whileTap={isBusy ? undefined : { scale: 0.985 }}
-                className="w-full h-11 mt-1 px-4 rounded-xl bg-[#FFFFFF] hover:bg-[#F1F5F9] text-[#070909] font-bold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer group"
-              >
-                {loadingProvider === 'email' ? (
-                  <>
-                    <RefreshCw className="w-4 h-4 animate-spin" />
-                    <span>
-                      {authMode === 'signup' ? 'Creating account...' : 'Signing in...'}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <span>{authMode === 'signup' ? 'Create Account' : 'Sign In'}</span>
-                    <ArrowRight className="w-4 h-4 opacity-70 group-hover:translate-x-0.5 transition-transform" />
-                  </>
+              {/* Inline Auth Error / Info Notices */}
+              {errorMsg && (
+                <motion.div
+                  initial={{ opacity: 0, y: -4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.16, ease: EASE_OBSIDIAN }}
+                  className={`p-3 rounded-xl border text-xs flex items-start gap-2 text-left ${
+                    isDark
+                      ? 'bg-red-500/10 border-red-500/25 text-red-300'
+                      : 'bg-rose-50 border-rose-200 text-rose-700'
+                  }`}
+                  role="alert"
+                >
+                  <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                  <p className="leading-relaxed">{errorMsg}</p>
+                </motion.div>
+              )}
+
+              {infoMsg && (
+                <motion.div
+                  initial={{ opacity: 0, y: -4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.16, ease: EASE_OBSIDIAN }}
+                  className={`p-3 rounded-xl border text-xs flex items-start gap-2 text-left ${
+                    isDark
+                      ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                      : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                  }`}
+                  role="status"
+                >
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                  <p className="leading-relaxed">{infoMsg}</p>
+                </motion.div>
+              )}
+
+              {/* Email & Password Form */}
+              <form onSubmit={handleEmailSubmit} className="space-y-3" noValidate>
+                {authMode === 'signup' && (
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="pipvault-full-name"
+                      className={`block text-[11px] font-medium ${
+                        isDark ? 'text-[#94A3B8]' : 'text-slate-600'
+                      }`}
+                    >
+                      Full Name
+                    </label>
+                    <input
+                      id="pipvault-full-name"
+                      type="text"
+                      autoComplete="name"
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                      placeholder="Alex Mercer"
+                      className={inputBaseClass}
+                    />
+                  </div>
                 )}
-              </motion.button>
-            </form>
-          </div>
+
+                <div className="space-y-1">
+                  <label
+                    htmlFor="pipvault-email"
+                    className={`block text-[11px] font-medium ${
+                      isDark ? 'text-[#94A3B8]' : 'text-slate-600'
+                    }`}
+                  >
+                    Email Address
+                  </label>
+                  <input
+                    id="pipvault-email"
+                    type="email"
+                    autoComplete="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="trader@domain.com"
+                    className={inputBaseClass}
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between">
+                    <label
+                      htmlFor="pipvault-password"
+                      className={`block text-[11px] font-medium ${
+                        isDark ? 'text-[#94A3B8]' : 'text-slate-600'
+                      }`}
+                    >
+                      Password
+                    </label>
+                    {authMode === 'signin' && (
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={handleOpenForgotPassword}
+                        className={`text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-50 ${
+                          isDark
+                            ? 'text-[#8B989E] hover:text-emerald-400'
+                            : 'text-slate-500 hover:text-emerald-600'
+                        }`}
+                      >
+                        Forgot password?
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="relative">
+                    <input
+                      id="pipvault-password"
+                      type={showPassword ? 'text' : 'password'}
+                      autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder={
+                        authMode === 'signup' ? 'Minimum 6 characters' : 'Enter your password'
+                      }
+                      className={`${inputBaseClass} pr-10`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-[#8B989E] hover:text-[#F8FAFC] transition-colors cursor-pointer"
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Solid White Primary Submit Button */}
+                <motion.button
+                  type="submit"
+                  id="email-auth-submit-button"
+                  disabled={isBusy}
+                  whileHover={isBusy ? undefined : { scale: 1.01 }}
+                  whileTap={isBusy ? undefined : { scale: 0.985 }}
+                  className="w-full h-11 mt-1 px-4 rounded-xl bg-[#FFFFFF] hover:bg-[#F1F5F9] text-[#070909] font-bold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer group"
+                >
+                  {loadingProvider === 'email' ? (
+                    <>
+                      <RefreshCw className="w-4 h-4 animate-spin" />
+                      <span>
+                        {authMode === 'signup' ? 'Creating account...' : 'Signing in...'}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span>{authMode === 'signup' ? 'Create Account' : 'Sign In'}</span>
+                      <ArrowRight className="w-4 h-4 opacity-70 group-hover:translate-x-0.5 transition-transform" />
+                    </>
+                  )}
+                </motion.button>
+              </form>
+            </div>
+          )}
         </div>
 
         {/* Subtle Legal Links Footer */}

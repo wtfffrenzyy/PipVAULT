@@ -337,14 +337,52 @@ export async function registerWithEmailPassword(
 }
 
 /**
+ * Formats Firebase sendPasswordResetEmail errors into exact user-facing messages.
+ */
+export function formatPasswordResetError(err: unknown): { code: string; message: string } {
+  const errorObj = err as { code?: string; message?: string };
+  const code = errorObj?.code || '';
+
+  if (code === 'auth/invalid-email') {
+    return {
+      code,
+      message: 'Enter a valid email address.',
+    };
+  }
+
+  if (code === 'auth/user-not-found') {
+    return {
+      code,
+      message: 'No account found with that email.',
+    };
+  }
+
+  if (code === 'auth/too-many-requests') {
+    return {
+      code,
+      message: 'Too many attempts. Please wait a minute and try again.',
+    };
+  }
+
+  return formatFirebaseAuthError(err);
+}
+
+/**
  * Sends a Firebase password reset email.
  */
 export async function requestPasswordReset(email: string): Promise<void> {
+  const trimmedEmail = email.trim();
+  if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+    const err = new Error('Enter a valid email address.');
+    (err as { code?: string }).code = 'auth/invalid-email';
+    throw err;
+  }
+
   try {
     const activeAuth = auth || getFirebaseAuth();
-    await sendPasswordResetEmail(activeAuth, email.trim());
+    await sendPasswordResetEmail(activeAuth, trimmedEmail);
   } catch (err: unknown) {
-    const formatted = formatFirebaseAuthError(err);
+    const formatted = formatPasswordResetError(err);
     const normalizedErr = new Error(formatted.message);
     (normalizedErr as { code?: string }).code = formatted.code;
     throw normalizedErr;

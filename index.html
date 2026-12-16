@@ -26,6 +26,9 @@
           root.classList.toggle('light', isLight);
           root.setAttribute('data-theme', isLight ? 'light' : 'dark');
           root.setAttribute('data-theme-mode', isLight ? 'light' : 'dark');
+          root.setAttribute('data-bg-mode', 'default');
+          root.setAttribute('data-bg-type', 'default');
+          root.setAttribute('data-color-grade', 'natural');
           root.style.colorScheme = isLight ? 'light' : 'dark';
         } catch (e) {}
       })();

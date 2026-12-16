@@ -25,7 +25,7 @@ export const RiskCalculatorView: React.FC<RiskCalculatorViewProps> = ({
       variants={containerVariants}
       initial="hidden"
       animate="show"
-      className="py-4 sm:py-6 lg:py-7 space-y-5 w-full min-w-0 font-sans text-[#0F172A] dark:text-[#f5f7fa]"
+      className="pv-risk-calc-root py-4 sm:py-6 lg:py-7 space-y-5 w-full min-w-0 font-sans text-[#0F172A] dark:text-[#f5f7fa]"
     >
       {/* Header Banner */}
       <motion.div

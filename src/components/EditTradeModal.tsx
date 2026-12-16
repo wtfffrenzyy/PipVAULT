@@ -26,6 +26,7 @@ import {
   formatFuturesSpecBadge,
   extractCryptoBaseCoin,
 } from '../utils/marketEngine';
+import { sanitizeDecimalInput, parseDecimalOrNull } from '../utils/decimalInput';
 
 interface EditTradeModalProps {
   trade: Trade | null;
@@ -107,11 +108,11 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
     };
   }, [trade, onClose]);
 
-  const parsedLot = lotSizeInput.trim() === '' ? null : parseFloat(lotSizeInput);
-  const parsedFees = feesInput.trim() === '' ? 0 : Math.max(0, parseFloat(feesInput) || 0);
-  const parsedEntry = entryInput.trim() === '' ? null : parseFloat(entryInput);
-  const parsedExit = exitInput.trim() === '' ? null : parseFloat(exitInput);
-  const parsedSL = slInput.trim() === '' ? null : parseFloat(slInput);
+  const parsedLot = parseDecimalOrNull(lotSizeInput);
+  const parsedFees = Math.max(0, parseDecimalOrNull(feesInput) ?? 0);
+  const parsedEntry = parseDecimalOrNull(entryInput);
+  const parsedExit = parseDecimalOrNull(exitInput);
+  const parsedSL = parseDecimalOrNull(slInput);
 
   const calc = useMemo(
     () =>
@@ -212,8 +213,23 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
       return;
     }
 
-    if (parsedLot === null || isNaN(parsedLot) || parsedLot <= 0) {
+    if (parsedLot === null || !Number.isFinite(parsedLot) || parsedLot <= 0) {
       setError(`Enter a valid ${MARKET_META[marketType].unitLabel} value greater than 0.`);
+      return;
+    }
+
+    if (entryInput.trim() !== '' && (parsedEntry === null || !Number.isFinite(parsedEntry) || parsedEntry <= 0)) {
+      setError('Enter a valid Entry Price greater than 0.');
+      return;
+    }
+
+    if (exitInput.trim() !== '' && (parsedExit === null || !Number.isFinite(parsedExit) || parsedExit <= 0)) {
+      setError('Enter a valid Exit Price greater than 0.');
+      return;
+    }
+
+    if (slInput.trim() !== '' && (parsedSL === null || !Number.isFinite(parsedSL) || parsedSL <= 0)) {
+      setError('Enter a valid Stop Loss price greater than 0.');
       return;
     }
 
@@ -333,7 +349,7 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
               </div>
             </div>
 
-            <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col overflow-hidden text-xs">
+            <form onSubmit={handleSubmit} noValidate className="flex-1 min-h-0 flex flex-col overflow-hidden text-xs">
               <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-4">
               {error && (
                 <div className="p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-[11px] font-medium">
@@ -367,7 +383,7 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
                     Instrument &amp; Side
                   </label>
                   {futuresSpecBadge && (
-                    <span className="text-[10px] font-mono font-semibold text-emerald-700 dark:text-emerald-400">
+                    <span className="pv-grade-accent-text text-[10px] font-mono font-semibold text-emerald-700 dark:text-emerald-400">
                       {futuresSpecBadge}
                     </span>
                   )}
@@ -387,6 +403,7 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
                   <div className="col-span-5 grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.04] border border-slate-900/[0.10] dark:border-white/[0.09] h-[38px]">
                     <button
                       type="button"
+                      data-pv-semantic-pnl="true"
                       onClick={() => setDirection('BUY')}
                       className={`flex items-center justify-center gap-1 rounded-lg font-mono font-bold text-[11px] transition-colors cursor-pointer ${
                         direction === 'BUY'
@@ -422,16 +439,20 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
                       : 'Lot Size'}
                   </label>
                   <input
-                    type="number"
-                    step={marketType === 'futures' ? '1' : marketType === 'crypto' ? 'any' : '0.01'}
-                    min={marketType === 'futures' ? '1' : '0.0001'}
+                    type="text"
+                    inputMode={marketType === 'futures' ? 'numeric' : 'decimal'}
+                    autoComplete="off"
                     value={lotSizeInput}
                     onChange={(e) => {
-                      setLotSizeInput(e.target.value);
+                      setLotSizeInput(
+                        sanitizeDecimalInput(e.target.value, {
+                          allowDecimal: marketType !== 'futures',
+                        })
+                      );
                       if (error) setError(null);
                     }}
+                    placeholder={marketType === 'futures' ? '1' : marketType === 'crypto' ? '0.25' : '0.11'}
                     className="pv-calc-input w-full rounded-xl bg-white/[0.03] border border-white/[0.08] focus:border-emerald-500/40 px-3 py-2 font-mono tabular-nums font-semibold text-white focus:outline-none"
-                    required
                   />
                 </div>
 
@@ -440,10 +461,14 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
                     Stop Loss <span className="text-[#64748b]">(Optional)</span>
                   </label>
                   <input
-                    type="number"
-                    step="any"
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
                     value={slInput}
-                    onChange={(e) => setSlInput(e.target.value)}
+                    onChange={(e) => {
+                      setSlInput(sanitizeDecimalInput(e.target.value));
+                      if (error) setError(null);
+                    }}
                     placeholder="For R-Multiple"
                     className="w-full rounded-xl bg-white/[0.03] border border-white/[0.08] focus:border-emerald-500/40 px-3 py-2 font-mono tabular-nums font-semibold text-white placeholder-[#64748b] focus:outline-none"
                   />
@@ -454,11 +479,12 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
                     Entry Price
                   </label>
                   <input
-                    type="number"
-                    step="any"
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
                     value={entryInput}
                     onChange={(e) => {
-                      setEntryInput(e.target.value);
+                      setEntryInput(sanitizeDecimalInput(e.target.value));
                       if (error) setError(null);
                     }}
                     placeholder={placeholderPrice}
@@ -471,11 +497,12 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
                     Exit Price
                   </label>
                   <input
-                    type="number"
-                    step="any"
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
                     value={exitInput}
                     onChange={(e) => {
-                      setExitInput(e.target.value);
+                      setExitInput(sanitizeDecimalInput(e.target.value));
                       if (error) setError(null);
                     }}
                     placeholder={placeholderPrice}
@@ -574,7 +601,7 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setExtraNotes((prev) => [...prev, ''])}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-500/30 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 transition-colors cursor-pointer"
+                    className="pv-grade-soft-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-500/30 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 transition-colors cursor-pointer"
                   >
                     <Plus className="w-3 h-3" />
                     <span>Add note</span>
@@ -672,6 +699,7 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
                     {calc.hasExitData ? 'Recalculated Net P&L' : 'Saved Net P&L'}
                   </div>
                   <div
+                    data-pv-semantic-pnl="true"
                     className={`text-base font-bold font-mono tabular-nums mt-0.5 ${
                       effectiveNetPnL > 0
                         ? 'text-emerald-700 dark:text-emerald-400'
@@ -707,6 +735,7 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
                   <div>
                     <div className="text-[10px] font-medium text-slate-600 dark:text-[#94a3b8]">R-Multiple</div>
                     <div
+                      data-pv-semantic-pnl="true"
                       className={`text-sm font-bold font-mono tabular-nums mt-0.5 ${
                         effectiveRMultiple > 0
                           ? 'text-emerald-700 dark:text-emerald-400'

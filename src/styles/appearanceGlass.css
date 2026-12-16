@@ -531,7 +531,7 @@ html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .ap-group-label
 }
 
 html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .rg output {
-  color: #047857 !important;
+  color: var(--pv-grade-accent-text, #047857) !important;
   text-shadow: 0 1px 6px rgba(255, 255, 255, 0.55);
 }
 
@@ -583,18 +583,18 @@ html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .seg button:not
 html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .ap-pill.on,
 html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .ap-preset-btn.on,
 html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .ap-sound-pill.on {
-  background-color: rgba(5, 150, 105, 0.18) !important;
-  border: 1px solid rgba(5, 150, 105, 0.62) !important;
-  color: #064e3b !important;
-  box-shadow: 0 2px 10px rgba(5, 150, 105, 0.16);
+  background-color: var(--pv-grade-accent-soft, rgba(5, 150, 105, 0.15)) !important;
+  border: 1px solid var(--pv-grade-accent-border, rgba(5, 150, 105, 0.50)) !important;
+  color: var(--pv-grade-accent-text, #047857) !important;
+  box-shadow: 0 2px 10px var(--pv-grade-accent-soft, rgba(5, 150, 105, 0.14));
 }
 
 html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .ap-seg-full button.on,
 html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .ap-mini-seg button.on,
 html[data-bg-mode="custom"][data-theme-mode="light"] .pv-s2-root .seg button.on {
-  background-color: #059669 !important;
-  color: #ffffff !important;
-  box-shadow: 0 2px 10px -2px rgba(5, 150, 105, 0.42);
+  background-color: var(--pv-grade-accent, #059669) !important;
+  color: var(--pv-grade-accent-fg, #ffffff) !important;
+  box-shadow: 0 2px 10px -2px var(--pv-grade-accent-soft, rgba(5, 150, 105, 0.36));
 }
 
 html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-s2-root .ap-pill:not(.on),
@@ -626,18 +626,344 @@ html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-s2-root .seg button:not(
 html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-s2-root .ap-pill.on,
 html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-s2-root .ap-preset-btn.on,
 html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-s2-root .ap-sound-pill.on {
-  background-color: rgba(46, 230, 166, 0.20) !important;
-  border: 1px solid rgba(46, 230, 166, 0.62) !important;
-  color: #ecfdf5 !important;
-  box-shadow: 0 2px 12px rgba(46, 230, 166, 0.18);
+  background-color: var(--pv-grade-accent-soft, rgba(78, 194, 155, 0.18)) !important;
+  border: 1px solid var(--pv-grade-accent-border, rgba(78, 194, 155, 0.48)) !important;
+  color: var(--pv-grade-accent-text, #e2f5ee) !important;
+  box-shadow: 0 2px 12px var(--pv-grade-accent-soft, rgba(78, 194, 155, 0.16));
 }
 
 html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-s2-root .ap-seg-full button.on,
 html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-s2-root .ap-mini-seg button.on,
 html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-s2-root .seg button.on {
-  background-color: #2ee6a6 !important;
-  color: #05130e !important;
-  box-shadow: 0 2px 10px -2px rgba(46, 230, 166, 0.42);
+  background-color: var(--pv-grade-accent, #4ec29b) !important;
+  color: var(--pv-grade-accent-fg, #05130e) !important;
+  box-shadow: 0 2px 10px -2px var(--pv-grade-accent-soft, rgba(78, 194, 155, 0.36));
+}
+
+/* =========================================================================
+   2B. SOFT COLOR GRADE ACCENT SYNC (Strictly Custom Background Mode Only)
+   Muted, aesthetic grade palettes synced across CTAs, active nav, toggles,
+   filter chips & accent icons — while keeping Default Mode 100% untouched
+   and keeping semantic Trade Profit (Emerald) / Loss (Rose) distinct.
+   ========================================================================= */
+
+/* Fallback Custom Mode Grade Tokens */
+html[data-bg-mode="custom"][data-theme-mode="dark"]:not([data-pv-surface="landing"]) {
+  --pv-grade-accent: #4ec29b;
+  --pv-grade-accent-fg: #05150f;
+  --pv-grade-accent-soft: rgba(78, 194, 155, 0.16);
+  --pv-grade-accent-border: rgba(78, 194, 155, 0.38);
+  --pv-grade-accent-text: #72d6b4;
+}
+
+html[data-bg-mode="custom"][data-theme-mode="light"]:not([data-pv-surface="landing"]) {
+  --pv-grade-accent: #1b7f5d;
+  --pv-grade-accent-fg: #ffffff;
+  --pv-grade-accent-soft: rgba(27, 127, 93, 0.12);
+  --pv-grade-accent-border: rgba(27, 127, 93, 0.34);
+  --pv-grade-accent-text: #15664a;
+}
+
+/* 1. Natural */
+html[data-bg-mode="custom"][data-theme-mode="dark"][data-bg-grade="natural"]:not([data-pv-surface="landing"]) {
+  --pv-grade-accent: #6ec4a7;
+  --pv-grade-accent-fg: #06140f;
+  --pv-grade-accent-soft: rgba(110, 196, 167, 0.15);
+  --pv-grade-accent-border: rgba(110, 196, 167, 0.36);
+  --pv-grade-accent-text: #8fd8bf;
+}
+html[data-bg-mode="custom"][data-theme-mode="light"][data-bg-grade="natural"]:not([data-pv-surface="landing"]) {
+  --pv-grade-accent: #2f7d65;
+  --pv-grade-accent-fg: #ffffff;
+  --pv-grade-accent-soft: rgba(47, 125, 101, 0.12);
+  --pv-grade-accent-border: rgba(47, 125, 101, 0.34);
+  --pv-grade-accent-text: #22634f;
+}
+
+/* 2. Obsidian Emerald */
+html[data-bg-mode="custom"][data-theme-mode="dark"][data-bg-grade="obsidian_emerald"]:not([data-pv-surface="landing"]) {
+  --pv-grade-accent: #4ec29b;
+  --pv-grade-accent-fg: #05150f;
+  --pv-grade-accent-soft: rgba(78, 194, 155, 0.16);
+  --pv-grade-accent-border: rgba(78, 194, 155, 0.38);
+  --pv-grade-accent-text: #72d6b4;
+}
+html[data-bg-mode="custom"][data-theme-mode="light"][data-bg-grade="obsidian_emerald"]:not([data-pv-surface="landing"]) {
+  --pv-grade-accent: #1b7f5d;
+  --pv-grade-accent-fg: #ffffff;
+  --pv-grade-accent-soft: rgba(27, 127, 93, 0.12);
+  --pv-grade-accent-border: rgba(27, 127, 93, 0.34);
+  --pv-grade-accent-text: #15664a;
+}
+
+/* 3. Midnight Cobalt */
+html[data-bg-mode="custom"][data-theme-mode="dark"][data-bg-grade="midnight_cobalt"]:not([data-pv-surface="landing"]) {
+  --pv-grade-accent: #7da2e0;
+  --pv-grade-accent-fg: #071124;
+  --pv-grade-accent-soft: rgba(125, 162, 224, 0.16);
+  --pv-grade-accent-border: rgba(125, 162, 224, 0.38);
+  --pv-grade-accent-text: #9ebced;
+}
+html[data-bg-mode="custom"][data-theme-mode="light"][data-bg-grade="midnight_cobalt"]:not([data-pv-surface="landing"]) {
+  --pv-grade-accent: #355fa3;
+  --pv-grade-accent-fg: #ffffff;
+  --pv-grade-accent-soft: rgba(53, 95, 163, 0.12);
+  --pv-grade-accent-border: rgba(53, 95, 163, 0.34);
+  --pv-grade-accent-text: #284a82;
+}
+
+/* 4. Golden Amber */
+html[data-bg-mode="custom"][data-theme-mode="dark"][data-bg-grade="golden_amber"]:not([data-pv-surface="landing"]) {
+  --pv-grade-accent: #d4a65a;
+  --pv-grade-accent-fg: #1c1304;
+  --pv-grade-accent-soft: rgba(212, 166, 90, 0.16);
+  --pv-grade-accent-border: rgba(212, 166, 90, 0.38);
+  --pv-grade-accent-text: #e3be80;
+}
+html[data-bg-mode="custom"][data-theme-mode="light"][data-bg-grade="golden_amber"]:not([data-pv-surface="landing"]) {
+  --pv-grade-accent: #9e6c24;
+  --pv-grade-accent-fg: #ffffff;
+  --pv-grade-accent-soft: rgba(158, 108, 36, 0.12);
+  --pv-grade-accent-border: rgba(158, 108, 36, 0.34);
+  --pv-grade-accent-text: #7d5318;
+}
+
+/* 5. Cyber Violet */
+html[data-bg-mode="custom"][data-theme-mode="dark"][data-bg-grade="cyber_violet"]:not([data-pv-surface="landing"]) {
+  --pv-grade-accent: #a792dc;
+  --pv-grade-accent-fg: #130b24;
+  --pv-grade-accent-soft: rgba(167, 146, 220, 0.16);
+  --pv-grade-accent-border: rgba(167, 146, 220, 0.38);
+  --pv-grade-accent-text: #c2b3eb;
+}
+html[data-bg-mode="custom"][data-theme-mode="light"][data-bg-grade="cyber_violet"]:not([data-pv-surface="landing"]) {
+  --pv-grade-accent: #674da6;
+  --pv-grade-accent-fg: #ffffff;
+  --pv-grade-accent-soft: rgba(103, 77, 166, 0.12);
+  --pv-grade-accent-border: rgba(103, 77, 166, 0.34);
+  --pv-grade-accent-text: #523b88;
+}
+
+/* 6. Monochrome Noir */
+html[data-bg-mode="custom"][data-theme-mode="dark"][data-bg-grade="monochrome_noir"]:not([data-pv-surface="landing"]) {
+  --pv-grade-accent: #c4c9cf;
+  --pv-grade-accent-fg: #0b0d0f;
+  --pv-grade-accent-soft: rgba(196, 201, 207, 0.14);
+  --pv-grade-accent-border: rgba(196, 201, 207, 0.34);
+  --pv-grade-accent-text: #e0e3e7;
+}
+html[data-bg-mode="custom"][data-theme-mode="light"][data-bg-grade="monochrome_noir"]:not([data-pv-surface="landing"]) {
+  --pv-grade-accent: #3f4852;
+  --pv-grade-accent-fg: #ffffff;
+  --pv-grade-accent-soft: rgba(63, 72, 82, 0.11);
+  --pv-grade-accent-border: rgba(63, 72, 82, 0.30);
+  --pv-grade-accent-text: #272f38;
+}
+
+/* 7. Crimson Dusk */
+html[data-bg-mode="custom"][data-theme-mode="dark"][data-bg-grade="crimson_dusk"]:not([data-pv-surface="landing"]) {
+  --pv-grade-accent: #d47b8c;
+  --pv-grade-accent-fg: #21070d;
+  --pv-grade-accent-soft: rgba(212, 123, 140, 0.16);
+  --pv-grade-accent-border: rgba(212, 123, 140, 0.38);
+  --pv-grade-accent-text: #e49eab;
+}
+html[data-bg-mode="custom"][data-theme-mode="light"][data-bg-grade="crimson_dusk"]:not([data-pv-surface="landing"]) {
+  --pv-grade-accent: #a13a52;
+  --pv-grade-accent-fg: #ffffff;
+  --pv-grade-accent-soft: rgba(161, 58, 82, 0.12);
+  --pv-grade-accent-border: rgba(161, 58, 82, 0.34);
+  --pv-grade-accent-text: #832a3f;
+}
+
+/* 8. Alpine Pine */
+html[data-bg-mode="custom"][data-theme-mode="dark"][data-bg-grade="alpine_pine"]:not([data-pv-surface="landing"]) {
+  --pv-grade-accent: #5ab5a9;
+  --pv-grade-accent-fg: #051614;
+  --pv-grade-accent-soft: rgba(90, 181, 169, 0.16);
+  --pv-grade-accent-border: rgba(90, 181, 169, 0.38);
+  --pv-grade-accent-text: #7ecdc2;
+}
+html[data-bg-mode="custom"][data-theme-mode="light"][data-bg-grade="alpine_pine"]:not([data-pv-surface="landing"]) {
+  --pv-grade-accent: #1f746b;
+  --pv-grade-accent-fg: #ffffff;
+  --pv-grade-accent-soft: rgba(31, 116, 107, 0.12);
+  --pv-grade-accent-border: rgba(31, 116, 107, 0.34);
+  --pv-grade-accent-text: #165952;
+}
+
+/* 9. Arctic Ice */
+html[data-bg-mode="custom"][data-theme-mode="dark"][data-bg-grade="arctic_ice"]:not([data-pv-surface="landing"]) {
+  --pv-grade-accent: #74bad6;
+  --pv-grade-accent-fg: #06161f;
+  --pv-grade-accent-soft: rgba(116, 186, 214, 0.16);
+  --pv-grade-accent-border: rgba(116, 186, 214, 0.38);
+  --pv-grade-accent-text: #97cee5;
+}
+html[data-bg-mode="custom"][data-theme-mode="light"][data-bg-grade="arctic_ice"]:not([data-pv-surface="landing"]) {
+  --pv-grade-accent: #246d8c;
+  --pv-grade-accent-fg: #ffffff;
+  --pv-grade-accent-soft: rgba(36, 109, 140, 0.12);
+  --pv-grade-accent-border: rgba(36, 109, 140, 0.34);
+  --pv-grade-accent-text: #1a546d;
+}
+
+/* 10. Rose Quartz */
+html[data-bg-mode="custom"][data-theme-mode="dark"][data-bg-grade="rose_quartz"]:not([data-pv-surface="landing"]) {
+  --pv-grade-accent: #d49bb6;
+  --pv-grade-accent-fg: #210a15;
+  --pv-grade-accent-soft: rgba(212, 155, 182, 0.16);
+  --pv-grade-accent-border: rgba(212, 155, 182, 0.38);
+  --pv-grade-accent-text: #e4b7cd;
+}
+html[data-bg-mode="custom"][data-theme-mode="light"][data-bg-grade="rose_quartz"]:not([data-pv-surface="landing"]) {
+  --pv-grade-accent: #994d72;
+  --pv-grade-accent-fg: #ffffff;
+  --pv-grade-accent-soft: rgba(153, 77, 114, 0.12);
+  --pv-grade-accent-border: rgba(153, 77, 114, 0.34);
+  --pv-grade-accent-text: #7a3958;
+}
+
+/* Primary CTA Buttons in Custom Mode (Non-Natural Grades) */
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .btn-primary-obsidian:not(.pv-dark-isolated):not(.pv-dark-isolated *),
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-glass-btn-primary:not(.pv-dark-isolated):not(.pv-dark-isolated *),
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-grade-cta-btn:not(.pv-dark-isolated):not(.pv-dark-isolated *) {
+  background-color: var(--pv-grade-accent) !important;
+  color: var(--pv-grade-accent-fg) !important;
+  border-color: var(--pv-grade-accent-border) !important;
+  box-shadow:
+    0 6px 18px -6px var(--pv-grade-accent-soft),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .btn-primary-obsidian:not(.pv-dark-isolated):not(.pv-dark-isolated *) *,
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-glass-btn-primary:not(.pv-dark-isolated):not(.pv-dark-isolated *) *,
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-grade-cta-btn:not(.pv-dark-isolated):not(.pv-dark-isolated *) * {
+  color: var(--pv-grade-accent-fg) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-pref-pill-btn-primary {
+  background-color: var(--pv-grade-accent-soft) !important;
+  border-color: var(--pv-grade-accent-border) !important;
+  color: var(--pv-grade-accent-text) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-pref-pill-btn-primary * {
+  color: var(--pv-grade-accent-text) !important;
+}
+
+/* Active Nav Icons, Active Pills & Bottom Dock in Custom Mode */
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .command-active-pill,
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .glass-pill-indicator {
+  background: var(--pv-grade-accent-soft) !important;
+  border-color: var(--pv-grade-accent-border) !important;
+  box-shadow:
+    0 4px 16px -6px var(--pv-grade-accent-soft),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-top-deck nav button[aria-current="page"] svg,
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-desktop-rail .pv-nav-item-active svg,
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-bottom-nav button.font-semibold,
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-bottom-nav button.font-semibold svg,
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-bottom-nav button[aria-current="page"],
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-bottom-nav button[aria-current="page"] svg,
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-top-deck .pv-topbar-pill svg[class*="text-[var(--acc)]"],
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-top-deck #topbar-zen-mode-btn[aria-pressed="true"] {
+  color: var(--pv-grade-accent-text) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-top-deck #topbar-zen-mode-btn[aria-pressed="true"] {
+  background-color: var(--pv-grade-accent-soft) !important;
+  border-color: var(--pv-grade-accent-border) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-desktop-rail .pv-nav-item-active span[class*="bg-[var(--acc)]"] {
+  background-color: var(--pv-grade-accent) !important;
+}
+
+/* Toggle Switches in Custom Mode */
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-toggle-switch[aria-checked="true"],
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) [role="switch"][aria-checked="true"],
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-s2-root .sw[aria-checked="true"] {
+  background: var(--pv-grade-accent) !important;
+  border-color: var(--pv-grade-accent-border) !important;
+  box-shadow:
+    0 0 0 1px var(--pv-grade-accent-border),
+    0 4px 12px var(--pv-grade-accent-soft) !important;
+}
+
+/* Active Filter Chips, Segments, Sliders & Accent Icons in Custom Mode */
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-market-seg-btn[data-active="true"],
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-pref-chip[data-active="true"] {
+  background-color: var(--pv-grade-accent-soft) !important;
+  border-color: var(--pv-grade-accent-border) !important;
+  color: var(--pv-grade-accent-text) !important;
+  box-shadow: 0 2px 10px var(--pv-grade-accent-soft) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-hub-icon,
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-s2-root .ic,
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-s2-root .val.g,
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-notif-icon-box,
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-pref-card .pv-pref-kicker svg,
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-pref-card svg.text-emerald-500,
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-pref-card svg.text-emerald-400,
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-inline-back-btn svg {
+  color: var(--pv-grade-accent-text) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-hub-card:hover {
+  border-color: var(--pv-grade-accent-border) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-s2-root .rg input[type="range"] {
+  accent-color: var(--pv-grade-accent) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-tour-cutout {
+  border-color: var(--pv-grade-accent) !important;
+  box-shadow:
+    0 0 0 9999px rgba(3, 7, 6, 0.28),
+    0 0 0 1px var(--pv-grade-accent-border),
+    0 0 26px var(--pv-grade-accent-soft) !important;
+}
+
+html[data-bg-mode="custom"][data-theme-mode="light"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-tour-cutout {
+  box-shadow:
+    0 0 0 9999px rgba(15, 23, 42, 0.16),
+    0 0 0 1px var(--pv-grade-accent-border),
+    0 0 22px var(--pv-grade-accent-soft) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-tour-cutout::after {
+  border-color: var(--pv-grade-accent-border) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-tour-stem,
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-tour-connector[data-placement="above"] .pv-tour-stem {
+  background: linear-gradient(
+    to bottom,
+    var(--pv-grade-accent) 0%,
+    var(--pv-grade-accent-border) 60%,
+    var(--pv-grade-accent-soft) 100%
+  ) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-tour-connector[data-placement="above"] .pv-tour-stem {
+  background: linear-gradient(
+    to top,
+    var(--pv-grade-accent) 0%,
+    var(--pv-grade-accent-border) 60%,
+    var(--pv-grade-accent-soft) 100%
+  ) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-tour-anchor-dot {
+  background: var(--pv-grade-accent) !important;
+  box-shadow:
+    0 0 0 3px var(--pv-grade-accent-soft),
+    0 0 12px var(--pv-grade-accent-border) !important;
 }
 
 /* =========================================================================
@@ -679,19 +1005,19 @@ html:not(.dark) .glass-overlay {
 }
 
 /* =========================================================================
-   LOCKED DEFAULT SURFACE FOR ALL POPUPS, MODALS, SHEETS & QUICK BOXES
-   Always renders crisp solid Default surface even in Custom Background Mode
+   LOCKED DEFAULT GLASS SURFACE FOR ALL POPUPS, MODALS, SHEETS & QUICK BOXES
+   Always renders crisp translucent Obsidian/Snow glass (slider-immune)
    ========================================================================= */
 html[data-bg-mode="custom"] .pv-locked-frost,
 html[data-bg-mode="custom"] .pv-popup-surface,
 html[data-bg-mode="custom"] .pv-quick-box,
 .pv-quick-box {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
+  backdrop-filter: blur(22px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(140%) !important;
   background-image: none !important;
 }
 
-/* Dark Mode Popups & Quick Boxes (Locked Default Surface — Both Default & Custom Mode) */
+/* Dark Mode Popups & Quick Boxes (Locked Obsidian Glass — Both Default & Custom Mode) */
 html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-locked-frost,
 html[data-bg-mode="custom"][data-theme-mode="dark"]:root .pv-locked-frost,
 html[data-bg-mode="custom"].dark .pv-locked-frost,
@@ -700,13 +1026,15 @@ html[data-bg-mode="custom"][data-theme-mode="dark"]:root .pv-popup-surface,
 html[data-bg-mode="custom"].dark .pv-popup-surface,
 html[data-theme-mode="dark"] .pv-quick-box,
 html.dark .pv-quick-box {
-  background-color: rgba(13, 19, 17, 0.97) !important;
-  border: 1px solid rgba(255, 255, 255, 0.12) !important;
-  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.56) !important;
+  background-color: rgba(11, 16, 15, 0.88) !important;
+  border: 1px solid rgba(255, 255, 255, 0.11) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 22px 52px rgba(0, 0, 0, 0.58) !important;
   color: #f8fafc !important;
 }
 
-/* Light Snow Mode Popups & Quick Boxes (Locked Default Surface — Both Default & Custom Mode) */
+/* Light Snow Mode Popups & Quick Boxes (Locked Snow Frosted Glass — Both Default & Custom Mode) */
 html[data-bg-mode="custom"][data-theme-mode="light"] .pv-locked-frost,
 html[data-bg-mode="custom"][data-theme-mode="light"]:root .pv-locked-frost,
 html[data-bg-mode="custom"].light .pv-locked-frost,
@@ -718,9 +1046,11 @@ html[data-bg-mode="custom"]:not(.dark) .pv-popup-surface,
 html[data-theme-mode="light"] .pv-quick-box,
 html.light .pv-quick-box,
 html:not(.dark) .pv-quick-box {
-  background-color: rgba(255, 255, 255, 0.98) !important;
-  border: 1px solid rgba(15, 23, 42, 0.12) !important;
-  box-shadow: 0 18px 42px rgba(15, 23, 42, 0.14) !important;
+  background-color: rgba(255, 255, 255, 0.90) !important;
+  border: 1px solid rgba(15, 23, 42, 0.11) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    0 20px 44px rgba(15, 23, 42, 0.14) !important;
   color: #0b1310 !important;
 }
 
@@ -888,7 +1218,8 @@ html[data-bg-mode="custom"][data-theme-mode="light"] .pv-popup-surface .pv-more-
 }
 
 /* =========================================================================
-   4. DEFAULT MODE SOLID LOCKS (Zero Frost / Zero Transparency Leakage)
+   4. DEFAULT MODE OBSIDIAN GLASS & SNOW FROSTED GLASS (Zero Custom Leakage)
+   Isolated strictly to html[data-bg-mode="default"] across Dark & Snow Light.
    ========================================================================= */
 html[data-bg-mode="default"] .pv-top-deck::before,
 html[data-bg-mode="default"] .pv-bottom-nav::before,
@@ -898,50 +1229,217 @@ html:not([data-bg-mode="custom"]) .pv-bottom-nav::before {
   content: none !important;
 }
 
-html[data-bg-mode="default"] .pv-glass-card,
-html[data-bg-mode="default"] .pv-overview-hero,
-html[data-bg-mode="default"] .pv-roundable-card,
-html[data-bg-mode="default"] .pv-locked-frost,
-html[data-bg-mode="default"] .pv-popup-surface,
-html:not([data-bg-mode="custom"]) .pv-locked-frost,
-html:not([data-bg-mode="custom"]) .pv-popup-surface {
+/* Keep layout containers transparent so LiquidGlassBackground (z-0 aurora + wave) shines through */
+html[data-bg-mode="default"]:not([data-pv-surface="landing"]) #root,
+html[data-bg-mode="default"]:not([data-pv-surface="landing"]) .pv-app-shell,
+html[data-bg-mode="default"]:not([data-pv-surface="landing"]) main:not(.pv-dark-isolated *),
+html:not([data-bg-mode="custom"]):not([data-pv-surface="landing"]) #root,
+html:not([data-bg-mode="custom"]):not([data-pv-surface="landing"]) .pv-app-shell,
+html:not([data-bg-mode="custom"]):not([data-pv-surface="landing"]) main:not(.pv-dark-isolated *) {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+  filter: none !important;
 }
 
-/* Default Light Mode — Crisp Solid Canvas (#f6f8fa) & Pure White Cards */
-html[data-bg-mode="default"][data-theme-mode="light"],
-html[data-bg-mode="default"][data-theme-mode="light"] body,
-html[data-bg-mode="default"].light,
-html[data-bg-mode="default"].light body {
-  background-color: #f6f8fa;
+/* Default Dark Mode — Obsidian Glass Surfaces (#060908 Canvas · Translucent Obsidian Cards · #10B981 Emerald) */
+html[data-bg-mode="default"][data-theme-mode="dark"]:not([data-pv-surface="landing"]),
+html[data-bg-mode="default"].dark:not([data-pv-surface="landing"]) {
+  --acc: #10B981;
+  --acc-rgb: 16, 185, 129;
+  --acc-text: #10B981;
+  --acc-fg: #05130e;
+  --acc-soft: rgba(16, 185, 129, 0.14);
+  --acc-muted: rgba(16, 185, 129, 0.22);
+  --acc-border: rgba(16, 185, 129, 0.34);
+  --acc-glow: rgba(16, 185, 129, 0.26);
+  --pv-grade-accent: #10B981;
+  --pv-grade-accent-fg: #05130e;
+  --pv-grade-accent-soft: rgba(16, 185, 129, 0.14);
+  --pv-grade-accent-border: rgba(16, 185, 129, 0.34);
+  --pv-grade-accent-text: #10B981;
+  background-color: #060908;
+  color: #f8fafc;
 }
 
-html[data-bg-mode="default"][data-theme-mode="light"] .pv-glass-card:not(.pv-top-deck):not(.pv-bottom-nav),
-html[data-bg-mode="default"][data-theme-mode="light"] .pv-overview-hero:not(.pv-top-deck):not(.pv-bottom-nav),
-html[data-bg-mode="default"][data-theme-mode="light"] .glass-card:not(.pv-top-deck):not(.pv-bottom-nav),
-html[data-bg-mode="default"][data-theme-mode="light"] .pv-s2-root .glass:not(.pv-top-deck):not(.pv-bottom-nav) {
-  background-color: #ffffff !important;
+html[data-bg-mode="default"][data-theme-mode="dark"]:not([data-pv-surface="landing"]) body,
+html[data-bg-mode="default"].dark:not([data-pv-surface="landing"]) body {
+  background-color: #060908 !important;
   background-image: none !important;
-  border: 1px solid rgba(15, 23, 42, 0.08) !important;
-  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.04) !important;
+  color: #f8fafc;
 }
 
-/* Default Dark Mode Popups — Exact Account Selection Dropdown Spec */
+html[data-bg-mode="default"][data-theme-mode="dark"]:not([data-pv-surface="landing"]) .pv-glass-card:not(.pv-top-deck):not(.pv-bottom-nav):not(.pv-popup-surface):not(.pv-locked-frost):not(.pv-quick-box):not(.pv-dark-isolated),
+html[data-bg-mode="default"][data-theme-mode="dark"]:not([data-pv-surface="landing"]) .pv-overview-hero:not(.pv-top-deck):not(.pv-bottom-nav):not(.pv-popup-surface):not(.pv-locked-frost):not(.pv-quick-box):not(.pv-dark-isolated),
+html[data-bg-mode="default"][data-theme-mode="dark"]:not([data-pv-surface="landing"]) .glass-card:not(.pv-top-deck):not(.pv-bottom-nav):not(.pv-popup-surface):not(.pv-locked-frost):not(.pv-quick-box):not(.pv-dark-isolated),
+html[data-bg-mode="default"][data-theme-mode="dark"]:not([data-pv-surface="landing"]) .pv-s2-root .glass:not(.pv-top-deck):not(.pv-bottom-nav):not(.pv-popup-surface):not(.pv-locked-frost):not(.pv-quick-box),
+html[data-bg-mode="default"][data-theme-mode="dark"]:not([data-pv-surface="landing"]) .pv-glass-tile:not(.pv-top-deck):not(.pv-bottom-nav):not(.pv-popup-surface):not(.pv-locked-frost):not(.pv-quick-box),
+html[data-bg-mode="default"][data-theme-mode="dark"]:not([data-pv-surface="landing"]) .command-rail:not(.pv-top-deck):not(.pv-bottom-nav):not(.pv-popup-surface):not(.pv-locked-frost):not(.pv-quick-box),
+html[data-bg-mode="default"][data-theme-mode="dark"]:not([data-pv-surface="landing"]) .ps-composer-shell:not(.pv-top-deck):not(.pv-bottom-nav):not(.pv-popup-surface):not(.pv-locked-frost):not(.pv-quick-box),
+html[data-bg-mode="default"].dark:not([data-pv-surface="landing"]) .pv-glass-card:not(.pv-top-deck):not(.pv-bottom-nav):not(.pv-popup-surface):not(.pv-locked-frost):not(.pv-quick-box):not(.pv-dark-isolated),
+html[data-bg-mode="default"].dark:not([data-pv-surface="landing"]) .pv-overview-hero:not(.pv-top-deck):not(.pv-bottom-nav):not(.pv-popup-surface):not(.pv-locked-frost):not(.pv-quick-box):not(.pv-dark-isolated),
+html[data-bg-mode="default"].dark:not([data-pv-surface="landing"]) .glass-card:not(.pv-top-deck):not(.pv-bottom-nav):not(.pv-popup-surface):not(.pv-locked-frost):not(.pv-quick-box):not(.pv-dark-isolated),
+html[data-bg-mode="default"].dark:not([data-pv-surface="landing"]) .pv-s2-root .glass:not(.pv-top-deck):not(.pv-bottom-nav):not(.pv-popup-surface):not(.pv-locked-frost):not(.pv-quick-box),
+html[data-bg-mode="default"].dark:not([data-pv-surface="landing"]) .pv-glass-tile:not(.pv-top-deck):not(.pv-bottom-nav):not(.pv-popup-surface):not(.pv-locked-frost):not(.pv-quick-box),
+html[data-bg-mode="default"].dark:not([data-pv-surface="landing"]) .command-rail:not(.pv-top-deck):not(.pv-bottom-nav):not(.pv-popup-surface):not(.pv-locked-frost):not(.pv-quick-box),
+html[data-bg-mode="default"].dark:not([data-pv-surface="landing"]) .ps-composer-shell:not(.pv-top-deck):not(.pv-bottom-nav):not(.pv-popup-surface):not(.pv-locked-frost):not(.pv-quick-box) {
+  background-color: rgba(12, 17, 16, 0.56) !important;
+  background-image: none !important;
+  backdrop-filter: blur(18px) saturate(135%) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(135%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 10px 28px rgba(0, 0, 0, 0.30) !important;
+  color: #f8fafc;
+}
+
+html[data-bg-mode="default"][data-theme-mode="dark"]:not([data-pv-surface="landing"]) .pv-glass-subtile,
+html[data-bg-mode="default"][data-theme-mode="dark"]:not([data-pv-surface="landing"]) .pv-s2-root .ap-group,
+html[data-bg-mode="default"][data-theme-mode="dark"]:not([data-pv-surface="landing"]) .pv-s2-root .exp,
+html[data-bg-mode="default"].dark:not([data-pv-surface="landing"]) .pv-glass-subtile,
+html[data-bg-mode="default"].dark:not([data-pv-surface="landing"]) .pv-s2-root .ap-group,
+html[data-bg-mode="default"].dark:not([data-pv-surface="landing"]) .pv-s2-root .exp {
+  background-color: rgba(255, 255, 255, 0.035) !important;
+  background-image: none !important;
+  border-color: rgba(255, 255, 255, 0.075) !important;
+}
+
+html[data-bg-mode="default"][data-theme-mode="dark"]:not([data-pv-surface="landing"]) .pv-s2-root,
+html[data-bg-mode="default"].dark:not([data-pv-surface="landing"]) .pv-s2-root {
+  --text: #f8fafc;
+  --muted: #94a3b8;
+  --line: rgba(255, 255, 255, 0.08);
+  --field: rgba(255, 255, 255, 0.05);
+}
+
+/* Default Light (Snow) Mode — Frosted Snow Glass (#f2f6f5 Canvas · Translucent White Cards · Crisp Ink & #059669 Emerald) */
+html[data-bg-mode="default"][data-theme-mode="light"]:not([data-pv-surface="landing"]),
+html[data-bg-mode="default"].light:not([data-pv-surface="landing"]) {
+  --acc: #059669;
+  --acc-rgb: 5, 150, 105;
+  --acc-text: #047857;
+  --acc-fg: #ffffff;
+  --acc-soft: rgba(5, 150, 105, 0.11);
+  --acc-muted: rgba(5, 150, 105, 0.17);
+  --acc-border: rgba(5, 150, 105, 0.30);
+  --acc-glow: rgba(5, 150, 105, 0.16);
+  --pv-grade-accent: #059669;
+  --pv-grade-accent-fg: #ffffff;
+  --pv-grade-accent-soft: rgba(5, 150, 105, 0.11);
+  --pv-grade-accent-border: rgba(5, 150, 105, 0.30);
+  --pv-grade-accent-text: #047857;
+  background-color: #f2f6f5;
+  color: #0b1310;
+}
+
+html[data-bg-mode="default"][data-theme-mode="light"]:not([data-pv-surface="landing"]) body,
+html[data-bg-mode="default"].light:not([data-pv-surface="landing"]) body {
+  background-color: #f2f6f5 !important;
+  background-image: none !important;
+  color: #0b1310;
+}
+
+html[data-bg-mode="default"][data-theme-mode="light"]:not([data-pv-surface="landing"]) .pv-glass-card:not(.pv-top-deck):not(.pv-bottom-nav):not(.pv-popup-surface):not(.pv-locked-frost):not(.pv-quick-box):not(.pv-dark-isolated),
+html[data-bg-mode="default"][data-theme-mode="light"]:not([data-pv-surface="landing"]) .pv-overview-hero:not(.pv-top-deck):not(.pv-bottom-nav):not(.pv-popup-surface):not(.pv-locked-frost):not(.pv-quick-box):not(.pv-dark-isolated),
+html[data-bg-mode="default"][data-theme-mode="light"]:not([data-pv-surface="landing"]) .glass-card:not(.pv-top-deck):not(.pv-bottom-nav):not(.pv-popup-surface):not(.pv-locked-frost):not(.pv-quick-box):not(.pv-dark-isolated),
+html[data-bg-mode="default"][data-theme-mode="light"]:not([data-pv-surface="landing"]) .pv-s2-root .glass:not(.pv-top-deck):not(.pv-bottom-nav):not(.pv-popup-surface):not(.pv-locked-frost):not(.pv-quick-box),
+html[data-bg-mode="default"][data-theme-mode="light"]:not([data-pv-surface="landing"]) .pv-glass-tile:not(.pv-top-deck):not(.pv-bottom-nav):not(.pv-popup-surface):not(.pv-locked-frost):not(.pv-quick-box),
+html[data-bg-mode="default"][data-theme-mode="light"]:not([data-pv-surface="landing"]) .command-rail:not(.pv-top-deck):not(.pv-bottom-nav):not(.pv-popup-surface):not(.pv-locked-frost):not(.pv-quick-box),
+html[data-bg-mode="default"][data-theme-mode="light"]:not([data-pv-surface="landing"]) .ps-composer-shell:not(.pv-top-deck):not(.pv-bottom-nav):not(.pv-popup-surface):not(.pv-locked-frost):not(.pv-quick-box),
+html[data-bg-mode="default"].light:not([data-pv-surface="landing"]) .pv-glass-card:not(.pv-top-deck):not(.pv-bottom-nav):not(.pv-popup-surface):not(.pv-locked-frost):not(.pv-quick-box):not(.pv-dark-isolated),
+html[data-bg-mode="default"].light:not([data-pv-surface="landing"]) .pv-overview-hero:not(.pv-top-deck):not(.pv-bottom-nav):not(.pv-popup-surface):not(.pv-locked-frost):not(.pv-quick-box):not(.pv-dark-isolated),
+html[data-bg-mode="default"].light:not([data-pv-surface="landing"]) .glass-card:not(.pv-top-deck):not(.pv-bottom-nav):not(.pv-popup-surface):not(.pv-locked-frost):not(.pv-quick-box):not(.pv-dark-isolated),
+html[data-bg-mode="default"].light:not([data-pv-surface="landing"]) .pv-s2-root .glass:not(.pv-top-deck):not(.pv-bottom-nav):not(.pv-popup-surface):not(.pv-locked-frost):not(.pv-quick-box),
+html[data-bg-mode="default"].light:not([data-pv-surface="landing"]) .pv-glass-tile:not(.pv-top-deck):not(.pv-bottom-nav):not(.pv-popup-surface):not(.pv-locked-frost):not(.pv-quick-box),
+html[data-bg-mode="default"].light:not([data-pv-surface="landing"]) .command-rail:not(.pv-top-deck):not(.pv-bottom-nav):not(.pv-popup-surface):not(.pv-locked-frost):not(.pv-quick-box),
+html[data-bg-mode="default"].light:not([data-pv-surface="landing"]) .ps-composer-shell:not(.pv-top-deck):not(.pv-bottom-nav):not(.pv-popup-surface):not(.pv-locked-frost):not(.pv-quick-box) {
+  background-color: rgba(255, 255, 255, 0.78) !important;
+  background-image: none !important;
+  backdrop-filter: blur(16px) saturate(135%) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(135%) !important;
+  border: 1px solid rgba(15, 23, 42, 0.085) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.94),
+    0 6px 24px rgba(15, 23, 42, 0.055) !important;
+  color: #0b1310;
+}
+
+html[data-bg-mode="default"][data-theme-mode="light"]:not([data-pv-surface="landing"]) .pv-glass-subtile,
+html[data-bg-mode="default"][data-theme-mode="light"]:not([data-pv-surface="landing"]) .pv-s2-root .ap-group,
+html[data-bg-mode="default"][data-theme-mode="light"]:not([data-pv-surface="landing"]) .pv-s2-root .exp,
+html[data-bg-mode="default"].light:not([data-pv-surface="landing"]) .pv-glass-subtile,
+html[data-bg-mode="default"].light:not([data-pv-surface="landing"]) .pv-s2-root .ap-group,
+html[data-bg-mode="default"].light:not([data-pv-surface="landing"]) .pv-s2-root .exp {
+  background-color: rgba(255, 255, 255, 0.58) !important;
+  background-image: none !important;
+  border-color: rgba(15, 23, 42, 0.085) !important;
+}
+
+html[data-bg-mode="default"][data-theme-mode="light"]:not([data-pv-surface="landing"]) .pv-s2-root,
+html[data-bg-mode="default"].light:not([data-pv-surface="landing"]) .pv-s2-root {
+  --text: #0b1310;
+  --muted: #475569;
+  --line: rgba(15, 23, 42, 0.09);
+  --field: rgba(255, 255, 255, 0.72);
+}
+
+html[data-bg-mode="default"][data-theme-mode="light"]:not([data-pv-surface="landing"]) :is(
+  .text-slate-400,
+  .text-slate-500,
+  .text-zinc-400,
+  .text-zinc-500,
+  .text-neutral-500,
+  .text-gray-500,
+  .text-\[\#64748b\],
+  .text-\[\#64748B\],
+  .text-\[\#6b7280\],
+  .text-\[\#71717a\],
+  .text-\[\#94a3b8\],
+  .text-\[\#94A3B8\],
+  .text-\[\#8b989e\],
+  .text-\[\#8B989E\]
+):not(.preserve-white):not(.preserve-white *):not(.btn-primary-obsidian):not(.btn-primary-obsidian *):not(.pv-wrap):not(.pv-wrap *):not(.pv-dark-isolated):not(.pv-dark-isolated *):not([data-cert-canvas]):not([data-cert-canvas] *),
+html[data-bg-mode="default"].light:not([data-pv-surface="landing"]) :is(
+  .text-slate-400,
+  .text-slate-500,
+  .text-zinc-400,
+  .text-zinc-500,
+  .text-neutral-500,
+  .text-gray-500,
+  .text-\[\#64748b\],
+  .text-\[\#64748B\],
+  .text-\[\#6b7280\],
+  .text-\[\#71717a\],
+  .text-\[\#94a3b8\],
+  .text-\[\#94A3B8\],
+  .text-\[\#8b989e\],
+  .text-\[\#8B989E\]
+):not(.preserve-white):not(.preserve-white *):not(.btn-primary-obsidian):not(.btn-primary-obsidian *):not(.pv-wrap):not(.pv-wrap *):not(.pv-dark-isolated):not(.pv-dark-isolated *):not([data-cert-canvas]):not([data-cert-canvas] *) {
+  color: #475569 !important;
+}
+
+/* Default Dark Mode Popups — Frosted Obsidian Glass */
 html[data-bg-mode="default"][data-theme-mode="dark"] .pv-locked-frost,
 html[data-bg-mode="default"].dark .pv-locked-frost,
 html:not([data-bg-mode="custom"]).dark .pv-locked-frost,
 html[data-bg-mode="default"][data-theme-mode="dark"] .pv-popup-surface,
 html[data-bg-mode="default"].dark .pv-popup-surface,
 html:not([data-bg-mode="custom"]).dark .pv-popup-surface {
-  background-color: #0e1512 !important;
+  background-color: rgba(11, 16, 15, 0.88) !important;
   background-image: none !important;
-  border: 1px solid rgba(255, 255, 255, 0.09) !important;
-  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.56) !important;
+  backdrop-filter: blur(22px) saturate(145%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(145%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.10) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 22px 52px rgba(0, 0, 0, 0.58) !important;
   color: #f8fafc !important;
 }
 
-/* Default Light Mode Popups — Exact Account Selection Dropdown Spec */
+/* Default Light Mode Popups — Frosted Snow Glass */
 html[data-bg-mode="default"][data-theme-mode="light"] .pv-locked-frost,
 html[data-bg-mode="default"].light .pv-locked-frost,
 html[data-bg-mode="default"]:not(.dark) .pv-locked-frost,
@@ -950,10 +1448,14 @@ html[data-bg-mode="default"][data-theme-mode="light"] .pv-popup-surface,
 html[data-bg-mode="default"].light .pv-popup-surface,
 html[data-bg-mode="default"]:not(.dark) .pv-popup-surface,
 html:not([data-bg-mode="custom"]):not(.dark) .pv-popup-surface {
-  background-color: #ffffff !important;
+  background-color: rgba(255, 255, 255, 0.90) !important;
   background-image: none !important;
-  border: 1px solid rgba(15, 23, 42, 0.12) !important;
-  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.14) !important;
+  backdrop-filter: blur(22px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(140%) !important;
+  border: 1px solid rgba(15, 23, 42, 0.11) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    0 20px 44px rgba(15, 23, 42, 0.14) !important;
   color: #0b1310 !important;
 }
 
@@ -1018,8 +1520,8 @@ html[data-bg-mode="default"].dark .pv-locked-frost .pv-more-tile.pv-more-active,
 html[data-bg-mode="default"].dark .pv-locked-frost .pv-more-row.pv-more-active,
 html[data-bg-mode="default"][data-theme-mode="dark"] .pv-popup-surface .pv-more-tile.pv-more-active,
 html[data-bg-mode="default"][data-theme-mode="dark"] .pv-popup-surface .pv-more-row.pv-more-active {
-  background-color: rgba(46, 230, 166, 0.14) !important;
-  border-color: rgba(46, 230, 166, 0.40) !important;
+  background-color: rgba(16, 185, 129, 0.14) !important;
+  border-color: rgba(16, 185, 129, 0.40) !important;
 }
 
 html[data-bg-mode="default"][data-theme-mode="light"] .pv-locked-frost .pv-more-tile,
@@ -1473,6 +1975,25 @@ html[data-bg-mode="custom"][data-theme-mode="light"] .pv-overview-blank-balance,
 html[data-bg-mode="custom"].light .pv-overview-blank-balance,
 html[data-bg-mode="custom"]:not(.dark) .pv-overview-blank-balance {
   text-shadow: 0 1px 10px rgba(255, 255, 255, 0.78);
+}
+
+.pv-overview-balance-figure {
+  font-size: clamp(2.15rem, 6.2vw, 3.05rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+.pv-animated-number-span {
+  display: inline-block;
+  vertical-align: baseline;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+  transition: none !important;
+  will-change: filter;
 }
 
 /* =========================================================================
@@ -3136,113 +3657,83 @@ html[data-theme-mode="light"] .pv-pref-input:focus {
   will-change: transform, opacity;
 }
 
-.pv-settings-subbar {
-  position: sticky;
-  top: 0;
-  z-index: 30;
+.pv-inline-back-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: calc(0.75rem + env(safe-area-inset-top, 0px)) 0 0.75rem;
-  margin-bottom: 12px;
-  backdrop-filter: blur(18px) saturate(140%);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
-  background: linear-gradient(
-    to bottom,
-    rgba(6, 10, 9, 0.88) 0%,
-    rgba(6, 10, 9, 0.64) 72%,
-    rgba(6, 10, 9, 0) 100%
-  );
+  gap: 10px;
+  padding: 2px 0 4px;
 }
 
-html:not(.dark) .pv-settings-subbar,
-html[data-theme-mode="light"] .pv-settings-subbar {
-  background: linear-gradient(
-    to bottom,
-    rgba(248, 250, 252, 0.92) 0%,
-    rgba(248, 250, 252, 0.72) 72%,
-    rgba(248, 250, 252, 0) 100%
-  );
-}
-
-.pv-settings-back-btn {
+.pv-inline-back-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  min-height: 44px;
-  padding: 0 14px 0 10px;
-  border-radius: 999px;
-  font-size: 14px;
+  gap: 4px;
+  min-height: 36px;
+  padding: 4px 10px 4px 4px;
+  border-radius: 10px;
+  font-size: 13.5px;
   font-weight: 600;
   letter-spacing: -0.01em;
-  color: #f8fafc;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: rgba(226, 232, 240, 0.88);
+  background: transparent;
+  border: none;
   cursor: pointer;
-  transition: background-color 160ms ease, border-color 160ms ease, transform 140ms ease;
+  transition: color 150ms ease, background-color 150ms ease, transform 140ms ease;
 }
 
-.pv-settings-back-btn:hover {
-  background: rgba(255, 255, 255, 0.11);
-  border-color: rgba(255, 255, 255, 0.22);
+.pv-inline-back-btn:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.06);
 }
 
-.pv-settings-back-btn:active {
+.pv-inline-back-btn:active {
   transform: scale(0.98);
 }
 
-html:not(.dark) .pv-settings-back-btn,
-html[data-theme-mode="light"] .pv-settings-back-btn {
+html:not(.dark) .pv-inline-back-btn,
+html[data-theme-mode="light"] .pv-inline-back-btn {
+  color: #334155;
+}
+
+html:not(.dark) .pv-inline-back-btn:hover,
+html[data-theme-mode="light"] .pv-inline-back-btn:hover {
   color: #0b1310;
-  background: rgba(255, 255, 255, 0.86);
-  border-color: rgba(15, 23, 42, 0.14);
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+  background: rgba(15, 23, 42, 0.06);
 }
 
-html:not(.dark) .pv-settings-back-btn:hover,
-html[data-theme-mode="light"] .pv-settings-back-btn:hover {
-  background: #ffffff;
-  border-color: rgba(15, 23, 42, 0.26);
-}
-
-.pv-settings-close-btn {
-  width: 44px;
-  height: 44px;
-  border-radius: 999px;
+.pv-inline-close-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: rgba(226, 232, 240, 0.82);
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: rgba(203, 213, 225, 0.72);
+  background: transparent;
+  border: none;
   cursor: pointer;
-  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, transform 140ms ease;
+  transition: color 150ms ease, background-color 150ms ease, transform 140ms ease;
 }
 
-.pv-settings-close-btn:hover {
+.pv-inline-close-btn:hover {
   color: #ffffff;
-  background: rgba(255, 255, 255, 0.12);
-  border-color: rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.07);
 }
 
-.pv-settings-close-btn:active {
+.pv-inline-close-btn:active {
   transform: scale(0.96);
 }
 
-html:not(.dark) .pv-settings-close-btn,
-html[data-theme-mode="light"] .pv-settings-close-btn {
-  color: #334155;
-  background: rgba(255, 255, 255, 0.86);
-  border-color: rgba(15, 23, 42, 0.14);
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+html:not(.dark) .pv-inline-close-btn,
+html[data-theme-mode="light"] .pv-inline-close-btn {
+  color: #475569;
 }
 
-html:not(.dark) .pv-settings-close-btn:hover,
-html[data-theme-mode="light"] .pv-settings-close-btn:hover {
+html:not(.dark) .pv-inline-close-btn:hover,
+html[data-theme-mode="light"] .pv-inline-close-btn:hover {
   color: #0b1310;
-  background: #ffffff;
-  border-color: rgba(15, 23, 42, 0.26);
+  background: rgba(15, 23, 42, 0.06);
 }
 
 /* Settings Hub Tappable Section Cards */
@@ -3423,8 +3914,8 @@ html[data-theme-mode="light"] .pv-notif-nested {
   .pv-toggle-switch,
   .pv-toggle-switch::after,
   .pv-hub-card,
-  .pv-settings-back-btn,
-  .pv-settings-close-btn {
+  .pv-inline-back-btn,
+  .pv-inline-close-btn {
     transition: none !important;
   }
 }
@@ -3849,4 +4340,378 @@ html:not([data-pv-surface="landing"]).light .pv-tour-example-box {
     animation: none !important;
   }
 }
+
+/* ============================================================================
+ * 16. GPU-ISOLATED SNOW OVERLAY LAYER & BLUR-FADE SCROLL REVEAL
+ * ============================================================================ */
+
+.pv-snow-overlay-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+  transform: translateZ(0);
+  will-change: transform;
+  contain: strict;
+}
+
+.pv-snow-overlay-canvas--contained {
+  position: absolute;
+  z-index: 1;
+}
+
+/* Snappy, GPU-light blur-fade entrance on scroll for scrollable cards, analytics, rows, and sections */
+.pv-scroll-reveal {
+  opacity: 0;
+  transform: translate3d(0, 10px, 0);
+  filter: blur(3px);
+  will-change: opacity, transform;
+}
+
+.pv-scroll-reveal.is-revealed {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  filter: blur(0px);
+  transition:
+    opacity 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 260ms ease-out;
+  transition-delay: 0ms;
+}
+
+/* Custom Background Mode: omit filter blur on card transitions so mobile GPUs never double-blur over backdrop-filter */
+html[data-bg-mode="custom"] .pv-scroll-reveal {
+  filter: none;
+}
+
+html[data-bg-mode="custom"] .pv-scroll-reveal.is-revealed {
+  filter: none;
+  transition:
+    opacity 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition-delay: 0ms;
+}
+
+.pv-scroll-reveal.is-settled {
+  opacity: 1;
+  filter: none;
+  transform: none;
+  will-change: auto;
+  transition-delay: 0ms;
+}
+
+/* Never hide or blur fixed chrome, navigation docks, or solid popup surfaces */
+.pv-top-deck.pv-scroll-reveal,
+.pv-bottom-nav.pv-scroll-reveal,
+.pv-popup-surface.pv-scroll-reveal,
+.pv-locked-frost.pv-scroll-reveal {
+  opacity: 1 !important;
+  filter: none !important;
+  transform: none !important;
+  will-change: auto !important;
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pv-scroll-reveal,
+  .pv-scroll-reveal.is-revealed,
+  .pv-scroll-reveal.is-settled {
+    opacity: 1 !important;
+    filter: none !important;
+    transform: none !important;
+    transition: none !important;
+    will-change: auto !important;
+  }
+}
+
+/* ============================================================================
+ * 17. COMPLETE COLOR GRADE ACCENT SYNC (CUSTOM MODE NON-NATURAL ONLY)
+ * Hover-safe exact class token matchers + component markers; semantic P&L
+ * ([data-pv-semantic-pnl="true"], WIN/+$ reads, BUY badges) stays excluded.
+ * ============================================================================ */
+
+/* 17a. Explicit Color-Grade Marker Classes */
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-grade-solid-btn,
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-grade-solid-chip,
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-grade-solid-fill,
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-grade-solid-dot {
+  background: var(--pv-grade-accent) !important;
+  background-color: var(--pv-grade-accent) !important;
+  background-image: none !important;
+  border-color: var(--pv-grade-accent-border) !important;
+  color: var(--pv-grade-accent-fg) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-grade-solid-btn *,
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-grade-solid-chip * {
+  color: var(--pv-grade-accent-fg) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-grade-soft-btn,
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-grade-soft-active,
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-grade-soft-badge {
+  background-color: var(--pv-grade-accent-soft) !important;
+  border-color: var(--pv-grade-accent-border) !important;
+  color: var(--pv-grade-accent-text) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-grade-soft-btn:hover {
+  background-color: var(--pv-grade-accent-border) !important;
+  border-color: var(--pv-grade-accent) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-grade-accent-icon,
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-grade-accent-text,
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-grade-hover-icon:hover {
+  color: var(--pv-grade-accent-text) !important;
+}
+
+/* Native form checkboxes, radios & range sliders */
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) input[type="checkbox"],
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) input[type="radio"],
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) input[type="range"] {
+  accent-color: var(--pv-grade-accent) !important;
+}
+
+/* Global focus rings across inputs, textareas & selects inside the app */
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) :is(input, textarea, select, button)[class~="focus:border-emerald-500/50"]:focus,
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) :is(input, textarea, select, button)[class~="focus:border-emerald-500/45"]:focus,
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) :is(input, textarea, select, button)[class~="focus:border-emerald-500/40"]:focus,
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) :is(input, textarea, select, button)[class~="focus:border-emerald-500"]:focus {
+  border-color: var(--pv-grade-accent-border) !important;
+}
+
+/* 17b. Overview Monthly Discipline Card (.pv-monthly-discipline) */
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-monthly-discipline .pv-discipline-bar-strong {
+  background-color: var(--pv-grade-accent) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-monthly-discipline .pv-discipline-bar-soft {
+  background-color: var(--pv-grade-accent-border) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-monthly-discipline .pv-discipline-today,
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-monthly-discipline button[class~="text-emerald-700"] {
+  color: var(--pv-grade-accent-text) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-monthly-discipline .pv-discipline-row-checked {
+  background-color: var(--pv-grade-accent-soft) !important;
+  border-color: var(--pv-grade-accent-border) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-monthly-discipline .pv-discipline-row-checked [class~="dark:text-emerald-100"] {
+  color: var(--pv-grade-accent-text) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-monthly-discipline .pv-discipline-check-on {
+  background-color: var(--pv-grade-accent) !important;
+  color: var(--pv-grade-accent-fg) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-monthly-discipline .pv-discipline-check-on * {
+  color: var(--pv-grade-accent-fg) !important;
+}
+
+/* 17c. Mobile More Drawer (.pv-more-tile & .pv-more-row) */
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-more-tile.pv-more-active [class~="bg-emerald-500/20"],
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-more-row.pv-more-active [class~="bg-emerald-500/20"],
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-more-row [class~="bg-emerald-500/12"] {
+  background-color: var(--pv-grade-accent-soft) !important;
+  color: var(--pv-grade-accent-text) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-more-tile.pv-more-active [class~="bg-emerald-600"],
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-more-row.pv-more-active [class~="bg-emerald-600"] {
+  background-color: var(--pv-grade-accent) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-more-row [class~="text-emerald-600"] {
+  color: var(--pv-grade-accent-text) !important;
+}
+
+/* 17d. Prop Desk & Plan (.pv-prop-desk-root) */
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-prop-desk-root [class~="hover:border-emerald-500/30"]:hover {
+  border-color: var(--pv-grade-accent-border) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-prop-desk-root [class~="border-emerald-500/45"] {
+  border-color: var(--pv-grade-accent-border) !important;
+}
+
+/* 17e. VaultRoom & Stillness Overlay (.pv-vaultroom-page & .pv-stillness-overlay) */
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-vaultroom-page [class~="bg-emerald-600"]:not([data-pv-semantic-pnl="true"]):not([data-pv-semantic-pnl="true"] *) {
+  background-color: var(--pv-grade-accent) !important;
+  border-color: var(--pv-grade-accent-border) !important;
+  color: var(--pv-grade-accent-fg) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-vaultroom-page [class~="bg-emerald-600"].pv-analytics-bar-x {
+  background-color: var(--pv-grade-accent) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-vaultroom-page :is([class~="bg-emerald-500/12"], [class~="bg-emerald-500/[0.09]"], [class~="bg-emerald-500/[0.08]"], [class~="bg-emerald-500/[0.13]"], [class~="bg-emerald-500/[0.06]"]):not([data-pv-semantic-pnl="true"]):not([data-pv-semantic-pnl="true"] *) {
+  background-color: var(--pv-grade-accent-soft) !important;
+  border-color: var(--pv-grade-accent-border) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-vaultroom-page :is([class~="text-emerald-700"], [class~="text-emerald-600"], [class~="text-emerald-800"]):not([class~="bg-emerald-600"]):not([data-pv-semantic-pnl="true"]):not([data-pv-semantic-pnl="true"] *),
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-vaultroom-page .pv-analytics-ring {
+  color: var(--pv-grade-accent-text) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-vaultroom-page :is([class~="hover:text-emerald-700"], [class~="hover:text-emerald-600"]):hover {
+  color: var(--pv-grade-accent-text) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-vaultroom-page [class~="hover:border-emerald-600/50"]:hover {
+  border-color: var(--pv-grade-accent-border) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-stillness-overlay .pv-stillness-breath-halo {
+  background-color: var(--pv-grade-accent-soft) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-stillness-overlay .pv-stillness-breath-ring {
+  border-color: var(--pv-grade-accent-border) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-stillness-overlay [class~="text-emerald-600"] {
+  color: var(--pv-grade-accent-text) !important;
+}
+
+/* 17f. Risk Calculator (.pv-risk-calc-root) — preserves BUY & Target Profit */
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-risk-calc-root [class~="bg-emerald-600"]:not([data-pv-semantic-pnl="true"]):not([data-pv-semantic-pnl="true"] *) {
+  background-color: var(--pv-grade-accent) !important;
+  color: var(--pv-grade-accent-fg) !important;
+  border-color: var(--pv-grade-accent-border) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-risk-calc-root :is([class~="bg-emerald-500/18"], [class~="bg-emerald-500/20"]):not([data-pv-semantic-pnl="true"]):not([data-pv-semantic-pnl="true"] *) {
+  background-color: var(--pv-grade-accent-soft) !important;
+  border-color: var(--pv-grade-accent-border) !important;
+  color: var(--pv-grade-accent-text) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-risk-calc-root :is([class~="text-emerald-500"], [class~="text-emerald-700"]):not([data-pv-semantic-pnl="true"]):not([data-pv-semantic-pnl="true"] *) {
+  color: var(--pv-grade-accent-text) !important;
+}
+
+/* 17g. Goals View (.pv-goals-root) — preserves "Achieved" semantic pill */
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-goals-root :is([class~="bg-emerald-400"], [class~="bg-[#22c55e]"]):not([data-pv-semantic-pnl="true"]):not([data-pv-semantic-pnl="true"] *) {
+  background-color: var(--pv-grade-accent) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-goals-root [class~="border-emerald-500/30"]:not([data-pv-semantic-pnl="true"]):not([data-pv-semantic-pnl="true"] *) {
+  border-color: var(--pv-grade-accent-border) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-goals-root [class~="text-[#22c55e]"]:not([data-pv-semantic-pnl="true"]):not([data-pv-semantic-pnl="true"] *) {
+  color: var(--pv-grade-accent-text) !important;
+}
+
+/* 17h. Settings & Preferences (.pv-pref-card) */
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-pref-card :is([class~="bg-emerald-500/12"], [class~="bg-emerald-500/15"]):not([data-pv-semantic-pnl="true"]):not([data-pv-semantic-pnl="true"] *) {
+  background-color: var(--pv-grade-accent-soft) !important;
+  border-color: var(--pv-grade-accent-border) !important;
+  color: var(--pv-grade-accent-text) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-pref-card [class~="bg-emerald-500"]:not([data-pv-semantic-pnl="true"]):not([data-pv-semantic-pnl="true"] *) {
+  background-color: var(--pv-grade-accent) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-pref-card :is([class~="border-emerald-500/60"], [class~="border-emerald-500/50"]) {
+  border-color: var(--pv-grade-accent-border) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-pref-card :is([class~="text-emerald-500"], [class~="text-emerald-600"], [class~="text-emerald-700"]):not([data-pv-semantic-pnl="true"]):not([data-pv-semantic-pnl="true"] *) {
+  color: var(--pv-grade-accent-text) !important;
+}
+
+/* 17i. Modals, Drawers & Solid Popups (.pv-popup-surface & .pv-locked-frost)
+   Covers MT5 Sync, Screenshot Uploader & Cropper, CopyTrade, CommandPalette,
+   InstrumentSelect, AuthModal, QuickLogTrade, EditTrade, TourSpotlight, etc. */
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) :is(.pv-popup-surface, .pv-locked-frost) :is([class~="bg-emerald-600"], [class~="bg-emerald-500"], [class~="bg-[#059669]"], [class~="dark:bg-[#10B981]"]):not([data-pv-semantic-pnl="true"]):not([data-pv-semantic-pnl="true"] *) {
+  background-color: var(--pv-grade-accent) !important;
+  border-color: var(--pv-grade-accent-border) !important;
+  color: var(--pv-grade-accent-fg) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) :is(.pv-popup-surface, .pv-locked-frost) :is([class~="bg-emerald-600"], [class~="bg-emerald-500"], [class~="bg-[#059669]"]):not([data-pv-semantic-pnl="true"]):not([data-pv-semantic-pnl="true"] *) * {
+  color: var(--pv-grade-accent-fg) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) :is(.pv-popup-surface, .pv-locked-frost) :is([class~="bg-emerald-500/10"], [class~="bg-emerald-500/12"], [class~="bg-emerald-500/15"], [class~="bg-emerald-500/18"], [class~="bg-emerald-500/20"], [class~="bg-emerald-500/[0.10]"], [class~="bg-[#22c55e]/10"]):not([data-pv-semantic-pnl="true"]):not([data-pv-semantic-pnl="true"] *) {
+  background-color: var(--pv-grade-accent-soft) !important;
+  border-color: var(--pv-grade-accent-border) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) :is(.pv-popup-surface, .pv-locked-frost) :is([class~="border-emerald-400"], [class~="border-emerald-500"], [class~="border-emerald-500/35"], [class~="border-emerald-500/40"], [class~="border-emerald-600/35"]):not([data-pv-semantic-pnl="true"]):not([data-pv-semantic-pnl="true"] *) {
+  border-color: var(--pv-grade-accent-border) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) :is(.pv-popup-surface, .pv-locked-frost) [class~="hover:border-emerald-500/60"]:hover {
+  border-color: var(--pv-grade-accent-border) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) :is(.pv-popup-surface, .pv-locked-frost) :is([class~="text-emerald-400"], [class~="text-emerald-500"], [class~="text-emerald-600"], [class~="text-emerald-700"], [class~="text-[#22c55e]"]):not([class~="bg-emerald-600"]):not([class~="bg-emerald-500"]):not([class~="bg-[#059669]"]):not([data-pv-semantic-pnl="true"]):not([data-pv-semantic-pnl="true"] *) {
+  color: var(--pv-grade-accent-text) !important;
+}
+
+/* 17j. App Tour Preview Micro-Illustrations & Account Views */
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-tour-card :is([class~="text-emerald-500"], [class~="text-emerald-400"]) {
+  color: var(--pv-grade-accent-text) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-tour-card [class~="bg-emerald-400"] {
+  background-color: var(--pv-grade-accent) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-tour-card [class~="bg-emerald-500/15"] {
+  background-color: var(--pv-grade-accent-soft) !important;
+  border-color: var(--pv-grade-accent-border) !important;
+}
+
+/* 17k. Leaderboard (.pv-leaderboard-root) */
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-leaderboard-root [class~="bg-emerald-600"]:not([data-pv-semantic-pnl="true"]):not([data-pv-semantic-pnl="true"] *) {
+  background-color: var(--pv-grade-accent) !important;
+  border-color: var(--pv-grade-accent-border) !important;
+  color: var(--pv-grade-accent-fg) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-leaderboard-root [class~="bg-emerald-600"]:not([data-pv-semantic-pnl="true"]):not([data-pv-semantic-pnl="true"] *) * {
+  color: var(--pv-grade-accent-fg) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-leaderboard-root [class~="hover:bg-emerald-500"]:hover:not([data-pv-semantic-pnl="true"]):not([data-pv-semantic-pnl="true"] *) {
+  background-color: var(--pv-grade-accent) !important;
+  filter: brightness(1.06);
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-leaderboard-root [class~="bg-emerald-500"]:not([data-pv-semantic-pnl="true"]):not([data-pv-semantic-pnl="true"] *) {
+  background-color: var(--pv-grade-accent) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-leaderboard-root :is([class~="bg-emerald-500/10"], [class~="bg-emerald-500/12"], [class~="bg-emerald-500/15"], [class~="bg-emerald-500/18"], [class~="bg-emerald-500/[0.06]"], [class~="bg-emerald-500/[0.07]"]):not([data-pv-semantic-pnl="true"]):not([data-pv-semantic-pnl="true"] *) {
+  background-color: var(--pv-grade-accent-soft) !important;
+  border-color: var(--pv-grade-accent-border) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-leaderboard-root [class~="hover:bg-emerald-500/18"]:hover:not([data-pv-semantic-pnl="true"]):not([data-pv-semantic-pnl="true"] *) {
+  background-color: var(--pv-grade-accent-soft) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-leaderboard-root :is([class~="border-emerald-500/25"], [class~="border-emerald-500/30"], [class~="border-emerald-500/35"], [class~="border-emerald-500/40"], [class~="border-emerald-500/45"]):not([data-pv-semantic-pnl="true"]):not([data-pv-semantic-pnl="true"] *) {
+  border-color: var(--pv-grade-accent-border) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-leaderboard-root :is([class~="text-emerald-400"], [class~="text-emerald-500"], [class~="text-emerald-600"], [class~="text-emerald-700"], [class~="dark:text-emerald-300"], [class~="dark:text-emerald-400"]):not([class~="bg-emerald-600"]):not([data-pv-semantic-pnl="true"]):not([data-pv-semantic-pnl="true"] *) {
+  color: var(--pv-grade-accent-text) !important;
+}
+
+
+
 

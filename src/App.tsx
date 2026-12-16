@@ -7,7 +7,11 @@ import { AuthModal } from './components/AuthModal';
 import { AboutModal } from './components/AboutModal';
 import { LoginGate } from './components/LoginGate';
 import { OnboardingFlow, OnboardingWelcomeData } from './components/onboarding/OnboardingFlow';
-import { FirstTimeThemePicker } from './components/onboarding/FirstTimeThemePicker';
+import {
+  FirstTimeThemePicker,
+  shouldDisplayFirstTimeThemePicker,
+} from './components/onboarding/FirstTimeThemePicker';
+import { CountUpReadyProvider } from './context/CountUpReadyContext';
 import {
   AppSpotlightTour,
   shouldAutoLaunchAppTour,
@@ -46,12 +50,12 @@ import { AnalyticsView } from './components/views/AnalyticsView';
 import { CalendarView } from './components/views/CalendarView';
 import { MindsetLogsView } from './components/views/MindsetLogsView';
 import { SetupsView } from './components/views/SetupsView';
-import { TradingPlanView } from './components/views/TradingPlanView';
 import { JournalView } from './components/views/JournalView';
 import { PropFirmView } from './components/views/PropFirmView';
 import { AccountsView } from './components/views/AccountsView';
 import { VaultRoomView } from './components/vaultroom/VaultRoomView';
-import { SettingsView } from './components/views/SettingsView';
+import { SettingsView, type SettingsSectionId } from './components/views/SettingsView';
+import { LeaderboardView } from './components/views/LeaderboardView';
 import { BacktestView } from './components/views/BacktestView';
 import { AiCoachView } from './components/views/AiCoachView';
 import { RiskCalculatorView } from './components/views/RiskCalculatorView';
@@ -71,7 +75,7 @@ import {
 import { repository, AccountPurgeState, LoginStatusBanner } from './services/repository';
 import { exportAnalyticsExcel } from './utils/exportAnalyticsExcel';
 import { filterTradesForAccount } from './utils/calculations';
-import { ActiveView, Trade, Account } from './types';
+import { ActiveView, Trade, Account, TradingPlan } from './types';
 import { LayoutDashboard, List, Plus, BarChart3, LayoutGrid, CheckCircle2, AlertCircle, RefreshCw, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { EASE_OBSIDIAN } from './utils/motionVariants';
@@ -97,6 +101,7 @@ const VALID_VIEWS: ActiveView[] = [
   'backtest',
   'ai-coach',
   'risk-calculator',
+  'leaderboard',
 ];
 
 const VAULTROOM_LEGACY_ALIASES = new Set<string>([
@@ -113,8 +118,9 @@ function normalizeRouteView(raw: string | undefined | null): ActiveView | null {
   const cleaned = raw.trim().toLowerCase();
   if (!cleaned) return null;
   if (VAULTROOM_LEGACY_ALIASES.has(cleaned)) return 'vaultroom';
+  if (cleaned === 'trading-plan' || cleaned === 'tradingplan') return 'prop-firm';
   if (VALID_VIEWS.includes(cleaned as ActiveView)) {
-    return cleaned as ActiveView;
+    return cleaned === 'trading-plan' ? 'prop-firm' : (cleaned as ActiveView);
   }
   return null;
 }
@@ -201,6 +207,7 @@ function PipVaultWorkspace({
   const [isWrappedOpen, setIsWrappedOpen] = useState(false);
   const [isCommunityModalOpen, setIsCommunityModalOpen] = useState(false);
   const [isMt5SyncModalOpen, setIsMt5SyncModalOpen] = useState(false);
+  const [isThemePickerOpen, setIsThemePickerOpen] = useState(false);
   const [isAppTourOpen, setIsAppTourOpen] = useState(false);
   const tourLaunchTimerRef = useRef<number | null>(null);
   const [pendingCalculatorPrefill, setPendingCalculatorPrefill] =
@@ -300,6 +307,16 @@ function PipVaultWorkspace({
   const [pendingCoachPrompt, setPendingCoachPrompt] = useState<{ text: string; id: number } | null>(
     null
   );
+  const [settingsSectionRequest, setSettingsSectionRequest] = useState<{
+    section: SettingsSectionId;
+    nonce: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (activeView !== 'settings' && settingsSectionRequest !== null) {
+      setSettingsSectionRequest(null);
+    }
+  }, [activeView, settingsSectionRequest]);
 
   const handleConsumeInitialPrompt = useCallback(() => {
     setPendingCoachPrompt(null);
@@ -307,7 +324,8 @@ function PipVaultWorkspace({
 
   // View navigation handler with browser history support
   const handleNavigateView = useCallback((rawView: ActiveView, replace = false) => {
-    const newView: ActiveView = rawView === 'goals' ? 'vaultroom' : rawView;
+    const newView: ActiveView =
+      rawView === 'goals' ? 'vaultroom' : rawView === 'trading-plan' ? 'prop-firm' : rawView;
     if (newView === 'settings' && activeViewRef.current !== 'settings') {
       previousViewRef.current = activeViewRef.current;
     }
@@ -345,6 +363,10 @@ function PipVaultWorkspace({
       setCalendarResetTick((t) => t + 1);
     }
 
+    if (newView !== 'settings') {
+      setSettingsSectionRequest(null);
+    }
+
     const nextUrl = newView === 'backtest' ? '/app/backtest' : `/app#${newView}`;
     if (replace) {
       window.history.replaceState({ view: newView }, '', nextUrl);
@@ -353,6 +375,11 @@ function PipVaultWorkspace({
     }
     setActiveView(newView);
   }, []);
+
+  const handleOpenSettingsProfile = useCallback(() => {
+    setSettingsSectionRequest({ section: 'profile', nonce: Date.now() });
+    handleNavigateView('settings');
+  }, [handleNavigateView]);
 
   const handleAskPipSurgeonFromSettings = useCallback(
     (prompt: string) => {
@@ -365,6 +392,7 @@ function PipVaultWorkspace({
   );
 
   const handleBackFromSettings = useCallback(() => {
+    setSettingsSectionRequest(null);
     const target = previousViewRef.current && previousViewRef.current !== 'settings'
       ? previousViewRef.current
       : 'overview';
@@ -642,6 +670,9 @@ function PipVaultWorkspace({
   const [activeAccount, setActiveAccount] = useState<Account>(repository.getActiveAccount());
   const [setups, setSetups] = useState(repository.getSetups());
   const [plan, setPlan] = useState(repository.getTradingPlan());
+  const [plansByAccount, setPlansByAccount] = useState<Record<string, TradingPlan>>(() =>
+    repository.getTradingPlansByAccount()
+  );
   const [goals, setGoals] = useState(repository.getGoals());
   const [psychLogs, setPsychLogs] = useState(repository.getPsychologyLogs());
   const [journals, setJournals] = useState(repository.getJournals());
@@ -678,6 +709,7 @@ function PipVaultWorkspace({
       setActiveAccount(repository.getActiveAccount());
       setSetups(repository.getSetups());
       setPlan(repository.getTradingPlan());
+      setPlansByAccount(repository.getTradingPlansByAccount());
       setGoals(repository.getGoals());
       setPsychLogs(repository.getPsychologyLogs());
       setJournals(repository.getJournals());
@@ -740,6 +772,24 @@ function PipVaultWorkspace({
     }
   }, [authenticatedSessionKey, onboardingWelcomeData]);
 
+  const isThemePickerEligible = Boolean(
+    metadata.isLoggedIn && !metadata.isGuest && !onboardingWelcomeData && !showWelcomeSplash
+  );
+  const canAnimateCountUp = Boolean(
+    metadata.isLoggedIn &&
+      !accountPurgeState &&
+      !isShowingOnboarding &&
+      !showWelcomeSplash &&
+      !isWelcomeHolding &&
+      !isThemePickerOpen &&
+      !(isThemePickerEligible && shouldDisplayFirstTimeThemePicker())
+  );
+
+  const activePlan = useMemo(
+    () => repository.getTradingPlan(activeAccount?.id),
+    [plan, plansByAccount, activeAccount?.id]
+  );
+
   // Quiet once-per-session "Said by You" reflection reminder (zero Firestore reads)
   useEffect(() => {
     if (
@@ -764,7 +814,7 @@ function PipVaultWorkspace({
       } catch {
         return;
       }
-      const picked = pickSaidByYouReminder(trades, setups, plan);
+      const picked = pickSaidByYouReminder(trades, setups, activePlan);
       if (picked.sourceLabel.startsWith('Sample')) return;
       try {
         window.sessionStorage.setItem(SAID_BY_YOU_SESSION_KEY, '1');
@@ -790,7 +840,7 @@ function PipVaultWorkspace({
     notifPrefs.saidByYou,
     trades,
     setups,
-    plan,
+    activePlan,
     pushNotification,
   ]);
 
@@ -1430,13 +1480,13 @@ function PipVaultWorkspace({
         theme={theme}
       />
 
+      <CountUpReadyProvider canAnimate={canAnimateCountUp}>
       {/* One-Time First-Signup Theme Picker (Dark Mode · Snow) */}
       <FirstTimeThemePicker
-        isEligible={Boolean(
-          metadata.isLoggedIn && !metadata.isGuest && !onboardingWelcomeData && !showWelcomeSplash
-        )}
+        isEligible={isThemePickerEligible}
         currentTheme={theme}
         onSelectTheme={setTheme}
+        onVisibilityChange={setIsThemePickerOpen}
         onClosed={schedulePendingTourLaunch}
       />
 
@@ -1582,6 +1632,7 @@ function PipVaultWorkspace({
                   trades={activeAccountTrades}
                   account={activeAccount}
                   primaryAccountId={primaryAccountId}
+                  plan={activePlan}
                   psychLogs={psychLogs}
                   theme={theme}
                   isPrivacyMode={isPrivacyMode}
@@ -1590,10 +1641,12 @@ function PipVaultWorkspace({
                   onNavigateAddTrade={() => handleNavigateView('add-trade')}
                   onNavigateTrades={() => handleNavigateView('trades')}
                   onNavigatePipSurgeon={() => handleNavigateView('ai-coach')}
+                  onNavigatePropPlan={() => handleNavigateView('prop-firm')}
                   onOverviewRoboContextChange={setOverviewRoboCtx}
                   wrappedTrigger={wrappedTrigger}
                   resetTabSignal={overviewResetTick}
                   lastSavedTradeOutcome={lastSavedTradeOutcome}
+                  canAnimateCounters={canAnimateCountUp}
                 />
               )}
 
@@ -1639,7 +1692,7 @@ function PipVaultWorkspace({
                 <AddTradeView
                   account={activeAccount}
                   accounts={accounts}
-                  plan={plan}
+                  plan={activePlan}
                   setups={setups}
                   isLoggedIn={metadata.isLoggedIn}
                   isPrivacyMode={isPrivacyMode}
@@ -1680,7 +1733,9 @@ function PipVaultWorkspace({
 
               {activeView === 'calendar' && (
                 <CalendarView
-                  trades={trades}
+                  trades={activeAccountTrades}
+                  accountId={activeAccount?.id}
+                  primaryAccountId={primaryAccountId}
                   onSelectTrade={handleSelectTrade}
                   resetToTodaySignal={calendarResetTick}
                 />
@@ -1731,18 +1786,14 @@ function PipVaultWorkspace({
                 />
               )}
 
-              {activeView === 'trading-plan' && (
-                <TradingPlanView
-                  plan={plan}
-                  onSavePlan={async (p) => {
-                    const res = await repository.updateTradingPlan(p);
-                    if (!res.success) {
-                      setToast({
-                        type: 'error',
-                        message: res.error || 'Failed to save trading plan changes to Firestore.',
-                      });
-                    }
-                  }}
+              {(activeView === 'prop-firm' || activeView === 'trading-plan') && (
+                <PropFirmView
+                  account={activeAccount}
+                  trades={activeAccountTrades}
+                  plan={activePlan}
+                  primaryAccountId={primaryAccountId}
+                  onUpdateAccount={(acc) => repository.updateAccount(acc)}
+                  onSavePlan={(updated) => repository.updateTradingPlan(updated, activeAccount.id)}
                 />
               )}
 
@@ -1764,14 +1815,6 @@ function PipVaultWorkspace({
                       });
                     }
                   }}
-                />
-              )}
-
-              {activeView === 'prop-firm' && (
-                <PropFirmView
-                  account={activeAccount}
-                  trades={activeAccountTrades}
-                  onUpdateAccount={(acc) => repository.updateAccount(acc)}
                 />
               )}
 
@@ -1810,7 +1853,7 @@ function PipVaultWorkspace({
                 <VaultRoomView
                   trades={activeAccountTrades}
                   goals={goals}
-                  plan={plan}
+                  plan={activePlan}
                   isPrivacyMode={isPrivacyMode}
                   theme={theme}
                   onAddGoal={(g) => repository.addGoal(g)}
@@ -1848,6 +1891,16 @@ function PipVaultWorkspace({
                 />
               )}
 
+              {activeView === 'leaderboard' && (
+                <LeaderboardView
+                  allTrades={trades}
+                  activeAccountId={activeAccount?.id}
+                  metadata={metadata}
+                  onOpenSettingsProfile={handleOpenSettingsProfile}
+                  onOpenAuthModal={handleOpenAuthModal}
+                />
+              )}
+
               {activeView === 'settings' && (
                 <SettingsView
                   metadata={metadata}
@@ -1856,7 +1909,7 @@ function PipVaultWorkspace({
                   accounts={accounts}
                   activeAccount={activeAccount}
                   setups={setups}
-                  plan={plan}
+                  plan={activePlan}
                   isPrivacyMode={isPrivacyMode}
                   onTogglePrivacyMode={handleTogglePrivacyMode}
                   onBack={handleBackFromSettings}
@@ -1892,6 +1945,7 @@ function PipVaultWorkspace({
                   setTheme={setTheme}
                   themePreference={themePreference}
                   setThemePreference={setThemePreference}
+                  initialSectionRequest={settingsSectionRequest}
                 />
               )}
             </div>
@@ -2182,7 +2236,7 @@ function PipVaultWorkspace({
         onCancel={() => setTradePendingDelete(null)}
       />
 
-      {/* MetaTrader 5 Sync Modal (Live EA · Screenshot AI · Report File) */}
+      {/* MetaTrader 5 Import Modal (Screenshot AI · Report File) */}
       <Mt5SyncModal
         isOpen={isMt5SyncModalOpen}
         onClose={() => setIsMt5SyncModalOpen(false)}
@@ -2240,6 +2294,7 @@ function PipVaultWorkspace({
       />
       </div>
     </div>
+    </CountUpReadyProvider>
     </>
   );
 }

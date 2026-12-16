@@ -399,6 +399,8 @@ export const AnalyticsHeroRow: React.FC<AnalyticsHeroRowProps> = ({
       {/* 8-Col Hero Cumulative Equity & Drawdown Card */}
       <section
         ref={heroRef}
+        data-pv-reveal=""
+        data-pv-reveal-stagger="0"
         className="lg:col-span-8 pv-glass-card pv-roundable-card pv-analytics-card rounded-2xl p-5 sm:p-6 flex flex-col justify-between min-w-0 relative overflow-hidden"
       >
         <div className="flex flex-wrap items-start justify-between gap-3 mb-3 relative z-10">
@@ -745,6 +747,8 @@ export const AnalyticsHeroRow: React.FC<AnalyticsHeroRowProps> = ({
       {/* 4-Col Win Rate Donut Card */}
       <section
         ref={donutRef}
+        data-pv-reveal=""
+        data-pv-reveal-stagger="1"
         className="lg:col-span-4 pv-glass-card pv-roundable-card pv-analytics-card rounded-2xl p-5 sm:p-6 flex flex-col items-center justify-between text-center min-w-0"
       >
         <div className="w-full flex items-center justify-between">

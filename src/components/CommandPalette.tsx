@@ -230,14 +230,24 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       { id: 'backtest', label: 'Backtest', category: 'Edge' },
       { id: 'mindset-logs', label: 'Daily Mindset', category: 'Edge' },
       { id: 'setups', label: 'Playbook Setups', category: 'Edge' },
-      { id: 'trading-plan', label: 'Trading Plan', category: 'Edge' },
-      { id: 'prop-firm', label: 'Prop Firm Desk', category: 'Workspace' },
+      {
+        id: 'prop-firm',
+        label: 'Prop Desk & Plan',
+        category: 'Workspace',
+        keywords: 'prop firm trading plan risk rules killzones drawdown guardrails',
+      },
       { id: 'accounts', label: 'Accounts', category: 'Workspace' },
       {
         id: 'vaultroom',
         label: 'VaultRoom',
         category: 'Workspace',
         keywords: 'goals monthly discipline notes stillness sanctum study',
+      },
+      {
+        id: 'leaderboard',
+        label: 'Leaderboard',
+        category: 'Workspace',
+        keywords: 'leaderboard rank handle r-multiple discipline consistency global',
       },
       { id: 'settings', label: 'Settings', category: 'Workspace' },
     ];

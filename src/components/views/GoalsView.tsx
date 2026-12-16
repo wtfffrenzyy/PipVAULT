@@ -4,6 +4,7 @@ import { Target, Plus, CheckCircle2, Circle, Trash2, X, Calendar, Flag } from 'l
 import { Goal, GoalCategory } from '../../types';
 import { generateUUID } from '../../utils/uuid';
 import { containerVariants, itemVariants } from '../../utils/motionVariants';
+import { sanitizeDecimalInput, parseDecimalOrNull } from '../../utils/decimalInput';
 
 interface GoalsViewProps {
   goals: Goal[];
@@ -32,10 +33,10 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
     e.preventDefault();
     if (!title.trim()) return;
 
-    const parsedTarget = typeof targetValue === 'number' ? targetValue : parseFloat(targetValue);
-    const parsedCurrent = typeof currentValue === 'number' ? currentValue : parseFloat(currentValue);
-    const validTarget = isNaN(parsedTarget) ? 0 : parsedTarget;
-    const validCurrent = isNaN(parsedCurrent) ? 0 : parsedCurrent;
+    const parsedTarget = parseDecimalOrNull(targetValue);
+    const parsedCurrent = parseDecimalOrNull(currentValue);
+    const validTarget = parsedTarget === null ? 0 : parsedTarget;
+    const validCurrent = parsedCurrent === null ? 0 : parsedCurrent;
 
     const newGoal: Goal = {
       id: `goal_${generateUUID()}`,
@@ -59,7 +60,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
       variants={containerVariants}
       initial="hidden"
       animate="show"
-      className="p-3.5 sm:p-6 space-y-4 sm:space-y-6 max-w-7xl mx-auto font-sans text-[#f5f5f5]"
+      className="pv-goals-root p-3.5 sm:p-6 space-y-4 sm:space-y-6 max-w-7xl mx-auto font-sans text-[#f5f5f5]"
     >
       {/* Header Banner - Standalone Header */}
       <motion.div
@@ -143,11 +144,14 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                     </div>
 
                     <div className="flex items-center gap-2">
-                      <span className={`text-[10px] px-2 py-0.5 rounded font-bold ${
-                        goal.completed
-                          ? 'bg-[#22c55e]/15 text-[#22c55e]'
-                          : 'bg-[#f59e0b]/15 text-[#f59e0b]'
-                      }`}>
+                      <span
+                        data-pv-semantic-pnl="true"
+                        className={`text-[10px] px-2 py-0.5 rounded font-bold ${
+                          goal.completed
+                            ? 'bg-[#22c55e]/15 text-[#22c55e]'
+                            : 'bg-[#f59e0b]/15 text-[#f59e0b]'
+                        }`}
+                      >
                         {goal.completed ? 'Achieved' : 'In Progress'}
                       </span>
                       <button
@@ -218,7 +222,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                 </motion.button>
               </div>
 
-              <form onSubmit={handleSubmit} className="space-y-3 text-xs">
+              <form onSubmit={handleSubmit} noValidate className="space-y-3 text-xs">
                 <div>
                   <label className="text-slate-600 dark:text-[#8B989E] font-semibold block mb-1">Goal Title</label>
                   <input
@@ -263,29 +267,26 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                   <div>
                     <label className="text-slate-600 dark:text-[#8B989E] font-semibold block mb-1">Target Value</label>
                     <input
-                      type="number"
-                      step="any"
-                      min="0"
+                      type="text"
                       inputMode="decimal"
-                      required
+                      autoComplete="off"
                       value={targetValue}
-                      onChange={(e) => setTargetValue(e.target.value)}
+                      onChange={(e) => setTargetValue(sanitizeDecimalInput(e.target.value))}
                       placeholder="e.g. 5000"
-                      className="w-full bg-slate-900/[0.04] dark:bg-white/[0.03] border border-slate-900/[0.10] dark:border-white/[0.08] rounded-xl px-3 py-2 text-slate-900 dark:text-[#F8FAFC] placeholder:text-slate-500 dark:placeholder:text-[#8B989E]/70 focus:outline-none focus:border-emerald-500/50 font-mono [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                      className="w-full bg-slate-900/[0.04] dark:bg-white/[0.03] border border-slate-900/[0.10] dark:border-white/[0.08] rounded-xl px-3 py-2 text-slate-900 dark:text-[#F8FAFC] placeholder:text-slate-500 dark:placeholder:text-[#8B989E]/70 focus:outline-none focus:border-emerald-500/50 font-mono"
                     />
                   </div>
 
                   <div>
                     <label className="text-slate-600 dark:text-[#8B989E] font-semibold block mb-1">Current Progress</label>
                     <input
-                      type="number"
-                      step="any"
-                      min="0"
+                      type="text"
                       inputMode="decimal"
+                      autoComplete="off"
                       value={currentValue}
-                      onChange={(e) => setCurrentValue(e.target.value)}
+                      onChange={(e) => setCurrentValue(sanitizeDecimalInput(e.target.value))}
                       placeholder="e.g. 0"
-                      className="w-full bg-slate-900/[0.04] dark:bg-white/[0.03] border border-slate-900/[0.10] dark:border-white/[0.08] rounded-xl px-3 py-2 text-slate-900 dark:text-[#F8FAFC] placeholder:text-slate-500 dark:placeholder:text-[#8B989E]/70 focus:outline-none focus:border-emerald-500/50 font-mono [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                      className="w-full bg-slate-900/[0.04] dark:bg-white/[0.03] border border-slate-900/[0.10] dark:border-white/[0.08] rounded-xl px-3 py-2 text-slate-900 dark:text-[#F8FAFC] placeholder:text-slate-500 dark:placeholder:text-[#8B989E]/70 focus:outline-none focus:border-emerald-500/50 font-mono"
                     />
                   </div>
                 </div>

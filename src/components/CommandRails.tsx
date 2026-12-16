@@ -6,13 +6,13 @@ import {
   Calendar as CalendarIcon,
   HeartPulse,
   Layers,
-  CheckSquare,
   ShieldCheck,
   Building2,
   Settings as SettingsIcon,
   Info,
   Rewind,
   Calculator,
+  Trophy,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { ActiveView } from '../types';
@@ -60,7 +60,7 @@ export const NAV_ITEM_LABEL_KEYS: Partial<Record<ActiveView | 'about', Translati
   backtest: 'nav.backtest',
   'mindset-logs': 'nav.dailyMindset',
   setups: 'nav.playbook',
-  'trading-plan': 'nav.tradingPlan',
+  'trading-plan': 'nav.propFirm',
   'prop-firm': 'nav.propFirm',
   accounts: 'nav.accounts',
   settings: 'nav.settings',
@@ -80,13 +80,13 @@ export const LEFT_RAIL_ITEMS: CommandNavItem[] = [
   { id: 'backtest', label: 'Backtest', icon: Rewind },
   { id: 'mindset-logs', label: 'Daily Mindset', icon: HeartPulse },
   { id: 'setups', label: 'Playbook Setups', icon: Layers },
-  { id: 'trading-plan', label: 'Trading Plan', icon: CheckSquare },
 ];
 
 export const RIGHT_RAIL_ITEMS: CommandNavItem[] = [
-  { id: 'prop-firm', label: 'Prop Firm Desk', icon: ShieldCheck },
+  { id: 'prop-firm', label: 'Prop Desk & Plan', icon: ShieldCheck },
   { id: 'accounts', label: 'Accounts', icon: Building2 },
   { id: 'vaultroom', label: 'VaultRoom', icon: VaultRoomIcon },
+  { id: 'leaderboard', label: 'Leaderboard', icon: Trophy },
   { id: 'settings', label: 'Settings', icon: SettingsIcon },
   { id: 'about', label: 'About', icon: Info },
 ];

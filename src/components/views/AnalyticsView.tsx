@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Download, FileSpreadsheet, Layers, Loader2, Sparkles } from 'lucide-react';
 import { Account, Trade } from '../../types';
 import { isBacktestAccount } from '../../utils/accountHelpers';
@@ -11,6 +11,7 @@ import { buildPipSurgeonAnalyticsReview } from '../../utils/pipSurgeonReview';
 import { exportAnalyticsPdf } from '../../utils/analyticsPdfExport';
 import { exportAnalyticsExcel } from '../../utils/exportAnalyticsExcel';
 import { useSlidingPill } from '../../hooks/useSlidingPill';
+import { useScrollBlurRevealGroup } from '../../hooks/useScrollBlurReveal';
 import {
   FloatingAnalyticsTooltip,
   FloatingTooltipState,
@@ -177,6 +178,8 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   );
 
   const replayKey = `${analyticsScope}-${effectiveAccount.id}-${timeframe}-${filteredTrades.length}`;
+  const analyticsRootRef = useRef<HTMLDivElement | null>(null);
+  useScrollBlurRevealGroup(analyticsRootRef, [replayKey]);
 
   const tfPill = useSlidingPill<AnalyticsTimeframe>(timeframe);
   const scopePill = useSlidingPill<'active' | 'combined'>(analyticsScope);
@@ -243,7 +246,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   };
 
   return (
-    <div className="pv-analytics-root w-full space-y-6 pb-8">
+    <div ref={analyticsRootRef} className="pv-analytics-root w-full space-y-6 pb-8">
       {/* ==================== HEADER & CONTROLS ==================== */}
       <header
         data-tour-id="analytics-flow"
@@ -335,7 +338,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
             <button
               type="button"
               onClick={wrappedTrigger.onOpen}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-emerald-600/12 text-emerald-800 dark:bg-[#2ee6a6]/12 dark:text-[#2ee6a6] border border-emerald-600/20 dark:border-[#2ee6a6]/25 hover:bg-emerald-600/18 dark:hover:bg-[#2ee6a6]/18 transition-colors"
+              className="pv-grade-soft-btn inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-emerald-600/12 text-emerald-800 dark:bg-[#2ee6a6]/12 dark:text-[#2ee6a6] border border-emerald-600/20 dark:border-[#2ee6a6]/25 hover:bg-emerald-600/18 dark:hover:bg-[#2ee6a6]/18 transition-colors"
               title={wrappedTrigger.subLabel}
             >
               <Sparkles className="w-3.5 h-3.5" />
@@ -352,9 +355,9 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
             title="Export 5-sheet theme-synced Analytics Excel workbook (.xlsx)"
           >
             {isGeneratingExcel ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-600 dark:text-[#2ee6a6]" />
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-600 dark:text-[#2ee6a6] pv-grade-accent-icon" />
             ) : (
-              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-[#2ee6a6]" />
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-[#2ee6a6] pv-grade-accent-icon" />
             )}
             <span>{isGeneratingExcel ? 'Preparing Excel...' : t('nav.exportExcel')}</span>
           </button>

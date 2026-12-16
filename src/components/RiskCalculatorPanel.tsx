@@ -24,6 +24,7 @@ import {
   isSymbolInMarket,
   calculatePositionRisk,
 } from '../utils/marketEngine';
+import { sanitizeDecimalInput, parseDecimalOrNull } from '../utils/decimalInput';
 
 export interface RiskCalculatorPrefill {
   marketType: MarketType;
@@ -105,8 +106,8 @@ export const RiskCalculatorPanel: React.FC<RiskCalculatorPanelProps> = ({
 
   const [customBalanceInput, setCustomBalanceInput] = useState<string>('');
   const effectiveBalance = useMemo(() => {
-    const parsed = parseFloat(customBalanceInput);
-    if (customBalanceInput.trim() !== '' && Number.isFinite(parsed) && parsed > 0) {
+    const parsed = parseDecimalOrNull(customBalanceInput);
+    if (customBalanceInput.trim() !== '' && parsed !== null && parsed > 0) {
       return parsed;
     }
     return accountBalanceValue;
@@ -159,13 +160,13 @@ export const RiskCalculatorPanel: React.FC<RiskCalculatorPanelProps> = ({
     setTpInput('');
   };
 
-  const parsedEntry = parseFloat(entryInput);
-  const parsedStop = parseFloat(stopInput);
-  const parsedTp = parseFloat(tpInput);
-  const parsedRiskPct = parseFloat(riskPctInput);
-  const parsedRiskUsd = parseFloat(riskUsdInput);
-  const parsedFuturesFee = parseFloat(feePerContractInput);
-  const parsedCryptoFeeRate = parseFloat(feeRatePctInput);
+  const parsedEntry = parseDecimalOrNull(entryInput) ?? NaN;
+  const parsedStop = parseDecimalOrNull(stopInput) ?? NaN;
+  const parsedTp = parseDecimalOrNull(tpInput) ?? NaN;
+  const parsedRiskPct = parseDecimalOrNull(riskPctInput) ?? NaN;
+  const parsedRiskUsd = parseDecimalOrNull(riskUsdInput) ?? NaN;
+  const parsedFuturesFee = parseDecimalOrNull(feePerContractInput) ?? NaN;
+  const parsedCryptoFeeRate = parseDecimalOrNull(feeRatePctInput) ?? NaN;
 
   const result = useMemo(
     () =>
@@ -240,7 +241,7 @@ export const RiskCalculatorPanel: React.FC<RiskCalculatorPanelProps> = ({
   };
 
   return (
-    <div className={`grid grid-cols-1 ${compact ? 'lg:grid-cols-12 gap-4' : 'lg:grid-cols-12 gap-5'}`}>
+    <div className={`pv-risk-calc-root grid grid-cols-1 ${compact ? 'lg:grid-cols-12 gap-4' : 'lg:grid-cols-12 gap-5'}`}>
       {/* LEFT: Inputs Card */}
       <div className={`${compact ? 'lg:col-span-7' : 'lg:col-span-7'} pv-glass-card pv-roundable-card rounded-2xl p-4 sm:p-5 space-y-4`}>
         {/* Market Switcher Header */}
@@ -312,11 +313,11 @@ export const RiskCalculatorPanel: React.FC<RiskCalculatorPanelProps> = ({
               )}
             </div>
             <input
-              type="number"
-              min="0"
-              step="any"
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
               value={customBalanceInput}
-              onChange={(e) => setCustomBalanceInput(e.target.value)}
+              onChange={(e) => setCustomBalanceInput(sanitizeDecimalInput(e.target.value))}
               placeholder={
                 isPrivacyMode
                   ? '•••••• (active balance)'
@@ -360,12 +361,11 @@ export const RiskCalculatorPanel: React.FC<RiskCalculatorPanelProps> = ({
             {riskMode === 'percent' ? (
               <div className="space-y-1.5">
                 <input
-                  type="number"
-                  min="0.05"
-                  max="100"
-                  step="any"
+                  type="text"
+                  inputMode="decimal"
+                  autoComplete="off"
                   value={riskPctInput}
-                  onChange={(e) => setRiskPctInput(e.target.value)}
+                  onChange={(e) => setRiskPctInput(sanitizeDecimalInput(e.target.value))}
                   placeholder="1.0"
                   className="pv-calc-input pv-calc-num w-full min-h-[44px] rounded-xl bg-slate-900/[0.03] dark:bg-white/[0.04] border border-slate-900/[0.12] dark:border-white/[0.09] focus:border-emerald-500/50 px-3 py-2 text-xs font-mono font-bold text-slate-900 dark:text-white focus:outline-none"
                 />
@@ -391,11 +391,11 @@ export const RiskCalculatorPanel: React.FC<RiskCalculatorPanelProps> = ({
               </div>
             ) : (
               <input
-                type="number"
-                min="1"
-                step="any"
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
                 value={riskUsdInput}
-                onChange={(e) => setRiskUsdInput(e.target.value)}
+                onChange={(e) => setRiskUsdInput(sanitizeDecimalInput(e.target.value))}
                 placeholder="500"
                 className="pv-calc-input pv-calc-num w-full min-h-[44px] rounded-xl bg-slate-900/[0.03] dark:bg-white/[0.04] border border-slate-900/[0.12] dark:border-white/[0.09] focus:border-emerald-500/50 px-3 py-2 text-xs font-mono font-bold text-slate-900 dark:text-white focus:outline-none"
               />
@@ -410,10 +410,11 @@ export const RiskCalculatorPanel: React.FC<RiskCalculatorPanelProps> = ({
               Entry Price
             </label>
             <input
-              type="number"
-              step="any"
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
               value={entryInput}
-              onChange={(e) => setEntryInput(e.target.value)}
+              onChange={(e) => setEntryInput(sanitizeDecimalInput(e.target.value))}
               placeholder={priceHint}
               className="pv-calc-input pv-calc-num w-full min-h-[44px] rounded-xl bg-slate-900/[0.03] dark:bg-white/[0.04] border border-slate-900/[0.12] dark:border-white/[0.09] focus:border-emerald-500/50 px-3 py-2 text-xs font-mono font-bold text-slate-900 dark:text-white focus:outline-none"
             />
@@ -424,10 +425,11 @@ export const RiskCalculatorPanel: React.FC<RiskCalculatorPanelProps> = ({
               Stop Loss
             </label>
             <input
-              type="number"
-              step="any"
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
               value={stopInput}
-              onChange={(e) => setStopInput(e.target.value)}
+              onChange={(e) => setStopInput(sanitizeDecimalInput(e.target.value))}
               placeholder="Required"
               className="pv-calc-input pv-calc-num w-full min-h-[44px] rounded-xl bg-slate-900/[0.03] dark:bg-white/[0.04] border border-slate-900/[0.12] dark:border-white/[0.09] focus:border-rose-500/50 px-3 py-2 text-xs font-mono font-bold text-slate-900 dark:text-white focus:outline-none"
             />
@@ -438,10 +440,11 @@ export const RiskCalculatorPanel: React.FC<RiskCalculatorPanelProps> = ({
               Take Profit <span className="opacity-60">(Optional)</span>
             </label>
             <input
-              type="number"
-              step="any"
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
               value={tpInput}
-              onChange={(e) => setTpInput(e.target.value)}
+              onChange={(e) => setTpInput(sanitizeDecimalInput(e.target.value))}
               placeholder="Optional"
               className="pv-calc-input pv-calc-num w-full min-h-[44px] rounded-xl bg-slate-900/[0.03] dark:bg-white/[0.04] border border-slate-900/[0.12] dark:border-white/[0.09] focus:border-emerald-500/50 px-3 py-2 text-xs font-mono font-bold text-slate-900 dark:text-white focus:outline-none"
             />
@@ -456,11 +459,11 @@ export const RiskCalculatorPanel: React.FC<RiskCalculatorPanelProps> = ({
                 Est. RT Fee / Contract ($)
               </label>
               <input
-                type="number"
-                min="0"
-                step="0.01"
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
                 value={feePerContractInput}
-                onChange={(e) => setFeePerContractInput(e.target.value)}
+                onChange={(e) => setFeePerContractInput(sanitizeDecimalInput(e.target.value))}
                 className="pv-calc-input pv-calc-num w-20 min-h-[36px] rounded-lg bg-slate-900/[0.03] dark:bg-white/[0.04] border border-slate-900/[0.12] dark:border-white/[0.09] px-2.5 py-1 text-xs font-mono font-bold text-slate-900 dark:text-white focus:outline-none"
               />
             </div>
@@ -520,12 +523,11 @@ export const RiskCalculatorPanel: React.FC<RiskCalculatorPanelProps> = ({
                   Maker / Taker Fee (% per side)
                 </label>
                 <input
-                  type="number"
-                  min="0"
-                  max="2"
-                  step="0.01"
+                  type="text"
+                  inputMode="decimal"
+                  autoComplete="off"
                   value={feeRatePctInput}
-                  onChange={(e) => setFeeRatePctInput(e.target.value)}
+                  onChange={(e) => setFeeRatePctInput(sanitizeDecimalInput(e.target.value))}
                   className="pv-calc-input pv-calc-num w-full min-h-[44px] rounded-xl bg-slate-900/[0.03] dark:bg-white/[0.04] border border-slate-900/[0.12] dark:border-white/[0.09] px-3 py-2 text-xs font-mono font-bold text-slate-900 dark:text-white focus:outline-none"
                 />
               </div>
@@ -544,6 +546,7 @@ export const RiskCalculatorPanel: React.FC<RiskCalculatorPanelProps> = ({
             </span>
             {result.valid && (
               <span
+                data-pv-semantic-pnl="true"
                 className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-mono text-[10.5px] font-bold ${
                   result.direction === 'BUY'
                     ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30'
@@ -700,7 +703,10 @@ export const RiskCalculatorPanel: React.FC<RiskCalculatorPanelProps> = ({
             </div>
 
             {result.valid && result.potentialProfitUsd !== null && (
-              <div className="flex items-center justify-between py-2 px-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25">
+              <div
+                data-pv-semantic-pnl="true"
+                className="flex items-center justify-between py-2 px-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25"
+              >
                 <span className="text-emerald-800 dark:text-emerald-300 font-semibold">
                   Target Profit {result.rrRatio ? `(1 : ${result.rrRatio})` : ''}
                 </span>

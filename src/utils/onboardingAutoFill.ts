@@ -60,6 +60,7 @@ export interface CachedTraderProfile {
   goals: string[];
   foundUs?: string;
   onboardingCompleted: boolean;
+  leaderboardOptIn?: boolean;
   updatedAt: string;
 }
 
@@ -415,6 +416,7 @@ export function readCachedTraderProfile(uid?: string): CachedTraderProfile | nul
       goals: Array.isArray(parsed.goals) ? parsed.goals.filter((s): s is string => typeof s === 'string') : [],
       foundUs: typeof parsed.foundUs === 'string' ? parsed.foundUs : undefined,
       onboardingCompleted: Boolean(parsed.onboardingCompleted),
+      leaderboardOptIn: Boolean(parsed.leaderboardOptIn),
       updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
     };
   } catch {
@@ -427,6 +429,7 @@ export function syncTraderProfileCacheFromCloud(uid: string, profile: UserProfil
   const hasOnboardingSignals = Boolean(
     profile.handle ||
       profile.onboardingCompleted ||
+      typeof profile.leaderboardOptIn === 'boolean' ||
       (Array.isArray(profile.styles) && profile.styles.length > 0) ||
       (Array.isArray(profile.markets) && profile.markets.length > 0) ||
       (Array.isArray(profile.edges) && profile.edges.length > 0) ||
@@ -453,6 +456,7 @@ export function syncTraderProfileCacheFromCloud(uid: string, profile: UserProfil
     goals: Array.isArray(profile.goals) ? profile.goals : [],
     foundUs: profile.foundUs,
     onboardingCompleted: Boolean(profile.onboardingCompleted),
+    leaderboardOptIn: Boolean(profile.leaderboardOptIn),
     updatedAt: new Date().toISOString(),
   });
 

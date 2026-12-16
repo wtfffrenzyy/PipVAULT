@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
-import { Plus, Trash2, AlertTriangle, CheckCircle2, Radio, Pencil, X } from 'lucide-react';
+import { Plus, Trash2, AlertTriangle, CheckCircle2, Radio, Pencil, X, Sparkles } from 'lucide-react';
 import { Account, AccountType } from '../../types';
 import { generateUUID } from '../../utils/uuid';
 import { formatCurrency } from '../../utils/calculations';
@@ -10,6 +10,7 @@ import { ConfirmDeleteModal } from '../ConfirmDeleteModal';
 import { AnimatedGlassNumber } from '../AnimatedGlassNumber';
 import { SpotlightCard } from '../SpotlightCard';
 import { MarketSegmentedControl, MarketBadge } from '../MarketSegmentedControl';
+import { PropAccountPresetModal } from '../PropAccountPresetModal';
 import {
   getAccountMarketType,
   getDefaultMarketFromProfile,
@@ -19,6 +20,7 @@ import {
 import { repository } from '../../services/repository';
 import { containerVariants, itemVariants, gridItemVariants, EASE_OBSIDIAN } from '../../utils/motionVariants';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { sanitizeDecimalInput, parseDecimalOrNull } from '../../utils/decimalInput';
 
 interface AccountsViewProps {
   accounts: Account[];
@@ -48,6 +50,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
   const [initialBalance, setInitialBalance] = useState<string>('');
   const [accountToDelete, setAccountToDelete] = useState<Account | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
+  const [isPropPresetOpen, setIsPropPresetOpen] = useState(false);
 
   // Edit Account Modal (.pv-popup-surface)
   const [editingAccount, setEditingAccount] = useState<Account | null>(null);
@@ -92,7 +95,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
       setEditError(`An account named "${cleanedName}" already exists.`);
       return;
     }
-    const parsedInitial = Math.max(0, parseFloat(editInitialBalance) || 0);
+    const parsedInitial = Math.max(0, parseDecimalOrNull(editInitialBalance) ?? 0);
     const updated: Account = {
       ...editingAccount,
       name: cleanedName,
@@ -127,7 +130,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
     }
 
     setNameError(null);
-    const balanceNum = Math.max(0, parseFloat(initialBalance) || 0);
+    const balanceNum = Math.max(0, parseDecimalOrNull(initialBalance) ?? 0);
 
     const newAcc: Account = {
       id: `acc_${generateUUID()}`,
@@ -157,30 +160,38 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
       variants={containerVariants}
       initial="hidden"
       animate="show"
-      className="py-4 sm:py-6 lg:py-7 space-y-5 sm:space-y-6 w-full min-w-0 font-sans text-[#f5f7fa]"
+      className="py-4 sm:py-6 lg:py-7 space-y-5 sm:space-y-6 w-full min-w-0 font-sans text-[#0F172A] dark:text-[#f5f7fa]"
     >
       {/* Header Banner */}
       <SpotlightCard variants={itemVariants} className="rounded-2xl p-5 sm:p-6 flex flex-wrap items-center justify-between gap-3">
         <div className="relative z-10">
-          <h2 className="font-display text-xl sm:text-2xl font-bold text-white tracking-tight">
+          <h2 className="font-display text-xl sm:text-2xl font-bold text-[#0F172A] dark:text-white tracking-tight">
             Trading Accounts
           </h2>
-          <p className="text-xs sm:text-sm text-[#94a3b8] mt-0.5">
+          <p className="text-xs sm:text-sm text-[#475569] dark:text-[#94a3b8] mt-0.5">
             Switch between Forex, Futures, and Crypto accounts or add a new ledger.
           </p>
         </div>
-        <div className="relative z-10 flex items-center gap-3 shrink-0">
+        <div className="relative z-10 flex items-center flex-wrap gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setIsPropPresetOpen(true)}
+            className="pv-grade-soft-btn pv-glass-btn h-9 inline-flex items-center gap-1.5 px-3.5 rounded-xl bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <Sparkles className="w-3.5 h-3.5 pv-grade-accent-icon" />
+            <span>+ Prop Firm Preset</span>
+          </button>
           {onOpenMt5Sync && (
             <button
               type="button"
               onClick={onOpenMt5Sync}
-              className="pv-glass-btn h-9 inline-flex items-center gap-1.5 px-3.5 rounded-xl bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+              className="pv-grade-soft-btn pv-glass-btn h-9 inline-flex items-center gap-1.5 px-3.5 rounded-xl bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
             >
               <Radio className="w-3.5 h-3.5" />
               <span>{t('nav.mt5Sync')}</span>
             </button>
           )}
-          <span className="text-xs font-mono text-[#94a3b8]">
+          <span className="text-xs font-mono text-[#475569] dark:text-[#94a3b8]">
             {accounts.length} account{accounts.length === 1 ? '' : 's'}
           </span>
         </div>
@@ -240,7 +251,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
                           }}
                           title="Edit account & market"
                           aria-label={`Edit ${acc.name}`}
-                          className="pv-glass-icon p-1.5 text-[#475569] dark:text-[#94a3b8] hover:text-emerald-500 dark:hover:text-emerald-400 rounded-lg hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
+                          className="pv-grade-hover-icon pv-glass-icon p-1.5 text-[#475569] dark:text-[#94a3b8] hover:text-emerald-500 dark:hover:text-emerald-400 rounded-lg hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
                         >
                           <Pencil className="w-3.5 h-3.5" />
                         </button>
@@ -272,6 +283,11 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
                     </div>
                     <div className="relative z-10 text-xs text-[#475569] dark:text-[#94a3b8] mt-2 font-mono tabular-nums truncate">
                       Initial: {formatCurrency(acc.initialBalance)}
+                      {(acc.propFirmName || acc.propPhase) && (
+                        <span className="ml-2 text-emerald-700 dark:text-emerald-400 pv-grade-accent-text">
+                          · {[acc.propFirmName, acc.propPhase, acc.drawdownType].filter(Boolean).join(' · ')}
+                        </span>
+                      )}
                     </div>
                   </SpotlightCard>
                 );
@@ -282,10 +298,20 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
 
         {/* Add Account Form */}
         <SpotlightCard variants={itemVariants} className="rounded-2xl p-5 sm:p-6 space-y-4 h-fit">
-          <h3 className="relative z-10 font-display text-base font-semibold text-[#0F172A] dark:text-white">
-            Add New Account
-          </h3>
-          <form onSubmit={handleCreate} className="relative z-10 space-y-3.5 text-xs">
+          <div className="relative z-10 flex items-center justify-between gap-2">
+            <h3 className="font-display text-base font-semibold text-[#0F172A] dark:text-white">
+              Add New Account
+            </h3>
+            <button
+              type="button"
+              onClick={() => setIsPropPresetOpen(true)}
+              className="pv-grade-soft-btn text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1 cursor-pointer transition-colors"
+            >
+              <Sparkles className="w-3 h-3 pv-grade-accent-icon" />
+              Prop Preset
+            </button>
+          </div>
+          <form onSubmit={handleCreate} noValidate className="relative z-10 space-y-3.5 text-xs">
             {/* Prominent 3-Segment Market Selector */}
             <div>
               <label className="text-[#8B989E] font-medium block mb-1.5">Market</label>
@@ -322,21 +348,21 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
                     ? 'e.g. Bybit USDT Perps'
                     : 'e.g. FTMO $100k Challenge'
                 }
-                className={`pv-calc-input w-full rounded-xl px-3.5 py-2.5 text-[#F8FAFC] bg-white/[0.025] border focus:outline-none transition-colors ${
+                className={`pv-calc-input w-full rounded-xl px-3.5 py-2.5 text-[#0F172A] dark:text-[#F8FAFC] bg-slate-900/[0.03] dark:bg-white/[0.025] border focus:outline-none transition-colors ${
                   isDuplicateName || nameError
                     ? 'border-red-500/70 focus:border-red-400'
-                    : 'border-white/[0.05] focus:border-[var(--acc)]'
+                    : 'border-slate-900/[0.12] dark:border-white/[0.05] focus:border-[var(--acc)]'
                 }`}
               />
 
               {(isDuplicateName || nameError) && (
-                <div className="p-2.5 rounded-xl bg-red-500/10 border border-red-500/25 text-red-300 text-[11px] flex items-start gap-2 mt-2">
-                  <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                <div className="p-2.5 rounded-xl bg-red-500/10 border border-red-500/25 text-rose-700 dark:text-red-300 text-[11px] flex items-start gap-2 mt-2">
+                  <AlertTriangle className="w-4 h-4 text-rose-500 dark:text-red-400 shrink-0 mt-0.5" />
                   <div>
                     <div className="font-semibold">
                       {isDuplicateName ? 'Account Name Already In Use' : 'Invalid Account Name'}
                     </div>
-                    <div className="text-red-300/80 mt-0.5">
+                    <div className="text-rose-700/80 dark:text-red-300/80 mt-0.5">
                       {nameError || `An account named "${trimmedName}" already exists.`}
                     </div>
                   </div>
@@ -345,11 +371,11 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
             </div>
 
             <div>
-              <label className="text-[#8B989E] font-medium block mb-1.5">Account Type</label>
+              <label className="text-[#475569] dark:text-[#8B989E] font-medium block mb-1.5">Account Type</label>
               <select
                 value={type}
                 onChange={(e) => setType(e.target.value as AccountType)}
-                className="w-full bg-white/[0.025] border border-white/[0.05] focus:border-[var(--acc)] rounded-xl px-3.5 py-2.5 text-[#F8FAFC] focus:outline-none transition-colors"
+                className="w-full bg-slate-900/[0.03] dark:bg-white/[0.025] border border-slate-900/[0.12] dark:border-white/[0.05] focus:border-[var(--acc)] rounded-xl px-3.5 py-2.5 text-[#0F172A] dark:text-[#F8FAFC] focus:outline-none transition-colors"
               >
                 <option value="Funded">Funded Live Account</option>
                 <option value="Evaluation">Evaluation Challenge</option>
@@ -358,15 +384,15 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
             </div>
 
             <div>
-              <label className="text-[#8B989E] font-medium block mb-1.5">Initial Balance ($)</label>
+              <label className="text-[#475569] dark:text-[#8B989E] font-medium block mb-1.5">Initial Balance ($)</label>
               <input
-                type="number"
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
                 value={initialBalance}
-                onChange={(e) => setInitialBalance(e.target.value)}
+                onChange={(e) => setInitialBalance(sanitizeDecimalInput(e.target.value))}
                 placeholder="e.g. 50000"
-                min="0"
-                step="any"
-                className="pv-calc-input w-full bg-white/[0.025] border border-white/[0.05] focus:border-[var(--acc)] rounded-xl px-3.5 py-2.5 text-[#F8FAFC] font-mono tabular-nums focus:outline-none transition-colors"
+                className="pv-calc-input w-full bg-slate-900/[0.03] dark:bg-white/[0.025] border border-slate-900/[0.12] dark:border-white/[0.05] focus:border-[var(--acc)] rounded-xl px-3.5 py-2.5 text-[#0F172A] dark:text-[#F8FAFC] font-mono tabular-nums focus:outline-none transition-colors"
               />
             </div>
 
@@ -429,7 +455,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
                     </button>
                   </div>
 
-                  <form onSubmit={handleSaveEdit} className="p-5 space-y-4 text-xs">
+                  <form onSubmit={handleSaveEdit} noValidate className="p-5 space-y-4 text-xs">
                     {editError && (
                       <div className="p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-rose-600 dark:text-red-400 text-[11px] font-medium">
                         {editError}
@@ -489,11 +515,11 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
                           Initial Balance ($)
                         </label>
                         <input
-                          type="number"
+                          type="text"
+                          inputMode="decimal"
+                          autoComplete="off"
                           value={editInitialBalance}
-                          onChange={(e) => setEditInitialBalance(e.target.value)}
-                          min="0"
-                          step="any"
+                          onChange={(e) => setEditInitialBalance(sanitizeDecimalInput(e.target.value))}
                           className="pv-calc-input w-full rounded-xl px-3 py-2.5 font-mono tabular-nums text-slate-900 dark:text-white bg-slate-900/[0.03] dark:bg-white/[0.04] border border-slate-900/[0.12] dark:border-white/[0.09] focus:border-emerald-500/50 focus:outline-none"
                         />
                       </div>
@@ -540,6 +566,17 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
           }
         }}
         onCancel={() => setAccountToDelete(null)}
+      />
+
+      {/* Market-First Prop Firm Account Preset Modal */}
+      <PropAccountPresetModal
+        isOpen={isPropPresetOpen}
+        onClose={() => setIsPropPresetOpen(false)}
+        existingAccounts={accounts}
+        initialMarket={null}
+        onSaveAccount={(newAcc) => {
+          onAddAccount(newAcc);
+        }}
       />
     </motion.div>
   );

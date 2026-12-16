@@ -28,6 +28,7 @@ import {
   reauthenticateWithGoogleForDelete,
   reauthenticateWithPasswordForDelete,
   formatFirebaseAuthError,
+  formatPasswordResetError,
   signOutUser,
   updateAuthDisplayName,
 } from './googleAuth';
@@ -54,7 +55,6 @@ import {
   sweepFirestoreSubcollections,
   persistReconciledTradesBatchToFirestore,
   persistWorkspaceAndScreenshotsBatchToFirestore,
-  loadSubcollectionTrades,
   upsertMt5TradesBatchToFirestore,
   UserWorkspaceData,
 } from './firebase';
@@ -142,9 +142,11 @@ export class LocalRepository {
   private accounts: Account[] = [];
   private setups: Setup[] = [];
   private plan: TradingPlan = { ...sampleTradingPlan };
+  private plansByAccount: Record<string, TradingPlan> = {};
   private goals: Goal[] = [];
   private psychLogs: PsychologyLog[] = [];
   private journals: JournalEntry[] = [];
+  private disciplineLogs: Record<string, Record<string, string[]>> = {};
   private metadata: AppMetadata = {
     isLoggedIn: false,
     isGuest: false,
@@ -154,6 +156,7 @@ export class LocalRepository {
     userEmail: '',
     userAvatar: '',
     privacyMode: false,
+    leaderboardOptIn: false,
   };
   private listeners: Set<() => void> = new Set();
   private syncState: SyncStatus = 'synced';
@@ -163,6 +166,8 @@ export class LocalRepository {
   private pendingRegistrationDisplayName: string | null = null;
   private hasPendingUnsyncedChanges = false;
   private firestoreSyncDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+  private leaderboardSyncDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+  private leaderboardSyncWaitPromise: Promise<unknown> | null = null;
   private lastLocalWriteIso = '';
   private lastPersistedCloudHash: string | null = null;
   private isWorkspaceInitialized = false;
@@ -646,7 +651,9 @@ export class LocalRepository {
       goals: this.goals,
       psychLogs: this.psychLogs,
       journals: this.journals,
+      disciplineLogs: this.disciplineLogs,
       plan: this.plan,
+      plansByAccount: this.plansByAccount,
     });
 
     const previousActiveId = this.accounts.find((a) => a.active)?.id;
@@ -707,18 +714,11 @@ export class LocalRepository {
     }
 
     if (cloudData.plan && typeof cloudData.plan === 'object') {
-      this.plan = {
-        ...sampleTradingPlan,
-        ...cloudData.plan,
-        riskRules: Array.isArray(cloudData.plan.riskRules) ? cloudData.plan.riskRules : [],
-        allowedSessions: Array.isArray(cloudData.plan.allowedSessions)
-          ? cloudData.plan.allowedSessions
-          : sampleTradingPlan.allowedSessions,
-        allowedSetups: Array.isArray(cloudData.plan.allowedSetups)
-          ? cloudData.plan.allowedSetups
-          : [],
-      };
+      this.plan = this.normalizeTradingPlan(cloudData.plan);
     }
+
+    this.hydratePlansByAccount(cloudData.plansByAccount, this.plan);
+    this.disciplineLogs = this.normalizeDisciplineLogs(cloudData.disciplineLogs);
 
     this.isWorkspaceInitialized = true;
     if (uid) {
@@ -748,10 +748,105 @@ export class LocalRepository {
       goals: this.goals,
       psychLogs: this.psychLogs,
       journals: this.journals,
+      disciplineLogs: this.disciplineLogs,
       plan: this.plan,
+      plansByAccount: this.plansByAccount,
     });
 
     return prevSnapshot !== nextSnapshot;
+  }
+
+  private normalizeSingleDisciplineLog(raw?: unknown): Record<string, string[]> {
+    const clean: Record<string, string[]> = {};
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return clean;
+    for (const [dateKey, rules] of Object.entries(raw as Record<string, unknown>)) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey) || !Array.isArray(rules)) continue;
+      const validRules = Array.from(
+        new Set(
+          rules
+            .filter((r): r is string => typeof r === 'string' && r.trim().length > 0)
+            .map((r) => r.trim().slice(0, 160))
+        )
+      ).slice(0, 25);
+      if (validRules.length > 0) {
+        clean[dateKey] = validRules;
+      }
+    }
+    return clean;
+  }
+
+  private normalizeDisciplineLogs(raw?: unknown): Record<string, Record<string, string[]>> {
+    const out: Record<string, Record<string, string[]>> = {};
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+    for (const [accId, accLog] of Object.entries(raw as Record<string, unknown>)) {
+      if (!accId || typeof accId !== 'string') continue;
+      const cleaned = this.normalizeSingleDisciplineLog(accLog);
+      if (Object.keys(cleaned).length > 0) {
+        out[accId] = cleaned;
+      }
+    }
+    return out;
+  }
+
+  private normalizeTradingPlan(raw?: Partial<TradingPlan> | null): TradingPlan {
+    const safeRaw = raw && typeof raw === 'object' ? raw : {};
+    return {
+      ...sampleTradingPlan,
+      ...safeRaw,
+      maxRiskPerTradePercent:
+        typeof safeRaw.maxRiskPerTradePercent === 'number' && Number.isFinite(safeRaw.maxRiskPerTradePercent)
+          ? safeRaw.maxRiskPerTradePercent
+          : sampleTradingPlan.maxRiskPerTradePercent,
+      maxTradesPerDay:
+        typeof safeRaw.maxTradesPerDay === 'number' && Number.isFinite(safeRaw.maxTradesPerDay)
+          ? safeRaw.maxTradesPerDay
+          : sampleTradingPlan.maxTradesPerDay,
+      maxLossesPerDay:
+        typeof safeRaw.maxLossesPerDay === 'number' && Number.isFinite(safeRaw.maxLossesPerDay)
+          ? safeRaw.maxLossesPerDay
+          : sampleTradingPlan.maxLossesPerDay,
+      riskRules: Array.isArray(safeRaw.riskRules) ? [...safeRaw.riskRules] : [],
+      allowedSessions: Array.isArray(safeRaw.allowedSessions)
+        ? [...safeRaw.allowedSessions]
+        : [...sampleTradingPlan.allowedSessions],
+      allowedSetups: Array.isArray(safeRaw.allowedSetups) ? [...safeRaw.allowedSetups] : [],
+      notes: typeof safeRaw.notes === 'string' ? safeRaw.notes : sampleTradingPlan.notes,
+      updatedAt: typeof safeRaw.updatedAt === 'string' && safeRaw.updatedAt ? safeRaw.updatedAt : new Date().toISOString(),
+    };
+  }
+
+  private createDefaultPlanForAccount(account?: Account): TradingPlan {
+    return {
+      ...sampleTradingPlan,
+      ...(typeof account?.riskLimitPerTradePercent === 'number' &&
+      Number.isFinite(account.riskLimitPerTradePercent) &&
+      account.riskLimitPerTradePercent > 0
+        ? { maxRiskPerTradePercent: account.riskLimitPerTradePercent }
+        : {}),
+      riskRules: [...sampleTradingPlan.riskRules],
+      allowedSessions: [...sampleTradingPlan.allowedSessions],
+      allowedSetups: [...sampleTradingPlan.allowedSetups],
+      updatedAt: new Date().toISOString(),
+    };
+  }
+
+  private hydratePlansByAccount(
+    rawPlansByAccount?: Record<string, unknown> | null,
+    legacyFallbackPlan?: Partial<TradingPlan> | null
+  ): void {
+    const nextMap: Record<string, TradingPlan> = {};
+    if (rawPlansByAccount && typeof rawPlansByAccount === 'object') {
+      for (const [accId, rawPlan] of Object.entries(rawPlansByAccount)) {
+        if (!accId || !rawPlan || typeof rawPlan !== 'object') continue;
+        nextMap[accId] = this.normalizeTradingPlan(rawPlan as Partial<TradingPlan>);
+      }
+    }
+    // Migrate legacy unscoped plan cleanly onto primary account if not yet scoped
+    const primaryId = this.accounts[0]?.id;
+    if (primaryId && !nextMap[primaryId] && legacyFallbackPlan) {
+      nextMap[primaryId] = this.normalizeTradingPlan(legacyFallbackPlan);
+    }
+    this.plansByAccount = nextMap;
   }
 
   private computeCurrentWorkspaceSyncHash(): string {
@@ -765,10 +860,13 @@ export class LocalRepository {
       accounts: accountsCanonical,
       setups: this.setups,
       plan: this.plan,
+      plansByAccount: this.plansByAccount,
       goals: this.goals,
       psychLogs: this.psychLogs,
       journals: this.journals,
+      disciplineLogs: this.disciplineLogs,
       privacyMode: Boolean(this.metadata.privacyMode),
+      leaderboardOptIn: Boolean(this.metadata.leaderboardOptIn),
       userName: this.metadata.userName || '',
       userAvatar: this.metadata.userAvatar || '',
     });
@@ -877,6 +975,7 @@ export class LocalRepository {
       isGuest: false,
       syncEnabled: true,
       privacyMode: Boolean(this.metadata.privacyMode),
+      leaderboardOptIn: Boolean(this.metadata.leaderboardOptIn),
     };
   }
 
@@ -916,9 +1015,11 @@ export class LocalRepository {
         accounts: this.accounts,
         setups: this.setups,
         plan: this.plan,
+        plansByAccount: this.plansByAccount,
         goals: this.goals,
         psychLogs: this.psychLogs,
         journals: this.journals,
+        disciplineLogs: this.disciplineLogs,
         initialized: true,
         updatedAtMs: writeMs,
         metadata: this.buildCloudMetadataPayload(this.currentUid, syncedAt),
@@ -1094,7 +1195,8 @@ export class LocalRepository {
         cachedUid,
         Array.isArray(localUserData?.setups) ? localUserData.setups : []
       );
-      this.plan = localUserData?.plan || { ...sampleTradingPlan };
+      this.plan = this.normalizeTradingPlan(localUserData?.plan || sampleTradingPlan);
+      this.hydratePlansByAccount(localUserData?.plansByAccount, this.plan);
       this.goals = filterOutTombstoned(
         cachedUid,
         Array.isArray(localUserData?.goals) ? localUserData.goals : []
@@ -1107,9 +1209,11 @@ export class LocalRepository {
         cachedUid,
         Array.isArray(localUserData?.journals) ? localUserData.journals : []
       );
+      this.disciplineLogs = this.normalizeDisciplineLogs(localUserData?.disciplineLogs);
       this.reconcileAllTradesRiskAndR({ persistToFirestore: false });
       this.recalculateAccountBalances();
 
+      const cachedProfile = readCachedTraderProfile(cachedUid);
       this.metadata = {
         uid: cachedUid,
         isLoggedIn: true,
@@ -1118,9 +1222,13 @@ export class LocalRepository {
         authLoading: false,
         userEmail: email,
         userName: displayName,
+        userHandle: localUserData?.metadata?.userHandle || cachedProfile?.handle,
         userAvatar: storedAvatar,
         lastSyncedAt: localUserData?.metadata?.lastSyncedAt,
         privacyMode: userPrivacy,
+        leaderboardOptIn: Boolean(
+          localUserData?.metadata?.leaderboardOptIn ?? cachedProfile?.leaderboardOptIn
+        ),
       };
       this.syncState = isFirebaseConfigured ? 'synced' : 'offline';
     } catch {
@@ -1226,7 +1334,8 @@ export class LocalRepository {
             'guest',
             Array.isArray(parsed.setups) ? parsed.setups : []
           );
-          this.plan = parsed.plan || { ...sampleTradingPlan };
+          this.plan = this.normalizeTradingPlan(parsed.plan || sampleTradingPlan);
+          this.hydratePlansByAccount(parsed.plansByAccount, this.plan);
           this.goals = filterOutTombstoned(
             'guest',
             Array.isArray(parsed.goals) ? parsed.goals : []
@@ -1239,6 +1348,7 @@ export class LocalRepository {
             'guest',
             Array.isArray(parsed.journals) ? parsed.journals : []
           );
+          this.disciplineLogs = this.normalizeDisciplineLogs(parsed.disciplineLogs);
           loaded = true;
         }
       }
@@ -1252,17 +1362,21 @@ export class LocalRepository {
       this.trades = demo.trades;
       this.setups = demo.setups;
       this.plan = demo.plan;
+      this.hydratePlansByAccount(undefined, demo.plan);
       this.goals = demo.goals;
       this.psychLogs = demo.psychLogs;
       this.journals = demo.journals;
+      this.disciplineLogs = {};
     } else if (!loaded && guestAlreadyInitialized) {
       this.accounts = [];
       this.trades = [];
       this.setups = [];
       this.plan = { ...sampleTradingPlan };
+      this.plansByAccount = {};
       this.goals = [];
       this.psychLogs = [];
       this.journals = [];
+      this.disciplineLogs = {};
     }
 
     this.isWorkspaceInitialized = true;
@@ -1522,7 +1636,8 @@ export class LocalRepository {
           uid,
           Array.isArray(localUserData.setups) ? localUserData.setups : []
         );
-        this.plan = localUserData.plan || { ...sampleTradingPlan };
+        this.plan = this.normalizeTradingPlan(localUserData.plan || sampleTradingPlan);
+        this.hydratePlansByAccount(localUserData.plansByAccount, this.plan);
         this.goals = filterOutTombstoned(
           uid,
           Array.isArray(localUserData.goals) ? localUserData.goals : []
@@ -1535,6 +1650,7 @@ export class LocalRepository {
           uid,
           Array.isArray(localUserData.journals) ? localUserData.journals : []
         );
+        this.disciplineLogs = this.normalizeDisciplineLogs(localUserData.disciplineLogs);
         const cachedProfile = readCachedTraderProfile(uid);
         this.metadata = {
           uid,
@@ -1550,6 +1666,9 @@ export class LocalRepository {
           privacyMode: userPrivacy,
           onboardingCompleted:
             localUserData?.metadata?.onboardingCompleted ?? cachedProfile?.onboardingCompleted,
+          leaderboardOptIn: Boolean(
+            localUserData?.metadata?.leaderboardOptIn ?? cachedProfile?.leaderboardOptIn
+          ),
         };
         // Strictly in-memory on cache-fresh fast path; run targeted cleanup sweep if needed
         const hadUnpurgedDemoCheck = !isDemoPurgedFlagSet(uid);
@@ -1631,6 +1750,11 @@ export class LocalRepository {
           existingCloudProfile?.onboardingCompleted ??
           localUserData?.metadata?.onboardingCompleted ??
           cachedProfileFallback?.onboardingCompleted,
+        leaderboardOptIn: Boolean(
+          existingCloudProfile?.leaderboardOptIn ??
+            localUserData?.metadata?.leaderboardOptIn ??
+            cachedProfileFallback?.leaderboardOptIn
+        ),
       };
       this.hasHydratedFromAuth = true;
 
@@ -1655,7 +1779,8 @@ export class LocalRepository {
           uid,
           Array.isArray(localUserData.setups) ? localUserData.setups : []
         );
-        this.plan = localUserData.plan || { ...sampleTradingPlan };
+        this.plan = this.normalizeTradingPlan(localUserData.plan || sampleTradingPlan);
+        this.hydratePlansByAccount(localUserData.plansByAccount, this.plan);
         this.goals = filterOutTombstoned(
           uid,
           Array.isArray(localUserData.goals) ? localUserData.goals : []
@@ -1668,6 +1793,7 @@ export class LocalRepository {
           uid,
           Array.isArray(localUserData.journals) ? localUserData.journals : []
         );
+        this.disciplineLogs = this.normalizeDisciplineLogs(localUserData.disciplineLogs);
       } else {
         this.isWorkspaceInitialized = permanentlyInitialized;
         this.trades = [];
@@ -1676,7 +1802,9 @@ export class LocalRepository {
         this.goals = [];
         this.psychLogs = [];
         this.journals = [];
+        this.disciplineLogs = {};
         this.plan = { ...sampleTradingPlan, updatedAt: new Date().toISOString() };
+        this.plansByAccount = {};
       }
 
       // Immediately notify UI with local state so transition feels instant
@@ -1709,17 +1837,6 @@ export class LocalRepository {
             this.hasPendingUnsyncedChanges = false;
             this.lastPersistedCloudHash = this.computeCurrentWorkspaceSyncHash();
           }
-
-          // Bounded one-time merge of MT5 Live EA trades written to users/{uid}/trades (zero polling)
-          if (!cloudHydrationOffline) {
-            const subTrades = await loadSubcollectionTrades(uid);
-            const mergedMt5Count = this.mergeSubcollectionTradesIntoWorkspace(uid, subTrades);
-            if (mergedMt5Count > 0) {
-              this.recalculateAccountBalances();
-              await this.flushWorkspaceToFirestoreImmediate({ force: true }).catch(() => {});
-              this.lastPersistedCloudHash = this.computeCurrentWorkspaceSyncHash();
-            }
-          }
         } catch (e) {
           if (isFirestoreOfflineError(e)) {
             cloudHydrationOffline = true;
@@ -1751,6 +1868,7 @@ export class LocalRepository {
           this.accounts = [bundle.account];
           this.setups = bundle.setups;
           this.plan = bundle.plan;
+          this.hydratePlansByAccount(undefined, bundle.plan);
           if (this.goals.length === 0 && bundle.goals.length > 0) {
             this.goals = bundle.goals;
           }
@@ -1766,6 +1884,7 @@ export class LocalRepository {
           this.accounts = [createDefaultPrimaryAccount()];
           this.setups = createStarterSetups();
           this.plan = { ...sampleTradingPlan, updatedAt: new Date().toISOString() };
+          this.hydratePlansByAccount(undefined, this.plan);
           markPendingThemePickerForNewUser();
         }
         this.isWorkspaceInitialized = true;
@@ -1849,6 +1968,11 @@ export class LocalRepository {
       clearTimeout(this.firestoreSyncDebounceTimer);
       this.firestoreSyncDebounceTimer = null;
     }
+    if (this.leaderboardSyncDebounceTimer) {
+      clearTimeout(this.leaderboardSyncDebounceTimer);
+      this.leaderboardSyncDebounceTimer = null;
+    }
+    this.leaderboardSyncWaitPromise = null;
     this.currentUid = null;
     this.hasHydratedFromAuth = false;
     this.hasPendingUnsyncedChanges = false;
@@ -1863,7 +1987,9 @@ export class LocalRepository {
     this.goals = [];
     this.psychLogs = [];
     this.journals = [];
+    this.disciplineLogs = {};
     this.plan = { ...sampleTradingPlan };
+    this.plansByAccount = {};
     this.metadata = {
       uid: undefined,
       isLoggedIn: false,
@@ -1874,6 +2000,7 @@ export class LocalRepository {
       userEmail: '',
       userAvatar: '',
       privacyMode: false,
+      leaderboardOptIn: false,
     };
     this.syncState = 'offline';
     this.notify();
@@ -1890,9 +2017,11 @@ export class LocalRepository {
       accounts: this.accounts,
       setups: this.setups,
       plan: this.plan,
+      plansByAccount: this.plansByAccount,
       goals: this.goals,
       psychLogs: this.psychLogs,
       journals: this.journals,
+      disciplineLogs: this.disciplineLogs,
       metadata: this.metadata,
       initialized: this.isWorkspaceInitialized || true,
       updatedAt: new Date().toISOString(),
@@ -1961,8 +2090,23 @@ export class LocalRepository {
     return this.setups;
   }
 
-  public getTradingPlan(): TradingPlan {
+  public getTradingPlan(accountId?: string): TradingPlan {
+    const resolvedId = accountId || this.getActiveAccount()?.id || this.accounts[0]?.id;
+    if (resolvedId && resolvedId !== 'no_account') {
+      const scoped = this.plansByAccount[resolvedId];
+      if (scoped) return scoped;
+      const primaryId = this.accounts[0]?.id;
+      if (resolvedId === primaryId) {
+        return this.plan;
+      }
+      const acc = this.accounts.find((a) => a.id === resolvedId);
+      return this.createDefaultPlanForAccount(acc);
+    }
     return this.plan;
+  }
+
+  public getTradingPlansByAccount(): Record<string, TradingPlan> {
+    return { ...this.plansByAccount };
   }
 
   public getGoals(): Goal[] {
@@ -1975,6 +2119,23 @@ export class LocalRepository {
 
   public getJournals(): JournalEntry[] {
     return this.journals;
+  }
+
+  public getDisciplineLog(accountId?: string): Record<string, string[]> {
+    const resolvedId = accountId || this.getActiveAccount()?.id || this.accounts[0]?.id;
+    if (!resolvedId || resolvedId === 'no_account') return {};
+    return this.disciplineLogs[resolvedId] ? { ...this.disciplineLogs[resolvedId] } : {};
+  }
+
+  public recordDisciplineCheckIn(accountId: string, log: Record<string, string[]>) {
+    if (!accountId || accountId === 'no_account') return;
+    const cleaned = this.normalizeSingleDisciplineLog(log);
+    this.disciplineLogs = {
+      ...this.disciplineLogs,
+      [accountId]: cleaned,
+    };
+    this.persistUserData(false);
+    this.scheduleLeaderboardSync();
   }
 
   public getMetadata(): AppMetadata {
@@ -1997,9 +2158,11 @@ export class LocalRepository {
       accounts: this.accounts,
       setups: this.setups,
       plan: this.plan,
+      plansByAccount: this.plansByAccount,
       goals: this.goals,
       journals: this.journals,
       psychLogs: this.psychLogs,
+      disciplineLogs: this.disciplineLogs,
       metadata: this.metadata,
       exportedAt: new Date().toISOString(),
     };
@@ -2045,6 +2208,7 @@ export class LocalRepository {
     experience?: string;
     edges?: string[];
     goals?: string[];
+    leaderboardOptIn?: boolean;
   }) {
     const uid = this.metadata.uid || auth?.currentUser?.uid;
     const existing = readCachedTraderProfile(uid);
@@ -2078,11 +2242,18 @@ export class LocalRepository {
     const nextGoals = patch.goals !== undefined ? patch.goals : existing?.goals || [];
     const nextLanguage = patch.language !== undefined ? patch.language : existing?.language || 'English';
 
+    const requestedOptIn =
+      patch.leaderboardOptIn !== undefined
+        ? Boolean(patch.leaderboardOptIn)
+        : Boolean(this.metadata.leaderboardOptIn ?? existing?.leaderboardOptIn);
+    const nextLeaderboardOptIn = Boolean(requestedOptIn && nextHandle);
+
     this.metadata = {
       ...this.metadata,
       ...(patch.displayName !== undefined ? { userName: nextDisplayName } : {}),
       ...(patch.handle !== undefined ? { userHandle: nextHandle || undefined } : {}),
       ...(patch.email !== undefined ? { userEmail: nextEmail } : {}),
+      leaderboardOptIn: nextLeaderboardOptIn,
     };
 
     if (!this.metadata.isGuest && nextDisplayName) {
@@ -2103,6 +2274,7 @@ export class LocalRepository {
       goals: nextGoals,
       foundUs: existing?.foundUs,
       onboardingCompleted: existing?.onboardingCompleted ?? true,
+      leaderboardOptIn: nextLeaderboardOptIn,
       updatedAt: new Date().toISOString(),
     };
 
@@ -2122,8 +2294,9 @@ export class LocalRepository {
       void updateAuthDisplayName(nextDisplayName);
     }
 
+    let profileSavePromise: Promise<void> | undefined;
     if (uid && this.metadata.isLoggedIn && !this.metadata.isGuest) {
-      void saveUserProfileToFirestore(uid, {
+      profileSavePromise = saveUserProfileToFirestore(uid, {
         displayName: nextDisplayName || null,
         email: nextEmail || auth?.currentUser?.email || null,
         handle: nextHandle || undefined,
@@ -2135,12 +2308,113 @@ export class LocalRepository {
         experience: nextExperience || undefined,
         edges: nextEdges,
         goals: nextGoals,
+        leaderboardOptIn: nextLeaderboardOptIn,
       }).catch(() => {
         // Non-blocking: local cache and workspace metadata are already updated
       });
     }
 
-    this.persistUserData();
+    this.persistUserData(
+      patch.leaderboardOptIn !== undefined || patch.handle !== undefined
+    );
+
+    const affectsLeaderboard =
+      patch.leaderboardOptIn !== undefined ||
+      patch.handle !== undefined ||
+      patch.primaryMarket !== undefined ||
+      patch.markets !== undefined;
+    if (affectsLeaderboard && (nextLeaderboardOptIn || patch.leaderboardOptIn === false)) {
+      this.scheduleLeaderboardSync({
+        immediate: true,
+        optInOverride: nextLeaderboardOptIn,
+        afterPromise: profileSavePromise,
+      });
+    }
+  }
+
+  public scheduleLeaderboardSync(options?: {
+    immediate?: boolean;
+    optInOverride?: boolean;
+    afterPromise?: Promise<unknown>;
+  }) {
+    if (typeof window === 'undefined') return;
+    if (!isFirebaseConfigured || !this.currentUid || !this.metadata.isLoggedIn || this.metadata.isGuest) {
+      return;
+    }
+
+    const activeOptIn =
+      options?.optInOverride !== undefined
+        ? options.optInOverride
+        : Boolean(this.metadata.leaderboardOptIn);
+    const hasHandle = Boolean(this.metadata.userHandle && this.metadata.userHandle.trim().length >= 3);
+
+    // Skip automatic background syncs if user hasn't opted in (unless explicitly opting out)
+    if (!activeOptIn && options?.optInOverride !== false) {
+      return;
+    }
+    if (activeOptIn && !hasHandle) {
+      return;
+    }
+
+    if (options?.afterPromise) {
+      this.leaderboardSyncWaitPromise = options.afterPromise;
+    }
+
+    if (this.leaderboardSyncDebounceTimer) {
+      clearTimeout(this.leaderboardSyncDebounceTimer);
+      this.leaderboardSyncDebounceTimer = null;
+    }
+
+    const executeSync = async () => {
+      try {
+        const currentUser = auth?.currentUser;
+        if (!currentUser || !this.currentUid || this.metadata.isGuest) return;
+        if (isBrowserOffline()) return;
+
+        if (this.leaderboardSyncWaitPromise) {
+          try {
+            await this.leaderboardSyncWaitPromise;
+          } catch {
+            // ignore upstream non-fatal error
+          } finally {
+            this.leaderboardSyncWaitPromise = null;
+          }
+        }
+
+        // Ensure any debounced workspace changes (trades, plan, discipline check-ins) are flushed
+        // to Firestore BEFORE the server reads `users/{uid}/data/workspace`.
+        if (this.hasPendingUnsyncedChanges || this.firestoreSyncDebounceTimer) {
+          try {
+            await this.flushWorkspaceToFirestoreImmediate();
+          } catch {
+            // Continue gracefully even if flush fails
+          }
+        }
+
+        const idToken = await currentUser.getIdToken();
+        if (!idToken) return;
+
+        await fetch('/api/leaderboard-sync', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({ optIn: activeOptIn }),
+        });
+      } catch {
+        // Non-blocking background leaderboard sync
+      }
+    };
+
+    if (options?.immediate) {
+      void executeSync();
+    } else {
+      this.leaderboardSyncDebounceTimer = setTimeout(() => {
+        this.leaderboardSyncDebounceTimer = null;
+        void executeSync();
+      }, 2000);
+    }
   }
 
   // Firebase Google Authentication
@@ -2244,14 +2518,15 @@ export class LocalRepository {
 
   public async sendPasswordReset(email: string): Promise<{ success: boolean; message: string }> {
     this.lastAuthError = null;
+    const trimmedEmail = email.trim();
     try {
-      await requestPasswordReset(email);
+      await requestPasswordReset(trimmedEmail);
       return {
         success: true,
-        message: 'Password reset link sent. Check your inbox (and spam folder).',
+        message: `Password reset link sent to ${trimmedEmail}. Check your inbox and spam folder.`,
       };
     } catch (err: unknown) {
-      const formatted = formatFirebaseAuthError(err);
+      const formatted = formatPasswordResetError(err);
       this.lastAuthError = formatted;
       return {
         success: false,
@@ -2450,6 +2725,7 @@ export class LocalRepository {
     psychLogs?: PsychologyLog[];
     journals?: JournalEntry[];
     plan?: TradingPlan;
+    plansByAccount?: Record<string, TradingPlan>;
   }): { changesDetected: boolean; tradeCountMerged: number } {
     let changesDetected = false;
     let tradeCountMerged = 0;
@@ -2567,171 +2843,19 @@ export class LocalRepository {
       }
     }
 
+    if (incoming.plansByAccount && typeof incoming.plansByAccount === 'object') {
+      for (const [accId, incPlan] of Object.entries(incoming.plansByAccount)) {
+        if (!accId || !incPlan) continue;
+        const existing = this.plansByAccount[accId];
+        if (!existing || (incPlan.updatedAt && incPlan.updatedAt > (existing.updatedAt || ''))) {
+          this.plansByAccount[accId] = this.normalizeTradingPlan(incPlan);
+          changesDetected = true;
+        }
+      }
+    }
+
     this.recalculateAccountBalances();
     return { changesDetected, tradeCountMerged };
-  }
-
-  /**
-   * Merges trades written to `users/{uid}/trades/{docId}` (e.g. by `/api/mt5-sync.ts` Live EA)
-   * into `this.trades` without ever overwriting user-edited journal fields (`setup`, notes,
-   * `mistakes`, `screenshots`, `psychology`). Skips tombstoned IDs cleanly.
-   */
-  private mergeSubcollectionTradesIntoWorkspace(
-    uid: string,
-    subTrades: Record<string, unknown>[]
-  ): number {
-    if (!Array.isArray(subTrades) || subTrades.length === 0) return 0;
-
-    const byId = new Map<string, number>();
-    for (let i = 0; i < this.trades.length; i += 1) {
-      if (this.trades[i]?.id) byId.set(this.trades[i].id, i);
-    }
-
-    const fallbackAccountId =
-      this.accounts.find((a) => a.active)?.id || this.accounts[0]?.id || 'acc_primary';
-    let changedCount = 0;
-
-    for (const raw of subTrades) {
-      if (!raw || typeof raw !== 'object') continue;
-      const id = typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : '';
-      if (!id || raw.deleted || isIdTombstoned(uid, id)) continue;
-
-      // Only merge valid trade-shaped documents
-      const instrument = typeof raw.instrument === 'string' ? raw.instrument.trim() : '';
-      if (!instrument) continue;
-
-      const existingIdx = byId.get(id);
-      const subUpdatedMs =
-        typeof raw.updatedAtMs === 'number' && Number.isFinite(raw.updatedAtMs)
-          ? raw.updatedAtMs
-          : extractMillisFromTimestamp(raw.updatedAt) ?? 0;
-
-      if (existingIdx !== undefined) {
-        const existing = this.trades[existingIdx];
-        const existingUpdatedMs = this.getEntityTimestampMs(existing);
-        const needsBrokerUpdate =
-          subUpdatedMs > existingUpdatedMs ||
-          (raw.source && !existing.source) ||
-          (typeof raw.netPnL === 'number' && raw.netPnL !== existing.netPnL && subUpdatedMs >= existingUpdatedMs);
-
-        if (needsBrokerUpdate) {
-          // Merge ONLY broker-authoritative fields; preserve all user-edited journal fields
-          this.trades[existingIdx] = {
-            ...existing,
-            accountId:
-              typeof raw.accountId === 'string' && raw.accountId ? raw.accountId : existing.accountId,
-            date: typeof raw.date === 'string' && raw.date ? raw.date : existing.date,
-            time: typeof raw.time === 'string' && raw.time ? raw.time : existing.time,
-            instrument,
-            assetClass: (raw.assetClass as Trade['assetClass']) || existing.assetClass,
-            direction: raw.direction === 'SELL' ? 'SELL' : raw.direction === 'BUY' ? 'BUY' : existing.direction,
-            entry: typeof raw.entry === 'number' ? raw.entry : existing.entry,
-            exit: typeof raw.exit === 'number' ? raw.exit : existing.exit,
-            sl: typeof raw.sl === 'number' ? raw.sl : existing.sl,
-            tp: typeof raw.tp === 'number' ? raw.tp : existing.tp,
-            lotSize: typeof raw.lotSize === 'number' ? raw.lotSize : existing.lotSize,
-            riskAmount: typeof raw.riskAmount === 'number' ? raw.riskAmount : existing.riskAmount,
-            rMultiple: typeof raw.rMultiple === 'number' ? raw.rMultiple : existing.rMultiple,
-            netPnL: typeof raw.netPnL === 'number' ? raw.netPnL : existing.netPnL,
-            result:
-              raw.result === 'WIN' || raw.result === 'LOSS' || raw.result === 'BE'
-                ? raw.result
-                : existing.result,
-            session: (raw.session as Trade['session']) || existing.session,
-            source: (raw.source as Trade['source']) || existing.source,
-            commission: typeof raw.commission === 'number' ? raw.commission : existing.commission,
-            swap: typeof raw.swap === 'number' ? raw.swap : existing.swap,
-            mt5PositionId:
-              typeof raw.mt5PositionId === 'string' ? raw.mt5PositionId : existing.mt5PositionId,
-            mt5Login: typeof raw.mt5Login === 'string' ? raw.mt5Login : existing.mt5Login,
-            openTime: typeof raw.openTime === 'string' ? raw.openTime : existing.openTime,
-            closeTime: typeof raw.closeTime === 'string' ? raw.closeTime : existing.closeTime,
-            updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : existing.updatedAt,
-            updatedAtMs: Math.max(subUpdatedMs, existingUpdatedMs),
-            syncStatus: 'synced',
-          };
-          changedCount += 1;
-        }
-        continue;
-      }
-
-      const nowIso = new Date().toISOString();
-      const netPnL = typeof raw.netPnL === 'number' && Number.isFinite(raw.netPnL) ? raw.netPnL : 0;
-      const result: Trade['result'] =
-        raw.result === 'WIN' || raw.result === 'LOSS' || raw.result === 'BE'
-          ? raw.result
-          : netPnL > 0.005
-          ? 'WIN'
-          : netPnL < -0.005
-          ? 'LOSS'
-          : 'BE';
-      const source = (raw.source as Trade['source']) || 'mt5-ea';
-
-      const hydratedTrade: Trade = {
-        id,
-        accountId:
-          typeof raw.accountId === 'string' && raw.accountId ? raw.accountId : fallbackAccountId,
-        date: typeof raw.date === 'string' && raw.date ? raw.date : nowIso.slice(0, 10),
-        time: typeof raw.time === 'string' && raw.time ? raw.time : nowIso.slice(11, 16),
-        instrument,
-        assetClass: (raw.assetClass as Trade['assetClass']) || 'Forex',
-        direction: raw.direction === 'SELL' ? 'SELL' : 'BUY',
-        entry: typeof raw.entry === 'number' ? raw.entry : 0,
-        exit: typeof raw.exit === 'number' ? raw.exit : 0,
-        sl: typeof raw.sl === 'number' ? raw.sl : 0,
-        tp: typeof raw.tp === 'number' ? raw.tp : 0,
-        lotSize: typeof raw.lotSize === 'number' && raw.lotSize > 0 ? raw.lotSize : 0.01,
-        riskAmount: typeof raw.riskAmount === 'number' ? raw.riskAmount : 0,
-        rMultiple: typeof raw.rMultiple === 'number' ? raw.rMultiple : 0,
-        netPnL,
-        result,
-        setup: typeof raw.setup === 'string' && raw.setup.trim() ? raw.setup : 'MT5 Sync',
-        session: (raw.session as Trade['session']) || 'New York',
-        timeframe:
-          typeof raw.timeframe === 'string' && raw.timeframe
-            ? (raw.timeframe as Trade['timeframe'])
-            : '15M',
-        confidence: typeof raw.confidence === 'number' ? raw.confidence : 3,
-        ...(typeof raw.whyEntered === 'string' && raw.whyEntered ? { whyEntered: raw.whyEntered } : {}),
-        ...(typeof raw.whatHappened === 'string' && raw.whatHappened ? { whatHappened: raw.whatHappened } : {}),
-        ...(typeof raw.lessonLearned === 'string' && raw.lessonLearned ? { lessonLearned: raw.lessonLearned } : {}),
-        ...(Array.isArray(raw.tradeNotes)
-          ? { tradeNotes: raw.tradeNotes.filter((n): n is string => typeof n === 'string' && n.trim().length > 0) }
-          : {}),
-        screenshots: Array.isArray(raw.screenshots) ? (raw.screenshots as Trade['screenshots']) : [],
-        psychology:
-          raw.psychology && typeof raw.psychology === 'object'
-            ? (raw.psychology as Trade['psychology'])
-            : {
-                confidence: 3,
-                fomo: false,
-                fear: false,
-                greed: false,
-                stress: 2,
-                patience: 3,
-                focus: 3,
-              },
-        mistakes: Array.isArray(raw.mistakes) ? (raw.mistakes as string[]) : [],
-        tags: Array.isArray(raw.tags) ? (raw.tags as string[]) : [`#${source}`],
-        createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : (typeof raw.closeTime === 'string' ? raw.closeTime : nowIso),
-        updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : nowIso,
-        updatedAtMs: subUpdatedMs || Date.now(),
-        syncStatus: 'synced',
-        source,
-        commission: typeof raw.commission === 'number' ? raw.commission : 0,
-        swap: typeof raw.swap === 'number' ? raw.swap : 0,
-        ...(typeof raw.mt5PositionId === 'string' ? { mt5PositionId: raw.mt5PositionId } : {}),
-        ...(typeof raw.mt5Login === 'string' ? { mt5Login: raw.mt5Login } : {}),
-        ...(typeof raw.openTime === 'string' ? { openTime: raw.openTime } : {}),
-        ...(typeof raw.closeTime === 'string' ? { closeTime: raw.closeTime } : {}),
-      };
-
-      this.trades.push(hydratedTrade);
-      byId.set(id, this.trades.length - 1);
-      changedCount += 1;
-    }
-
-    return changedCount;
   }
 
   public async syncNow(): Promise<{ success: boolean; message: string }> {
@@ -2761,18 +2885,11 @@ export class LocalRepository {
         };
       }
 
-      // Bounded one-time pull of any Live EA MT5 trades written to users/{uid}/trades
-      const subTrades = await loadSubcollectionTrades(this.currentUid);
-
       // Authoritative reconciliation: when there are no pending local mutations, replace local collections
       // authoritatively with the Firestore snapshot (filtered through tombstones) so deleted docs never linger.
       if (!this.hasPendingUnsyncedChanges && cloudData) {
         this.applyAuthoritativeCloudWorkspace(cloudData, this.currentUid);
-        const mergedMt5Count = this.mergeSubcollectionTradesIntoWorkspace(this.currentUid, subTrades);
-        if (mergedMt5Count > 0) {
-          this.recalculateAccountBalances();
-        }
-        if (this.needsTombstoneCloudHeal || mergedMt5Count > 0) {
+        if (this.needsTombstoneCloudHeal) {
           await this.flushWorkspaceToFirestoreImmediate({ force: true });
         }
         this.lastPersistedCloudHash = this.computeCurrentWorkspaceSyncHash();
@@ -2789,10 +2906,6 @@ export class LocalRepository {
         };
       }
 
-      const mergedPendingMt5 = this.mergeSubcollectionTradesIntoWorkspace(this.currentUid, subTrades);
-      if (mergedPendingMt5 > 0) {
-        this.recalculateAccountBalances();
-      }
       await this.flushWorkspaceToFirestoreImmediate({ force: true });
       this.saveToLocalOnly({ markSyncedNow: true });
       this.notify();
@@ -2874,12 +2987,9 @@ export class LocalRepository {
         markUserWorkspaceInitializedFlag(uid);
       }
 
-      const subTrades = await loadSubcollectionTrades(uid);
-      const mergedMt5Count = this.mergeSubcollectionTradesIntoWorkspace(uid, subTrades);
-
       // 3. Purge surviving tombstoned docs, deduplicate ghost copies, and remove leaked demo data
       await this.runStartupCleanupSweep(uid, {
-        hadCloudTombstones: this.needsTombstoneCloudHeal || mergedMt5Count > 0,
+        hadCloudTombstones: this.needsTombstoneCloudHeal,
         forceSubcollectionScan: true,
         awaitCloud: true,
         offline: false,
@@ -2983,6 +3093,7 @@ export class LocalRepository {
 
     this.recalculateAccountBalances();
     this.persistUserData(true);
+    this.scheduleLeaderboardSync();
 
     // Also mirror into deterministic `users/{uid}/trades/{docId}` with `{ merge: true }`
     if (
@@ -3022,6 +3133,7 @@ export class LocalRepository {
     const prevPsychLogs = [...this.psychLogs];
     const prevJournals = [...this.journals];
     const prevPlan = { ...this.plan };
+    const prevPlansByAccount = { ...this.plansByAccount };
 
     const isDeleteMutation = Boolean(options?.deletedIds && options.deletedIds.length > 0);
     const scopeId = this.getEffectiveScopeId();
@@ -3091,6 +3203,7 @@ export class LocalRepository {
       this.psychLogs = prevPsychLogs;
       this.journals = prevJournals;
       this.plan = prevPlan;
+      this.plansByAccount = prevPlansByAccount;
       this.recalculateAccountBalances();
       this.saveToLocalOnly();
       this.syncState = isFirestoreOfflineError(err) ? 'offline' : 'error';
@@ -3148,6 +3261,7 @@ export class LocalRepository {
 
     this.recalculateAccountBalances();
     this.persistUserData(true);
+    this.scheduleLeaderboardSync();
   }
 
   /**
@@ -3466,9 +3580,11 @@ export class LocalRepository {
             accounts: this.accounts,
             setups: this.setups,
             plan: this.plan,
+            plansByAccount: this.plansByAccount,
             goals: this.goals,
             psychLogs: this.psychLogs,
             journals: this.journals,
+            disciplineLogs: this.disciplineLogs,
             initialized: true,
             updatedAtMs: nowMs,
             metadata: this.buildCloudMetadataPayload(uid, timeNow),
@@ -3489,6 +3605,8 @@ export class LocalRepository {
         this.notify();
       }
     }
+
+    this.scheduleLeaderboardSync();
 
     return {
       success: true,
@@ -3622,9 +3740,11 @@ export class LocalRepository {
             accounts: this.accounts,
             setups: this.setups,
             plan: this.plan,
+            plansByAccount: this.plansByAccount,
             goals: this.goals,
             psychLogs: this.psychLogs,
             journals: this.journals,
+            disciplineLogs: this.disciplineLogs,
             initialized: true,
             updatedAtMs: nowMs,
             metadata: this.buildCloudMetadataPayload(uid, timeNow),
@@ -3657,6 +3777,8 @@ export class LocalRepository {
         };
       }
     }
+
+    this.scheduleLeaderboardSync();
 
     return {
       success: true,
@@ -3735,7 +3857,7 @@ export class LocalRepository {
     const { unreferencedUrls: safeRemovedUrls, unreferencedIds: safeRemovedShotIds } =
       this.filterUnreferencedScreenshots(removedScreenshots, tradesAfterEdit);
 
-    return this.commitHardMutation(
+    const res = await this.commitHardMutation(
       () => {
         const currentIdx = this.trades.findIndex((t) => t.id === updated.id);
         if (currentIdx !== -1) {
@@ -3759,6 +3881,10 @@ export class LocalRepository {
         ]);
       }
     );
+    if (res.success) {
+      this.scheduleLeaderboardSync();
+    }
+    return res;
   }
 
   public async deleteTrade(id: string): Promise<{ success: boolean; error?: string }> {
@@ -3780,7 +3906,7 @@ export class LocalRepository {
       remainingTrades
     );
 
-    return this.commitHardMutation(
+    const res = await this.commitHardMutation(
       () => {
         this.trades = this.trades.filter((t) => t.id !== id);
       },
@@ -3794,6 +3920,10 @@ export class LocalRepository {
       },
       { deletedIds }
     );
+    if (res.success) {
+      this.scheduleLeaderboardSync();
+    }
+    return res;
   }
 
   public async bulkDeleteTrades(ids: string[]): Promise<{ success: boolean; error?: string }> {
@@ -3815,7 +3945,7 @@ export class LocalRepository {
       remainingTrades
     );
 
-    return this.commitHardMutation(
+    const res = await this.commitHardMutation(
       () => {
         this.trades = this.trades.filter((t) => !idSet.has(t.id));
       },
@@ -3829,6 +3959,10 @@ export class LocalRepository {
       },
       { deletedIds }
     );
+    if (res.success) {
+      this.scheduleLeaderboardSync();
+    }
+    return res;
   }
 
   public async deleteAccount(id: string): Promise<{ success: boolean; error?: string }> {
@@ -3942,6 +4076,11 @@ export class LocalRepository {
           const accId = (g as Goal & { accountId?: string }).accountId;
           return accId !== id && (!accId || validAccountIds.has(accId));
         });
+        if (this.plansByAccount[id]) {
+          const nextPlans = { ...this.plansByAccount };
+          delete nextPlans[id];
+          this.plansByAccount = nextPlans;
+        }
 
         if (this.accounts.length > 0 && isDeletingActive && !this.accounts.some((a) => a.active)) {
           this.accounts[0] = { ...this.accounts[0], active: true };
@@ -3976,13 +4115,27 @@ export class LocalRepository {
     return this.commitHardMutation(
       () => {
         this.setups = this.setups.filter((s) => s.id !== id);
-        if (existingSetup?.name && Array.isArray(this.plan?.allowedSetups)) {
-          this.plan = {
-            ...this.plan,
-            allowedSetups: this.plan.allowedSetups.filter((name) => name !== existingSetup.name),
-            updatedAt: new Date().toISOString(),
-            updatedAtMs: Date.now(),
-          };
+        if (existingSetup?.name) {
+          if (Array.isArray(this.plan?.allowedSetups)) {
+            this.plan = {
+              ...this.plan,
+              allowedSetups: this.plan.allowedSetups.filter((name) => name !== existingSetup.name),
+              updatedAt: new Date().toISOString(),
+              updatedAtMs: Date.now(),
+            };
+          }
+          const nextPlans: Record<string, TradingPlan> = {};
+          for (const [accId, scopedPlan] of Object.entries(this.plansByAccount)) {
+            nextPlans[accId] = {
+              ...scopedPlan,
+              allowedSetups: (scopedPlan.allowedSetups || []).filter(
+                (name) => name !== existingSetup.name
+              ),
+              updatedAt: new Date().toISOString(),
+              updatedAtMs: Date.now(),
+            };
+          }
+          this.plansByAccount = nextPlans;
         }
       },
       async (uid) => {
@@ -4242,19 +4395,48 @@ export class LocalRepository {
         if (this.plan && this.plan.allowedSetups) {
           this.plan.allowedSetups = this.plan.allowedSetups.map((s) => (s === oldName ? updatedSetup.name : s));
         }
+        for (const accId of Object.keys(this.plansByAccount)) {
+          const scopedPlan = this.plansByAccount[accId];
+          if (scopedPlan?.allowedSetups) {
+            this.plansByAccount[accId] = {
+              ...scopedPlan,
+              allowedSetups: scopedPlan.allowedSetups.map((s) =>
+                s === oldName ? updatedSetup.name : s
+              ),
+            };
+          }
+        }
       }
       this.persistUserData(false);
     }
   }
 
-  public async updateTradingPlan(plan: TradingPlan): Promise<{ success: boolean; error?: string }> {
-    return this.commitHardMutation(() => {
-      this.plan = {
+  public async updateTradingPlan(
+    plan: TradingPlan,
+    accountId?: string
+  ): Promise<{ success: boolean; error?: string }> {
+    const resolvedId = accountId || this.getActiveAccount()?.id || this.accounts[0]?.id;
+    const primaryId = this.accounts[0]?.id;
+    const res = await this.commitHardMutation(() => {
+      const normalized = this.normalizeTradingPlan({
         ...plan,
         updatedAt: plan.updatedAt || new Date().toISOString(),
         updatedAtMs: Date.now(),
-      };
+      });
+      if (resolvedId && resolvedId !== 'no_account') {
+        this.plansByAccount = {
+          ...this.plansByAccount,
+          [resolvedId]: normalized,
+        };
+      }
+      if (!resolvedId || resolvedId === primaryId || resolvedId === 'no_account') {
+        this.plan = normalized;
+      }
     });
+    if (res.success) {
+      this.scheduleLeaderboardSync();
+    }
+    return res;
   }
 
   public addGoal(goal: Goal) {
@@ -4385,6 +4567,7 @@ export class LocalRepository {
       this.accounts = demo.accounts;
       this.setups = demo.setups;
       this.plan = demo.plan;
+      this.hydratePlansByAccount(undefined, demo.plan);
       this.goals = demo.goals;
       this.psychLogs = demo.psychLogs;
       this.journals = demo.journals;
@@ -4393,6 +4576,7 @@ export class LocalRepository {
       this.accounts = [createDefaultPrimaryAccount()];
       this.setups = createStarterSetups();
       this.plan = { ...sampleTradingPlan, updatedAt: new Date().toISOString(), updatedAtMs: Date.now() };
+      this.hydratePlansByAccount(undefined, this.plan);
       this.goals = [];
       this.psychLogs = [];
       this.journals = [];
@@ -4461,7 +4645,7 @@ export class LocalRepository {
     const allScreenshots = this.trades.flatMap((t) => getTradeScreenshots(t));
     const allScreenshotIds = extractLazyScreenshotIds(allScreenshots);
 
-    return this.commitHardMutation(
+    const res = await this.commitHardMutation(
       () => {
         this.trades = [];
         this.accounts = [];
@@ -4469,6 +4653,7 @@ export class LocalRepository {
         this.goals = [];
         this.psychLogs = [];
         this.journals = [];
+        this.disciplineLogs = {};
         this.isWorkspaceInitialized = true;
       },
       async (uid) => {
@@ -4486,6 +4671,10 @@ export class LocalRepository {
       },
       { deletedIds: allDeletedIds }
     );
+    if (res.success) {
+      this.scheduleLeaderboardSync({ immediate: true });
+    }
+    return res;
   }
 
   public importJSONData(jsonString: string) {
@@ -4494,13 +4683,18 @@ export class LocalRepository {
       if (Array.isArray(parsed.trades)) this.trades = parsed.trades;
       if (Array.isArray(parsed.accounts)) this.accounts = parsed.accounts;
       if (Array.isArray(parsed.setups)) this.setups = parsed.setups;
-      if (parsed.plan) this.plan = parsed.plan;
+      if (parsed.plan) this.plan = this.normalizeTradingPlan(parsed.plan);
+      this.hydratePlansByAccount(parsed.plansByAccount, this.plan);
       if (Array.isArray(parsed.goals)) this.goals = parsed.goals;
       if (Array.isArray(parsed.psychLogs)) this.psychLogs = parsed.psychLogs;
       if (Array.isArray(parsed.journals)) this.journals = parsed.journals;
+      if (parsed.disciplineLogs) {
+        this.disciplineLogs = this.normalizeDisciplineLogs(parsed.disciplineLogs);
+      }
       this.reconcileAllTradesRiskAndR({ persistToFirestore: false });
       this.recalculateAccountBalances();
       this.persistUserData(true);
+      this.scheduleLeaderboardSync();
       return true;
     } catch {
       return false;
@@ -4514,9 +4708,11 @@ export class LocalRepository {
         accounts: this.accounts,
         setups: this.setups,
         plan: this.plan,
+        plansByAccount: this.plansByAccount,
         goals: this.goals,
         psychLogs: this.psychLogs,
         journals: this.journals,
+        disciplineLogs: this.disciplineLogs,
         exportedAt: new Date().toISOString(),
       },
       null,

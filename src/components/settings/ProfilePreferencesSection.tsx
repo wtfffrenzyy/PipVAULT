@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertCircle,
   Check,
   ChevronDown,
   Eye,
@@ -10,14 +11,18 @@ import {
   Search,
   Shield,
   Sparkles,
+  Trophy,
   User,
   X,
 } from 'lucide-react';
 import { repository } from '../../services/repository';
+import { auth } from '../../services/firebase';
 import {
   changeAccountPassword,
+  formatPasswordResetError,
   getAuthProviderFlags,
   linkPasswordToOAuthAccount,
+  onAuthStateChanged,
   reauthenticateCurrentUser,
   requestEmailChange,
   requestPasswordReset,
@@ -120,6 +125,9 @@ export const ProfilePreferencesSection: React.FC<ProfilePreferencesSectionProps>
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [passwordSubmitting, setPasswordSubmitting] = useState(false);
   const [resetSending, setResetSending] = useState(false);
+  const [resetCooldown, setResetCooldown] = useState(0);
+  const [resetConfirmation, setResetConfirmation] = useState<string | null>(null);
+  const [resetError, setResetError] = useState<string | null>(null);
 
   const [tzSearch, setTzSearch] = useState('');
 
@@ -132,9 +140,25 @@ export const ProfilePreferencesSection: React.FC<ProfilePreferencesSectionProps>
       setAuthFlags(getAuthProviderFlags());
     };
     const unsubscribe = repository.subscribe(sync);
+    const unsubAuth = auth
+      ? onAuthStateChanged(auth, () => {
+          setAuthFlags(getAuthProviderFlags());
+        })
+      : () => {};
     sync();
-    return unsubscribe;
+    return () => {
+      unsubscribe();
+      unsubAuth();
+    };
   }, []);
+
+  useEffect(() => {
+    if (resetCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setResetCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [resetCooldown]);
 
   // Tick live timezone clock every 30s while Settings is mounted
   useEffect(() => {
@@ -233,6 +257,25 @@ export const ProfilePreferencesSection: React.FC<ProfilePreferencesSectionProps>
     setCachedProfile(readCachedTraderProfile(repository.getMetadata().uid));
     setActiveModal(null);
     notifySaved(`Handle updated to @${res.cleaned}`);
+  };
+
+  const handleToggleLeaderboardOptIn = () => {
+    if (!isSignedInAccount) {
+      notifySaved('Sign in with Google or Email to join the Leaderboard');
+      return;
+    }
+    const next = !Boolean(meta.leaderboardOptIn);
+    if (next && !displayHandle) {
+      notifySaved('Set your @handle above to join the Leaderboard');
+      return;
+    }
+    repository.updateTraderProfile({ leaderboardOptIn: next });
+    setCachedProfile(readCachedTraderProfile(repository.getMetadata().uid));
+    notifySaved(
+      next
+        ? `Joined Leaderboard as @${displayHandle}`
+        : 'Removed from Leaderboard'
+    );
   };
 
   const toggleMultiChip = (
@@ -386,13 +429,22 @@ export const ProfilePreferencesSection: React.FC<ProfilePreferencesSectionProps>
   };
 
   const handleSendResetEmail = async () => {
-    if (!displayEmail || resetSending) return;
+    const targetEmail = (authFlags.email || displayEmail || '').trim();
+    if (!targetEmail || resetSending || resetCooldown > 0) return;
+
     setResetSending(true);
+    setResetError(null);
+    setResetConfirmation(null);
+
     try {
-      await requestPasswordReset(displayEmail);
-      notifySaved(`Reset link sent to ${displayEmail}`);
+      await requestPasswordReset(targetEmail);
+      const confirmationMsg = `Reset email sent to ${targetEmail}`;
+      setResetConfirmation(confirmationMsg);
+      setResetCooldown(45);
+      notifySaved(confirmationMsg);
     } catch (err: unknown) {
-      notifySaved(err instanceof Error ? err.message : 'Could not send reset email.');
+      const formatted = formatPasswordResetError(err);
+      setResetError(formatted.message || 'Could not send reset email.');
     } finally {
       setResetSending(false);
     }
@@ -481,6 +533,49 @@ export const ProfilePreferencesSection: React.FC<ProfilePreferencesSectionProps>
           </div>
           <p className="pv-pref-helper">
             Your unique public handle for verified sharing and certificates.
+          </p>
+        </div>
+
+        {/* LEADERBOARD OPT-IN */}
+        <div className="pv-pref-block">
+          <div className="flex items-center justify-between gap-2">
+            <label className="pv-pref-label flex items-center gap-1.5">
+              <Trophy className="w-3.5 h-3.5 text-emerald-500" />
+              <span>Appear on Leaderboard</span>
+            </label>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={Boolean(meta.leaderboardOptIn && displayHandle)}
+              aria-label="Appear on Leaderboard"
+              disabled={!isSignedInAccount || (!displayHandle && !meta.leaderboardOptIn)}
+              onClick={handleToggleLeaderboardOptIn}
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors duration-200 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                meta.leaderboardOptIn && displayHandle
+                  ? 'bg-emerald-500 border-emerald-500/60'
+                  : 'bg-slate-900/15 dark:bg-white/12 border-slate-900/15 dark:border-white/15'
+              }`}
+            >
+              <span
+                className={`inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                  meta.leaderboardOptIn && displayHandle ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </button>
+          </div>
+          {!displayHandle ? (
+            <p className="text-[11.5px] font-medium text-amber-600 dark:text-amber-400 mt-1.5">
+              Set your @handle above to join the Leaderboard
+            </p>
+          ) : !isSignedInAccount ? (
+            <p className="text-[11.5px] font-medium text-amber-600 dark:text-amber-400 mt-1.5">
+              Sign in with Google or Email to join the global Leaderboard.
+            </p>
+          ) : null}
+          <p className="pv-pref-helper">
+            Privacy-first rankings: only your @{displayHandle || 'handle'}, primary market,
+            source badge, R-multiple, discipline %, and consistency stats appear — never your real
+            name, email, account balance, or dollar P&amp;L.
           </p>
         </div>
 
@@ -668,46 +763,75 @@ export const ProfilePreferencesSection: React.FC<ProfilePreferencesSectionProps>
               Sign in with Google or Email to manage your password and account credentials.
             </p>
           ) : !authFlags.hasPassword && authFlags.hasGoogle ? (
-            <>
-              <p className="pv-pref-helper">
-                You sign in with Google. Add a password to also sign in with your email or @handle.
-              </p>
-              <div className="pt-1 flex flex-wrap items-center gap-2.5">
+            <div className="space-y-2.5">
+              <div className="pv-pref-row-field">
+                <span className="pv-pref-helper !m-0">
+                  Password managed via Google Sign-In
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2.5">
                 <button
                   type="button"
                   onClick={openPasswordModal}
-                  className="pv-pref-pill-btn pv-pref-pill-btn-primary"
+                  className="pv-pref-pill-btn"
                 >
                   <KeyRound className="w-3.5 h-3.5" />
                   <span>Set a password</span>
                 </button>
               </div>
-            </>
+            </div>
           ) : (
-            <>
+            <div className="space-y-2.5">
               <p className="pv-pref-helper">
-                Update your password or send a secure password reset link to your email.
+                Update your password or send a secure password reset email to {displayEmail}.
               </p>
-              <div className="pt-1 flex flex-wrap items-center gap-2.5">
+
+              {resetConfirmation && (
+                <div
+                  role="status"
+                  className="rounded-xl px-3.5 py-2.5 text-xs bg-emerald-500/12 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 flex items-center gap-2"
+                >
+                  <Check className="w-3.5 h-3.5 shrink-0" />
+                  <span>{resetConfirmation}</span>
+                </div>
+              )}
+
+              {resetError && (
+                <div
+                  role="alert"
+                  className="rounded-xl px-3.5 py-2.5 text-xs bg-rose-500/12 border border-rose-500/30 text-rose-600 dark:text-rose-300 flex items-center gap-2"
+                >
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{resetError}</span>
+                </div>
+              )}
+
+              <div className="pt-0.5 flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleSendResetEmail}
+                  disabled={resetSending || resetCooldown > 0 || !displayEmail}
+                  className="pv-pref-pill-btn pv-pref-pill-btn-primary disabled:opacity-50"
+                >
+                  <Mail className="w-3.5 h-3.5" />
+                  <span>
+                    {resetSending
+                      ? 'Sending…'
+                      : resetCooldown > 0
+                        ? `Resend in ${resetCooldown}s`
+                        : 'Reset Password'}
+                  </span>
+                </button>
                 <button
                   type="button"
                   onClick={openPasswordModal}
-                  className="pv-pref-pill-btn pv-pref-pill-btn-primary"
+                  className="pv-pref-pill-btn"
                 >
                   <KeyRound className="w-3.5 h-3.5" />
                   <span>Change password</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={handleSendResetEmail}
-                  disabled={resetSending || !displayEmail}
-                  className="pv-pref-pill-btn disabled:opacity-50"
-                >
-                  <Mail className="w-3.5 h-3.5" />
-                  <span>{resetSending ? 'Sending…' : 'Send reset email'}</span>
-                </button>
               </div>
-            </>
+            </div>
           )}
         </div>
       </section>

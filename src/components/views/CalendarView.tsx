@@ -1,12 +1,15 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, X } from 'lucide-react';
 import { Trade } from '../../types';
+import { filterTradesForAccount } from '../../utils/calculations';
 import { containerVariants, itemVariants } from '../../utils/motionVariants';
 import { usePreferences } from '../../contexts/PreferencesContext';
 
 interface CalendarViewProps {
   trades: Trade[];
+  accountId?: string;
+  primaryAccountId?: string;
   onSelectTrade: (trade: Trade) => void;
   resetToTodaySignal?: number;
 }
@@ -18,6 +21,8 @@ const getLiveCurrentMonthStart = (): Date => {
 
 export const CalendarView: React.FC<CalendarViewProps> = ({
   trades,
+  accountId,
+  primaryAccountId,
   onSelectTrade,
   resetToTodaySignal = 0,
 }) => {
@@ -25,11 +30,20 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   const [currentMonthDate, setCurrentMonthDate] = useState<Date>(() => getLiveCurrentMonthStart());
   const [selectedDayStr, setSelectedDayStr] = useState<string | null>(null);
 
-  // Reset to live current month whenever Calendar is opened or re-tapped
+  // Reset to live current month whenever Calendar is opened/re-tapped and close stale day drawer on account switch
   useEffect(() => {
     setCurrentMonthDate(getLiveCurrentMonthStart());
     setSelectedDayStr(null);
-  }, [resetToTodaySignal]);
+  }, [resetToTodaySignal, accountId]);
+
+  // Strictly isolate Calendar trades to the active account in memory (zero extra Firestore reads)
+  const accountTrades = useMemo(
+    () =>
+      accountId
+        ? filterTradesForAccount(trades, accountId, primaryAccountId)
+        : trades.filter((t) => !t.deleted),
+    [trades, accountId, primaryAccountId]
+  );
 
   const liveNow = new Date();
   const liveYear = liveNow.getFullYear();
@@ -48,23 +62,29 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   const firstDayIndex = new Date(year, month, 1).getDay();
   const daysInMonth = new Date(year, month + 1, 0).getDate();
 
-  // Aggregate daily stats
-  const dailyStatsMap = new Map<string, { pnl: number; totalR: number; count: number; wins: number; losses: number; trades: Trade[] }>();
+  // Aggregate daily stats purely for the active account
+  const dailyStatsMap = useMemo(() => {
+    const map = new Map<
+      string,
+      { pnl: number; totalR: number; count: number; wins: number; losses: number; trades: Trade[] }
+    >();
 
-  trades.forEach((t) => {
-    if (t.deleted) return;
-    const dateStr = t.date; // YYYY-MM-DD
-    if (!dailyStatsMap.has(dateStr)) {
-      dailyStatsMap.set(dateStr, { pnl: 0, totalR: 0, count: 0, wins: 0, losses: 0, trades: [] });
-    }
-    const stat = dailyStatsMap.get(dateStr)!;
-    stat.pnl += t.netPnL;
-    stat.totalR += t.rMultiple;
-    stat.count += 1;
-    if (t.result === 'WIN') stat.wins += 1;
-    if (t.result === 'LOSS') stat.losses += 1;
-    stat.trades.push(t);
-  });
+    accountTrades.forEach((t) => {
+      if (t.deleted) return;
+      const dateStr = t.date; // YYYY-MM-DD
+      if (!map.has(dateStr)) {
+        map.set(dateStr, { pnl: 0, totalR: 0, count: 0, wins: 0, losses: 0, trades: [] });
+      }
+      const stat = map.get(dateStr)!;
+      stat.pnl += t.netPnL;
+      stat.totalR += t.rMultiple;
+      stat.count += 1;
+      if (t.result === 'WIN') stat.wins += 1;
+      if (t.result === 'LOSS') stat.losses += 1;
+      stat.trades.push(t);
+    });
+    return map;
+  }, [accountTrades]);
 
   const nextMonth = () => setCurrentMonthDate(new Date(year, month + 1, 1));
   const prevMonth = () => setCurrentMonthDate(new Date(year, month - 1, 1));
@@ -292,7 +312,10 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     className="p-3.5 bg-slate-900/[0.03] dark:bg-white/[0.025] hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.05] border border-slate-900/[0.08] dark:border-white/[0.06] hover:border-[var(--acc-border)] rounded-xl flex items-center justify-between cursor-pointer transition-colors"
                   >
                     <div className="flex items-center gap-3">
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${t.direction === 'BUY' ? 'bg-emerald-500/15 text-emerald-700 dark:text-[#22c55e]' : 'bg-rose-500/15 text-rose-600 dark:text-[#ef4444]'}`}>
+                      <span
+                        data-pv-semantic-pnl="true"
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold ${t.direction === 'BUY' ? 'bg-emerald-500/15 text-emerald-700 dark:text-[#22c55e]' : 'bg-rose-500/15 text-rose-600 dark:text-[#ef4444]'}`}
+                      >
                         {t.direction}
                       </span>
                       <span className="font-bold text-slate-900 dark:text-[#f5f5f5] text-xs">{t.instrument}</span>
@@ -303,7 +326,10 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     </div>
 
                     <div className="flex items-center gap-4 font-mono text-xs font-bold">
-                      <span className={t.netPnL >= 0 ? 'text-emerald-700 dark:text-[#22c55e]' : 'text-rose-600 dark:text-[#ef4444]'}>
+                      <span
+                        data-pv-semantic-pnl="true"
+                        className={t.netPnL >= 0 ? 'text-emerald-700 dark:text-[#22c55e]' : 'text-rose-600 dark:text-[#ef4444]'}
+                      >
                         {t.netPnL >= 0 ? `+${t.netPnL.toFixed(2)}` : `-${Math.abs(t.netPnL).toFixed(2)}`}
                       </span>
                       <span className="text-slate-600 dark:text-[#9ca3af]">{t.rMultiple >= 0 ? `+${t.rMultiple}R` : `${t.rMultiple}R`}</span>

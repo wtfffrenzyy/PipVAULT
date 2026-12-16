@@ -69,7 +69,7 @@ export interface Trade {
   updatedAtMs?: number;
   deleted?: boolean;
   syncStatus: SyncStatus;
-  source?: 'manual' | 'mt5-ea' | 'mt5-screenshot' | 'mt5-report' | string;
+  source?: 'manual' | 'mt5-screenshot' | 'mt5-report' | string;
   commission?: number;
   swap?: number;
   mt5PositionId?: string;
@@ -93,6 +93,9 @@ export interface BacktestBrokerConfig {
   randomizeStart?: boolean; // Randomize start candle on initial history load
 }
 
+export type PropPhase = 'Phase 1' | 'Phase 2' | 'Phase 3' | 'Funded' | 'Instant';
+export type DrawdownType = 'Static' | 'EOD Trailing' | 'Intraday Trailing' | 'Trailing Lock';
+
 export interface Account {
   id: string;
   name: string;
@@ -108,6 +111,14 @@ export interface Account {
   overallDrawdownLimit?: number; // Dollar amount or %
   minTradingDays?: number;
   riskLimitPerTradePercent?: number; // e.g. 1.0%
+  propFirmId?: string;
+  propFirmName?: string;
+  propPlanId?: string;
+  propPlanName?: string;
+  propPhase?: PropPhase;
+  drawdownType?: DrawdownType;
+  consistencyRulePercent?: number;
+  phaseTargets?: Partial<Record<PropPhase, number>>;
   backtestConfig?: BacktestBrokerConfig;
   active: boolean;
   createdAt: string;
@@ -201,6 +212,7 @@ export interface AppMetadata {
   authLoading?: boolean;
   privacyMode?: boolean;
   onboardingCompleted?: boolean;
+  leaderboardOptIn?: boolean;
 }
 
 export type ActiveView =
@@ -217,9 +229,37 @@ export type ActiveView =
   | 'accounts'
   | 'goals'
   | 'vaultroom'
+  | 'leaderboard'
   | 'settings'
   | 'backtest'
   | 'ai-coach'
   | 'risk-calculator';
+
+export type LeaderboardTimeframe = 'weekly' | 'monthly' | 'allTime';
+export type LeaderboardMetricTab = 'netR' | 'discipline' | 'consistency';
+export type LeaderboardMarket = 'Forex' | 'Futures' | 'Crypto';
+export type LeaderboardMarketFilter = 'All' | LeaderboardMarket;
+export type LeaderboardSourceBadge = 'Imported' | 'Self-Logged';
+
+export interface LeaderboardEntry {
+  handle: string;
+  primaryMarket: LeaderboardMarket;
+  sourceBadge: LeaderboardSourceBadge;
+  netR: number;
+  disciplinePct: number;
+  streakDays: number;
+  profitFactor: number;
+  winRate: number;
+  tradesCount: number;
+  activeDays: number;
+}
+
+export interface LeaderboardSnapshot {
+  weekly: LeaderboardEntry[];
+  monthly: LeaderboardEntry[];
+  allTime: LeaderboardEntry[];
+  updatedAt: string | null;
+  fallbackToClient?: boolean;
+}
 
 

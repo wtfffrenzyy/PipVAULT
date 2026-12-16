@@ -1,12 +1,13 @@
-import React, { useRef, useCallback, useState, useEffect } from 'react';
-import { useDirectCountUp, CountUpTier } from '../utils/useCountUp';
+import React, { useRef, useCallback, useMemo, useLayoutEffect, useEffect } from 'react';
+import { useDirectCountUp, CountUpTier, prefersReducedMotionNow } from '../utils/useCountUp';
+import { useCountUpReady } from '../context/CountUpReadyContext';
 
 export type AnimatedCounterType = 'integer' | 'percentage' | 'currency' | 'decimal';
 
 export interface AnimatedCounterProps {
   /** Target numeric value to animate to from 0 (or smoothly from previous non-zero value) */
   value: number;
-  /** Duration tier: 'hero' (4.2s / 1.6s transition) or 'secondary' (1.8s / 1.0s transition) */
+  /** Duration tier: 'hero' (1.5s / 1.2s transition) or 'secondary' (1.5s / 1.2s transition) */
   tier?: CountUpTier;
   /** Formatting mode for integers, percentages, currency PnL, or decimals */
   type?: AnimatedCounterType;
@@ -16,6 +17,8 @@ export interface AnimatedCounterProps {
   duration?: number;
   /** Optional animation start delay in seconds */
   delay?: number;
+  /** Optional gate overriding CountUpReadyContext */
+  canAnimate?: boolean;
   /** Optional prefix prepended before formatted value */
   prefix?: string;
   /** Optional suffix appended after formatted value */
@@ -32,7 +35,7 @@ export interface AnimatedCounterProps {
 
 /**
  * Isolated memoized leaf counter rendering a single crisp span at opacity 1
- * with tabular-nums and two-tier liquid deceleration (zero blur, zero ghost layers).
+ * with tabular-nums, cached Intl.NumberFormat, and quartic deceleration (zero blur, zero ghost layers).
  */
 export const AnimatedCounter: React.FC<AnimatedCounterProps> = React.memo(
   ({
@@ -42,6 +45,7 @@ export const AnimatedCounter: React.FC<AnimatedCounterProps> = React.memo(
     decimals,
     duration,
     delay = 0,
+    canAnimate,
     prefix = '',
     suffix = '',
     showSign = false,
@@ -61,13 +65,22 @@ export const AnimatedCounter: React.FC<AnimatedCounterProps> = React.memo(
         ? delay * 1000
         : 0;
 
+    const numberFormatter = useMemo(
+      () =>
+        new Intl.NumberFormat('en-US', {
+          minimumFractionDigits: type === 'integer' ? 0 : resolvedDecimals,
+          maximumFractionDigits: type === 'integer' ? 0 : resolvedDecimals,
+        }),
+      [type, resolvedDecimals]
+    );
+
     const formatOutput = useCallback(
       (currentValue: number, targetValue: number): string => {
         if (format) {
           return format(currentValue, targetValue);
         }
 
-        const isZero = currentValue === 0;
+        const isZero = Math.abs(currentValue) < 1e-9;
         const sign = isZero
           ? ''
           : showSign
@@ -81,33 +94,23 @@ export const AnimatedCounter: React.FC<AnimatedCounterProps> = React.memo(
         const absVal = Math.abs(currentValue);
 
         if (type === 'integer') {
-          const rounded = Math.round(absVal).toLocaleString('en-US');
+          const rounded = numberFormatter.format(Math.round(absVal));
           return `${prefix}${sign}${rounded}${suffix}`;
         }
 
+        const formatted = numberFormatter.format(absVal);
+
         if (type === 'percentage') {
-          const formatted = absVal.toLocaleString('en-US', {
-            minimumFractionDigits: resolvedDecimals,
-            maximumFractionDigits: resolvedDecimals,
-          });
           return `${prefix}${sign}${formatted}%${suffix}`;
         }
 
         if (type === 'currency') {
-          const formatted = absVal.toLocaleString('en-US', {
-            minimumFractionDigits: resolvedDecimals,
-            maximumFractionDigits: resolvedDecimals,
-          });
           return `${prefix}${sign}$${formatted}${suffix}`;
         }
 
-        const formatted = absVal.toLocaleString('en-US', {
-          minimumFractionDigits: resolvedDecimals,
-          maximumFractionDigits: resolvedDecimals,
-        });
         return `${prefix}${sign}${formatted}${suffix}`;
       },
-      [format, showSign, type, prefix, suffix, resolvedDecimals]
+      [format, showSign, type, prefix, suffix, numberFormatter]
     );
 
     const renderedText = useDirectCountUp(spanRef, {
@@ -118,13 +121,14 @@ export const AnimatedCounter: React.FC<AnimatedCounterProps> = React.memo(
       startFromZero: true,
       replayKey,
       delay: delayMs,
+      canAnimate,
       format: formatOutput,
     });
 
     return (
       <span
         ref={spanRef}
-        className={`inline-block align-baseline tabular-nums whitespace-nowrap ${className}`}
+        className={`pv-animated-number-span ${className}`}
       >
         {renderedText}
       </span>
@@ -141,8 +145,16 @@ export interface AnimatedNumberProps {
   prefix?: string;
   /** Optional suffix */
   suffix?: string;
-  /** Animation duration in ms (default 800ms) */
+  /** Initial animation duration in ms (default 2500ms; live updates 1200ms) */
   duration?: number;
+  /** Optional start delay in ms */
+  delay?: number;
+  /** Gate to hold counter at 0 until Welcome / Onboarding dismisses */
+  canAnimate?: boolean;
+  /** Privacy masking support built directly into the span to eliminate remount pops & 1-frame flashes */
+  isMasked?: boolean;
+  /** Masked placeholder text */
+  maskedText?: string;
   /** Changing this key (e.g. account.id) restarts the count-up from 0 */
   replayKey?: string | number;
   /** Optional custom formatter */
@@ -152,10 +164,11 @@ export interface AnimatedNumberProps {
 }
 
 /**
- * Crisp 60fps Overview Hero Number Counter:
- * - Animates 0 -> target on initial mount or replayKey switch (cubic ease-out, ~800ms)
- * - Smoothly interpolates prev -> next on live updates without resetting to 0
- * - Never restarts on unrelated re-renders and cleans up RAF cleanly on unmount
+ * Buttery 60fps Overview Hero Number Counter:
+ * - Zero React state updates during animation; writes directly to `spanRef.current.textContent` in RAF
+ * - Caches Intl.NumberFormat via useMemo (zero per-frame allocations)
+ * - Syncs Privacy unmasking synchronously before paint so $•••••• -> $0.00 -> target never flashes final balance
+ * - Waits until Welcome / Onboarding finishes dismissing (+300ms settle) before rolling 0 -> current (~2500ms quartic ease-out with velocity motion blur)
  */
 export const AnimatedNumber: React.FC<AnimatedNumberProps> = React.memo(
   ({
@@ -163,111 +176,237 @@ export const AnimatedNumber: React.FC<AnimatedNumberProps> = React.memo(
     decimals = 2,
     prefix = '$',
     suffix = '',
-    duration = 800,
+    duration = 2500,
+    delay = 0,
+    canAnimate,
+    isMasked = false,
+    maskedText = '$••••••',
     replayKey,
     format,
     className = '',
   }) => {
+    const contextReady = useCountUpReady();
+    const isReady = canAnimate ?? contextReady;
     const safeTarget = Number.isFinite(value) ? value : 0;
-    const prefersReduced =
-      typeof window !== 'undefined' &&
-      (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
+    const prefersReduced = prefersReducedMotionNow();
 
-    const [displayValue, setDisplayValue] = useState<number>(() =>
-      prefersReduced ? safeTarget : 0
+    const numberFormatter = useMemo(
+      () =>
+        new Intl.NumberFormat('en-US', {
+          minimumFractionDigits: decimals,
+          maximumFractionDigits: decimals,
+        }),
+      [decimals]
     );
 
-    const hasMountedRef = useRef(false);
-    const prevReplayKeyRef = useRef<string | number | undefined>(replayKey);
-    const currentValRef = useRef<number>(prefersReduced ? safeTarget : 0);
-    const lastTargetRef = useRef<number | null>(null);
-    const rafRef = useRef<number | null>(null);
+    const formatNumber = useCallback(
+      (num: number): string => {
+        if (format) return format(num);
+        const isNeg = num < -0.0005;
+        const absVal = Math.abs(num);
+        const cleanedAbs = absVal < 0.0005 ? 0 : absVal;
+        return `${isNeg ? '-' : ''}${prefix}${numberFormatter.format(cleanedAbs)}${suffix}`;
+      },
+      [format, prefix, suffix, numberFormatter]
+    );
 
-    useEffect(() => {
-      if (prefersReduced) {
-        currentValRef.current = safeTarget;
-        lastTargetRef.current = safeTarget;
-        setDisplayValue(safeTarget);
+    const formatRef = useRef(formatNumber);
+    formatRef.current = formatNumber;
+
+    const spanRef = useRef<HTMLSpanElement>(null);
+    const hasMountedRef = useRef(false);
+    const prevReadyRef = useRef<boolean>(isReady);
+    const prevMaskedRef = useRef<boolean>(isMasked);
+    const prevReplayKeyRef = useRef<string | number | undefined>(replayKey);
+    const currentValRef = useRef<number>(
+      !isReady || isMasked ? 0 : prefersReduced ? safeTarget : 0
+    );
+    const lastTargetRef = useRef<number | null>(null);
+    const lastWrittenTextRef = useRef<string>(
+      isMasked
+        ? maskedText
+        : formatNumber(!isReady ? (prefersReduced ? safeTarget : 0) : prefersReduced ? safeTarget : 0)
+    );
+    const rafRef = useRef<number | null>(null);
+    const timerRef = useRef<number | null>(null);
+
+    const writeText = useCallback((nextText: string) => {
+      lastWrittenTextRef.current = nextText;
+      const node = spanRef.current;
+      if (node && node.textContent !== nextText) {
+        node.textContent = nextText;
+      }
+    }, []);
+
+    const clearBlurFilter = useCallback(() => {
+      const node = spanRef.current;
+      if (node && node.style.filter && node.style.filter !== 'none') {
+        node.style.filter = 'none';
+      }
+    }, []);
+
+    // Synchronously prevent any 1-frame flash of the final balance before paint
+    useLayoutEffect(() => {
+      if (isMasked) {
+        clearBlurFilter();
+        writeText(maskedText);
         return;
       }
+      if (!isReady) {
+        clearBlurFilter();
+        writeText(formatRef.current(prefersReduced ? safeTarget : 0));
+        return;
+      }
+      if (prevMaskedRef.current) {
+        clearBlurFilter();
+        writeText(formatRef.current(prefersReduced ? safeTarget : 0));
+      }
+    }, [isMasked, isReady, maskedText, prefersReduced, safeTarget, writeText, clearBlurFilter]);
 
+    useEffect(() => {
+      const clearTimers = () => {
+        if (timerRef.current !== null) {
+          window.clearTimeout(timerRef.current);
+          timerRef.current = null;
+        }
+        if (rafRef.current !== null) {
+          cancelAnimationFrame(rafRef.current);
+          rafRef.current = null;
+        }
+        clearBlurFilter();
+      };
+
+      const reducedNow = prefersReducedMotionNow();
+
+      if (isMasked) {
+        clearTimers();
+        prevMaskedRef.current = true;
+        currentValRef.current = 0;
+        lastTargetRef.current = null;
+        writeText(maskedText);
+        return clearTimers;
+      }
+
+      if (!isReady) {
+        clearTimers();
+        prevReadyRef.current = false;
+        prevMaskedRef.current = false;
+        currentValRef.current = reducedNow ? safeTarget : 0;
+        lastTargetRef.current = null;
+        writeText(formatRef.current(reducedNow ? safeTarget : 0));
+        return clearTimers;
+      }
+
+      const unmaskedNow = prevMaskedRef.current;
+      const becameReady = !prevReadyRef.current;
+      const isInitialMount = !hasMountedRef.current;
       const replayChanged =
         hasMountedRef.current && prevReplayKeyRef.current !== replayKey;
-      const isInitialMount = !hasMountedRef.current;
 
-      if (!isInitialMount && !replayChanged && lastTargetRef.current === safeTarget) {
-        return;
+      prevMaskedRef.current = false;
+      prevReadyRef.current = true;
+
+      if (
+        !isInitialMount &&
+        !replayChanged &&
+        !unmaskedNow &&
+        !becameReady &&
+        lastTargetRef.current === safeTarget
+      ) {
+        clearBlurFilter();
+        writeText(formatRef.current(currentValRef.current));
+        return clearTimers;
       }
 
       hasMountedRef.current = true;
       prevReplayKeyRef.current = replayKey;
       lastTargetRef.current = safeTarget;
+      clearTimers();
 
-      if (rafRef.current !== null) {
-        cancelAnimationFrame(rafRef.current);
-        rafRef.current = null;
+      if (reducedNow) {
+        currentValRef.current = safeTarget;
+        clearBlurFilter();
+        writeText(formatRef.current(safeTarget));
+        return clearTimers;
       }
 
-      const startValue = isInitialMount || replayChanged ? 0 : currentValRef.current;
-      if (isInitialMount || replayChanged) {
+      const resetToZero =
+        isInitialMount || replayChanged || unmaskedNow || becameReady;
+      const startValue = resetToZero ? 0 : currentValRef.current;
+
+      if (resetToZero) {
         currentValRef.current = 0;
-        setDisplayValue(0);
+        clearBlurFilter();
+        writeText(formatRef.current(0));
       }
 
       if (startValue === safeTarget) {
         currentValRef.current = safeTarget;
-        setDisplayValue(safeTarget);
-        return;
+        clearBlurFilter();
+        writeText(formatRef.current(safeTarget));
+        return clearTimers;
       }
 
-      const animDuration = Math.max(200, duration);
-      const startTime = performance.now();
+      const animDuration = resetToZero
+        ? Math.max(200, duration)
+        : Math.max(200, Math.min(duration, 1200));
 
-      const step = (now: number) => {
-        const elapsed = now - startTime;
-        const progress = Math.min(1, Math.max(0, elapsed / animDuration));
-        const eased = 1 - Math.pow(1 - progress, 3);
-        const nextVal = startValue + (safeTarget - startValue) * eased;
+      const beginAnimation = () => {
+        const startTime = performance.now();
 
-        currentValRef.current = nextVal;
-        setDisplayValue(nextVal);
+        const step = (now: number) => {
+          const elapsed = now - startTime;
+          const progress = Math.min(1, Math.max(0, elapsed / animDuration));
+          const node = spanRef.current;
 
-        if (progress < 1) {
-          rafRef.current = requestAnimationFrame(step);
-        } else {
-          currentValRef.current = safeTarget;
-          setDisplayValue(safeTarget);
-          rafRef.current = null;
-        }
+          if (progress < 1) {
+            const eased = 1 - Math.pow(1 - progress, 4);
+            const nextVal = startValue + (safeTarget - startValue) * eased;
+            currentValRef.current = nextVal;
+            writeText(formatRef.current(nextVal));
+            if (node) {
+              const blurPx = Number((2.4 * Math.pow(1 - eased, 1.6)).toFixed(2));
+              node.style.filter = blurPx > 0.05 ? `blur(${blurPx}px)` : 'none';
+            }
+            rafRef.current = requestAnimationFrame(step);
+          } else {
+            currentValRef.current = safeTarget;
+            writeText(formatRef.current(safeTarget));
+            if (node) {
+              node.style.filter = 'none';
+            }
+            rafRef.current = null;
+          }
+        };
+
+        rafRef.current = requestAnimationFrame(step);
       };
 
-      rafRef.current = requestAnimationFrame(step);
+      const startDelay =
+        resetToZero ? Math.max(delay, becameReady ? 300 : 0) : 0;
 
-      return () => {
-        if (rafRef.current !== null) {
-          cancelAnimationFrame(rafRef.current);
-          rafRef.current = null;
-        }
-      };
-    }, [safeTarget, replayKey, duration, prefersReduced]);
+      if (startDelay > 0) {
+        timerRef.current = window.setTimeout(beginAnimation, startDelay);
+      } else {
+        beginAnimation();
+      }
 
-    const formattedText = format
-      ? format(displayValue)
-      : (() => {
-          const isNeg = displayValue < -0.0005;
-          const absVal = Math.abs(displayValue);
-          const numStr = absVal.toLocaleString('en-US', {
-            minimumFractionDigits: decimals,
-            maximumFractionDigits: decimals,
-          });
-          return `${isNeg ? '-' : ''}${prefix}${numStr}${suffix}`;
-        })();
+      return clearTimers;
+    }, [isMasked, isReady, maskedText, safeTarget, replayKey, duration, delay, writeText, clearBlurFilter]);
+
+    const initialChild = isMasked
+      ? maskedText
+      : !isReady || prevMaskedRef.current
+      ? formatNumber(prefersReduced ? safeTarget : 0)
+      : lastWrittenTextRef.current;
 
     return (
-      <span className={`inline-block align-baseline tabular-nums whitespace-nowrap ${className}`}>
-        {formattedText}
+      <span
+        ref={spanRef}
+        className={`pv-animated-number-span ${className}`}
+      >
+        {initialChild}
       </span>
     );
   }
 );
-

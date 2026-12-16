@@ -53,8 +53,9 @@ interface EmberParticle {
 type SnowflakeSpriteSet = [HTMLCanvasElement, HTMLCanvasElement, HTMLCanvasElement];
 
 /**
- * Draws a crisp 6-pointed crystalline dendrite snowflake onto an off-screen canvas sprite.
- * Pre-rendering 3 sprite tiers (24px, 32px, 40px) keeps full-viewport rendering at effortless 60fps.
+ * Draws a crisp 6-pointed crystalline dendrite snowflake onto a small offscreen canvas sprite.
+ * Pre-rendering 3 compact sprite tiers (20px, 28px, 36px) keeps full-viewport rendering
+ * lightweight and smooth alongside backdrop-filter glass cards.
  */
 function buildSnowflakeSprite(
   canvasSize: number,
@@ -85,15 +86,15 @@ function buildSnowflakeSprite(
       : 'rgba(100, 136, 166, 0.68)';
 
   const glowColor = isDark
-    ? 'rgba(186, 230, 253, 0.55)'
-    : 'rgba(148, 184, 212, 0.28)';
+    ? 'rgba(186, 230, 253, 0.5)'
+    : 'rgba(148, 184, 212, 0.24)';
 
   ctx.strokeStyle = strokeColor;
   ctx.fillStyle = strokeColor;
   ctx.shadowColor = glowColor;
-  ctx.shadowBlur = canvasSize >= 32 ? 3.2 : 2.0;
+  ctx.shadowBlur = canvasSize >= 28 ? 2.6 : 1.6;
 
-  const primaryWidth = Math.max(0.85, canvasSize * 0.042);
+  const primaryWidth = Math.max(0.85, canvasSize * 0.044);
   const branchWidth = Math.max(0.65, primaryWidth * 0.76);
 
   // 6 symmetric crystalline arms with double dendritic side-branches
@@ -159,9 +160,9 @@ function buildSnowflakeSprite(
 
 function createSnowflakeSprites(isDark: boolean): SnowflakeSpriteSet {
   return [
-    buildSnowflakeSprite(24, isDark, 0),
-    buildSnowflakeSprite(32, isDark, 1),
-    buildSnowflakeSprite(40, isDark, 2),
+    buildSnowflakeSprite(20, isDark, 0),
+    buildSnowflakeSprite(28, isDark, 1),
+    buildSnowflakeSprite(36, isDark, 2),
   ];
 }
 
@@ -225,10 +226,16 @@ function createEmberParticle(w: number, h: number, initialScatter: boolean): Emb
 }
 
 /**
- * Lightweight 60fps canvas atmospheric overlay featuring pre-rendered crystalline
- * 6-pointed dendrite snowflakes (plus soft rain & warm embers support).
- * Always pointer-events-none, pauses when hidden, respects prefers-reduced-motion,
- * and adapts crisp ice-crystal visibility for both Dark Mode and Snow Light Mode.
+ * Lightweight 60fps GPU-isolated canvas atmospheric overlay featuring pre-rendered
+ * crystalline 6-pointed dendrite snowflakes (plus soft rain & warm embers).
+ *
+ * Performance architecture:
+ * - Capped at 1x backing resolution (no high-DPR overdraw alongside glass backdrop-filters)
+ * - Resizes strictly on debounced (200ms) width changes so mobile browser bar height shifts
+ *   never clear or thrash the canvas mid-scroll
+ * - Isolated on its own fixed GPU compositor layer (transform: translateZ(0); contain: strict)
+ * - Direct setTransform sprite blitting with zero ctx.save()/ctx.restore() in the loop
+ * - Pauses automatically when document.hidden === true and honors prefers-reduced-motion
  */
 export const SnowfallOverlay: React.FC<SnowfallOverlayProps> = ({
   mode,
@@ -258,8 +265,9 @@ export const SnowfallOverlay: React.FC<SnowfallOverlayProps> = ({
 
     let width = 0;
     let height = 0;
-    let dpr = 1;
+    let lastMeasuredWidth = 0;
     let rafId: number | null = null;
+    let resizeTimerId: number | null = null;
     let lastTs = performance.now();
     let elapsed = 0;
     let isPaused = document.hidden;
@@ -272,47 +280,51 @@ export const SnowfallOverlay: React.FC<SnowfallOverlayProps> = ({
 
     const measureAndReset = () => {
       const parent = canvas.parentElement;
-      const nextW = contained && parent ? parent.clientWidth : window.innerWidth;
-      const nextH = contained && parent ? parent.clientHeight : window.innerHeight;
+      const nextW = contained && parent
+        ? parent.clientWidth
+        : canvas.clientWidth || document.documentElement.clientWidth || window.innerWidth;
+      const nextH = contained && parent
+        ? parent.clientHeight
+        : canvas.clientHeight || document.documentElement.clientHeight || window.innerHeight;
       if (nextW <= 0 || nextH <= 0) return;
 
-      width = nextW;
-      height = nextH;
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
-      canvas.style.width = `${width}px`;
-      canvas.style.height = `${height}px`;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      width = Math.round(nextW);
+      height = Math.round(nextH);
+      lastMeasuredWidth = window.innerWidth;
+
+      // Cap canvas backing resolution to 1x to eliminate high-DPR GPU pixel overdraw
+      canvas.width = width;
+      canvas.height = height;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
 
       const isMobileViewport = width < 768;
 
       if (isSnow) {
         const targetCount = contained
           ? isHeavySnow
-            ? 24
-            : 14
-          : isHeavySnow
-            ? isMobileViewport
-              ? 46
-              : 78
-            : isMobileViewport
-              ? 32
-              : 54;
+            ? 18
+            : 12
+          : isMobileViewport
+            ? isHeavySnow
+              ? 24
+              : 18
+            : isHeavySnow
+              ? 42
+              : 28;
         snowflakes = Array.from({ length: targetCount }, () =>
           createSnowflakeParticle(width, height, isHeavySnow, contained, true)
         );
         raindrops = [];
         embers = [];
       } else if (resolvedMode === 'soft_rain') {
-        const targetCount = contained ? 22 : isMobileViewport ? 48 : 82;
+        const targetCount = contained ? 18 : isMobileViewport ? 32 : 56;
         raindrops = Array.from({ length: targetCount }, () =>
           createRainDrop(width, height, true)
         );
         snowflakes = [];
         embers = [];
       } else if (resolvedMode === 'embers') {
-        const targetCount = contained ? 18 : isMobileViewport ? 28 : 48;
+        const targetCount = contained ? 14 : isMobileViewport ? 20 : 34;
         embers = Array.from({ length: targetCount }, () =>
           createEmberParticle(width, height, true)
         );
@@ -329,13 +341,17 @@ export const SnowfallOverlay: React.FC<SnowfallOverlayProps> = ({
         return;
       }
 
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+      // Clamp delta-time to prevent large jumps on frame hiccups
+      const dt = Math.min(0.033, Math.max(0.001, (now - lastTs) / 1000));
       lastTs = now;
       elapsed += dt;
 
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = 1;
       ctx.clearRect(0, 0, width, height);
 
       if (isSnow && sprites) {
+        const alphaScale = isDark ? 1 : 0.82;
         for (let i = 0; i < snowflakes.length; i += 1) {
           const p = snowflakes[i];
           p.y += p.speedY * dt;
@@ -348,14 +364,15 @@ export const SnowfallOverlay: React.FC<SnowfallOverlayProps> = ({
           }
 
           const sprite = sprites[p.spriteIdx];
-          ctx.save();
-          ctx.globalAlpha = isDark ? p.alpha : p.alpha * 0.82;
-          ctx.translate(drawX, p.y);
-          ctx.rotate(p.rotation);
-          const half = p.size / 2;
+          const cos = Math.cos(p.rotation);
+          const sin = Math.sin(p.rotation);
+          const half = p.size * 0.5;
+
+          ctx.globalAlpha = p.alpha * alphaScale;
+          ctx.setTransform(cos, sin, -sin, cos, drawX, p.y);
           ctx.drawImage(sprite, -half, -half, p.size, p.size);
-          ctx.restore();
         }
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.globalAlpha = 1;
       } else if (resolvedMode === 'soft_rain') {
         ctx.lineCap = 'round';
@@ -431,8 +448,20 @@ export const SnowfallOverlay: React.FC<SnowfallOverlayProps> = ({
       }
     };
 
+    const scheduleResize = () => {
+      if (resizeTimerId !== null) {
+        window.clearTimeout(resizeTimerId);
+      }
+      resizeTimerId = window.setTimeout(() => {
+        resizeTimerId = null;
+        measureAndReset();
+      }, 200);
+    };
+
     const handleResize = () => {
-      measureAndReset();
+      // Ignore vertical innerHeight fluctuations from mobile browser chrome show/hide during scroll
+      if (!contained && window.innerWidth === lastMeasuredWidth) return;
+      scheduleResize();
     };
 
     window.addEventListener('resize', handleResize, { passive: true });
@@ -440,7 +469,14 @@ export const SnowfallOverlay: React.FC<SnowfallOverlayProps> = ({
 
     let resizeObserver: ResizeObserver | null = null;
     if (contained && canvas.parentElement && typeof ResizeObserver !== 'undefined') {
-      resizeObserver = new ResizeObserver(() => measureAndReset());
+      resizeObserver = new ResizeObserver((entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        const nextW = Math.round(entry.contentRect.width);
+        const nextH = Math.round(entry.contentRect.height);
+        if (Math.abs(nextW - width) < 2 && Math.abs(nextH - height) < 2) return;
+        scheduleResize();
+      });
       resizeObserver.observe(canvas.parentElement);
     }
 
@@ -450,6 +486,7 @@ export const SnowfallOverlay: React.FC<SnowfallOverlayProps> = ({
 
     return () => {
       if (rafId !== null) cancelAnimationFrame(rafId);
+      if (resizeTimerId !== null) window.clearTimeout(resizeTimerId);
       window.removeEventListener('resize', handleResize);
       document.removeEventListener('visibilitychange', handleVisibility);
       if (resizeObserver) resizeObserver.disconnect();
@@ -463,8 +500,8 @@ export const SnowfallOverlay: React.FC<SnowfallOverlayProps> = ({
       ref={canvasRef}
       aria-hidden="true"
       className={`${
-        contained ? 'absolute inset-0 z-[1]' : 'fixed inset-0 z-[15]'
-      } pointer-events-none select-none ${className}`}
+        contained ? 'pv-snow-overlay-canvas pv-snow-overlay-canvas--contained' : 'pv-snow-overlay-canvas'
+      } select-none ${className}`}
     />
   );
 };

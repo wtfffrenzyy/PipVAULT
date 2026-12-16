@@ -5,8 +5,9 @@ import { createServer as createViteServer } from 'vite';
 import dotenv from 'dotenv';
 import coachHandler from './api/coach';
 import roboVoiceHandler from './api/robo-voice';
-import mt5SyncHandler from './api/mt5-sync';
 import mt5ScreenshotHandler from './api/mt5-screenshot';
+import leaderboardHandler from './api/leaderboard';
+import leaderboardSyncHandler from './api/leaderboard-sync';
 
 dotenv.config();
 
@@ -75,14 +76,19 @@ async function startServer() {
     await roboVoiceHandler(req, res);
   });
 
-  // MetaTrader 5 Live EA Auto-Sync Webhook
-  app.all('/api/mt5-sync', async (req: Request, res: Response) => {
-    await mt5SyncHandler(req, res);
-  });
-
   // MetaTrader 5 Mobile Screenshot AI Vision Importer
   app.all('/api/mt5-screenshot', async (req: Request, res: Response) => {
     await mt5ScreenshotHandler(req, res);
+  });
+
+  // Privacy-First Skill-Normalized Leaderboard Snapshot (1-read + Edge Cache)
+  app.get('/api/leaderboard', async (req: Request, res: Response) => {
+    await leaderboardHandler(req, res);
+  });
+
+  // Incremental Authenticated Leaderboard Sync
+  app.post('/api/leaderboard-sync', async (req: Request, res: Response) => {
+    await leaderboardSyncHandler(req, res);
   });
 
   // Standard JSON error handling middleware

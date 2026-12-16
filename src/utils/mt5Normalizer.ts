@@ -9,7 +9,7 @@ import type { AssetClass, SessionName, Trade, TradeDirection, TradeResult } from
  */
 
 export type Mt5DirectionInput = 'LONG' | 'SHORT' | 'BUY' | 'SELL' | string;
-export type Mt5SourceType = 'mt5-ea' | 'mt5-screenshot' | 'mt5-report';
+export type Mt5SourceType = 'mt5-screenshot' | 'mt5-report';
 
 export interface NormalizedMt5TradeInput {
   positionId?: string | number | null;
@@ -380,8 +380,8 @@ function sanitizeIdPart(value: string | number): string {
 }
 
 /**
- * Deterministic 0-read deduplication ID shared identically across `/api/mt5-sync.ts`,
- * the Report File Importer, and the Screenshot Importer whenever a Position/Ticket ID is present.
+ * Deterministic 0-read deduplication ID shared identically across
+ * the Report File Importer and the Screenshot Importer whenever a Position/Ticket ID is present.
  */
 export function buildMt5TradeDocId(mt5Login: string | number, positionId: string | number): string {
   const cleanLogin = sanitizeIdPart(mt5Login) || 'acct';

@@ -95,6 +95,7 @@ export const TradeDetailModal: React.FC<TradeDetailModalProps> = ({
             <div className="min-w-0">
               <div className="flex items-center gap-2.5">
                 <span
+                  data-pv-semantic-pnl="true"
                   className={`font-mono text-xs font-bold ${
                     trade.direction === 'BUY' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'
                   }`}
@@ -128,7 +129,7 @@ export const TradeDetailModal: React.FC<TradeDetailModalProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenCertificate(trade)}
-                  className="pv-glass-icon p-1.5 text-[#475569] dark:text-[#94a3b8] hover:text-emerald-600 dark:hover:text-emerald-400 rounded-lg transition-colors cursor-pointer"
+                  className="pv-glass-icon pv-grade-hover-icon p-1.5 text-[#475569] dark:text-[#94a3b8] hover:text-emerald-600 dark:hover:text-emerald-400 rounded-lg transition-colors cursor-pointer"
                   title="Generate Trade Certificate"
                   aria-label="Generate Trade Certificate"
                 >
@@ -139,7 +140,7 @@ export const TradeDetailModal: React.FC<TradeDetailModalProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenEditModal(trade)}
-                  className="pv-glass-icon p-1.5 text-[#475569] dark:text-[#94a3b8] hover:text-emerald-600 dark:hover:text-emerald-400 rounded-lg transition-colors cursor-pointer"
+                  className="pv-glass-icon pv-grade-hover-icon p-1.5 text-[#475569] dark:text-[#94a3b8] hover:text-emerald-600 dark:hover:text-emerald-400 rounded-lg transition-colors cursor-pointer"
                   title="Edit Trade"
                   aria-label="Edit Trade"
                 >
@@ -168,6 +169,7 @@ export const TradeDetailModal: React.FC<TradeDetailModalProps> = ({
           <div className="flex items-center justify-between sm:justify-end gap-4">
             <div className="text-right">
               <div
+                data-pv-semantic-pnl="true"
                 className={`text-xl sm:text-2xl font-bold font-mono tabular-nums ${
                   trade.netPnL >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'
                 }`}
@@ -186,7 +188,7 @@ export const TradeDetailModal: React.FC<TradeDetailModalProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenCertificate(trade)}
-                  className="pv-glass-icon p-2 text-[#475569] dark:text-[#94a3b8] hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-emerald-500/10 rounded-lg transition-colors cursor-pointer"
+                  className="pv-glass-icon pv-grade-hover-icon p-2 text-[#475569] dark:text-[#94a3b8] hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-emerald-500/10 rounded-lg transition-colors cursor-pointer"
                   title="Generate Trade Certificate"
                   aria-label="Generate Trade Certificate"
                 >
@@ -197,7 +199,7 @@ export const TradeDetailModal: React.FC<TradeDetailModalProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenEditModal(trade)}
-                  className="pv-glass-icon p-2 text-[#475569] dark:text-[#94a3b8] hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-emerald-500/10 rounded-lg transition-colors cursor-pointer"
+                  className="pv-glass-icon pv-grade-hover-icon p-2 text-[#475569] dark:text-[#94a3b8] hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-emerald-500/10 rounded-lg transition-colors cursor-pointer"
                   title="Edit Trade"
                   aria-label="Edit Trade"
                 >
@@ -254,7 +256,7 @@ export const TradeDetailModal: React.FC<TradeDetailModalProps> = ({
               </div>
               <div>
                 <div className="text-[11px] text-[#8B989E]">Take Profit</div>
-                <div className="text-sm font-bold font-mono tabular-nums text-emerald-400 mt-0.5">
+                <div data-pv-semantic-pnl="true" className="text-sm font-bold font-mono tabular-nums text-emerald-400 mt-0.5">
                   {trade.tp}
                 </div>
               </div>

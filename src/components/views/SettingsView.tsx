@@ -67,7 +67,7 @@ import { useLanguage } from '../../contexts/LanguageContext';
 import { useNotifications } from '../../contexts/NotificationContext';
 import { capitalizeTraderName } from '../../utils/dateTimeFormat';
 
-type SettingsSectionId =
+export type SettingsSectionId =
   | 'hub'
   | 'profile'
   | 'notifications'
@@ -116,6 +116,7 @@ export interface SettingsViewProps {
   setTheme: (theme: 'dark' | 'light') => void;
   themePreference?: ThemePreference;
   setThemePreference?: (pref: ThemePreference) => void;
+  initialSectionRequest?: { section: SettingsSectionId; nonce: number } | null;
 }
 
 const makeMonogramAvatar = (initials: string, bg: string, fg: string) =>
@@ -271,10 +272,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   setTheme,
   themePreference,
   setThemePreference,
+  initialSectionRequest,
 }) => {
   const { t } = useLanguage();
   const { savedNotifications } = useNotifications();
-  const [activeSection, setActiveSection] = useState<SettingsSectionId>('hub');
+  const [activeSection, setActiveSection] = useState<SettingsSectionId>(
+    () => initialSectionRequest?.section || 'hub'
+  );
+  const lastAppliedSectionNonceRef = useRef<number>(initialSectionRequest?.nonce ?? -1);
   const [askValue, setAskValue] = useState('');
 
   // Floating #toast pill
@@ -682,6 +687,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   }, []);
 
   useEffect(() => {
+    if (!initialSectionRequest) return;
+    if (initialSectionRequest.nonce === lastAppliedSectionNonceRef.current) return;
+    lastAppliedSectionNonceRef.current = initialSectionRequest.nonce;
+    openFullScreenSection(initialSectionRequest.section);
+  }, [initialSectionRequest, openFullScreenSection]);
+
+  useEffect(() => {
     if (activeSection === 'hub') return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
@@ -867,7 +879,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     {
       id: 'broker-sync',
       title: 'MT5 Sync',
-      subtitle: 'Live Auto-Sync EA, mobile screenshot import & history reports',
+      subtitle: 'Mobile screenshot AI import & client-side history reports',
       badge: isCloudSignedIn ? 'Cloud' : 'Local',
       icon: <Radio className="w-[19px] h-[19px]" />,
     },
@@ -886,30 +898,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     },
   ];
 
-  const renderSubViewBar = (sectionLabel: string) => (
-    <div className="pv-settings-subbar">
+  const renderInlineSubViewNav = () => (
+    <div className="pv-inline-back-row">
       <button
         type="button"
         onClick={() => openFullScreenSection('hub')}
-        className="pv-settings-back-btn"
+        className="pv-inline-back-btn"
         aria-label={`Back to ${t('nav.settings')}`}
       >
         <ChevronLeft className="w-4 h-4" />
         <span>{t('nav.settings')}</span>
       </button>
 
-      <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400 truncate">
-        {sectionLabel}
-      </span>
-
       <button
         type="button"
         onClick={onBack}
-        className="pv-settings-close-btn"
+        className="pv-inline-close-btn"
         aria-label="Close Settings"
         title="Return to workspace"
       >
-        <X className="w-[18px] h-[18px]" />
+        <X className="w-4 h-4" />
       </button>
     </div>
   );
@@ -1105,17 +1113,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         >
           {/* 1. PROFILE (All Prompt 5 Profile & Preferences consolidated here) */}
           {activeSection === 'profile' && (
-            <>
-              {renderSubViewBar('Profile')}
-              <div className="pv-pref-stack">
-                <header className="px-0.5 pb-1">
-                  <h1 className="text-[28px] sm:text-[32px] font-extrabold tracking-tight text-[#0b1310] dark:text-white leading-tight">
-                    Profile
-                  </h1>
-                  <p className="text-[14px] text-[#475569] dark:text-slate-400 mt-1">
-                    Your identity, trading profile, login credentials and regional settings.
-                  </p>
-                </header>
+            <div className="pv-pref-stack">
+              {renderInlineSubViewNav()}
+              <header className="px-0.5 pb-1">
+                <h1 className="text-[28px] sm:text-[32px] font-extrabold tracking-tight text-[#0b1310] dark:text-white leading-tight">
+                  Profile
+                </h1>
+                <p className="text-[14px] text-[#475569] dark:text-slate-400 mt-1">
+                  Your identity, trading profile, login credentials and regional settings.
+                </p>
+              </header>
 
                 {/* Avatar & Photo Card */}
                 <section className="pv-glass-card pv-roundable-card pv-pref-card">
@@ -1204,38 +1211,36 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                 {/* Complete Consolidated Prompt 5 Profile & Preferences */}
                 <ProfilePreferencesSection onShowToast={showToast} />
-              </div>
-            </>
+            </div>
           )}
 
           {/* 2. NOTIFICATIONS (Dedicated Full-Screen View) */}
           {activeSection === 'notifications' && (
-            <>
-              {renderSubViewBar('Notifications')}
-              <NotificationsSection
-                trades={trades}
-                setups={setups}
-                plan={plan}
-                onShowToast={showToast}
-              />
-            </>
+            <NotificationsSection
+              trades={trades}
+              setups={setups}
+              plan={plan}
+              onShowToast={showToast}
+              onBackToHub={() => openFullScreenSection('hub')}
+              onCloseSettings={onBack}
+              backLabel={t('nav.settings')}
+            />
           )}
 
           {/* 3. APPEARANCE (Dedicated Full-Screen View — Preserves Exact Default vs. Custom Isolation) */}
           {activeSection === 'appearance' && (
-            <>
-              {renderSubViewBar('Appearance')}
-              <div className="pv-pref-stack">
-                <header className="px-0.5 pb-1">
-                  <h1 className="text-[28px] sm:text-[32px] font-extrabold tracking-tight text-[#0b1310] dark:text-white leading-tight">
-                    Appearance
-                  </h1>
-                  <p className="text-[14px] text-[#475569] dark:text-slate-400 mt-1">
-                    Theme (Dark / Snow), Custom Background &amp; glass tuning.
-                  </p>
-                </header>
+            <div className="pv-pref-stack">
+              {renderInlineSubViewNav()}
+              <header className="px-0.5 pb-1">
+                <h1 className="text-[28px] sm:text-[32px] font-extrabold tracking-tight text-[#0b1310] dark:text-white leading-tight">
+                  Appearance
+                </h1>
+                <p className="text-[14px] text-[#475569] dark:text-slate-400 mt-1">
+                  Theme (Dark / Snow), Custom Background &amp; glass tuning.
+                </p>
+              </header>
 
-                <div className="list glass pv-glass-card pv-roundable-card">
+              <div className="list glass pv-glass-card pv-roundable-card">
                   <div className="exp on" id="exp">
               {/* Theme (Dark | Light | Auto) */}
               <div className="f">
@@ -2486,23 +2491,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               )}
                   </div>
                 </div>
-              </div>
-            </>
+            </div>
           )}
 
           {/* 4. MT5 SYNC & CLOUD SYNC */}
           {activeSection === 'broker-sync' && (
-            <>
-              {renderSubViewBar('MT5 Sync')}
-              <div className="pv-pref-stack">
-                <header className="px-0.5 pb-1">
-                  <h1 className="text-[28px] sm:text-[32px] font-extrabold tracking-tight text-[#0b1310] dark:text-white leading-tight">
-                    MT5 Sync
-                  </h1>
-                  <p className="text-[14px] text-[#475569] dark:text-slate-400 mt-1">
-                    Live Auto-Sync EA, mobile screenshot import &amp; history reports.
-                  </p>
-                </header>
+            <div className="pv-pref-stack">
+              {renderInlineSubViewNav()}
+              <header className="px-0.5 pb-1">
+                <h1 className="text-[28px] sm:text-[32px] font-extrabold tracking-tight text-[#0b1310] dark:text-white leading-tight">
+                  MT5 Sync
+                </h1>
+                <p className="text-[14px] text-[#475569] dark:text-slate-400 mt-1">
+                  Mobile screenshot AI import &amp; client-side history reports.
+                </p>
+              </header>
 
                 {/* MetaTrader 5 Suite Card */}
                 <section className="pv-glass-card pv-roundable-card pv-pref-card space-y-4">
@@ -2510,26 +2513,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <div className="min-w-0">
                       <div className="pv-pref-kicker flex items-center gap-1.5">
                         <Radio className="w-3.5 h-3.5 text-emerald-500" />
-                        <span>$0/mo Sync Suite</span>
+                        <span>$0/mo Import Suite</span>
                       </div>
                       <h2 className="pv-pref-card-title">MetaTrader 5 Sync</h2>
                       <p className="pv-pref-helper mt-1">
-                        Zero third-party broker fees. Sync automatically from desktop/VPS or import
-                        directly from your phone.
+                        Zero third-party broker fees. Import MT5 trades directly from mobile screenshots
+                        or desktop report files.
                       </p>
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    <div className="rounded-xl p-3 bg-slate-900/[0.03] dark:bg-white/[0.035] border border-slate-900/[0.08] dark:border-white/[0.08]">
-                      <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[#0b1310] dark:text-white">
-                        <Radio className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                        <span>Live EA</span>
-                      </div>
-                      <p className="text-[11.5px] text-[#475569] dark:text-slate-400 mt-1 leading-relaxed">
-                        Zero-DLL MQL5 script pushes closed trades automatically.
-                      </p>
-                    </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <div className="rounded-xl p-3 bg-slate-900/[0.03] dark:bg-white/[0.035] border border-slate-900/[0.08] dark:border-white/[0.08]">
                       <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[#0b1310] dark:text-white">
                         <CameraIcon className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
@@ -2554,7 +2548,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <button
                       type="button"
                       onClick={onOpenMt5Sync}
-                      className="w-full min-h-[46px] px-4 rounded-xl text-[13.5px] font-semibold flex items-center justify-center gap-2 cursor-pointer transition-transform active:scale-[0.99]"
+                      className="pv-grade-cta-btn w-full min-h-[46px] px-4 rounded-xl text-[13.5px] font-semibold flex items-center justify-center gap-2 cursor-pointer transition-transform active:scale-[0.99]"
                       style={{ background: 'var(--acc)', color: accentBtnFg }}
                     >
                       <Radio className="w-4 h-4" />
@@ -2610,7 +2604,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       <button
                         type="button"
                         onClick={onOpenAuthModal}
-                        className="w-full min-h-[44px] px-4 rounded-xl text-[13px] font-semibold flex items-center justify-center gap-2 cursor-pointer"
+                        className="pv-grade-cta-btn w-full min-h-[44px] px-4 rounded-xl text-[13px] font-semibold flex items-center justify-center gap-2 cursor-pointer"
                         style={{ background: 'var(--acc)', color: accentBtnFg }}
                       >
                         <LogIn className="w-4 h-4" />
@@ -2622,7 +2616,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       type="button"
                       onClick={() => void handleManualSync()}
                       disabled={isSyncing}
-                      className="w-full min-h-[44px] px-4 rounded-xl text-[13px] font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                      className={`${isCloudSignedIn ? 'pv-grade-cta-btn ' : ''}w-full min-h-[44px] px-4 rounded-xl text-[13px] font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50`}
                       style={{
                         background: isCloudSignedIn ? 'var(--acc)' : 'var(--field)',
                         color: isCloudSignedIn ? accentBtnFg : 'var(--text)',
@@ -2655,23 +2649,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     )}
                   </div>
                 </section>
-              </div>
-            </>
+            </div>
           )}
 
           {/* 5. PRIVACY & DATA */}
           {activeSection === 'privacy-data' && (
-            <>
-              {renderSubViewBar('Privacy & Data')}
-              <div className="pv-pref-stack">
-                <header className="px-0.5 pb-1">
-                  <h1 className="text-[28px] sm:text-[32px] font-extrabold tracking-tight text-[#0b1310] dark:text-white leading-tight">
-                    Privacy &amp; Data
-                  </h1>
-                  <p className="text-[14px] text-[#475569] dark:text-slate-400 mt-1">
-                    Privacy Mode masking, export backup, reset &amp; data controls.
-                  </p>
-                </header>
+            <div className="pv-pref-stack">
+              {renderInlineSubViewNav()}
+              <header className="px-0.5 pb-1">
+                <h1 className="text-[28px] sm:text-[32px] font-extrabold tracking-tight text-[#0b1310] dark:text-white leading-tight">
+                  Privacy &amp; Data
+                </h1>
+                <p className="text-[14px] text-[#475569] dark:text-slate-400 mt-1">
+                  Privacy Mode masking, export backup, reset &amp; data controls.
+                </p>
+              </header>
 
                 {/* Privacy Mode Card */}
                 <section className="pv-glass-card pv-roundable-card pv-pref-card">
@@ -2720,7 +2712,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     type="button"
                     onClick={() => void handleExportTradesExcel()}
                     disabled={isCsvExporting}
-                    className="w-full min-h-[44px] px-4 rounded-xl text-[13px] font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                    className="pv-grade-cta-btn w-full min-h-[44px] px-4 rounded-xl text-[13px] font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                     style={{ background: 'var(--acc)', color: accentBtnFg }}
                   >
                     {isCsvExporting ? (
@@ -2775,23 +2767,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     )}
                   </div>
                 </section>
-              </div>
-            </>
+            </div>
           )}
 
           {/* 6. ACCOUNT & SECURITY */}
           {activeSection === 'account' && (
-            <>
-              {renderSubViewBar('Account & Security')}
-              <div className="pv-pref-stack">
-                <header className="px-0.5 pb-1">
-                  <h1 className="text-[28px] sm:text-[32px] font-extrabold tracking-tight text-[#0b1310] dark:text-white leading-tight">
-                    Account &amp; Security
-                  </h1>
-                  <p className="text-[14px] text-[#475569] dark:text-slate-400 mt-1">
-                    Sign out, session info, community support &amp; account deletion.
-                  </p>
-                </header>
+            <div className="pv-pref-stack">
+              {renderInlineSubViewNav()}
+              <header className="px-0.5 pb-1">
+                <h1 className="text-[28px] sm:text-[32px] font-extrabold tracking-tight text-[#0b1310] dark:text-white leading-tight">
+                  Account &amp; Security
+                </h1>
+                <p className="text-[14px] text-[#475569] dark:text-slate-400 mt-1">
+                  Sign out, session info, community support &amp; account deletion.
+                </p>
+              </header>
 
                 {/* Session Info & Sign Out */}
                 <section className="pv-glass-card pv-roundable-card pv-pref-card space-y-4">
@@ -2819,7 +2809,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       <button
                         type="button"
                         onClick={onOpenAuthModal}
-                        className="flex-1 min-h-[44px] px-4 rounded-xl text-[13px] font-semibold flex items-center justify-center gap-2 cursor-pointer"
+                        className="pv-grade-cta-btn flex-1 min-h-[44px] px-4 rounded-xl text-[13px] font-semibold flex items-center justify-center gap-2 cursor-pointer"
                         style={{ background: 'var(--acc)', color: accentBtnFg }}
                       >
                         <LogIn className="w-4 h-4" />
@@ -2999,8 +2989,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <span>Delete Account &amp; Data</span>
                   </button>
                 </section>
-              </div>
-            </>
+            </div>
           )}
         </div>
       )}

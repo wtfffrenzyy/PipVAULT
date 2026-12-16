@@ -1,8 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ArrowRight,
-  Check,
   CheckCircle2,
   Circle,
   ExternalLink,
@@ -25,24 +24,20 @@ import { usePreferences } from '../../contexts/PreferencesContext';
 import { AnimatedGlassNumber } from '../AnimatedGlassNumber';
 import { EngravedCandlestickCanvas } from './EngravedCandlestickCanvas';
 import { StillnessOverlay } from './StillnessOverlay';
+import { sanitizeDecimalInput, parseDecimalOrNull } from '../../utils/decimalInput';
+import { useScrollBlurRevealGroup } from '../../hooks/useScrollBlurReveal';
 import {
   BUILTIN_FOLDERS,
-  DEFAULT_DISCIPLINE_RULES,
   WEEKLY_STUDY_GOAL_MINS,
-  computeMonthlyDisciplineSummary,
   countNoteWords,
-  getLocalDateKey,
   getStudySummary,
   pickRandomVaultQuote,
   readVaultCustomFolders,
-  readVaultDisciplineLog,
   readVaultNotes,
   readVaultStudyLog,
   recordVaultStudyMinutes,
   writeVaultCustomFolders,
-  writeVaultDisciplineLog,
   writeVaultNotes,
-  type VaultDisciplineLog,
   type VaultRoomNote,
   type VaultStudyLog,
 } from './vaultRoomData';
@@ -59,11 +54,6 @@ interface VaultRoomViewProps {
   onDeleteGoal: (id: string) => Promise<void> | void;
   onNotify?: (message: string, type?: 'success' | 'info' | 'error') => void;
 }
-
-const INT_FORMAT: Intl.NumberFormatOptions = {
-  minimumFractionDigits: 0,
-  maximumFractionDigits: 0,
-};
 
 const DEC_FORMAT: Intl.NumberFormatOptions = {
   minimumFractionDigits: 0,
@@ -153,7 +143,6 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
   const [notes, setNotes] = useState<VaultRoomNote[]>(() => readVaultNotes());
   const [customFolders, setCustomFolders] = useState<string[]>(() => readVaultCustomFolders());
   const [studyLog, setStudyLog] = useState<VaultStudyLog>(() => readVaultStudyLog());
-  const [disciplineLog, setDisciplineLog] = useState<VaultDisciplineLog>(() => readVaultDisciplineLog());
 
   // Workspace view controls
   const [activeTab, setActiveTab] = useState<'notes' | 'boards'>('notes');
@@ -222,18 +211,6 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
     return [...BUILTIN_FOLDERS, ...customFolders];
   }, [customFolders]);
 
-  const effectiveRules = useMemo(() => {
-    const planRules = Array.isArray(plan?.riskRules)
-      ? plan.riskRules.map((r) => String(r || '').trim()).filter(Boolean)
-      : [];
-    return planRules.length > 0 ? planRules.slice(0, 6) : [...DEFAULT_DISCIPLINE_RULES];
-  }, [plan]);
-
-  const disciplineSummary = useMemo(
-    () => computeMonthlyDisciplineSummary(disciplineLog, effectiveRules, sortedTrades),
-    [disciplineLog, effectiveRules, sortedTrades]
-  );
-
   const studySummary = useMemo(() => getStudySummary(studyLog), [studyLog]);
 
   const completedGoalsCount = useMemo(
@@ -256,6 +233,9 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
     });
   }, [notes, activeFolder, searchQuery]);
 
+  const vaultRootRef = useRef<HTMLDivElement | null>(null);
+  useScrollBlurRevealGroup(vaultRootRef, [activeTab, activeFolder, goals.length, filteredNotes.length]);
+
   // Escape handler for modals
   useEffect(() => {
     const anyModal = noteModalOpen || goalModalOpen || folderModalOpen || Boolean(deleteTarget);
@@ -275,22 +255,6 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
   // Quote shuffle
   const handleShuffleQuote = () => {
     setQuoteState((prev) => pickRandomVaultQuote(prev.index));
-  };
-
-  // Monthly Discipline daily rule toggle
-  const handleToggleDailyRule = (rule: string) => {
-    const todayKey = getLocalDateKey();
-    setDisciplineLog((prev) => {
-      const current = prev[todayKey] || [];
-      const exists = current.includes(rule);
-      const nextToday = exists ? current.filter((item) => item !== rule) : [...current, rule];
-      const nextLog: VaultDisciplineLog = {
-        ...prev,
-        [todayKey]: nextToday,
-      };
-      writeVaultDisciplineLog(nextLog);
-      return nextLog;
-    });
   };
 
   // Stillness exit handler
@@ -483,8 +447,8 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
     e.preventDefault();
     const cleanTitle = goalTitle.trim();
     if (!cleanTitle) return;
-    const parsedTarget = Math.max(0.01, parseFloat(goalTarget) || 100);
-    const parsedCurrent = Math.max(0, parseFloat(goalCurrent) || 0);
+    const parsedTarget = Math.max(0.01, parseDecimalOrNull(goalTarget) ?? 100);
+    const parsedCurrent = Math.max(0, parseDecimalOrNull(goalCurrent) ?? 0);
     const nowIso = new Date().toISOString();
 
     if (editingGoal) {
@@ -544,10 +508,12 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
   const ringOffset = ringCirc * (1 - studySummary.weeklyProgressPct / 100);
 
   return (
-    <div className="pv-vaultroom-page pv-screen-enter space-y-6 sm:space-y-8">
+    <div ref={vaultRootRef} className="pv-vaultroom-page pv-screen-enter space-y-6 sm:space-y-8">
       {/* A. EDITORIAL HERO + PROCEDURAL ENGRAVED CANDLESTICK CANVAS */}
       <section
         data-tour-id="vaultroom-entry"
+        data-pv-reveal=""
+        data-pv-reveal-stagger="0"
         className="relative overflow-hidden rounded-2xl border border-slate-900/10 dark:border-white/[0.08] pv-glass-card pv-roundable-card px-5 py-6 sm:px-8 sm:py-8"
       >
         <div className="pv-vaultroom-canvas-wrap">
@@ -569,11 +535,6 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
             {notes.length} {t('vr.notes')}
             <span className="mx-1.5 opacity-45">·</span>
             {allFolders.length} {t('vr.folders')}
-            <span className="mx-1.5 opacity-45">·</span>
-            <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
-              {disciplineSummary.monthlyPct}%
-            </span>{' '}
-            {t('vr.discipline')}
             <span className="mx-1.5 opacity-45">·</span>
             {studySummary.weeklyMins}m {t('vr.thisWeek')}
           </p>
@@ -625,7 +586,11 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
       </section>
 
       {/* B. RANDOM VERIFIED DEEP QUOTE BLOCK (Editorial, Hairline Open-Flow — No Left Accent Border) */}
-      <section className="px-1 sm:px-2 py-2 flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-slate-900/10 dark:border-white/[0.07] pb-6">
+      <section
+        data-pv-reveal=""
+        data-pv-reveal-stagger="0"
+        className="px-1 sm:px-2 py-2 flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-slate-900/10 dark:border-white/[0.07] pb-6"
+      >
         <figure className="space-y-2.5 max-w-3xl min-w-0">
           <div className="font-mono text-[10px] font-semibold tracking-[0.22em] uppercase text-emerald-700 dark:text-emerald-400">
             {quoteState.quote.kicker}
@@ -649,106 +614,23 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
         </button>
       </section>
 
-      {/* C. INTEGRATED DISCIPLINE, STILLNESS & GOALS DECK (12-col desktop, stacks cleanly on mobile/tablet) */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-        {/* LEFT 5 COLS: Monthly Discipline + Weekly Study & Stillness Ring */}
-        <div className="lg:col-span-5 min-w-0 pv-glass-card pv-roundable-card rounded-2xl border border-slate-900/10 dark:border-white/[0.08] p-5 sm:p-6 flex flex-col justify-between gap-6">
-          <div className="space-y-5">
-            {/* Monthly Discipline Header */}
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="font-mono text-[10px] font-semibold tracking-[0.18em] uppercase text-slate-500 dark:text-slate-400">
-                  {t('vr.monthlyDiscipline')}
-                </p>
-                <div className="mt-1 flex items-baseline gap-2.5 flex-wrap">
-                  <AnimatedGlassNumber
-                    value={disciplineSummary.monthlyPct}
-                    suffix="%"
-                    formatOptions={INT_FORMAT}
-                    glow={disciplineSummary.monthlyPct >= 75 ? 'green' : 'neutral'}
-                    className="text-3xl sm:text-4xl font-bold tracking-tight"
-                  />
-                  <span className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                    {disciplineSummary.todayCheckedCount}/{disciplineSummary.totalRules} {t('vr.today').toLowerCase()}
-                    {disciplineSummary.streakDays > 0 ? ` · ${disciplineSummary.streakDays}d streak` : ''}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* 7-Day Adherence Mini Bar Strip */}
-            <div className="grid grid-cols-7 gap-1.5 pt-1" aria-label="7-day discipline history">
-              {disciplineSummary.last7Days.map((day) => {
-                const ratio = Math.max(0.08, day.pct / 100);
-                return (
-                  <div key={day.dateKey} className="flex flex-col items-center gap-1.5 min-w-0">
-                    <div className="w-full h-11 rounded-lg pv-track-bg bg-slate-900/[0.06] dark:bg-white/[0.05] overflow-hidden flex items-end p-0.5">
-                      <div
-                        className={`w-full h-full rounded-[5px] pv-analytics-bar-y ${
-                          day.pct >= 75
-                            ? 'bg-emerald-500 dark:bg-emerald-400'
-                            : day.pct > 0
-                            ? 'bg-emerald-500/55 dark:bg-emerald-400/55'
-                            : 'bg-slate-400/20 dark:bg-white/10'
-                        }`}
-                        style={{ transform: `scaleY(${ratio})` }}
-                      />
-                    </div>
-                    <span
-                      className={`font-mono text-[10px] tabular-nums ${
-                        day.isToday
-                          ? 'font-bold text-emerald-700 dark:text-emerald-400'
-                          : 'text-slate-500 dark:text-slate-400'
-                      }`}
-                    >
-                      {day.dayLabel}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Daily Rule Check-ins */}
-            <div className="space-y-1.5 pt-1">
-              {effectiveRules.map((rule) => {
-                const checked = disciplineSummary.todayChecked.includes(rule);
-                return (
-                  <button
-                    key={rule}
-                    type="button"
-                    onClick={() => handleToggleDailyRule(rule)}
-                    aria-pressed={checked}
-                    className={`w-full min-h-[44px] px-3 py-2 rounded-xl flex items-center gap-3 text-left transition-colors cursor-pointer border ${
-                      checked
-                        ? 'border-emerald-600/30 dark:border-emerald-400/25 bg-emerald-500/[0.09]'
-                        : 'border-transparent hover:border-slate-900/10 dark:hover:border-white/10 hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.03]'
-                    }`}
-                  >
-                    <span
-                      className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 transition-colors ${
-                        checked
-                          ? 'bg-emerald-600 dark:bg-emerald-500 text-white'
-                          : 'border border-slate-400/50 dark:border-white/20 text-transparent'
-                      }`}
-                    >
-                      <Check className="w-3.5 h-3.5" strokeWidth={3} />
-                    </span>
-                    <span
-                      className={`text-sm leading-snug min-w-0 break-words ${
-                        checked
-                          ? 'text-[#0b1310] dark:text-emerald-100 font-medium'
-                          : 'text-slate-700 dark:text-slate-300'
-                      }`}
-                    >
-                      {rule}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+      {/* C. INTEGRATED STILLNESS & GOALS DECK (12-col desktop, stacks cleanly on mobile/tablet) */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* LEFT 5 COLS: Weekly Study & Stillness Ring */}
+        <div
+          data-pv-reveal=""
+          data-pv-reveal-stagger="0"
+          className="lg:col-span-5 min-w-0 pv-glass-card pv-roundable-card rounded-2xl border border-slate-900/10 dark:border-white/[0.08] p-5 sm:p-6 flex flex-col justify-between gap-5"
+        >
+          <div className="space-y-1">
+            <p className="font-mono text-[10px] font-semibold tracking-[0.18em] uppercase text-slate-500 dark:text-slate-400">
+              {t('vr.thisWeekUpper')}
+            </p>
+            <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+              Step into a quiet space for focused review and mental reset.
+            </p>
           </div>
 
-          {/* Hairline-Separated Weekly Study & Stillness Ring Footer */}
           <div className="pt-4 border-t border-slate-900/10 dark:border-white/[0.08] flex items-center justify-between gap-3">
             <div className="flex items-center gap-3.5 min-w-0">
               <div className="relative w-14 h-14 shrink-0">
@@ -802,7 +684,11 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
         </div>
 
         {/* RIGHT 7 COLS: Goals Card (Preserves 100% existing Goal persistence + Privacy Mode masking) */}
-        <div className="lg:col-span-7 min-w-0 pv-glass-card pv-roundable-card rounded-2xl border border-slate-900/10 dark:border-white/[0.08] p-5 sm:p-6 flex flex-col gap-5">
+        <div
+          data-pv-reveal=""
+          data-pv-reveal-stagger="1"
+          className="lg:col-span-7 min-w-0 pv-glass-card pv-roundable-card rounded-2xl border border-slate-900/10 dark:border-white/[0.08] p-5 sm:p-6 flex flex-col gap-5"
+        >
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="font-mono text-[10px] font-semibold tracking-[0.18em] uppercase text-slate-500 dark:text-slate-400">
@@ -843,7 +729,7 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
             </div>
           ) : (
             <div className="space-y-3">
-              {goals.map((goal) => {
+              {goals.map((goal, idx) => {
                 const rawPct =
                   goal.targetValue > 0 ? (goal.currentValue / goal.targetValue) * 100 : 0;
                 const progressPct = goal.completed ? 100 : Math.max(0, Math.min(100, rawPct));
@@ -854,6 +740,8 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
                 return (
                   <div
                     key={goal.id}
+                    data-pv-reveal=""
+                    data-pv-reveal-stagger={idx % 4}
                     className={`rounded-xl border p-4 transition-colors ${
                       goal.completed
                         ? 'border-emerald-600/25 dark:border-emerald-400/25 bg-emerald-500/[0.06]'
@@ -962,7 +850,11 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
       </section>
 
       {/* D. CHART / MY TRADE STUDY BAR */}
-      <section className="pv-glass-card pv-roundable-card rounded-2xl border border-slate-900/10 dark:border-white/[0.08] p-4 sm:p-5">
+      <section
+        data-pv-reveal=""
+        data-pv-reveal-stagger="0"
+        className="pv-glass-card pv-roundable-card rounded-2xl border border-slate-900/10 dark:border-white/[0.08] p-4 sm:p-5"
+      >
         <form onSubmit={handleStartStudy} className="flex flex-col md:flex-row md:items-center gap-3">
           {/* Segmented Chart | My Trade Switcher */}
           <div className="inline-flex items-center p-1 rounded-xl pv-seg-tray bg-slate-900/[0.05] dark:bg-white/[0.05] border border-slate-900/10 dark:border-white/10 self-start shrink-0">
@@ -1115,7 +1007,11 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
 
         {/* Notes Stream or Boards Coming-Soon View */}
         {activeTab === 'boards' ? (
-          <div className="pv-glass-card pv-roundable-card rounded-2xl border border-slate-900/10 dark:border-white/[0.08] px-6 py-14 text-center flex flex-col items-center justify-center gap-3">
+          <div
+            data-pv-reveal=""
+            data-pv-reveal-stagger="0"
+            className="pv-glass-card pv-roundable-card rounded-2xl border border-slate-900/10 dark:border-white/[0.08] px-6 py-14 text-center flex flex-col items-center justify-center gap-3"
+          >
             <div className="w-12 h-12 rounded-2xl border border-emerald-600/25 dark:border-emerald-400/25 bg-emerald-500/[0.09] flex items-center justify-center text-emerald-700 dark:text-emerald-400">
               <LayoutGrid className="w-5 h-5" />
             </div>
@@ -1127,7 +1023,11 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
             </p>
           </div>
         ) : (
-          <div className="pv-glass-card pv-roundable-card rounded-2xl border border-slate-900/10 dark:border-white/[0.08] overflow-hidden">
+          <div
+            data-pv-reveal=""
+            data-pv-reveal-stagger="0"
+            className="pv-glass-card pv-roundable-card rounded-2xl border border-slate-900/10 dark:border-white/[0.08] overflow-hidden"
+          >
             {/* Hairline Stream Header */}
             <div className="px-5 py-3.5 border-b border-slate-900/10 dark:border-white/[0.07] flex items-center justify-between gap-2">
               <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400 tabular-nums">
@@ -1167,13 +1067,18 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
               </div>
             ) : (
               <ul className="divide-y divide-slate-900/[0.08] dark:divide-white/[0.06]">
-                {filteredNotes.map((note) => {
+                {filteredNotes.map((note, idx) => {
                   const words = countNoteWords(note.body);
                   const snippet = note.body.replace(/\s+/g, ' ').trim();
                   const dateLabel = formatDate(note.updatedAt);
 
                   return (
-                    <li key={note.id} className="group">
+                    <li
+                      key={note.id}
+                      data-pv-reveal=""
+                      data-pv-reveal-stagger={idx % 4}
+                      className="group"
+                    >
                       <div className="px-4 sm:px-5 py-3.5 flex items-start sm:items-center justify-between gap-3 hover:bg-slate-900/[0.025] dark:hover:bg-white/[0.03] transition-colors">
                         <button
                           type="button"
@@ -1462,10 +1367,11 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
                       Current Progress
                     </label>
                     <input
-                      type="number"
-                      step="any"
+                      type="text"
+                      inputMode="decimal"
+                      autoComplete="off"
                       value={goalCurrent}
-                      onChange={(e) => setGoalCurrent(e.target.value)}
+                      onChange={(e) => setGoalCurrent(sanitizeDecimalInput(e.target.value))}
                       className="pv-vaultroom-field w-full min-h-[46px] px-3.5 rounded-xl font-mono tabular-nums"
                     />
                   </div>
@@ -1475,11 +1381,11 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
                       Target Value
                     </label>
                     <input
-                      type="number"
-                      step="any"
-                      required
+                      type="text"
+                      inputMode="decimal"
+                      autoComplete="off"
                       value={goalTarget}
-                      onChange={(e) => setGoalTarget(e.target.value)}
+                      onChange={(e) => setGoalTarget(sanitizeDecimalInput(e.target.value))}
                       className="pv-vaultroom-field w-full min-h-[46px] px-3.5 rounded-xl font-mono tabular-nums"
                     />
                   </div>

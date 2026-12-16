@@ -19,6 +19,7 @@
         "goals": { "type": "array", "items": { "type": "string" } },
         "foundUs": { "type": "string" },
         "onboardingCompleted": { "type": "boolean" },
+        "leaderboardOptIn": { "type": "boolean" },
         "photoURL": { "type": "string" },
         "createdAt": { "type": "string" },
         "lastLoginAt": { "type": "string" },
@@ -53,6 +54,8 @@
         "psychLogs": { "type": "array" },
         "journals": { "type": "array" },
         "plan": { "type": "object" },
+        "plansByAccount": { "type": "object" },
+        "disciplineLogs": { "type": "object" },
         "metadata": { "type": "object" },
         "updatedAt": { "type": "string" },
         "permanentDeleteAt": {
@@ -83,24 +86,36 @@
       },
       "required": ["id", "uid", "dataUrl"]
     },
-    "Mt5SyncToken": {
-      "title": "Mt5SyncToken",
-      "description": "SHA-256 hashed Live EA webhook authentication token mapping an MT5 terminal to a specific PipVault user and trading account",
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Privacy-first skill-normalized leaderboard row containing only handle, market, badge, and normalized R/discipline/consistency metrics",
       "type": "object",
       "properties": {
-        "uid": { "type": "string" },
-        "accountId": { "type": "string" },
-        "active": { "type": "boolean" },
-        "createdAt": { "type": "string" },
-        "updatedAt": { "type": "string" },
-        "revokedAt": { "type": "string" },
-        "lastSyncAt": { "type": "string" },
-        "lastPingAt": { "type": "string" },
-        "lastMt5Login": { "type": "string" },
-        "lastBroker": { "type": "string" },
-        "totalSynced": { "type": "number" }
+        "uidHash": { "type": "string" },
+        "handle": { "type": "string" },
+        "primaryMarket": { "type": "string", "enum": ["Forex", "Futures", "Crypto"] },
+        "sourceBadge": { "type": "string", "enum": ["Imported", "Self-Logged"] },
+        "netR": { "type": "number" },
+        "disciplinePct": { "type": "number" },
+        "streakDays": { "type": "number" },
+        "profitFactor": { "type": "number" },
+        "winRate": { "type": "number" },
+        "tradesCount": { "type": "number" },
+        "activeDays": { "type": "number" }
       },
-      "required": ["uid", "accountId", "active"]
+      "required": ["handle", "primaryMarket", "sourceBadge", "netR", "disciplinePct", "profitFactor", "winRate", "tradesCount", "activeDays"]
+    },
+    "LeaderboardSnapshot": {
+      "title": "LeaderboardSnapshot",
+      "description": "Pre-aggregated 1-read global leaderboard snapshot written strictly server-side",
+      "type": "object",
+      "properties": {
+        "weekly": { "type": "array", "items": { "type": "object" } },
+        "monthly": { "type": "array", "items": { "type": "object" } },
+        "allTime": { "type": "array", "items": { "type": "object" } },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["weekly", "monthly", "allTime", "updatedAt"]
     }
   },
   "firestore": {
@@ -144,9 +159,9 @@
       "schema": "UserScreenshot",
       "description": "User-isolated lazy trade screenshots subcollection fetched only on user tap"
     },
-    "/mt5SyncTokens/{tokenHash}": {
-      "schema": "Mt5SyncToken",
-      "description": "Owner-only SHA-256 hashed MT5 Live EA webhook sync tokens"
+    "/leaderboards/{docId}": {
+      "schema": "LeaderboardSnapshot",
+      "description": "Server-only pre-aggregated leaderboard snapshots readable by signed-in users"
     }
   }
 }

@@ -639,16 +639,247 @@ const CUSTOM_APPEARANCE_CSS_PROPS = [
   '--pv-card-radius',
 ] as const;
 
+const GRADE_ACCENT_PROPS = [
+  '--pv-grade-accent',
+  '--pv-grade-accent-fg',
+  '--pv-grade-accent-soft',
+  '--pv-grade-accent-border',
+  '--pv-grade-accent-text',
+] as const;
+
 export function clearCustomAppearanceCssVars(root: HTMLElement): void {
   for (const prop of CUSTOM_APPEARANCE_CSS_PROPS) {
+    root.style.removeProperty(prop);
+  }
+  for (const prop of GRADE_ACCENT_PROPS) {
     root.style.removeProperty(prop);
   }
   root.removeAttribute('data-card-finish');
   root.removeAttribute('data-bg-grade');
   root.removeAttribute('data-bg-motion');
+  root.setAttribute('data-color-grade', 'natural');
 }
 
-function applyLockedEmeraldTokens(root: HTMLElement, isLight: boolean): void {
+interface GradeAccentTokens {
+  acc: string;
+  rgb: string;
+  text: string;
+  fg: string;
+  soft: string;
+  muted: string;
+  border: string;
+  glow: string;
+}
+
+const GRADE_ACCENT_PALETTE: Record<
+  Exclude<BgGradePreset, 'natural'>,
+  { dark: GradeAccentTokens; light: GradeAccentTokens }
+> = {
+  obsidian_emerald: {
+    dark: {
+      acc: '#4ec29b',
+      rgb: '78, 194, 155',
+      text: '#72d6b4',
+      fg: '#05150f',
+      soft: 'rgba(78, 194, 155, 0.16)',
+      muted: 'rgba(78, 194, 155, 0.24)',
+      border: 'rgba(78, 194, 155, 0.38)',
+      glow: 'rgba(78, 194, 155, 0.28)',
+    },
+    light: {
+      acc: '#1b7f5d',
+      rgb: '27, 127, 93',
+      text: '#15664a',
+      fg: '#ffffff',
+      soft: 'rgba(27, 127, 93, 0.12)',
+      muted: 'rgba(27, 127, 93, 0.19)',
+      border: 'rgba(27, 127, 93, 0.34)',
+      glow: 'rgba(27, 127, 93, 0.20)',
+    },
+  },
+  midnight_cobalt: {
+    dark: {
+      acc: '#7da2e0',
+      rgb: '125, 162, 224',
+      text: '#9ebced',
+      fg: '#071124',
+      soft: 'rgba(125, 162, 224, 0.16)',
+      muted: 'rgba(125, 162, 224, 0.24)',
+      border: 'rgba(125, 162, 224, 0.38)',
+      glow: 'rgba(125, 162, 224, 0.28)',
+    },
+    light: {
+      acc: '#355fa3',
+      rgb: '53, 95, 163',
+      text: '#284a82',
+      fg: '#ffffff',
+      soft: 'rgba(53, 95, 163, 0.12)',
+      muted: 'rgba(53, 95, 163, 0.19)',
+      border: 'rgba(53, 95, 163, 0.34)',
+      glow: 'rgba(53, 95, 163, 0.20)',
+    },
+  },
+  golden_amber: {
+    dark: {
+      acc: '#d4a65a',
+      rgb: '212, 166, 90',
+      text: '#e3be80',
+      fg: '#1c1304',
+      soft: 'rgba(212, 166, 90, 0.16)',
+      muted: 'rgba(212, 166, 90, 0.24)',
+      border: 'rgba(212, 166, 90, 0.38)',
+      glow: 'rgba(212, 166, 90, 0.28)',
+    },
+    light: {
+      acc: '#9e6c24',
+      rgb: '158, 108, 36',
+      text: '#7d5318',
+      fg: '#ffffff',
+      soft: 'rgba(158, 108, 36, 0.12)',
+      muted: 'rgba(158, 108, 36, 0.19)',
+      border: 'rgba(158, 108, 36, 0.34)',
+      glow: 'rgba(158, 108, 36, 0.20)',
+    },
+  },
+  cyber_violet: {
+    dark: {
+      acc: '#a792dc',
+      rgb: '167, 146, 220',
+      text: '#c2b3eb',
+      fg: '#130b24',
+      soft: 'rgba(167, 146, 220, 0.16)',
+      muted: 'rgba(167, 146, 220, 0.24)',
+      border: 'rgba(167, 146, 220, 0.38)',
+      glow: 'rgba(167, 146, 220, 0.28)',
+    },
+    light: {
+      acc: '#674da6',
+      rgb: '103, 77, 166',
+      text: '#523b88',
+      fg: '#ffffff',
+      soft: 'rgba(103, 77, 166, 0.12)',
+      muted: 'rgba(103, 77, 166, 0.19)',
+      border: 'rgba(103, 77, 166, 0.34)',
+      glow: 'rgba(103, 77, 166, 0.20)',
+    },
+  },
+  monochrome_noir: {
+    dark: {
+      acc: '#c4c9cf',
+      rgb: '196, 201, 207',
+      text: '#e0e3e7',
+      fg: '#0b0d0f',
+      soft: 'rgba(196, 201, 207, 0.14)',
+      muted: 'rgba(196, 201, 207, 0.22)',
+      border: 'rgba(196, 201, 207, 0.34)',
+      glow: 'rgba(196, 201, 207, 0.24)',
+    },
+    light: {
+      acc: '#3f4852',
+      rgb: '63, 72, 82',
+      text: '#272f38',
+      fg: '#ffffff',
+      soft: 'rgba(63, 72, 82, 0.11)',
+      muted: 'rgba(63, 72, 82, 0.18)',
+      border: 'rgba(63, 72, 82, 0.30)',
+      glow: 'rgba(63, 72, 82, 0.18)',
+    },
+  },
+  crimson_dusk: {
+    dark: {
+      acc: '#d47b8c',
+      rgb: '212, 123, 140',
+      text: '#e49eab',
+      fg: '#21070d',
+      soft: 'rgba(212, 123, 140, 0.16)',
+      muted: 'rgba(212, 123, 140, 0.24)',
+      border: 'rgba(212, 123, 140, 0.38)',
+      glow: 'rgba(212, 123, 140, 0.28)',
+    },
+    light: {
+      acc: '#a13a52',
+      rgb: '161, 58, 82',
+      text: '#832a3f',
+      fg: '#ffffff',
+      soft: 'rgba(161, 58, 82, 0.12)',
+      muted: 'rgba(161, 58, 82, 0.19)',
+      border: 'rgba(161, 58, 82, 0.34)',
+      glow: 'rgba(161, 58, 82, 0.20)',
+    },
+  },
+  alpine_pine: {
+    dark: {
+      acc: '#5ab5a9',
+      rgb: '90, 181, 169',
+      text: '#7ecdc2',
+      fg: '#051614',
+      soft: 'rgba(90, 181, 169, 0.16)',
+      muted: 'rgba(90, 181, 169, 0.24)',
+      border: 'rgba(90, 181, 169, 0.38)',
+      glow: 'rgba(90, 181, 169, 0.28)',
+    },
+    light: {
+      acc: '#1f746b',
+      rgb: '31, 116, 107',
+      text: '#165952',
+      fg: '#ffffff',
+      soft: 'rgba(31, 116, 107, 0.12)',
+      muted: 'rgba(31, 116, 107, 0.19)',
+      border: 'rgba(31, 116, 107, 0.34)',
+      glow: 'rgba(31, 116, 107, 0.20)',
+    },
+  },
+  arctic_ice: {
+    dark: {
+      acc: '#74bad6',
+      rgb: '116, 186, 214',
+      text: '#97cee5',
+      fg: '#06161f',
+      soft: 'rgba(116, 186, 214, 0.16)',
+      muted: 'rgba(116, 186, 214, 0.24)',
+      border: 'rgba(116, 186, 214, 0.38)',
+      glow: 'rgba(116, 186, 214, 0.28)',
+    },
+    light: {
+      acc: '#246d8c',
+      rgb: '36, 109, 140',
+      text: '#1a546d',
+      fg: '#ffffff',
+      soft: 'rgba(36, 109, 140, 0.12)',
+      muted: 'rgba(36, 109, 140, 0.19)',
+      border: 'rgba(36, 109, 140, 0.34)',
+      glow: 'rgba(36, 109, 140, 0.20)',
+    },
+  },
+  rose_quartz: {
+    dark: {
+      acc: '#d49bb6',
+      rgb: '212, 155, 182',
+      text: '#e4b7cd',
+      fg: '#210a15',
+      soft: 'rgba(212, 155, 182, 0.16)',
+      muted: 'rgba(212, 155, 182, 0.24)',
+      border: 'rgba(212, 155, 182, 0.38)',
+      glow: 'rgba(212, 155, 182, 0.28)',
+    },
+    light: {
+      acc: '#994d72',
+      rgb: '153, 77, 114',
+      text: '#7a3958',
+      fg: '#ffffff',
+      soft: 'rgba(153, 77, 114, 0.12)',
+      muted: 'rgba(153, 77, 114, 0.19)',
+      border: 'rgba(153, 77, 114, 0.34)',
+      glow: 'rgba(153, 77, 114, 0.20)',
+    },
+  },
+};
+
+function applyLockedEmeraldTokens(
+  root: HTMLElement,
+  isLight: boolean,
+  isDefaultMode: boolean = false
+): void {
   if (isLight) {
     root.style.setProperty('--acc', '#059669');
     root.style.setProperty('--acc-rgb', '5, 150, 105');
@@ -658,6 +889,15 @@ function applyLockedEmeraldTokens(root: HTMLElement, isLight: boolean): void {
     root.style.setProperty('--acc-muted', 'rgba(5, 150, 105, 0.17)');
     root.style.setProperty('--acc-border', 'rgba(5, 150, 105, 0.30)');
     root.style.setProperty('--acc-glow', 'rgba(5, 150, 105, 0.16)');
+  } else if (isDefaultMode) {
+    root.style.setProperty('--acc', '#10B981');
+    root.style.setProperty('--acc-rgb', '16, 185, 129');
+    root.style.setProperty('--acc-text', '#10B981');
+    root.style.setProperty('--acc-fg', '#05130e');
+    root.style.setProperty('--acc-soft', 'rgba(16, 185, 129, 0.14)');
+    root.style.setProperty('--acc-muted', 'rgba(16, 185, 129, 0.22)');
+    root.style.setProperty('--acc-border', 'rgba(16, 185, 129, 0.34)');
+    root.style.setProperty('--acc-glow', 'rgba(16, 185, 129, 0.26)');
   } else {
     root.style.setProperty('--acc', '#2ee6a6');
     root.style.setProperty('--acc-rgb', '46, 230, 166');
@@ -668,6 +908,31 @@ function applyLockedEmeraldTokens(root: HTMLElement, isLight: boolean): void {
     root.style.setProperty('--acc-border', 'rgba(46, 230, 166, 0.34)');
     root.style.setProperty('--acc-glow', 'rgba(46, 230, 166, 0.28)');
   }
+  for (const prop of GRADE_ACCENT_PROPS) {
+    root.style.removeProperty(prop);
+  }
+}
+
+function applyColorGradeAccentTokens(
+  root: HTMLElement,
+  grade: Exclude<BgGradePreset, 'natural'>,
+  isLight: boolean
+): void {
+  const palette = GRADE_ACCENT_PALETTE[grade][isLight ? 'light' : 'dark'];
+  root.style.setProperty('--acc', palette.acc);
+  root.style.setProperty('--acc-rgb', palette.rgb);
+  root.style.setProperty('--acc-text', palette.text);
+  root.style.setProperty('--acc-fg', palette.fg);
+  root.style.setProperty('--acc-soft', palette.soft);
+  root.style.setProperty('--acc-muted', palette.muted);
+  root.style.setProperty('--acc-border', palette.border);
+  root.style.setProperty('--acc-glow', palette.glow);
+
+  root.style.setProperty('--pv-grade-accent', palette.acc);
+  root.style.setProperty('--pv-grade-accent-fg', palette.fg);
+  root.style.setProperty('--pv-grade-accent-soft', palette.soft);
+  root.style.setProperty('--pv-grade-accent-border', palette.border);
+  root.style.setProperty('--pv-grade-accent-text', palette.text);
 }
 
 /**
@@ -688,7 +953,7 @@ export function applyAppearanceTuning(
     root.setAttribute('data-theme-mode', 'dark');
     root.setAttribute('data-bg-mode', 'default');
     root.setAttribute('data-bg-type', 'default');
-    applyLockedEmeraldTokens(root, false);
+    applyLockedEmeraldTokens(root, false, true);
     clearCustomAppearanceCssVars(root);
     return;
   }
@@ -698,9 +963,6 @@ export function applyAppearanceTuning(
 
   // Always keep data-theme-mode synchronized on <html> for high-specificity CSS selectors
   root.setAttribute('data-theme-mode', isLight ? 'light' : 'dark');
-
-  // Always keep PipVault's signature Emerald accent tokens locked cleanly
-  applyLockedEmeraldTokens(root, isLight);
 
   const currentAttr = root.getAttribute('data-bg-type');
   const resolvedMediaType: ActiveBgMediaType =
@@ -712,6 +974,7 @@ export function applyAppearanceTuning(
         : 'default');
 
   if (resolvedMediaType === 'default') {
+    applyLockedEmeraldTokens(root, isLight, true);
     root.setAttribute('data-bg-mode', 'default');
     root.setAttribute('data-bg-type', 'default');
     clearCustomAppearanceCssVars(root);
@@ -721,6 +984,12 @@ export function applyAppearanceTuning(
   const tuning = sanitizeAppearanceTuning(tuningInput);
   root.setAttribute('data-bg-mode', 'custom');
   root.setAttribute('data-bg-type', resolvedMediaType);
+
+  if (tuning.bgGrade === 'natural') {
+    applyLockedEmeraldTokens(root, isLight, false);
+  } else {
+    applyColorGradeAccentTokens(root, tuning.bgGrade, isLight);
+  }
 
   const effectiveDim = resolveEffectiveBgDim(tuning, resolvedThemeMode);
 
@@ -773,6 +1042,7 @@ export function applyAppearanceTuning(
 
   root.setAttribute('data-card-finish', tuning.cardFinish);
   root.setAttribute('data-bg-grade', tuning.bgGrade);
+  root.setAttribute('data-color-grade', tuning.bgGrade);
   root.setAttribute('data-bg-motion', tuning.bgMotion);
 }
 

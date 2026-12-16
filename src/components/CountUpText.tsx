@@ -1,4 +1,4 @@
-import React, { useRef, useCallback } from 'react';
+import React, { useRef, useCallback, useMemo } from 'react';
 import { useDirectCountUp, CountUpTier } from '../utils/useCountUp';
 
 export interface CountUpTextProps {
@@ -12,12 +12,13 @@ export interface CountUpTextProps {
   startFromZero?: boolean;
   replayKey?: string | number;
   delay?: number;
+  canAnimate?: boolean;
   format?: (animatedValue: number) => string;
 }
 
 /**
  * Isolated memoized leaf component rendering a single crisp span at opacity 1
- * with tabular-nums and two-tier liquid deceleration (zero blur, zero ghost layers).
+ * with tabular-nums, cached Intl.NumberFormat, and quartic deceleration.
  */
 export const CountUpText: React.FC<CountUpTextProps> = React.memo(
   ({
@@ -31,19 +32,26 @@ export const CountUpText: React.FC<CountUpTextProps> = React.memo(
     startFromZero = true,
     replayKey,
     delay = 0,
+    canAnimate,
     format,
   }) => {
     const spanRef = useRef<HTMLSpanElement>(null);
 
+    const numberFormatter = useMemo(
+      () =>
+        new Intl.NumberFormat('en-US', {
+          minimumFractionDigits: decimals,
+          maximumFractionDigits: decimals,
+        }),
+      [decimals]
+    );
+
     const formatNumber = useCallback(
       (animatedValue: number) => {
         if (format) return format(animatedValue);
-        return `${prefix}${animatedValue.toLocaleString('en-US', {
-          minimumFractionDigits: decimals,
-          maximumFractionDigits: decimals,
-        })}${suffix}`;
+        return `${prefix}${numberFormatter.format(animatedValue)}${suffix}`;
       },
-      [format, prefix, decimals, suffix]
+      [format, prefix, numberFormatter, suffix]
     );
 
     const renderedText = useDirectCountUp(spanRef, {
@@ -54,13 +62,14 @@ export const CountUpText: React.FC<CountUpTextProps> = React.memo(
       startFromZero,
       replayKey,
       delay,
+      canAnimate,
       format: formatNumber,
     });
 
     return (
       <span
         ref={spanRef}
-        className={`inline-block align-baseline tabular-nums whitespace-nowrap ${className}`}
+        className={`pv-animated-number-span ${className}`}
       >
         {renderedText}
       </span>

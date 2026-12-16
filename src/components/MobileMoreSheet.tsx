@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom';
 import {
   Calendar,
   Layers,
-  CheckSquare,
   HeartPulse,
   Rewind,
   ShieldCheck,
@@ -12,6 +11,7 @@ import {
   ChevronRight,
   X,
   Calculator,
+  Trophy,
 } from 'lucide-react';
 import { ActiveView } from '../types';
 import { PipSurgeonMascot } from './PipSurgeonMascot';
@@ -49,12 +49,6 @@ const EDGE_SLIDES: SheetSlideItem[] = [
     icon: Layers,
   },
   {
-    id: 'trading-plan',
-    labelKey: 'nav.tradingPlan',
-    description: 'Rules & pre-session checklist',
-    icon: CheckSquare,
-  },
-  {
     id: 'mindset-logs',
     labelKey: 'nav.dailyMindset',
     description: 'Psychology & discipline logs',
@@ -72,7 +66,8 @@ const WORKSPACE_SLIDES: SheetSlideItem[] = [
   {
     id: 'prop-firm',
     labelKey: 'nav.propFirm',
-    description: 'Drawdown & payout tracking',
+    fallbackLabel: 'Prop Desk & Plan',
+    description: 'Guardrails, risk limits & execution rules',
     icon: ShieldCheck,
   },
   {
@@ -80,6 +75,12 @@ const WORKSPACE_SLIDES: SheetSlideItem[] = [
     labelKey: 'nav.accounts',
     description: 'Portfolios & capital balances',
     icon: Building2,
+  },
+  {
+    id: 'leaderboard',
+    fallbackLabel: 'Leaderboard',
+    description: 'Privacy-first R & discipline rankings',
+    icon: Trophy,
   },
   {
     id: 'settings',
@@ -95,11 +96,12 @@ export const MOBILE_MORE_VIEWS: ReadonlySet<ActiveView> = new Set<ActiveView>([
   'vaultroom',
   'risk-calculator',
   'setups',
-  'trading-plan',
   'mindset-logs',
   'backtest',
   'prop-firm',
+  'trading-plan',
   'accounts',
+  'leaderboard',
   'settings',
   'goals',
 ]);

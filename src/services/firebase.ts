@@ -494,6 +494,7 @@ export interface UserProfile {
   goals?: string[];
   foundUs?: string;
   onboardingCompleted?: boolean;
+  leaderboardOptIn?: boolean;
   timezone?: string;
   timeFormat?: '12h' | '24h';
   dateFormat?: 'auto' | 'dmy_dot' | 'mdy_slash';
@@ -509,6 +510,8 @@ export interface UserWorkspaceData {
   accounts: any[];
   setups: any[];
   plan: any;
+  plansByAccount?: Record<string, any>;
+  disciplineLogs?: Record<string, Record<string, string[]>>;
   goals: any[];
   psychLogs: any[];
   journals: any[];
@@ -652,6 +655,12 @@ export async function saveUserWorkspaceToFirestore(
         accounts: accountsToPersist,
         setups: setupsToPersist,
         plan: workspaceData.plan || {},
+        ...(workspaceData.plansByAccount && typeof workspaceData.plansByAccount === 'object'
+          ? { plansByAccount: workspaceData.plansByAccount }
+          : {}),
+        ...(workspaceData.disciplineLogs && typeof workspaceData.disciplineLogs === 'object'
+          ? { disciplineLogs: workspaceData.disciplineLogs }
+          : {}),
         goals: goalsToPersist,
         psychLogs: psychLogsToPersist,
         journals: journalsToPersist,
@@ -800,6 +809,12 @@ export async function persistWorkspaceAndScreenshotsBatchToFirestore(
       accounts: filterOutTombstoned(uid, workspaceData.accounts || []),
       setups: filterOutTombstoned(uid, workspaceData.setups || []),
       plan: workspaceData.plan || {},
+      ...(workspaceData.plansByAccount && typeof workspaceData.plansByAccount === 'object'
+        ? { plansByAccount: workspaceData.plansByAccount }
+        : {}),
+      ...(workspaceData.disciplineLogs && typeof workspaceData.disciplineLogs === 'object'
+        ? { disciplineLogs: workspaceData.disciplineLogs }
+        : {}),
       goals: filterOutTombstoned(uid, workspaceData.goals || []),
       psychLogs: filterOutTombstoned(uid, workspaceData.psychLogs || []),
       journals: filterOutTombstoned(uid, workspaceData.journals || []),
@@ -1563,164 +1578,7 @@ export async function purgeAllUserFirestoreData(uid: string): Promise<void> {
   }
 }
 
-// --- MetaTrader 5 (MT5) Sync Suite Helpers (Zero Polling, Deterministic Merge) ---
-
-export interface Mt5SyncTokenDoc {
-  uid: string;
-  accountId: string;
-  active: boolean;
-  createdAt: string;
-  updatedAt: string;
-  revokedAt?: string;
-  lastSyncAt?: string;
-  lastPingAt?: string;
-  lastMt5Login?: string;
-  lastBroker?: string;
-  totalSynced?: number;
-}
-
-export async function sha256HexBrowser(raw: string): Promise<string> {
-  const bytes = new TextEncoder().encode(raw);
-  const digest = await crypto.subtle.digest('SHA-256', bytes);
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
-}
-
-function generateRawMt5SyncKey(): string {
-  const bytes = new Uint8Array(16);
-  crypto.getRandomValues(bytes);
-  const hex = Array.from(bytes)
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
-  return `pv_mt5_${hex}`;
-}
-
-/**
- * Generates a new random `pv_mt5_...` sync key, hashes it with SHA-256,
- * saves `mt5SyncTokens/{tokenHash}` for the signed-in owner, and optionally revokes
- * the previous token hash.
- */
-export async function createOrReplaceMt5SyncToken(
-  uid: string,
-  accountId: string,
-  oldTokenHash?: string | null
-): Promise<{ rawKey: string; tokenHash: string; record: Mt5SyncTokenDoc }> {
-  if (!isFirebaseConfigured || !uid || !accountId) {
-    throw new Error('Sign in with your PipVault account to generate a Live EA sync key.');
-  }
-  if (isBrowserOffline() || !(await ensureAuthTokenReadyForFirestore())) {
-    throw createOfflineFirestoreError('mt5SyncTokens');
-  }
-
-  const rawKey = generateRawMt5SyncKey();
-  const tokenHash = await sha256HexBrowser(rawKey);
-  const nowIso = new Date().toISOString();
-
-  const record: Mt5SyncTokenDoc = {
-    uid,
-    accountId,
-    active: true,
-    createdAt: nowIso,
-    updatedAt: nowIso,
-  };
-
-  await setDoc(doc(db, 'mt5SyncTokens', tokenHash), sanitizeForFirestore(record));
-
-  if (oldTokenHash && oldTokenHash !== tokenHash) {
-    try {
-      await updateDoc(doc(db, 'mt5SyncTokens', oldTokenHash), {
-        active: false,
-        revokedAt: nowIso,
-        updatedAt: nowIso,
-      });
-    } catch {
-      // Ignore if previous token was already removed or invalid
-    }
-  }
-
-  return { rawKey, tokenHash, record };
-}
-
-/**
- * Revokes an existing MT5 Live EA sync token immediately.
- */
-export async function revokeMt5SyncToken(tokenHash: string): Promise<void> {
-  if (
-    !isFirebaseConfigured ||
-    !tokenHash ||
-    isBrowserOffline() ||
-    !(await ensureAuthTokenReadyForFirestore())
-  ) {
-    return;
-  }
-  const nowIso = new Date().toISOString();
-  try {
-    await updateDoc(doc(db, 'mt5SyncTokens', tokenHash), {
-      active: false,
-      revokedAt: nowIso,
-      updatedAt: nowIso,
-    });
-  } catch (err: any) {
-    const code = String(err?.code || '');
-    if (code !== 'not-found' && code !== 'permission-denied') {
-      throw err;
-    }
-  }
-}
-
-/**
- * Fetches Live EA connection status for a known tokenHash in 1 direct getDoc read (zero polling).
- */
-export async function fetchMt5SyncTokenStatus(
-  tokenHash: string
-): Promise<Mt5SyncTokenDoc | null> {
-  if (
-    !isFirebaseConfigured ||
-    !tokenHash ||
-    isBrowserOffline() ||
-    !(await ensureAuthTokenReadyForFirestore())
-  ) {
-    return null;
-  }
-  try {
-    const snap = await getDoc(doc(db, 'mt5SyncTokens', tokenHash));
-    if (!snap.exists()) return null;
-    return snap.data() as Mt5SyncTokenDoc;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Bounded one-time read of `users/{uid}/trades` subcollection so Live EA trades written by
- * `/api/mt5-sync.ts` merge seamlessly into PipVault's workspace on load and manual sync.
- */
-export async function loadSubcollectionTrades(
-  uid: string
-): Promise<Record<string, unknown>[]> {
-  if (
-    !isFirebaseConfigured ||
-    !uid ||
-    isBrowserOffline() ||
-    !(await ensureAuthTokenReadyForFirestore())
-  ) {
-    return [];
-  }
-  try {
-    const snap = await getDocs(query(collection(db, 'users', uid, 'trades'), limit(1000)));
-    if (snap.empty) return [];
-    return snap.docs.map((d) => ({
-      id: d.id,
-      ...(d.data() as Record<string, unknown>),
-    }));
-  } catch (err) {
-    if (!isFirestoreOfflineError(err)) {
-      console.warn('[Firestore] Subcollection trades fetch skipped:', err);
-    }
-    return [];
-  }
-}
+// --- MetaTrader 5 (MT5) Import Batch Upsert Helper ---
 
 /**
  * Deterministic 0-read deduplication batch upsert into `users/{uid}/trades/{docId}`
@@ -1749,6 +1607,42 @@ export async function upsertMt5TradesBatchToFirestore(
   if (ops.length === 0) return 0;
   await commitChunkedBatchOps(ops);
   return ops.length;
+}
+
+/**
+ * Single-read client fallback for `leaderboards/global_v1` when signed in and server-side
+ * Admin credentials are not configured in the active environment (0 polling, 0 listeners).
+ */
+export async function fetchLeaderboardSnapshotFromClient(): Promise<{
+  weekly: unknown[];
+  monthly: unknown[];
+  allTime: unknown[];
+  updatedAt: string | null;
+} | null> {
+  if (!isFirebaseConfigured || isBrowserOffline() || !(await ensureAuthTokenReadyForFirestore())) {
+    return null;
+  }
+  const currentUser = authInstance?.currentUser;
+  if (!currentUser) return null;
+
+  try {
+    const snap = await getDoc(doc(db, 'leaderboards', 'global_v1'));
+    if (!snap.exists()) {
+      return { weekly: [], monthly: [], allTime: [], updatedAt: null };
+    }
+    const data = snap.data() as Record<string, unknown>;
+    return {
+      weekly: Array.isArray(data.weekly) ? data.weekly : [],
+      monthly: Array.isArray(data.monthly) ? data.monthly : [],
+      allTime: Array.isArray(data.allTime) ? data.allTime : [],
+      updatedAt: typeof data.updatedAt === 'string' ? data.updatedAt : null,
+    };
+  } catch (err) {
+    if (!isFirestoreOfflineError(err)) {
+      console.warn('[Firestore] Client leaderboard read skipped:', err);
+    }
+    return null;
+  }
 }
 
 export {

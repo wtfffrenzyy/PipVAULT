@@ -6,14 +6,31 @@ interface UseRevealOnScrollOptions {
   replayKey?: string;
 }
 
+const DEFAULT_ROOT_MARGIN = '80px 0px 120px 0px';
+
+function findScrollRoot(el: HTMLElement): HTMLElement | null {
+  if (typeof window === 'undefined') return null;
+  const workspace = el.closest('.pv-main-workspace');
+  if (workspace instanceof HTMLElement) return workspace;
+  let parent = el.parentElement;
+  while (parent && parent !== document.body && parent !== document.documentElement) {
+    const overflowY = window.getComputedStyle(parent).overflowY;
+    if (overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'overlay') {
+      return parent;
+    }
+    parent = parent.parentElement;
+  }
+  return null;
+}
+
 /**
- * Lightweight IntersectionObserver wake-up-on-scroll hook.
- * Triggers cleanly when a section scrolls into view and replays smoothly
- * whenever replayKey (account/timeframe/scope) changes.
+ * Lightweight IntersectionObserver + rAF-throttled passive scroll wake-up hook.
+ * Triggers immediately *while* scrolling (including mobile momentum flicks)
+ * and replays cleanly whenever replayKey (account/timeframe/scope) changes.
  */
 export function useRevealOnScroll<T extends HTMLElement = HTMLDivElement>({
-  threshold = 0.01,
-  rootMargin = '80px 0px',
+  threshold = 0,
+  rootMargin = DEFAULT_ROOT_MARGIN,
   replayKey = '',
 }: UseRevealOnScrollOptions = {}) {
   const ref = useRef<T | null>(null);
@@ -42,17 +59,55 @@ export function useRevealOnScroll<T extends HTMLElement = HTMLDivElement>({
       return;
     }
 
+    const scrollRoot = findScrollRoot(el);
     let raf1 = 0;
     let raf2 = 0;
-    const rect = el.getBoundingClientRect();
-    const currentlyInViewport = rect.top < window.innerHeight + 80 && rect.bottom > -80;
+    let scrollRaf = 0;
+    let listening = false;
 
-    if (currentlyInViewport) {
+    const isInLookahead = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) return false;
+      const rootRect = scrollRoot ? scrollRoot.getBoundingClientRect() : null;
+      const topBound = rootRect ? Math.max(0, rootRect.top) : 0;
+      const bottomBound = rootRect ? Math.min(window.innerHeight, rootRect.bottom) : window.innerHeight;
+      return rect.top < bottomBound + 120 && rect.bottom > topBound - 80;
+    };
+
+    const detachScroll = () => {
+      if (!listening) return;
+      listening = false;
+      document.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('scroll', onScroll);
+      if (scrollRaf) {
+        cancelAnimationFrame(scrollRaf);
+        scrollRaf = 0;
+      }
+    };
+
+    const markRevealed = () => {
+      if (isVisibleRef.current) return;
+      isVisibleRef.current = true;
+      observer.disconnect();
+      detachScroll();
+      setRevealed(true);
+    };
+
+    function onScroll() {
+      if (isVisibleRef.current || scrollRaf) return;
+      scrollRaf = requestAnimationFrame(() => {
+        scrollRaf = 0;
+        if (isInLookahead()) {
+          markRevealed();
+        }
+      });
+    }
+
+    if (isInLookahead()) {
       setRevealed(false);
       raf1 = requestAnimationFrame(() => {
         raf2 = requestAnimationFrame(() => {
-          isVisibleRef.current = true;
-          setRevealed(true);
+          markRevealed();
         });
       });
     } else {
@@ -62,8 +117,7 @@ export function useRevealOnScroll<T extends HTMLElement = HTMLDivElement>({
 
     const failsafeTimer = window.setTimeout(() => {
       if (!isVisibleRef.current) {
-        isVisibleRef.current = true;
-        setRevealed(true);
+        markRevealed();
       }
     }, 400);
 
@@ -71,21 +125,23 @@ export function useRevealOnScroll<T extends HTMLElement = HTMLDivElement>({
       (entries) => {
         for (const entry of entries) {
           if (entry.isIntersecting) {
-            isVisibleRef.current = true;
-            setRevealed(true);
-            observer.disconnect();
+            markRevealed();
             break;
           }
         }
       },
-      { threshold, rootMargin }
+      { root: scrollRoot, threshold, rootMargin }
     );
 
     observer.observe(el);
+    listening = true;
+    document.addEventListener('scroll', onScroll, { passive: true, capture: true });
+    window.addEventListener('scroll', onScroll, { passive: true });
 
     return () => {
       cancelAnimationFrame(raf1);
       cancelAnimationFrame(raf2);
+      detachScroll();
       window.clearTimeout(failsafeTimer);
       observer.disconnect();
     };

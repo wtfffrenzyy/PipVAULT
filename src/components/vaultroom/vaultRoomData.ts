@@ -310,10 +310,21 @@ export const DEFAULT_DISCIPLINE_RULES: readonly string[] = [
   'Reviewed & logged every trade',
 ] as const;
 
-export function readVaultDisciplineLog(): VaultDisciplineLog {
+function getDisciplineStorageKey(accountId?: string, primaryAccountId?: string): string {
+  if (!accountId || (primaryAccountId && accountId === primaryAccountId)) {
+    return VAULTROOM_DISCIPLINE_KEY;
+  }
+  return `${VAULTROOM_DISCIPLINE_KEY}_${accountId}`;
+}
+
+export function readVaultDisciplineLog(
+  accountId?: string,
+  primaryAccountId?: string
+): VaultDisciplineLog {
   if (typeof window === 'undefined') return {};
   try {
-    const raw = window.localStorage.getItem(VAULTROOM_DISCIPLINE_KEY);
+    const key = getDisciplineStorageKey(accountId, primaryAccountId);
+    const raw = window.localStorage.getItem(key);
     if (!raw) return {};
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
@@ -329,10 +340,15 @@ export function readVaultDisciplineLog(): VaultDisciplineLog {
   }
 }
 
-export function writeVaultDisciplineLog(log: VaultDisciplineLog): void {
+export function writeVaultDisciplineLog(
+  log: VaultDisciplineLog,
+  accountId?: string,
+  primaryAccountId?: string
+): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(VAULTROOM_DISCIPLINE_KEY, JSON.stringify(log));
+    const key = getDisciplineStorageKey(accountId, primaryAccountId);
+    window.localStorage.setItem(key, JSON.stringify(log));
   } catch {
     // Ignore storage errors
   }

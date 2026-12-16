@@ -523,8 +523,8 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
 
         {/* Right-Hand Full-Height Main Chat Canvas (Desktop) / Full Column (Mobile & Tablet) */}
         <div className="flex-1 min-w-0 flex flex-col lg:h-full relative">
-          {/* Mobile & Tablet Minimal Editorial Top Header Bar (< lg ONLY) */}
-          <header className="lg:hidden sticky top-0 z-20 -mx-2 px-2 py-3 flex items-center justify-between gap-2 border-b border-slate-900/[0.06] dark:border-white/[0.06] backdrop-blur-md bg-[#F4F7F6]/70 dark:bg-[#070909]/55">
+          {/* Mobile & Tablet Inline Header (< lg ONLY, no sticky bar under TopBar) */}
+          <header className="lg:hidden px-1 pt-1 pb-2.5 mb-1 flex items-center justify-between gap-2 border-b border-slate-900/[0.06] dark:border-white/[0.06]">
             <div className="flex items-center gap-2 min-w-0">
               <PipSurgeonMascot size={24} />
               <h1 className="font-display text-[15px] sm:text-base font-semibold tracking-tight text-slate-950 dark:text-white whitespace-nowrap shrink-0">

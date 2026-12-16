@@ -19,7 +19,7 @@ import {
   EyeOff,
   Sparkles,
 } from 'lucide-react';
-import { Trade, Account, PsychologyLog } from '../../types';
+import { Trade, Account, PsychologyLog, TradingPlan } from '../../types';
 import {
   calculateMetrics,
   buildEquityCurve,
@@ -33,14 +33,15 @@ import { CountUpText } from '../CountUpText';
 import { AnimatedCounter, AnimatedNumber } from '../AnimatedCounter';
 import { SpotlightCard } from '../SpotlightCard';
 import { OnDemandScreenshot } from '../OnDemandScreenshot';
+import { MonthlyDisciplineCard } from '../MonthlyDisciplineCard';
 import {
   containerVariants,
   itemVariants,
-  gridItemVariants,
   SPRING_SNAPPY,
   EASE_OBSIDIAN,
 } from '../../utils/motionVariants';
 import { useSlidingPill } from '../../hooks/useSlidingPill';
+import { useScrollBlurRevealGroup } from '../../hooks/useScrollBlurReveal';
 import { detectDocumentThemeMode } from '../../utils/appearanceTuning';
 import { usePreferences } from '../../contexts/PreferencesContext';
 
@@ -67,6 +68,7 @@ interface OverviewViewProps {
   trades: Trade[];
   account: Account;
   primaryAccountId?: string;
+  plan?: TradingPlan;
   psychLogs?: PsychologyLog[];
   onAddPsychLog?: (log: PsychologyLog) => void;
   onDeletePsychLog?: (id: string) => void;
@@ -74,6 +76,7 @@ interface OverviewViewProps {
   onNavigateAddTrade: () => void;
   onNavigateTrades: () => void;
   onNavigatePipSurgeon?: () => void;
+  onNavigatePropPlan?: () => void;
   theme?: 'dark' | 'light';
   isPrivacyMode?: boolean;
   onTogglePrivacyMode?: () => void;
@@ -91,6 +94,7 @@ interface OverviewViewProps {
     onOpen: () => void;
   };
   lastSavedTradeOutcome?: { type: 'win' | 'loss'; ts: number } | null;
+  canAnimateCounters?: boolean;
 }
 
 const formatUsd2 = (v: number) =>
@@ -838,10 +842,11 @@ const OverviewKpiGrid = React.memo<OverviewKpiGridProps>(
         variants={containerVariants}
         className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3 min-w-0"
       >
-        {kpiItems.map((kpi) => (
+        {kpiItems.map((kpi, idx) => (
           <SpotlightCard
             key={kpi.label}
-            variants={gridItemVariants}
+            data-pv-reveal=""
+            data-pv-reveal-stagger={idx}
             interactive
             className="p-3.5 sm:p-4 rounded-2xl flex flex-col justify-between min-w-0 cursor-default"
           >
@@ -945,10 +950,12 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
   trades,
   account,
   primaryAccountId,
+  plan,
   onSelectTrade,
   onNavigateAddTrade,
   onNavigateTrades,
   onNavigatePipSurgeon,
+  onNavigatePropPlan,
   theme,
   isPrivacyMode = false,
   onTogglePrivacyMode,
@@ -957,25 +964,18 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
   onOverviewRoboContextChange,
   wrappedTrigger,
   lastSavedTradeOutcome = null,
+  canAnimateCounters,
 }) => {
   const [activeTab, setActiveTab] = useState<'overview' | 'screenshots'>(initialTab);
   const [timeframe, setTimeframe] = useState<'1W' | '1M' | '3M' | '6M' | 'ALL'>('ALL');
+  const overviewRootRef = useRef<HTMLDivElement | null>(null);
+  useScrollBlurRevealGroup(overviewRootRef, [activeTab, account.id, timeframe]);
 
   // Shared GPU sliding pills for Overview/Screenshots & Timeframe selectors
   const tabPill = useSlidingPill<'overview' | 'screenshots'>(activeTab);
   const tfPill = useSlidingPill<'1W' | '1M' | '3M' | '6M' | 'ALL'>(
     activeTab === 'overview' ? timeframe : null
   );
-
-  // Track Privacy Mode toggle ONLY (never fires on account switch or trade add)
-  const prevPrivacyModeRef = useRef<boolean>(isPrivacyMode);
-  const [privacyMorphTick, setPrivacyMorphTick] = useState<number>(0);
-  useEffect(() => {
-    if (prevPrivacyModeRef.current !== isPrivacyMode) {
-      prevPrivacyModeRef.current = isPrivacyMode;
-      setPrivacyMorphTick((t) => t + 1);
-    }
-  }, [isPrivacyMode]);
 
   const [screenshotFilter, setScreenshotFilter] = useState<'ALL' | 'WIN' | 'LOSS'>('ALL');
   const [selectedImageModal, setSelectedImageModal] = useState<{
@@ -1198,6 +1198,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
 
   return (
     <motion.div
+      ref={overviewRootRef}
       variants={containerVariants}
       initial="hidden"
       animate="show"
@@ -1366,39 +1367,32 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
               </div>
 
               {/* Centered Large Balance (0 -> Current Count-Up) + Privacy Eye Toggle */}
-              <div className="mt-2 flex items-center justify-center gap-2.5 sm:gap-3 max-w-full min-w-0 overflow-visible">
+              <div className="mt-2.5 flex items-center justify-center gap-2.5 sm:gap-3 max-w-full min-w-0 overflow-visible">
                 <div
-                  className={`text-[28px] sm:text-[40px] lg:text-[46px] leading-tight font-bold font-mono tabular-nums tracking-[-0.025em] pv-balance-glow whitespace-nowrap overflow-visible ${
+                  className={`pv-overview-balance-figure font-mono tabular-nums pv-balance-glow whitespace-nowrap overflow-visible ${
                     theme === 'light' ? 'text-[#0a0a0c]' : 'text-white'
                   }`}
                 >
-                  <span
-                    key={privacyMorphTick}
-                    className={privacyMorphTick > 0 ? 'pv-privacy-morph' : undefined}
-                  >
-                    {isPrivacyMode ? (
-                      '$••••••'
-                    ) : (
-                      <AnimatedNumber
-                        value={account.currentBalance}
-                        decimals={2}
-                        prefix="$"
-                        duration={800}
-                        replayKey={account.id}
-                      />
-                    )}
-                  </span>
+                  <AnimatedNumber
+                    value={account.currentBalance}
+                    decimals={2}
+                    prefix="$"
+                    duration={2500}
+                    replayKey={account.id}
+                    isMasked={isPrivacyMode}
+                    maskedText="$••••••"
+                    canAnimate={canAnimateCounters}
+                  />
                 </div>
 
                 {onTogglePrivacyMode && (
-                  <motion.button
+                  <button
                     type="button"
-                    whileTap={{ scale: 0.9 }}
                     onClick={onTogglePrivacyMode}
                     title={isPrivacyMode ? 'Show dollar balances' : 'Hide dollar balances (Privacy Mode)'}
                     aria-label={isPrivacyMode ? 'Show balances' : 'Hide balances'}
                     aria-pressed={isPrivacyMode}
-                    className={`p-2 rounded-xl border transition-colors cursor-pointer shrink-0 ${
+                    className={`w-9 h-9 inline-flex items-center justify-center rounded-xl border transition-colors cursor-pointer shrink-0 ${
                       isPrivacyMode
                         ? 'bg-[var(--acc-soft)] border-[var(--acc-border)] text-[var(--acc)]'
                         : theme === 'light'
@@ -1411,7 +1405,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                     ) : (
                       <Eye className="w-4 h-4" />
                     )}
-                  </motion.button>
+                  </button>
                 )}
               </div>
 
@@ -1524,10 +1518,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                             : 'text-[#f8fafc]'
                         }`}
                       >
-                        <span
-                          key={privacyMorphTick}
-                          className={privacyMorphTick > 0 ? 'pv-privacy-morph' : undefined}
-                        >
+                        <span>
                           {isPrivacyMode
                             ? '$••••••'
                             : todayPnL !== 0
@@ -1633,7 +1624,8 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
               {/* Today's Session Card */}
               <SpotlightCard
                 id="overview-today-performance-card"
-                variants={itemVariants}
+                data-pv-reveal=""
+                data-pv-reveal-stagger="0"
                 className="relative overflow-hidden pv-overview-hero rounded-2xl p-4 sm:p-5 flex flex-col justify-between min-w-0"
               >
                 {lastSavedTradeOutcome && (
@@ -1662,10 +1654,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                         todayPnL >= 0 ? 'text-emerald-400' : 'text-red-400'
                       }`}
                     >
-                      <span
-                        key={privacyMorphTick}
-                        className={privacyMorphTick > 0 ? 'pv-privacy-morph' : undefined}
-                      >
+                      <span>
                         {isPrivacyMode
                           ? '$••••••'
                           : todayPnL !== 0
@@ -1720,7 +1709,8 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
               {/* Trading Streaks & Milestone Card */}
               <SpotlightCard
                 id="overview-trading-streaks-widget"
-                variants={itemVariants}
+                data-pv-reveal=""
+                data-pv-reveal-stagger="1"
                 className="rounded-2xl p-5 flex flex-col justify-between min-w-0"
               >
                 <div className="relative z-10">
@@ -1833,8 +1823,22 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
               </SpotlightCard>
             </motion.div>
 
+            {/* Monthly Discipline (Live-synced to active account's Prop Desk & Plan rules) */}
+            <MonthlyDisciplineCard
+              accountId={account.id}
+              primaryAccountId={primaryAccountId}
+              plan={plan || repository.getTradingPlan(account.id)}
+              trades={accountTrades}
+              onNavigatePlan={onNavigatePropPlan}
+            />
+
             {/* Recent Trades Table */}
-            <SpotlightCard variants={itemVariants} spotlight={false} className="rounded-2xl overflow-hidden min-w-0">
+            <SpotlightCard
+              data-pv-reveal=""
+              data-pv-reveal-stagger="0"
+              spotlight={false}
+              className="rounded-2xl overflow-hidden min-w-0"
+            >
               <div className="px-4 sm:px-5 py-4 border-b border-[rgba(255,255,255,0.04)] flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <h3 className="font-display font-semibold text-[#F8FAFC] text-sm truncate">Recent Executions</h3>
@@ -1930,6 +1934,8 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                 {filteredScreenshots.map((item, idx) => (
                   <SpotlightCard
                     key={`${item.trade.id}_img_${idx}`}
+                    data-pv-reveal=""
+                    data-pv-reveal-stagger={idx % 4}
                     interactive
                     className="rounded-2xl overflow-hidden flex flex-col justify-between group min-w-0"
                   >

@@ -3,15 +3,7 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   X,
-  RefreshCw,
-  Copy,
   Check,
-  Download,
-  KeyRound,
-  Eye,
-  EyeOff,
-  RotateCcw,
-  ShieldOff,
   Upload,
   Camera,
   FileSpreadsheet,
@@ -20,20 +12,13 @@ import {
   Square,
   AlertCircle,
   Loader2,
-  Radio,
   LogIn,
   Trash2,
 } from 'lucide-react';
 import type { Account, TradeDirection } from '../../types';
 import { EASE_OBSIDIAN } from '../../utils/motionVariants';
 import { useDockOnlyMode } from '../../hooks/useDockOnlyMode';
-import {
-  auth,
-  createOrReplaceMt5SyncToken,
-  revokeMt5SyncToken,
-  fetchMt5SyncTokenStatus,
-  type Mt5SyncTokenDoc,
-} from '../../services/firebase';
+import { auth } from '../../services/firebase';
 import { repository } from '../../services/repository';
 import {
   buildMt5MergeCorePayload,
@@ -41,7 +26,7 @@ import {
   detectTradingSession,
   normalizeMt5Symbol,
 } from '../../utils/mt5Normalizer';
-import { downloadPipVaultEa } from '../../utils/mt5EaGenerator';
+import { sanitizeDecimalInput, parseDecimalOrNull } from '../../utils/decimalInput';
 import {
   parseMt5ReportFile,
   type ParsedMt5ReportResult,
@@ -59,13 +44,7 @@ export interface Mt5SyncModalProps {
   onNotify?: (message: string, type: 'success' | 'info' | 'error') => void;
 }
 
-type Mt5TabId = 'ea' | 'screenshot' | 'report';
-
-interface StoredLocalKeyMeta {
-  rawKey: string;
-  tokenHash: string;
-  createdAt: string;
-}
+type Mt5TabId = 'screenshot' | 'report';
 
 interface CompressedScreenshot {
   id: string;
@@ -88,62 +67,6 @@ interface EditableScreenshotTrade {
   netPnL: string;
   openTime: string;
   closeTime: string;
-}
-
-function getLocalKeyStorageKey(uid: string, accountId: string): string {
-  return `pv_mt5_key_v1_${uid}_${accountId}`;
-}
-
-function readStoredKeyMeta(uid: string | null, accountId: string): StoredLocalKeyMeta | null {
-  if (!uid || !accountId || typeof window === 'undefined') return null;
-  try {
-    const raw = localStorage.getItem(getLocalKeyStorageKey(uid, accountId));
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<StoredLocalKeyMeta>;
-    if (typeof parsed.rawKey === 'string' && typeof parsed.tokenHash === 'string') {
-      return {
-        rawKey: parsed.rawKey,
-        tokenHash: parsed.tokenHash,
-        createdAt: typeof parsed.createdAt === 'string' ? parsed.createdAt : '',
-      };
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-function writeStoredKeyMeta(uid: string, accountId: string, meta: StoredLocalKeyMeta | null): void {
-  if (!uid || !accountId || typeof window === 'undefined') return;
-  try {
-    const key = getLocalKeyStorageKey(uid, accountId);
-    if (meta) {
-      localStorage.setItem(key, JSON.stringify(meta));
-    } else {
-      localStorage.removeItem(key);
-    }
-  } catch {
-    // Ignore storage quota issues
-  }
-}
-
-function formatRelativeTime(iso?: string): string {
-  if (!iso) return '';
-  const ts = Date.parse(iso);
-  if (!Number.isFinite(ts)) return '';
-  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
-  if (diffSec < 60) return 'just now';
-  const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `${diffMin}m ago`;
-  const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}h ago`;
-  const diffDay = Math.floor(diffHr / 24);
-  return `${diffDay}d ago`;
-}
-
-function maskKeyDisplay(rawKey: string): string {
-  if (rawKey.length <= 12) return 'pv_mt5_••••••••';
-  return `${rawKey.slice(0, 10)}••••••••${rawKey.slice(-4)}`;
 }
 
 async function compressImageForMt5Vision(file: File): Promise<CompressedScreenshot> {
@@ -193,10 +116,7 @@ async function compressImageForMt5Vision(file: File): Promise<CompressedScreensh
 }
 
 function getDefaultMt5Tab(): Mt5TabId {
-  if (typeof window !== 'undefined' && window.innerWidth <= 768) {
-    return 'screenshot';
-  }
-  return 'ea';
+  return 'screenshot';
 }
 
 export const Mt5SyncModal: React.FC<Mt5SyncModalProps> = ({
@@ -222,17 +142,6 @@ export const Mt5SyncModal: React.FC<Mt5SyncModalProps> = ({
     () => activeAccount?.id || selectableAccounts[0]?.id || ''
   );
   const [activeTab, setActiveTab] = useState<Mt5TabId>(getDefaultMt5Tab);
-
-  // Live EA state
-  const [localKeyMeta, setLocalKeyMeta] = useState<StoredLocalKeyMeta | null>(null);
-  const [tokenStatus, setTokenStatus] = useState<Mt5SyncTokenDoc | null>(null);
-  const [isLoadingStatus, setIsLoadingStatus] = useState(false);
-  const [isGeneratingKey, setIsGeneratingKey] = useState(false);
-  const [isRevokingKey, setIsRevokingKey] = useState(false);
-  const [isPullingEaTrades, setIsPullingEaTrades] = useState(false);
-  const [showRawKey, setShowRawKey] = useState(false);
-  const [copiedField, setCopiedField] = useState<'key' | 'url' | null>(null);
-  const [eaError, setEaError] = useState<string | null>(null);
 
   // Screenshot AI state
   const [screenshots, setScreenshots] = useState<CompressedScreenshot[]>([]);
@@ -260,9 +169,6 @@ export const Mt5SyncModal: React.FC<Mt5SyncModalProps> = ({
     [selectableAccounts, targetAccountId, activeAccount]
   );
 
-  const originUrl = typeof window !== 'undefined' ? window.location.origin : 'https://pipvaultjournal.com';
-  const webhookUrl = `${originUrl}/api/mt5-sync`;
-
   // Sync default tab & target account when modal opens
   useEffect(() => {
     if (!isOpen) return;
@@ -272,7 +178,6 @@ export const Mt5SyncModal: React.FC<Mt5SyncModalProps> = ({
     } else if (selectableAccounts[0]?.id) {
       setTargetAccountId(selectableAccounts[0].id);
     }
-    setEaError(null);
     setScanError(null);
   }, [isOpen, activeAccount?.id, selectableAccounts]);
 
@@ -294,108 +199,7 @@ export const Mt5SyncModal: React.FC<Mt5SyncModalProps> = ({
     };
   }, [isOpen, onClose]);
 
-  // One-time token status check on open or account change (ZERO polling!)
-  const refreshTokenStatus = useCallback(async () => {
-    if (!isOpen || !isSignedInCloud || !userUid || !targetAccountId) {
-      setLocalKeyMeta(null);
-      setTokenStatus(null);
-      return;
-    }
 
-    const stored = readStoredKeyMeta(userUid, targetAccountId);
-    setLocalKeyMeta(stored);
-    if (!stored?.tokenHash) {
-      setTokenStatus(null);
-      return;
-    }
-
-    setIsLoadingStatus(true);
-    try {
-      const status = await fetchMt5SyncTokenStatus(stored.tokenHash);
-      setTokenStatus(status);
-    } finally {
-      setIsLoadingStatus(false);
-    }
-  }, [isOpen, isSignedInCloud, userUid, targetAccountId]);
-
-  useEffect(() => {
-    void refreshTokenStatus();
-  }, [refreshTokenStatus]);
-
-  const handleCopyText = async (text: string, field: 'key' | 'url') => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopiedField(field);
-      window.setTimeout(() => setCopiedField((prev) => (prev === field ? null : prev)), 1800);
-    } catch {
-      onNotify?.('Clipboard copy failed. Please copy manually.', 'error');
-    }
-  };
-
-  const handleGenerateKey = async () => {
-    if (!isSignedInCloud || !userUid || !targetAccountId) {
-      onOpenAuthModal?.();
-      return;
-    }
-    setEaError(null);
-    setIsGeneratingKey(true);
-    try {
-      const created = await createOrReplaceMt5SyncToken(
-        userUid,
-        targetAccountId,
-        localKeyMeta?.tokenHash
-      );
-      const nextMeta: StoredLocalKeyMeta = {
-        rawKey: created.rawKey,
-        tokenHash: created.tokenHash,
-        createdAt: created.record.createdAt,
-      };
-      writeStoredKeyMeta(userUid, targetAccountId, nextMeta);
-      setLocalKeyMeta(nextMeta);
-      setTokenStatus(created.record);
-      setShowRawKey(true);
-      onNotify?.(
-        localKeyMeta ? 'Sync key regenerated. Update InpSyncKey in MT5.' : 'Live EA Sync Key generated.',
-        'success'
-      );
-    } catch (err: any) {
-      setEaError(err?.message || 'Failed to generate sync key.');
-    } finally {
-      setIsGeneratingKey(false);
-    }
-  };
-
-  const handleRevokeKey = async () => {
-    if (!userUid || !targetAccountId || !localKeyMeta?.tokenHash) return;
-    setEaError(null);
-    setIsRevokingKey(true);
-    try {
-      await revokeMt5SyncToken(localKeyMeta.tokenHash);
-      writeStoredKeyMeta(userUid, targetAccountId, null);
-      setLocalKeyMeta(null);
-      setTokenStatus(null);
-      setShowRawKey(false);
-      onNotify?.('Live EA Sync Key revoked.', 'info');
-    } catch (err: any) {
-      setEaError(err?.message || 'Failed to revoke sync key.');
-    } finally {
-      setIsRevokingKey(false);
-    }
-  };
-
-  const handlePullEaTradesNow = async () => {
-    if (!isSignedInCloud) return;
-    setIsPullingEaTrades(true);
-    try {
-      const [syncRes] = await Promise.all([repository.syncNow(), refreshTokenStatus()]);
-      onNotify?.(
-        syncRes.success ? syncRes.message : syncRes.message || 'Checked for Live EA trades.',
-        syncRes.success ? 'success' : 'info'
-      );
-    } finally {
-      setIsPullingEaTrades(false);
-    }
-  };
 
   // --- Screenshot AI Handlers ---
   const handleScreenshotFiles = async (fileList: FileList | null) => {
@@ -642,28 +446,7 @@ export const Mt5SyncModal: React.FC<Mt5SyncModalProps> = ({
     }
   };
 
-  // Status badge computation
-  const connectionBadge = useMemo(() => {
-    if (isLoadingStatus) {
-      return { tone: 'muted' as const, text: 'Checking status…' };
-    }
-    if (tokenStatus?.active) {
-      if (tokenStatus.lastSyncAt) {
-        return {
-          tone: 'connected' as const,
-          text: `Connected · Last synced ${formatRelativeTime(tokenStatus.lastSyncAt)}`,
-        };
-      }
-      if (tokenStatus.lastPingAt) {
-        return {
-          tone: 'connected' as const,
-          text: `Connected · Pinged ${formatRelativeTime(tokenStatus.lastPingAt)}`,
-        };
-      }
-      return { tone: 'ready' as const, text: 'Key active · Waiting for EA' };
-    }
-    return { tone: 'muted' as const, text: 'Not connected yet' };
-  }, [isLoadingStatus, tokenStatus]);
+
 
   const formatMoney = (val: number) => {
     if (isPrivacyMode) return '••••';
@@ -675,7 +458,6 @@ export const Mt5SyncModal: React.FC<Mt5SyncModalProps> = ({
   };
 
   const tabs: Array<{ id: Mt5TabId; label: string; icon: React.ReactNode }> = [
-    { id: 'ea', label: 'Live EA', icon: <Radio className="w-3.5 h-3.5" /> },
     { id: 'screenshot', label: 'Screenshot', icon: <Camera className="w-3.5 h-3.5" /> },
     { id: 'report', label: 'Report File', icon: <FileSpreadsheet className="w-3.5 h-3.5" /> },
   ];
@@ -715,36 +497,14 @@ export const Mt5SyncModal: React.FC<Mt5SyncModalProps> = ({
             <div className="pv-popup-bar pv-locked-frost-bar shrink-0 px-4 sm:px-5 pt-4 pb-3.5 border-b border-slate-900/[0.08] dark:border-white/[0.09] space-y-3">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2
-                      id="mt5-sync-modal-title"
-                      className="font-display text-base sm:text-lg font-bold tracking-tight text-[#0b1310] dark:text-white"
-                    >
-                      MetaTrader 5 Sync
-                    </h2>
-                    <span
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${
-                        connectionBadge.tone === 'connected'
-                          ? 'bg-emerald-500/12 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
-                          : connectionBadge.tone === 'ready'
-                          ? 'bg-amber-500/12 border-amber-500/30 text-amber-700 dark:text-amber-300'
-                          : 'bg-slate-900/[0.05] dark:bg-white/[0.06] border-slate-900/10 dark:border-white/10 text-[#475569] dark:text-[#94a3b8]'
-                      }`}
-                    >
-                      <span
-                        className={`w-1.5 h-1.5 rounded-full ${
-                          connectionBadge.tone === 'connected'
-                            ? 'bg-emerald-500 animate-pulse'
-                            : connectionBadge.tone === 'ready'
-                            ? 'bg-amber-500'
-                            : 'bg-slate-400 dark:bg-slate-500'
-                        }`}
-                      />
-                      {connectionBadge.text}
-                    </span>
-                  </div>
+                  <h2
+                    id="mt5-sync-modal-title"
+                    className="font-display text-base sm:text-lg font-bold tracking-tight text-[#0b1310] dark:text-white"
+                  >
+                    MetaTrader 5 Import
+                  </h2>
                   <p className="text-xs text-[#475569] dark:text-[#94a3b8] mt-0.5">
-                    Auto-sync desktop/VPS trades via zero-DLL EA, scan mobile MT5 screenshots, or drop an MT5 report.
+                    Scan mobile MT5 History screenshots with AI or drop a client-side MT5 report (.html / .xlsx).
                   </p>
                 </div>
 
@@ -758,7 +518,7 @@ export const Mt5SyncModal: React.FC<Mt5SyncModalProps> = ({
                 </button>
               </div>
 
-              {/* Target Account Selector + 3 Sliding-Pill Tabs */}
+              {/* Target Account Selector + 2 Sliding-Pill Tabs */}
               <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
                 <div className="flex items-center gap-2 flex-1 min-w-0">
                   <label
@@ -786,7 +546,7 @@ export const Mt5SyncModal: React.FC<Mt5SyncModalProps> = ({
                 </div>
 
                 {/* Sliding-Pill Tabs */}
-                <div className="grid grid-cols-3 p-1 rounded-xl bg-slate-900/[0.05] dark:bg-white/[0.05] border border-slate-900/[0.08] dark:border-white/[0.08] shrink-0">
+                <div className="grid grid-cols-2 p-1 rounded-xl bg-slate-900/[0.05] dark:bg-white/[0.05] border border-slate-900/[0.08] dark:border-white/[0.08] shrink-0">
                   {tabs.map((tab) => {
                     const isActive = activeTab === tab.id;
                     return (
@@ -820,232 +580,7 @@ export const Mt5SyncModal: React.FC<Mt5SyncModalProps> = ({
 
             {/* Scrollable Body */}
             <div className="flex-1 overflow-y-auto px-4 sm:px-5 py-4 space-y-4">
-              {/* ================= TAB 1: LIVE EA ================= */}
-              {activeTab === 'ea' && (
-                <div className="space-y-4">
-                  {!isSignedInCloud && (
-                    <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div className="text-xs text-[#0b1310] dark:text-amber-100">
-                        Sign in to your PipVault cloud account to generate a private Live EA Sync Key.
-                      </div>
-                      {onOpenAuthModal && (
-                        <button
-                          type="button"
-                          onClick={onOpenAuthModal}
-                          className="min-h-[40px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
-                        >
-                          <LogIn className="w-3.5 h-3.5" />
-                          Sign In
-                        </button>
-                      )}
-                    </div>
-                  )}
-
-                  {eaError && (
-                    <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/25 text-xs text-red-700 dark:text-red-300 flex items-start gap-2">
-                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                      <span>{eaError}</span>
-                    </div>
-                  )}
-
-                  {/* Sync Key Card */}
-                  <div className="p-4 rounded-xl bg-slate-900/[0.035] dark:bg-white/[0.035] border border-slate-900/[0.09] dark:border-white/[0.09] space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <KeyRound className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                        <span className="text-xs font-semibold text-[#0b1310] dark:text-white">
-                          Account Sync Key
-                        </span>
-                      </div>
-                      {tokenStatus?.lastMt5Login && (
-                        <span className="text-[11px] font-mono text-[#475569] dark:text-[#94a3b8]">
-                          MT5 #{tokenStatus.lastMt5Login}
-                          {typeof tokenStatus.totalSynced === 'number' && tokenStatus.totalSynced > 0
-                            ? ` · ${tokenStatus.totalSynced} synced`
-                            : ''}
-                        </span>
-                      )}
-                    </div>
-
-                    {localKeyMeta ? (
-                      <div className="space-y-2.5">
-                        <div className="flex items-center gap-2">
-                          <div className="flex-1 min-w-0 h-11 px-3 rounded-xl bg-white/80 dark:bg-black/30 border border-slate-900/[0.1] dark:border-white/[0.1] flex items-center justify-between gap-2 font-mono text-xs text-[#0b1310] dark:text-emerald-300 overflow-hidden">
-                            <span className="truncate select-all">
-                              {showRawKey ? localKeyMeta.rawKey : maskKeyDisplay(localKeyMeta.rawKey)}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => setShowRawKey((v) => !v)}
-                              aria-label={showRawKey ? 'Hide key' : 'Reveal key'}
-                              className="p-1.5 rounded-lg text-[#475569] dark:text-[#94a3b8] hover:text-[#0b1310] dark:hover:text-white cursor-pointer shrink-0"
-                            >
-                              {showRawKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                            </button>
-                          </div>
-
-                          <button
-                            type="button"
-                            onClick={() => void handleCopyText(localKeyMeta.rawKey, 'key')}
-                            className="h-11 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
-                          >
-                            {copiedField === 'key' ? (
-                              <>
-                                <Check className="w-3.5 h-3.5" />
-                                Copied
-                              </>
-                            ) : (
-                              <>
-                                <Copy className="w-3.5 h-3.5" />
-                                Copy Key
-                              </>
-                            )}
-                          </button>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => void handleGenerateKey()}
-                            disabled={isGeneratingKey}
-                            className="min-h-[38px] px-3 rounded-xl bg-slate-900/[0.05] dark:bg-white/[0.06] hover:bg-slate-900/[0.09] dark:hover:bg-white/[0.1] border border-slate-900/[0.09] dark:border-white/[0.09] text-xs font-semibold text-[#0b1310] dark:text-white inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                          >
-                            <RotateCcw className={`w-3.5 h-3.5 ${isGeneratingKey ? 'animate-spin' : ''}`} />
-                            Regenerate
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => void handleRevokeKey()}
-                            disabled={isRevokingKey}
-                            className="min-h-[38px] px-3 rounded-xl bg-red-500/10 hover:bg-red-500/15 border border-red-500/20 text-xs font-semibold text-red-700 dark:text-red-300 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                          >
-                            <ShieldOff className="w-3.5 h-3.5" />
-                            {isRevokingKey ? 'Revoking…' : 'Revoke'}
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => void handlePullEaTradesNow()}
-                            disabled={isPullingEaTrades}
-                            className="min-h-[38px] px-3 rounded-xl bg-slate-900/[0.05] dark:bg-white/[0.06] hover:bg-slate-900/[0.09] dark:hover:bg-white/[0.1] border border-slate-900/[0.09] dark:border-white/[0.09] text-xs font-semibold text-[#0b1310] dark:text-white inline-flex items-center gap-1.5 ml-auto cursor-pointer disabled:opacity-50"
-                          >
-                            <RefreshCw className={`w-3.5 h-3.5 ${isPullingEaTrades ? 'animate-spin' : ''}`} />
-                            {isPullingEaTrades ? 'Syncing…' : 'Pull EA Trades'}
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <p className="text-xs text-[#475569] dark:text-[#94a3b8]">
-                          Generate a private SHA-256 hashed key bound strictly to{' '}
-                          <span className="font-semibold text-[#0b1310] dark:text-white">
-                            {selectedAccount?.name || 'this account'}
-                          </span>
-                          .
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() => void handleGenerateKey()}
-                          disabled={isGeneratingKey || !isSignedInCloud}
-                          className="min-h-[42px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 transition-colors cursor-pointer disabled:opacity-50"
-                        >
-                          {isGeneratingKey ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          ) : (
-                            <KeyRound className="w-3.5 h-3.5" />
-                          )}
-                          Generate Sync Key
-                        </button>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Compact 3-Step Setup Guide */}
-                  <div className="space-y-2.5">
-                    <div className="p-3.5 rounded-xl bg-slate-900/[0.03] dark:bg-white/[0.03] border border-slate-900/[0.08] dark:border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div className="flex items-start gap-2.5 min-w-0">
-                        <span className="w-6 h-6 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
-                          1
-                        </span>
-                        <div className="min-w-0">
-                          <div className="text-xs font-semibold text-[#0b1310] dark:text-white">
-                            Download Zero-DLL Expert Advisor
-                          </div>
-                          <p className="text-[11.5px] text-[#475569] dark:text-[#94a3b8] mt-0.5">
-                            Pre-configured with your PipVault webhook URL. Supports partial closes &amp; 30-day catch-up sync.
-                          </p>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          downloadPipVaultEa(webhookUrl);
-                          onNotify?.('Downloaded PipVaultSync.mq5', 'success');
-                        }}
-                        className="min-h-[40px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        Download PipVaultSync.mq5
-                      </button>
-                    </div>
-
-                    <div className="p-3.5 rounded-xl bg-slate-900/[0.03] dark:bg-white/[0.03] border border-slate-900/[0.08] dark:border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div className="flex items-start gap-2.5 min-w-0">
-                        <span className="w-6 h-6 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
-                          2
-                        </span>
-                        <div className="min-w-0">
-                          <div className="text-xs font-semibold text-[#0b1310] dark:text-white">
-                            Allow WebRequest in MT5
-                          </div>
-                          <p className="text-[11.5px] text-[#475569] dark:text-[#94a3b8] mt-0.5">
-                            In MT5: <span className="font-medium text-[#0b1310] dark:text-white">Tools → Options → Expert Advisors</span> → enable{' '}
-                            <em>Allow WebRequest for listed URL</em> and add{' '}
-                            <span className="font-mono text-[11px] text-emerald-700 dark:text-emerald-300 break-all">
-                              {originUrl}
-                            </span>
-                            .
-                          </p>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => void handleCopyText(originUrl, 'url')}
-                        className="min-h-[40px] px-3.5 rounded-xl bg-slate-900/[0.06] dark:bg-white/[0.07] hover:bg-slate-900/[0.1] dark:hover:bg-white/[0.12] border border-slate-900/[0.1] dark:border-white/[0.1] text-xs font-semibold text-[#0b1310] dark:text-white inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
-                      >
-                        {copiedField === 'url' ? (
-                          <>
-                            <Check className="w-3.5 h-3.5 text-emerald-500" />
-                            Copied URL
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-3.5 h-3.5" />
-                            Copy WebRequest URL
-                          </>
-                        )}
-                      </button>
-                    </div>
-
-                    <div className="p-3.5 rounded-xl bg-slate-900/[0.03] dark:bg-white/[0.03] border border-slate-900/[0.08] dark:border-white/[0.08] flex items-start gap-2.5">
-                      <span className="w-6 h-6 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
-                        3
-                      </span>
-                      <div className="min-w-0">
-                        <div className="text-xs font-semibold text-[#0b1310] dark:text-white">
-                          Attach to 1 Chart &amp; Enable Algo Trading
-                        </div>
-                        <p className="text-[11.5px] text-[#475569] dark:text-[#94a3b8] mt-0.5">
-                          Place <span className="font-mono">PipVaultSync.mq5</span> inside <span className="font-mono">MQL5/Experts/</span>, compile in MetaEditor (<span className="font-mono">F7</span>), drag onto <strong>one chart</strong>, paste your Sync Key into <span className="font-mono">InpSyncKey</span>, and turn on <strong>Algo Trading</strong>. Every closed trade across all pairs syncs automatically.
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* ================= TAB 2: SCREENSHOT AI ================= */}
+              {/* ================= TAB 1: SCREENSHOT AI ================= */}
               {activeTab === 'screenshot' && (
                 <div className="space-y-4">
                   {!isSignedInCloud && (
@@ -1291,11 +826,14 @@ export const Mt5SyncModal: React.FC<Mt5SyncModalProps> = ({
                                     Lots
                                   </label>
                                   <input
-                                    type="number"
-                                    step="0.01"
+                                    type="text"
+                                    inputMode="decimal"
+                                    autoComplete="off"
                                     value={row.volume}
                                     onChange={(e) =>
-                                      updateExtractedTrade(row.key, { volume: e.target.value })
+                                      updateExtractedTrade(row.key, {
+                                        volume: sanitizeDecimalInput(e.target.value),
+                                      })
                                     }
                                     className="w-full h-9 px-2 rounded-lg text-xs font-mono bg-white/80 dark:bg-black/30 border border-slate-900/[0.12] dark:border-white/[0.12] text-[#0b1310] dark:text-white"
                                   />
@@ -1306,11 +844,14 @@ export const Mt5SyncModal: React.FC<Mt5SyncModalProps> = ({
                                     Entry
                                   </label>
                                   <input
-                                    type="number"
-                                    step="any"
+                                    type="text"
+                                    inputMode="decimal"
+                                    autoComplete="off"
                                     value={row.entryPrice}
                                     onChange={(e) =>
-                                      updateExtractedTrade(row.key, { entryPrice: e.target.value })
+                                      updateExtractedTrade(row.key, {
+                                        entryPrice: sanitizeDecimalInput(e.target.value),
+                                      })
                                     }
                                     className="w-full h-9 px-2 rounded-lg text-xs font-mono bg-white/80 dark:bg-black/30 border border-slate-900/[0.12] dark:border-white/[0.12] text-[#0b1310] dark:text-white"
                                   />
@@ -1322,22 +863,28 @@ export const Mt5SyncModal: React.FC<Mt5SyncModalProps> = ({
                                   </label>
                                   <div className="grid grid-cols-2 gap-1">
                                     <input
-                                      type="number"
-                                      step="any"
+                                      type="text"
+                                      inputMode="decimal"
+                                      autoComplete="off"
                                       placeholder="Exit"
                                       value={row.exitPrice}
                                       onChange={(e) =>
-                                        updateExtractedTrade(row.key, { exitPrice: e.target.value })
+                                        updateExtractedTrade(row.key, {
+                                          exitPrice: sanitizeDecimalInput(e.target.value),
+                                        })
                                       }
                                       className="w-full h-9 px-1.5 rounded-lg text-[11px] font-mono bg-white/80 dark:bg-black/30 border border-slate-900/[0.12] dark:border-white/[0.12] text-[#0b1310] dark:text-white"
                                     />
                                     <input
-                                      type="number"
-                                      step="any"
+                                      type="text"
+                                      inputMode="decimal"
+                                      autoComplete="off"
                                       placeholder="S/L"
                                       value={row.sl}
                                       onChange={(e) =>
-                                        updateExtractedTrade(row.key, { sl: e.target.value })
+                                        updateExtractedTrade(row.key, {
+                                          sl: sanitizeDecimalInput(e.target.value),
+                                        })
                                       }
                                       className="w-full h-9 px-1.5 rounded-lg text-[11px] font-mono bg-white/80 dark:bg-black/30 border border-slate-900/[0.12] dark:border-white/[0.12] text-[#0b1310] dark:text-white"
                                     />
@@ -1349,14 +896,19 @@ export const Mt5SyncModal: React.FC<Mt5SyncModalProps> = ({
                                     Net P&amp;L ($)
                                   </label>
                                   <input
-                                    type="number"
-                                    step="0.01"
+                                    type="text"
+                                    inputMode="decimal"
+                                    autoComplete="off"
                                     value={row.netPnL}
                                     onChange={(e) =>
-                                      updateExtractedTrade(row.key, { netPnL: e.target.value })
+                                      updateExtractedTrade(row.key, {
+                                        netPnL: sanitizeDecimalInput(e.target.value, {
+                                          allowNegative: true,
+                                        }),
+                                      })
                                     }
                                     className={`w-full h-9 px-2 rounded-lg text-xs font-mono font-bold bg-white/80 dark:bg-black/30 border border-slate-900/[0.12] dark:border-white/[0.12] ${
-                                      parseFloat(row.netPnL) >= 0
+                                      (parseDecimalOrNull(row.netPnL) ?? 0) >= 0
                                         ? 'text-emerald-600 dark:text-emerald-400'
                                         : 'text-red-600 dark:text-red-400'
                                     }`}

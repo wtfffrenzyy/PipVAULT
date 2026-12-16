@@ -2,11 +2,13 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   AppWindow,
   Bookmark,
+  ChevronLeft,
   Mail,
   Quote,
   Smartphone,
   Sparkles,
   Trash2,
+  X,
 } from 'lucide-react';
 import type { Setup, Trade, TradingPlan } from '../../types';
 import {
@@ -21,6 +23,9 @@ interface NotificationsSectionProps {
   setups: Setup[];
   plan: TradingPlan | null;
   onShowToast?: (message: string) => void;
+  onBackToHub?: () => void;
+  onCloseSettings?: () => void;
+  backLabel?: string;
 }
 
 type BrowserNotifPermission = NotificationPermission | 'unsupported';
@@ -73,6 +78,9 @@ export const NotificationsSection: React.FC<NotificationsSectionProps> = ({
   setups,
   plan,
   onShowToast,
+  onBackToHub,
+  onCloseSettings,
+  backLabel,
 }) => {
   const {
     prefs,
@@ -184,6 +192,31 @@ export const NotificationsSection: React.FC<NotificationsSectionProps> = ({
 
   return (
     <div className="pv-pref-stack">
+      {onBackToHub && (
+        <div className="pv-inline-back-row">
+          <button
+            type="button"
+            onClick={onBackToHub}
+            className="pv-inline-back-btn"
+            aria-label={`Back to ${backLabel || 'Settings'}`}
+          >
+            <ChevronLeft className="w-4 h-4" />
+            <span>{backLabel || 'Settings'}</span>
+          </button>
+          {onCloseSettings && (
+            <button
+              type="button"
+              onClick={onCloseSettings}
+              className="pv-inline-close-btn"
+              aria-label="Close Settings"
+              title="Return to workspace"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Page Title */}
       <header className="px-0.5 pb-1">
         <h1 className="text-[28px] sm:text-[32px] font-extrabold tracking-tight text-[#0b1310] dark:text-white leading-tight">
@@ -267,7 +300,7 @@ export const NotificationsSection: React.FC<NotificationsSectionProps> = ({
           <div className="divide-y divide-slate-900/[0.07] dark:divide-white/[0.06]">
             <NestedToggleRow
               title="Trade & MT5 sync alerts"
-              subtitle="Confirmations when trades log or sync via MT5 EA, screenshot, or report"
+              subtitle="Confirmations when trades log or import via MT5 screenshot or report"
               checked={prefs.tradeAndMt5Alerts}
               disabled={!prefs.inAppEnabled}
               onToggle={() => updatePref('tradeAndMt5Alerts', !prefs.tradeAndMt5Alerts)}
