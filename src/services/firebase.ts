@@ -1722,10 +1722,47 @@ export async function syncOwnLeaderboardEntryToFirestore(
   }
 }
 
-export const PIPVAULT_ACTION_CODE_SETTINGS: ActionCodeSettings = {
-  url: 'https://www.pipvaultjournal.com/auth/action',
-  handleCodeInApp: true,
-};
+const DEFAULT_CANONICAL_ORIGIN = 'https://www.pipvaultjournal.com';
+
+export function getSafeAppOrigin(): string {
+  const rawEnv = readEnv('VITE_APP_URL');
+  if (rawEnv) {
+    const cleaned = rawEnv.replace(/[\[\]"'`\s]/g, '').replace(/\/+$/, '');
+    if (cleaned) {
+      try {
+        const normalized = /^https?:\/\//i.test(cleaned) ? cleaned : `https://${cleaned}`;
+        const parsed = new URL(normalized);
+        if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+          return parsed.origin;
+        }
+      } catch {
+        // Ignore malformed VITE_APP_URL and fall back safely
+      }
+    }
+  }
+
+  if (typeof window !== 'undefined' && window.location?.origin) {
+    try {
+      const parsedCurrent = new URL(window.location.origin);
+      if (parsedCurrent.protocol === 'https:' || parsedCurrent.protocol === 'http:') {
+        return parsedCurrent.origin;
+      }
+    } catch {
+      // Ignore invalid browser origin
+    }
+  }
+
+  return DEFAULT_CANONICAL_ORIGIN;
+}
+
+export function getActionCodeSettings(path: '/app' | '/auth/action' = '/app'): ActionCodeSettings {
+  return {
+    url: `${getSafeAppOrigin()}${path}`,
+    handleCodeInApp: true,
+  };
+}
+
+export const PIPVAULT_ACTION_CODE_SETTINGS: ActionCodeSettings = getActionCodeSettings('/app');
 
 export {
   setPersistence,

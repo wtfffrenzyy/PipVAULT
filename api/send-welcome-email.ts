@@ -41,9 +41,9 @@ export default async function handler(req: ReqLike, res: ResLike): Promise<void>
     return;
   }
 
-  const { db } = getEmailAdminAuthAndDb(config);
+  const { db, adminError } = getEmailAdminAuthAndDb(config);
   if (!db) {
-    res.status(200).json({ ok: false, skipped: true, reason: 'Admin DB unconfigured' });
+    res.status(200).json({ ok: false, skipped: true, reason: adminError || 'Admin DB unconfigured' });
     return;
   }
 

@@ -15,9 +15,11 @@ export interface EmailAdminConfig {
   apiKey: string;
   databaseId: string;
   serviceAccount: EmailAdminServiceAccount | null;
+  configIssue?: string;
 }
 
 const EMAIL_ADMIN_APP_NAME = 'pv-email-admin-app';
+const DEFAULT_CANONICAL_ORIGIN = 'https://www.pipvaultjournal.com';
 
 function readProvisionedFirebaseFile(): Record<string, unknown> {
   const candidatePaths = [
@@ -37,9 +39,14 @@ function readProvisionedFirebaseFile(): Record<string, unknown> {
   return {};
 }
 
+function isValidPemPrivateKey(key: string): boolean {
+  return key.includes('BEGIN') && key.includes('PRIVATE KEY') && key.includes('END');
+}
+
 export function loadEmailAdminConfig(): EmailAdminConfig {
   const fileConfig = readProvisionedFirebaseFile();
   let serviceAccount: EmailAdminServiceAccount | null = null;
+  let configIssue: string | undefined;
 
   const rawServiceKey = process.env.FIREBASE_SERVICE_ACCOUNT_KEY?.trim();
   if (rawServiceKey) {
@@ -57,7 +64,13 @@ export function loadEmailAdminConfig(): EmailAdminConfig {
       const saPrivateKey = (parsed.private_key || parsed.privateKey || '')
         .replace(/\\n/g, '\n')
         .trim();
-      if (saProjectId && saClientEmail && saPrivateKey) {
+
+      if (!saProjectId || !saClientEmail || !saPrivateKey) {
+        configIssue =
+          'FIREBASE_SERVICE_ACCOUNT_KEY is missing project_id, client_email, or private_key.';
+      } else if (!isValidPemPrivateKey(saPrivateKey)) {
+        configIssue = 'FIREBASE_SERVICE_ACCOUNT_KEY private_key is not a valid PEM private key.';
+      } else {
         serviceAccount = {
           projectId: saProjectId,
           clientEmail: saClientEmail,
@@ -65,7 +78,7 @@ export function loadEmailAdminConfig(): EmailAdminConfig {
         };
       }
     } catch {
-      // Ignore malformed JSON
+      configIssue = 'FIREBASE_SERVICE_ACCOUNT_KEY is not valid JSON.';
     }
   }
 
@@ -76,12 +89,27 @@ export function loadEmailAdminConfig(): EmailAdminConfig {
       process.env.FIREBASE_PROJECT_ID?.trim() ||
       process.env.VITE_FIREBASE_PROJECT_ID?.trim() ||
       (typeof fileConfig.projectId === 'string' ? fileConfig.projectId.trim() : '');
-    if (envProjectId && envClientEmail && envPrivateKey) {
-      serviceAccount = {
-        projectId: envProjectId,
-        clientEmail: envClientEmail,
-        privateKey: envPrivateKey,
-      };
+
+    if (envClientEmail || envPrivateKey) {
+      if (!envClientEmail) {
+        configIssue = 'FIREBASE_PRIVATE_KEY is set without FIREBASE_CLIENT_EMAIL.';
+      } else if (!envPrivateKey) {
+        configIssue = 'FIREBASE_CLIENT_EMAIL is set without FIREBASE_PRIVATE_KEY.';
+      } else if (!isValidPemPrivateKey(envPrivateKey)) {
+        configIssue = 'FIREBASE_PRIVATE_KEY is malformed (expected PEM BEGIN/END PRIVATE KEY).';
+      } else if (!envProjectId) {
+        configIssue = 'FIREBASE_PROJECT_ID is missing.';
+      } else {
+        serviceAccount = {
+          projectId: envProjectId,
+          clientEmail: envClientEmail,
+          privateKey: envPrivateKey,
+        };
+        configIssue = undefined;
+      }
+    } else if (!configIssue) {
+      configIssue =
+        'Firebase Admin credentials missing (set FIREBASE_SERVICE_ACCOUNT_KEY or FIREBASE_CLIENT_EMAIL + FIREBASE_PRIVATE_KEY).';
     }
   }
 
@@ -104,34 +132,50 @@ export function loadEmailAdminConfig(): EmailAdminConfig {
       : '') ||
     '(default)';
 
-  return { projectId, apiKey, databaseId, serviceAccount };
-}
-
-export function getEmailAdminApp(config: EmailAdminConfig): App | null {
-  if (!config.serviceAccount || !config.projectId) return null;
-  const existing = getApps().find((a) => a.name === EMAIL_ADMIN_APP_NAME);
-  if (existing) return existing;
-  return initializeApp(
-    {
-      credential: cert(config.serviceAccount),
-      projectId: config.projectId,
-    },
-    EMAIL_ADMIN_APP_NAME
-  );
+  return { projectId, apiKey, databaseId, serviceAccount, configIssue };
 }
 
 export function getEmailAdminAuthAndDb(config: EmailAdminConfig): {
   auth: Auth | null;
   db: Firestore | null;
+  adminError?: string;
 } {
-  const app = getEmailAdminApp(config);
-  if (!app) return { auth: null, db: null };
-  const auth = getAuth(app);
-  const db =
-    config.databaseId && config.databaseId !== '(default)'
-      ? getFirestore(app, config.databaseId)
-      : getFirestore(app);
-  return { auth, db };
+  if (!config.serviceAccount || !config.projectId) {
+    return {
+      auth: null,
+      db: null,
+      adminError:
+        config.configIssue ||
+        'Firebase Admin credentials or project ID are missing on the server.',
+    };
+  }
+
+  try {
+    let app: App | undefined = getApps().find((a) => a.name === EMAIL_ADMIN_APP_NAME);
+    if (!app) {
+      app = initializeApp(
+        {
+          credential: cert(config.serviceAccount),
+          projectId: config.projectId,
+        },
+        EMAIL_ADMIN_APP_NAME
+      );
+    }
+    const auth = getAuth(app);
+    const db =
+      config.databaseId && config.databaseId !== '(default)'
+        ? getFirestore(app, config.databaseId)
+        : getFirestore(app);
+    return { auth, db };
+  } catch (err: unknown) {
+    const rawMsg = err instanceof Error ? err.message : String(err || 'Admin initialization error');
+    console.error('[api/_firebaseAdmin] Failed to initialize Firebase Admin SDK:', rawMsg);
+    return {
+      auth: null,
+      db: null,
+      adminError: 'Firebase Admin SDK initialization failed (check service account private key format).',
+    };
+  }
 }
 
 export function extractBearerToken(
@@ -165,8 +209,7 @@ export async function verifyCallerToken(
         uid: decoded.uid,
         email: typeof decoded.email === 'string' ? decoded.email : '',
         emailVerified: Boolean(decoded.email_verified),
-        displayName:
-          typeof decoded.name === 'string' ? decoded.name : '',
+        displayName: typeof decoded.name === 'string' ? decoded.name : '',
       };
     } catch {
       return null;
@@ -205,16 +248,34 @@ export async function verifyCallerToken(
   }
 }
 
-export function getCanonicalAppOrigin(): string {
-  const configured = process.env.APP_URL?.trim();
-  if (configured && /^https:\/\/[a-z0-9.-]+$/i.test(configured.replace(/\/+$/, ''))) {
-    return configured.replace(/\/+$/, '');
+function sanitizeOriginCandidate(raw: string | undefined): string | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const cleaned = raw.replace(/[\[\]"'`\s]/g, '').replace(/\/+$/, '');
+  if (!cleaned) return null;
+  try {
+    const normalized = /^https?:\/\//i.test(cleaned) ? cleaned : `https://${cleaned}`;
+    const parsed = new URL(normalized);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.origin;
+    }
+  } catch {
+    return null;
   }
-  return 'https://www.pipvaultjournal.com';
+  return null;
 }
 
-export function rewriteFirebaseActionLink(firebaseLink: string): string {
-  const origin = getCanonicalAppOrigin();
+export function getSafeAppOrigin(): string {
+  return (
+    sanitizeOriginCandidate(process.env.APP_URL) ||
+    sanitizeOriginCandidate(process.env.VITE_APP_URL) ||
+    DEFAULT_CANONICAL_ORIGIN
+  );
+}
+
+export const getCanonicalAppOrigin = getSafeAppOrigin;
+
+export function rewriteFirebaseActionLink(firebaseLink: string, safeOrigin?: string): string {
+  const origin = safeOrigin || getSafeAppOrigin();
   try {
     const parsed = new URL(firebaseLink);
     const mode = parsed.searchParams.get('mode') || '';
@@ -235,10 +296,14 @@ export async function sendViaResend(params: {
   to: string;
   subject: string;
   html: string;
-}): Promise<{ sent: boolean; reason?: string }> {
+}): Promise<{ sent: boolean; reason?: string; status?: number }> {
   const apiKey = process.env.RESEND_API_KEY?.trim();
   if (!apiKey) {
-    return { sent: false, reason: 'RESEND_API_KEY not configured' };
+    return {
+      sent: false,
+      status: 500,
+      reason: 'RESEND_API_KEY is missing on the server.',
+    };
   }
   const from =
     process.env.RESEND_FROM_EMAIL?.trim() || 'PipVault <support@pipvaultjournal.com>';
@@ -260,17 +325,30 @@ export async function sendViaResend(params: {
 
     if (!resp.ok) {
       const errText = await resp.text().catch(() => '');
+      let parsedMsg = errText;
+      try {
+        const errJson = JSON.parse(errText) as { message?: unknown; name?: unknown };
+        if (typeof errJson?.message === 'string' && errJson.message.trim()) {
+          parsedMsg = errJson.message.trim();
+        }
+      } catch {
+        // Keep text fallback
+      }
+      const scrubbed = parsedMsg.split(apiKey).join('[redacted]').slice(0, 220);
       return {
         sent: false,
-        reason: `Resend API error (${resp.status}): ${errText.slice(0, 160)}`,
+        status: resp.status,
+        reason: `Resend rejected email (${resp.status}): ${scrubbed || 'Delivery failed.'}`,
       };
     }
 
     return { sent: true };
   } catch (err: unknown) {
+    const rawMsg = err instanceof Error ? err.message : 'Resend network error';
     return {
       sent: false,
-      reason: err instanceof Error ? err.message : 'Resend network error',
+      status: 502,
+      reason: rawMsg.split(apiKey).join('[redacted]'),
     };
   }
 }

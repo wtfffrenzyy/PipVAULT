@@ -11,7 +11,8 @@ import {
   firebaseUpdateProfile,
   sendPasswordResetEmail,
   sendEmailVerification,
-  PIPVAULT_ACTION_CODE_SETTINGS,
+  getActionCodeSettings,
+  getSafeAppOrigin,
   verifyBeforeUpdateEmail,
   updateEmail,
   updatePassword,
@@ -179,6 +180,14 @@ export function formatFirebaseAuthError(err: unknown): { code: string; message: 
     return {
       code,
       message: 'Network error. Check your internet connection and try again.',
+    };
+  }
+
+  if (code === 'auth/unauthorized-continue-uri' || code === 'auth/invalid-continue-uri') {
+    const safeOrigin = getSafeAppOrigin();
+    return {
+      code,
+      message: `This domain (${safeOrigin}) is not authorized for email action links in Firebase. Add it under Authentication → Settings → Authorized domains.`,
     };
   }
 
@@ -369,9 +378,28 @@ export function formatPasswordResetError(err: unknown): { code: string; message:
   return formatFirebaseAuthError(err);
 }
 
+function getBrowserOriginActionSettings(path: '/app' | '/auth/action' = '/app'): {
+  url: string;
+  handleCodeInApp: boolean;
+} | null {
+  if (typeof window === 'undefined' || !window.location?.origin) return null;
+  try {
+    const parsed = new URL(window.location.origin);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return {
+        url: `${parsed.origin}${path}`,
+        handleCodeInApp: true,
+      };
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 /**
  * Sends a branded Obsidian Glass password reset email via /api/send-reset-email,
- * falling back seamlessly to Firebase modular sendPasswordResetEmail if needed.
+ * surfacing server errors directly and falling back to Firebase client SDK only if the API route is unreachable (404 / network error).
  */
 export async function requestPasswordReset(email: string): Promise<void> {
   const trimmedEmail = email.trim();
@@ -381,28 +409,74 @@ export async function requestPasswordReset(email: string): Promise<void> {
     throw err;
   }
 
+  let shouldFallbackToClient = false;
   try {
     const resp = await fetch('/api/send-reset-email', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: trimmedEmail }),
     });
-    if (resp.ok) {
+
+    if (resp.status === 404) {
+      shouldFallbackToClient = true;
+    } else {
       const data = (await resp.json().catch(() => null)) as {
         ok?: boolean;
+        error?: string;
+        reason?: string;
+        code?: string;
         fallbackToClient?: boolean;
       } | null;
-      if (data?.ok === true) {
+
+      if (resp.ok && data?.ok === true) {
         return;
       }
+
+      if (resp.ok && data?.fallbackToClient === true && !data.error && !data.reason) {
+        shouldFallbackToClient = true;
+      } else {
+        const apiDetail =
+          (typeof data?.error === 'string' && data.error.trim()) ||
+          (typeof data?.reason === 'string' && data.reason.trim()) ||
+          `Password reset email failed (HTTP ${resp.status}).`;
+        console.error('[Auth] /api/send-reset-email error:', {
+          status: resp.status,
+          code: data?.code,
+          detail: apiDetail,
+        });
+        const apiErr = new Error(apiDetail);
+        (apiErr as { code?: string }).code = data?.code || `http/${resp.status}`;
+        throw apiErr;
+      }
     }
-  } catch {
-    // Network / serverless unavailable -> fallback to Firebase modular reset below
+  } catch (err: unknown) {
+    if (err instanceof Error && (err as { code?: string }).code) {
+      throw err;
+    }
+    shouldFallbackToClient = true;
   }
+
+  if (!shouldFallbackToClient) return;
 
   try {
     const activeAuth = auth || getFirebaseAuth();
-    await sendPasswordResetEmail(activeAuth, trimmedEmail, PIPVAULT_ACTION_CODE_SETTINGS);
+    const actionSettings = getActionCodeSettings('/app');
+    try {
+      await sendPasswordResetEmail(activeAuth, trimmedEmail, actionSettings);
+    } catch (firstErr: unknown) {
+      const firstCode = (firstErr as { code?: string })?.code || '';
+      const browserSettings = getBrowserOriginActionSettings('/app');
+      if (
+        (firstCode === 'auth/unauthorized-continue-uri' ||
+          firstCode === 'auth/invalid-continue-uri') &&
+        browserSettings &&
+        browserSettings.url !== actionSettings.url
+      ) {
+        await sendPasswordResetEmail(activeAuth, trimmedEmail, browserSettings);
+        return;
+      }
+      throw firstErr;
+    }
   } catch (err: unknown) {
     const formatted = formatPasswordResetError(err);
     const normalizedErr = new Error(formatted.message);
@@ -412,8 +486,8 @@ export async function requestPasswordReset(email: string): Promise<void> {
 }
 
 /**
- * Sends a branded verification email for the currently signed-in user,
- * falling back gracefully to Firebase modular sendEmailVerification.
+ * Sends a branded verification email via /api/send-verification-email with a fresh Firebase ID token,
+ * surfacing server errors directly and falling back to Firebase modular sendEmailVerification only when the API route is unreachable (404 / network error).
  */
 export async function requestEmailVerificationResend(): Promise<'sent' | 'already-verified'> {
   const activeAuth = auth || getFirebaseAuth();
@@ -425,8 +499,9 @@ export async function requestEmailVerificationResend(): Promise<'sent' | 'alread
     return 'already-verified';
   }
 
+  let shouldFallbackToClient = false;
   try {
-    const idToken = await user.getIdToken();
+    const idToken = await user.getIdToken(true);
     const resp = await fetch('/api/send-verification-email', {
       method: 'POST',
       headers: {
@@ -434,20 +509,71 @@ export async function requestEmailVerificationResend(): Promise<'sent' | 'alread
         Authorization: `Bearer ${idToken}`,
       },
     });
-    if (resp.ok) {
+
+    if (resp.status === 404) {
+      shouldFallbackToClient = true;
+    } else {
       const data = (await resp.json().catch(() => null)) as {
         ok?: boolean;
         alreadyVerified?: boolean;
         fallbackToClient?: boolean;
+        error?: string;
+        reason?: string;
+        code?: string;
       } | null;
+
       if (data?.alreadyVerified) return 'already-verified';
-      if (data?.ok === true) return 'sent';
+      if (resp.ok && data?.ok === true) return 'sent';
+
+      if (resp.ok && data?.fallbackToClient === true && !data.error && !data.reason) {
+        shouldFallbackToClient = true;
+      } else {
+        const apiDetail =
+          (typeof data?.error === 'string' && data.error.trim()) ||
+          (typeof data?.reason === 'string' && data.reason.trim()) ||
+          `Verification email endpoint returned HTTP ${resp.status}.`;
+        console.error('[Auth] /api/send-verification-email error:', {
+          status: resp.status,
+          code: data?.code,
+          detail: apiDetail,
+        });
+        const apiErr = new Error(apiDetail);
+        (apiErr as { code?: string }).code = data?.code || `http/${resp.status}`;
+        throw apiErr;
+      }
     }
-  } catch {
-    // Fall back to Firebase modular verification email below
+  } catch (err: unknown) {
+    if (err instanceof Error && (err as { code?: string }).code) {
+      throw err;
+    }
+    console.warn('[Auth] /api/send-verification-email unreachable, falling back to Firebase client:', err);
+    shouldFallbackToClient = true;
   }
 
-  await sendEmailVerification(user, PIPVAULT_ACTION_CODE_SETTINGS);
+  if (shouldFallbackToClient) {
+    const actionSettings = getActionCodeSettings('/app');
+    try {
+      await sendEmailVerification(user, actionSettings);
+      return 'sent';
+    } catch (firstErr: unknown) {
+      const firstCode = (firstErr as { code?: string })?.code || '';
+      const browserSettings = getBrowserOriginActionSettings('/app');
+      if (
+        (firstCode === 'auth/unauthorized-continue-uri' ||
+          firstCode === 'auth/invalid-continue-uri') &&
+        browserSettings &&
+        browserSettings.url !== actionSettings.url
+      ) {
+        await sendEmailVerification(user, browserSettings);
+        return 'sent';
+      }
+      const formatted = formatFirebaseAuthError(firstErr);
+      const normalizedErr = new Error(formatted.message);
+      (normalizedErr as { code?: string }).code = formatted.code;
+      throw normalizedErr;
+    }
+  }
+
   return 'sent';
 }
 
@@ -659,7 +785,7 @@ export async function requestEmailChange(params: {
     }
 
     try {
-      await verifyBeforeUpdateEmail(user, cleanedEmail);
+      await verifyBeforeUpdateEmail(user, cleanedEmail, getActionCodeSettings('/app'));
       return { verificationSent: true, email: cleanedEmail };
     } catch (verifyErr: unknown) {
       const verifyCode = (verifyErr as { code?: string })?.code || '';
