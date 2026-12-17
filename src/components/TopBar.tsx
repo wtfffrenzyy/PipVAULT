@@ -278,11 +278,11 @@ export const TopBar: React.FC<TopBarProps> = ({
       {!isDockOnly && (
       <nav
         aria-label="Primary Navigation"
-        className="pv-desktop-only flex items-center justify-center"
+        className="pv-desktop-only flex items-center justify-center overflow-visible"
       >
         <div
           data-tour-id="nav-dock"
-          className="command-dock pv-glass-btn inline-flex items-center gap-1 p-1 rounded-2xl"
+          className="command-dock pv-glass-btn inline-flex items-center gap-1 p-1 rounded-2xl overflow-visible"
         >
           {PRIMARY_TOP_NAV.map((item) => {
             const Icon = item.icon;
@@ -293,7 +293,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                 type="button"
                 onClick={() => setActiveView(item.id as ActiveView)}
                 aria-current={isActive ? 'page' : undefined}
-                className={`pv-top-nav-btn relative flex items-center gap-2 px-3 xl:px-3.5 py-2 rounded-xl text-xs font-medium cursor-pointer whitespace-nowrap shrink-0 z-10 ${
+                className={`pv-top-nav-btn relative inline-flex items-center gap-2 px-3 xl:px-3.5 py-2 rounded-xl text-xs font-medium cursor-pointer whitespace-nowrap shrink-0 z-10 ${
                   isActive
                     ? 'text-slate-900 dark:text-white font-semibold'
                     : 'text-slate-600 dark:text-[#94a3b8] hover:text-slate-900 dark:hover:text-white hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.035]'
