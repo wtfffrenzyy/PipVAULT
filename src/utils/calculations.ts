@@ -11,11 +11,14 @@ export function filterTradesForAccount(
   activeAccountId: string | undefined,
   primaryAccountId: string | undefined
 ): Trade[] {
-  if (!activeAccountId || activeAccountId === 'no_account') return [];
+  const targetId = typeof activeAccountId === 'string' ? activeAccountId.trim() : '';
+  const primaryId = typeof primaryAccountId === 'string' ? primaryAccountId.trim() : '';
+  if (!targetId || targetId === 'no_account') return [];
   return trades.filter((t) => {
     if (t.deleted) return false;
-    if (t.accountId) return t.accountId === activeAccountId;
-    return Boolean(primaryAccountId && activeAccountId === primaryAccountId);
+    const accId = typeof t.accountId === 'string' ? t.accountId.trim() : '';
+    if (accId) return accId === targetId;
+    return Boolean(primaryId && targetId === primaryId);
   });
 }
 

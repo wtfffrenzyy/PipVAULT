@@ -15,6 +15,7 @@ import {
   createGuestDemoWorkspace,
   sampleTradingPlan,
 } from '../utils/sampleData';
+import { parseTradeTimestamp } from '../utils/localDate';
 import {
   setCachedAccountMarketType,
   normalizeMarketType,
@@ -2090,11 +2091,11 @@ export class LocalRepository {
 
   // Getters
   public getTrades(): Trade[] {
-    return [...this.trades].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    return [...this.trades].sort((a, b) => parseTradeTimestamp(b) - parseTradeTimestamp(a));
   }
 
   public getAccounts(): Account[] {
-    return this.accounts;
+    return [...this.accounts];
   }
 
   public getActiveAccount(): Account {

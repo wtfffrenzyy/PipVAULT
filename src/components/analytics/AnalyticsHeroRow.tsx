@@ -44,6 +44,7 @@ export const AnalyticsHeroRow: React.FC<AnalyticsHeroRowProps> = ({
     setHoverIdx(null);
   }, [replayKey]);
 
+  const hasChartTrades = summary.totalTrades > 0;
   useEffect(() => {
     const el = plotRef.current;
     if (!el) return;
@@ -62,7 +63,7 @@ export const AnalyticsHeroRow: React.FC<AnalyticsHeroRowProps> = ({
     const ro = new ResizeObserver(sync);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [hasChartTrades, replayKey]);
 
   const geometry = useMemo(() => {
     const width = Math.max(260, plotSize.width);
@@ -110,21 +111,29 @@ export const AnalyticsHeroRow: React.FC<AnalyticsHeroRowProps> = ({
       };
     }
 
-    const eqVals = pts.map((p) => p.equity);
-    const minRaw = Math.min(...eqVals, summary.startBalance);
-    const maxRaw = Math.max(...eqVals, summary.startBalance);
+    const safeStartBal = Number.isFinite(summary.startBalance) ? summary.startBalance : 0;
+    const eqVals = pts.map((p) => (Number.isFinite(p.equity) ? p.equity : safeStartBal));
+    const minRaw = Math.min(...eqVals, safeStartBal);
+    const maxRaw = Math.max(...eqVals, safeStartBal);
     const rawSpan = maxRaw - minRaw;
     const padVal = rawSpan > 0.01 ? rawSpan * 0.14 : Math.max(Math.abs(maxRaw) * 0.05, 100);
     const minVal = minRaw - padVal;
     const maxVal = maxRaw + padVal;
     const span = Math.max(0.01, maxVal - minVal);
 
-    const maxDd = Math.max(1, summary.maxDrawdownPct, ...pts.map((p) => p.drawdownPct));
+    const safeMaxDd = Number.isFinite(summary.maxDrawdownPct) ? summary.maxDrawdownPct : 0;
+    const maxDd = Math.max(
+      1,
+      safeMaxDd,
+      ...pts.map((p) => (Number.isFinite(p.drawdownPct) ? p.drawdownPct : 0))
+    );
 
     const coords = pts.map((point, i) => {
+      const eq = Number.isFinite(point.equity) ? point.equity : safeStartBal;
+      const ddPct = Number.isFinite(point.drawdownPct) ? point.drawdownPct : 0;
       const rx = pts.length > 1 ? i / (pts.length - 1) : 0.5;
-      const ry = (point.equity - minVal) / span;
-      const ddRatio = Math.min(1, Math.max(0, point.drawdownPct / (maxDd * 1.12)));
+      const ry = (eq - minVal) / span;
+      const ddRatio = Math.min(1, Math.max(0, ddPct / (maxDd * 1.12)));
       return {
         x: padLeft + rx * plotWidth,
         y: padTop + (1 - ry) * eqPlotHeight,

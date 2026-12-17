@@ -19,7 +19,7 @@ import { AnalyticsHeroRow } from '../analytics/AnalyticsHeroRow';
 import { AnalyticsEdgeRows } from '../analytics/AnalyticsEdgeRows';
 import { AnalyticsBreakdowns } from '../analytics/AnalyticsBreakdowns';
 import { useLanguage } from '../../contexts/LanguageContext';
-import { getLocalTradeTimestamp } from '../../utils/localDate';
+import { parseTradeTimestamp } from '../../utils/localDate';
 import { NoAccountEmptyState } from '../NoAccountEmptyState';
 
 interface AnalyticsViewProps {
@@ -123,13 +123,12 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
     return source
       .filter((t) => {
         if (t.deleted) return false;
-        if (t.accountId && backtestIds.has(t.accountId)) return false;
-        if (!t.accountId) return !primaryIsBacktest;
-        return livePropIds.size === 0 ? !isBacktestAccount(account) : livePropIds.has(t.accountId);
+        const accId = typeof t.accountId === 'string' ? t.accountId.trim() : '';
+        if (accId && backtestIds.has(accId)) return false;
+        if (!accId) return !primaryIsBacktest;
+        return livePropIds.size === 0 ? !isBacktestAccount(account) : livePropIds.has(accId);
       })
-      .sort(
-        (a, b) => getLocalTradeTimestamp(a.date, a.time) - getLocalTradeTimestamp(b.date, b.time)
-      );
+      .sort((a, b) => parseTradeTimestamp(a) - parseTradeTimestamp(b));
   }, [allTrades, trades, liveAndPropAccounts, accounts, account]);
 
   const totalStartingBalance = useMemo(() => {
@@ -185,7 +184,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
     [filteredTrades, effectiveAccount, effectiveStartingBalance]
   );
 
-  const replayKey = `${analyticsScope}-${effectiveAccount.id}-${timeframe}-${filteredTrades.length}`;
+  const replayKey = `${analyticsScope}-${effectiveAccount.id}-${timeframe}-${filteredTrades.length}-${Math.round(summary.netPnL * 100)}`;
 
   const tfPill = useSlidingPill<AnalyticsTimeframe>(timeframe);
   const scopePill = useSlidingPill<'active' | 'combined'>(analyticsScope);

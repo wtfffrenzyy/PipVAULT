@@ -49,15 +49,21 @@ export function useRevealOnScroll<T extends HTMLElement = HTMLDivElement>({
     const prefersReduced =
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
     if (prefersReduced) {
+      isVisibleRef.current = true;
       setRevealed(true);
       return;
     }
 
     const el = ref.current;
     if (!el || typeof IntersectionObserver === 'undefined') {
+      isVisibleRef.current = true;
       setRevealed(true);
       return;
     }
+
+    // Always reset visibility tracking whenever replayKey / observer config changes
+    // so switching timeframes (e.g. 30D -> 90D / ALL) or accounts reliably reveals charts again.
+    isVisibleRef.current = false;
 
     const scrollRoot = findScrollRoot(el);
     let raf1 = 0;
@@ -111,7 +117,6 @@ export function useRevealOnScroll<T extends HTMLElement = HTMLDivElement>({
         });
       });
     } else {
-      isVisibleRef.current = false;
       setRevealed(false);
     }
 
@@ -119,7 +124,7 @@ export function useRevealOnScroll<T extends HTMLElement = HTMLDivElement>({
       if (!isVisibleRef.current) {
         markRevealed();
       }
-    }, 400);
+    }, 380);
 
     const observer = new IntersectionObserver(
       (entries) => {

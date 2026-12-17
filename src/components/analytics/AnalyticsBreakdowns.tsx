@@ -154,6 +154,7 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
   const candleWrapRef = useRef<HTMLDivElement>(null);
   const [candleContainerW, setCandleContainerW] = useState<number>(520);
 
+  const hasCandles = candles.length > 0;
   useEffect(() => {
     const el = candleWrapRef.current;
     if (!el) return;
@@ -166,7 +167,7 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [hasCandles, replayKey]);
 
   const ch = 250;
   const cb = ch - 44;

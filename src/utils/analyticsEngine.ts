@@ -3,8 +3,9 @@ import {
   extractDateOnly,
   formatLocalDateStr as toLocalDateStr,
   getLocalCutoffDate,
-  getLocalTradeTimestamp,
+  getLocalEndOfToday,
   parseLocalDate,
+  parseTradeTimestamp,
 } from './localDate';
 
 export type AnalyticsTimeframe = '7D' | '30D' | '90D' | 'ALL';
@@ -238,10 +239,18 @@ function safeNum(v: unknown, fallback = 0): number {
 }
 
 function getTradeTimestamp(trade: Trade): number {
-  const localTs = getLocalTradeTimestamp(trade.date, trade.time);
-  if (localTs > 0) return localTs;
-  const created = new Date(trade.createdAt || 0).getTime();
-  return Number.isFinite(created) ? created : 0;
+  return parseTradeTimestamp(trade);
+}
+
+function getTradeDayKey(trade: Trade): string {
+  const fromDate = extractDateOnly(trade.date);
+  if (fromDate) return fromDate;
+  const ts = parseTradeTimestamp(trade);
+  if (ts > 0) {
+    const formatted = toLocalDateStr(new Date(ts));
+    if (formatted) return formatted;
+  }
+  return 'Unknown';
 }
 
 function getTradeR(trade: Trade): number {
@@ -310,18 +319,28 @@ function normalizeTimeframeLabel(raw?: string): string {
 
 export function filterTradesByAnalyticsTimeframe(
   trades: Trade[],
-  timeframe: AnalyticsTimeframe
+  timeframe: AnalyticsTimeframe | string
 ): Trade[] {
   const valid = trades.filter((t) => !t.deleted);
-  if (timeframe === 'ALL') return valid;
+  const normalizedTf = String(timeframe || 'ALL').trim().toUpperCase();
+  if (normalizedTf === 'ALL') return valid;
 
-  const days = timeframe === '7D' ? 7 : timeframe === '30D' ? 30 : 90;
-  const cutoffMs = getLocalCutoffDate(days).getTime();
+  const now = new Date();
+  let cutoffMs: number;
+  if (normalizedTf === 'YTD') {
+    cutoffMs = new Date(now.getFullYear(), 0, 1, 0, 0, 0, 0).getTime();
+  } else if (normalizedTf === 'MONTH') {
+    cutoffMs = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0).getTime();
+  } else {
+    const days = normalizedTf === '7D' ? 7 : normalizedTf === '30D' ? 30 : 90;
+    cutoffMs = getLocalCutoffDate(days, now).getTime();
+  }
+  const endOfTodayMs = getLocalEndOfToday(now).getTime();
 
   return valid.filter((t) => {
-    const d = parseLocalDate(t.date);
-    if (!d) return false;
-    return d.getTime() >= cutoffMs;
+    const ts = parseTradeTimestamp(t);
+    if (!Number.isFinite(ts) || ts <= 0) return false;
+    return ts >= cutoffMs && ts <= endOfTodayMs;
   });
 }
 
@@ -359,7 +378,7 @@ function computeRadarProfile(subset: Trade[], startBalance: number): RadarProfil
       grossLoss += Math.abs(Math.min(0, pnl));
     }
     if (isRuleFollowed(t)) followed += 1;
-    const dayKey = extractDateOnly(t.date) || 'Unknown';
+    const dayKey = getTradeDayKey(t);
     dailyMap.set(dayKey, (dailyMap.get(dayKey) || 0) + pnl);
   }
 
@@ -459,7 +478,14 @@ export function buildAnalyticsSummary(
 ): AnalyticsSummary {
   const sorted = [...trades]
     .filter((t) => !t.deleted)
-    .sort((a, b) => getTradeTimestamp(a) - getTradeTimestamp(b));
+    .sort((a, b) => {
+      const diff = getTradeTimestamp(a) - getTradeTimestamp(b);
+      if (diff !== 0) return diff;
+      const aCreated = parseTradeTimestamp(a.createdAt);
+      const bCreated = parseTradeTimestamp(b.createdAt);
+      if (aCreated !== bCreated) return aCreated - bCreated;
+      return String(a.id || '').localeCompare(String(b.id || ''));
+    });
 
   const startBalance = Number.isFinite(startBalanceOverride)
     ? Number(startBalanceOverride)
@@ -554,7 +580,7 @@ export function buildAnalyticsSummary(
     if (!bestTrade || pnl > safeNum(bestTrade.netPnL, -Infinity)) bestTrade = t;
     if (!worstTrade || pnl < safeNum(worstTrade.netPnL, Infinity)) worstTrade = t;
 
-    const dayKey = extractDateOnly(t.date) || 'Unknown';
+    const dayKey = getTradeDayKey(t);
     const dayAcc = dailyPnLMap.get(dayKey) || { netPnL: 0, count: 0, wins: 0, losses: 0 };
     dayAcc.netPnL += pnl;
     dayAcc.count += 1;
@@ -573,10 +599,11 @@ export function buildAnalyticsSummary(
     if (ddPct > maxDrawdownPct) maxDrawdownPct = ddPct;
     if (ddDollar > maxDrawdownDollar) maxDrawdownDollar = ddDollar;
 
+    const displayDate = dayKey !== 'Unknown' ? dayKey : t.date || `Trade ${i + 1}`;
     equitySeries.push({
       index: i + 1,
-      date: t.date || `Trade ${i + 1}`,
-      label: t.date || `Trade ${i + 1}`,
+      date: displayDate,
+      label: displayDate,
       equity: runningEquity,
       pnl,
       rMultiple: r,
@@ -840,8 +867,9 @@ export function buildAnalyticsSummary(
     for (const wd of WEEKDAYS) {
       const matching = sorted.filter((t) => {
         if (normalizeSessionLabel(t.session) !== sess) return false;
-        const d = parseLocalDate(t.date);
-        if (!d) return false;
+        const ts = parseTradeTimestamp(t);
+        const d = ts > 0 ? new Date(ts) : parseLocalDate(t.date);
+        if (!d || Number.isNaN(d.getTime())) return false;
         const jsDay = d.getDay(); // 1=Mon .. 5=Fri
         return jsDay >= 1 && jsDay <= 5 && WEEKDAYS[jsDay - 1] === wd;
       });
