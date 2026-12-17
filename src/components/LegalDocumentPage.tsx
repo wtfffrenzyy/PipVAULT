@@ -423,10 +423,10 @@ export const LegalDocumentPage: React.FC<LegalDocumentPageProps> = ({
                   <dt className="text-[#94A3B8]">Support</dt>
                   <dd>
                     <a
-                      href="mailto:pipvaultreal@gmail.com"
+                      href="mailto:support@pipvaultjournal.com"
                       className="font-mono text-[11px] text-emerald-400 hover:text-emerald-300 transition-colors break-all"
                     >
-                      pipvaultreal@gmail.com
+                      support@pipvaultjournal.com
                     </a>
                   </dd>
                 </div>
@@ -479,10 +479,10 @@ export const LegalDocumentPage: React.FC<LegalDocumentPageProps> = ({
               );
             })}
             <a
-              href="mailto:pipvaultreal@gmail.com"
+              href="mailto:support@pipvaultjournal.com"
               className="transition-colors font-mono text-[11px] hover:text-emerald-400"
             >
-              pipvaultreal@gmail.com
+              support@pipvaultjournal.com
             </a>
           </div>
         </footer>
@@ -666,11 +666,11 @@ const PrivacyPolicyContent: React.FC = () => {
             </p>
           </div>
           <a
-            href="mailto:pipvaultreal@gmail.com"
+            href="mailto:support@pipvaultjournal.com"
             className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-mono font-medium transition-colors whitespace-nowrap shrink-0 ${t.mailBtn}`}
           >
             <Mail className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>pipvaultreal@gmail.com</span>
+            <span>support@pipvaultjournal.com</span>
           </a>
         </div>
       </section>
@@ -837,11 +837,11 @@ const TermsConditionsContent: React.FC<TermsConditionsContentProps> = ({ onNavig
             </p>
           </div>
           <a
-            href="mailto:pipvaultreal@gmail.com"
+            href="mailto:support@pipvaultjournal.com"
             className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-mono font-medium transition-colors whitespace-nowrap shrink-0 ${t.mailBtn}`}
           >
             <Mail className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>pipvaultreal@gmail.com</span>
+            <span>support@pipvaultjournal.com</span>
           </a>
         </div>
       </section>
@@ -970,11 +970,11 @@ const RefundPolicyContent: React.FC<RefundPolicyContentProps> = ({ onNavigate })
             </p>
           </div>
           <a
-            href="mailto:pipvaultreal@gmail.com?subject=PipVault%20Refund%20Request"
+            href="mailto:support@pipvaultjournal.com?subject=PipVault%20Refund%20Request"
             className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-mono font-medium transition-colors whitespace-nowrap shrink-0 ${t.mailBtn}`}
           >
             <Mail className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>pipvaultreal@gmail.com</span>
+            <span>support@pipvaultjournal.com</span>
           </a>
         </div>
       </section>
@@ -1000,7 +1000,7 @@ const ContactPageContent: React.FC = () => {
     const body = encodeURIComponent(
       `Name: ${name.trim() || 'Not provided'}\nEmail: ${email.trim()}\nTopic: ${topic}\n\n${message.trim()}`
     );
-    window.location.href = `mailto:pipvaultreal@gmail.com?subject=${subject}&body=${body}`;
+    window.location.href = `mailto:support@pipvaultjournal.com?subject=${subject}&body=${body}`;
     setSubmitted(true);
   };
 
@@ -1032,10 +1032,10 @@ const ContactPageContent: React.FC = () => {
               Account recovery, billing receipts, privacy requests, and technical troubleshooting.
             </p>
             <a
-              href="mailto:pipvaultreal@gmail.com"
+              href="mailto:support@pipvaultjournal.com"
               className={`inline-block pt-1 font-mono text-xs transition-colors ${t.link}`}
             >
-              pipvaultreal@gmail.com
+              support@pipvaultjournal.com
             </a>
           </div>
 
@@ -1070,7 +1070,7 @@ const ContactPageContent: React.FC = () => {
               <p className={`font-semibold ${t.heading}`}>Email draft ready to send</p>
               <p>
                 Your mail client has been opened with your inquiry addressed to{' '}
-                <span className="font-mono">pipvaultreal@gmail.com</span>. You can also email us directly anytime.
+                <span className="font-mono">support@pipvaultjournal.com</span>. You can also email us directly anytime.
               </p>
               <button
                 type="button"
@@ -1186,8 +1186,8 @@ const ContactPageContent: React.FC = () => {
         <p>
           For account deletion requests, you can execute self-serve deletion immediately inside the app under{' '}
           <strong className={t.strong}>Settings &rarr; Account &amp; Data Management</strong>. For billing receipts, GST/invoice questions, or refund verification, emailing{' '}
-          <a href="mailto:pipvaultreal@gmail.com" className={`font-mono text-xs ${t.link}`}>
-            pipvaultreal@gmail.com
+          <a href="mailto:support@pipvaultjournal.com" className={`font-mono text-xs ${t.link}`}>
+            support@pipvaultjournal.com
           </a>{' '}
           with your registered account email ensures the fastest turnaround.
         </p>

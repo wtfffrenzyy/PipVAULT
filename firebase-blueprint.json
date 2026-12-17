@@ -20,6 +20,7 @@
         "foundUs": { "type": "string" },
         "onboardingCompleted": { "type": "boolean" },
         "leaderboardOptIn": { "type": "boolean" },
+        "welcomeEmailSent": { "type": "boolean", "description": "Prevents duplicate branded welcome emails per user" },
         "photoURL": { "type": "string" },
         "createdAt": { "type": "string" },
         "lastLoginAt": { "type": "string" },
@@ -119,6 +120,16 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["entries"]
+    },
+    "CoachUsage": {
+      "title": "CoachUsage",
+      "description": "Tracks daily UTC PipSurgeon quota usage per user",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "description": "UTC date string YYYY-MM-DD" },
+        "count": { "type": "number", "description": "Daily request count (max 10)" }
+      },
+      "required": ["date", "count"]
     }
   },
   "firestore": {
@@ -161,6 +172,10 @@
     "/users/{userId}/screenshots/{docId}": {
       "schema": "UserScreenshot",
       "description": "User-isolated lazy trade screenshots subcollection fetched only on user tap"
+    },
+    "/users/{userId}/coachUsage/{docId}": {
+      "schema": "CoachUsage",
+      "description": "User-isolated daily PipSurgeon usage counter"
     },
     "/leaderboards/{docId}": {
       "schema": "LeaderboardSnapshot",

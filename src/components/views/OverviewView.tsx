@@ -43,6 +43,13 @@ import {
 import { useSlidingPill } from '../../hooks/useSlidingPill';
 import { detectDocumentThemeMode } from '../../utils/appearanceTuning';
 import { usePreferences } from '../../contexts/PreferencesContext';
+import {
+  getLocalCutoffDate,
+  getTodayLocalDateStr,
+  isSameLocalDay,
+  parseLocalDate,
+} from '../../utils/localDate';
+import { NoAccountEmptyState } from '../NoAccountEmptyState';
 
 const overviewTabVariants = {
   hidden: { opacity: 0, y: 8 },
@@ -76,6 +83,7 @@ interface OverviewViewProps {
   onNavigateTrades: () => void;
   onNavigatePipSurgeon?: () => void;
   onNavigatePropPlan?: () => void;
+  onOpenAddAccount?: () => void;
   theme?: 'dark' | 'light';
   isPrivacyMode?: boolean;
   onTogglePrivacyMode?: () => void;
@@ -955,6 +963,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
   onNavigateTrades,
   onNavigatePipSurgeon,
   onNavigatePropPlan,
+  onOpenAddAccount,
   theme,
   isPrivacyMode = false,
   onTogglePrivacyMode,
@@ -1032,22 +1041,20 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
     [trades, account.id, primaryAccountId]
   );
 
-  // Functional timeframe filter driving the hero chart, growth delta & 6 KPIs
+  // Functional timeframe filter driving the hero chart, growth delta & 6 KPIs (local-timezone safe)
   const periodTrades = useMemo(() => {
     if (timeframe === 'ALL') return accountTrades;
-    const now = new Date();
     const daysMap: Record<'1W' | '1M' | '3M' | '6M', number> = {
       '1W': 7,
       '1M': 30,
       '3M': 90,
       '6M': 180,
     };
-    const cutoff = new Date(now);
-    cutoff.setDate(now.getDate() - daysMap[timeframe]);
+    const cutoffMs = getLocalCutoffDate(daysMap[timeframe]).getTime();
     return accountTrades.filter((t) => {
       if (!t.date) return false;
-      const d = new Date(t.date);
-      return !isNaN(d.getTime()) && d >= cutoff;
+      const d = parseLocalDate(t.date);
+      return d !== null && d.getTime() >= cutoffMs;
     });
   }, [accountTrades, timeframe]);
 
@@ -1061,25 +1068,13 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
   );
   const streakStats = useMemo(() => calculateTradingDayStreaks(accountTrades), [accountTrades]);
 
-  // Today's P&L (always derived from active account's trades today)
-  const todayISO = new Date().toISOString().split('T')[0];
-  const todayLocal = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(
-    2,
-    '0'
-  )}-${String(new Date().getDate()).padStart(2, '0')}`;
+  // Today's P&L (always derived from active account's trades today in local calendar date)
+  const todayLocal = getTodayLocalDateStr();
 
   const todayTrades = useMemo(
     () =>
-      accountTrades.filter((t) => {
-        if (!t.date) return false;
-        return (
-          t.date === todayISO ||
-          t.date === todayLocal ||
-          t.date.startsWith(todayISO) ||
-          t.date.startsWith(todayLocal)
-        );
-      }),
-    [accountTrades, todayISO, todayLocal]
+      accountTrades.filter((t) => Boolean(t.date) && isSameLocalDay(t.date, todayLocal)),
+    [accountTrades, todayLocal]
   );
 
   const todayPnL = Number(
@@ -1192,6 +1187,18 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
 
   const recentDisplayTrades = accountTrades.slice(0, 5);
   const timeframeLabel = timeframe === 'ALL' ? 'All-Time Growth' : `${timeframe} Period Growth`;
+
+  if (!account || account.id === 'no_account') {
+    return (
+      <div className="pt-4 sm:pt-6 lg:pt-7 pb-36 md:pb-24 w-full min-w-0">
+        <NoAccountEmptyState
+          title="Welcome to Your Trading Workspace"
+          description="Create your first Personal / Live account or choose a Market-First Preloaded Prop Firm preset to unlock live balance tracking, equity curves, and trade logging."
+          onAddAccount={onOpenAddAccount}
+        />
+      </div>
+    );
+  }
 
   return (
     <motion.div

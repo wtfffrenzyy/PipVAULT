@@ -946,7 +946,7 @@ export interface OnboardingAutoFillBundle {
   profilePatch: Partial<UserProfile>;
   cachedProfile: CachedTraderProfile;
   prefs: OnboardingQuickTradePrefs;
-  account: Account;
+  account: Account | null;
   setups: Setup[];
   plan: TradingPlan;
   goals: Goal[];
@@ -974,7 +974,7 @@ export function applyOnboardingDraftToJournal(params: {
   const handle = validatedHandle.valid ? validatedHandle.cleaned : undefined;
   const primaryMarket = (draft.primaryMarket || draft.markets[0] || '') as OnboardingMarket | '';
 
-  const account = buildAccountFromOnboarding(draft);
+  const account = null;
   const setups = buildStarterSetupsFromEdges(draft.edges);
   const plan = buildTradingPlanFromOnboarding(draft, setups);
   const goals = buildGoalsFromOnboarding(draft);

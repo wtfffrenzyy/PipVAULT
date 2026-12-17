@@ -22,6 +22,8 @@ import {
   LegalPageType,
   AppNavigationPath,
 } from './components/LegalDocumentPage';
+import { AuthActionPage } from './components/AuthActionPage';
+import { AccountRequiredModal } from './components/AccountRequiredModal';
 import { LandingPage } from './landing/LandingPage';
 import { WelcomeSplash } from './components/WelcomeSplash';
 import { ConfirmationModal } from './components/ConfirmationModal';
@@ -69,6 +71,7 @@ import {
 import { repository, AccountPurgeState, LoginStatusBanner } from './services/repository';
 import { exportAnalyticsExcel } from './utils/exportAnalyticsExcel';
 import { filterTradesForAccount } from './utils/calculations';
+import { getTodayLocalDateStr, isSameLocalDay } from './utils/localDate';
 import { ActiveView, Trade, Account, TradingPlan } from './types';
 import { LayoutDashboard, List, Plus, BarChart3, LayoutGrid, CheckCircle2, AlertCircle, RefreshCw, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -120,9 +123,15 @@ function normalizeRouteView(raw: string | undefined | null): ActiveView | null {
 }
 
 type RootRoute =
+  | { kind: 'auth-action' }
   | { kind: 'landing' }
   | { kind: 'legal'; page: LegalPageType }
   | { kind: 'app' };
+
+function isAuthActionPath(pathname: string): boolean {
+  const normalized = pathname.replace(/\/+$/, '').toLowerCase();
+  return normalized === '/auth/action' || normalized === '/reset-password';
+}
 
 function getPublicLegalRoute(pathname: string): LegalPageType | null {
   const normalized = pathname.replace(/\/+$/, '').toLowerCase();
@@ -146,6 +155,10 @@ function isAppRoutePath(pathname: string): boolean {
 }
 
 function resolveRootRoute(pathname: string, hash: string): RootRoute {
+  if (isAuthActionPath(pathname)) {
+    return { kind: 'auth-action' };
+  }
+
   const legal = getPublicLegalRoute(pathname);
   if (legal) return { kind: 'legal', page: legal };
 
@@ -187,6 +200,8 @@ function PipVaultWorkspace({
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isAboutModalOpen, setIsAboutModalOpen] = useState(false);
   const [isQuickLogOpen, setIsQuickLogOpen] = useState(false);
+  const [isAddAccountModalOpen, setIsAddAccountModalOpen] = useState(false);
+  const [addAccountReason, setAddAccountReason] = useState<'first' | 'trade'>('first');
   const [lastSavedTradeOutcome, setLastSavedTradeOutcome] = useState<{
     type: 'win' | 'loss';
     ts: number;
@@ -279,10 +294,21 @@ function PipVaultWorkspace({
     setIsMobileMoreOpen((prev) => !prev);
   }, []);
 
+  const handleOpenAddAccount = useCallback((reason: 'first' | 'trade' = 'first') => {
+    setAddAccountReason(reason);
+    setIsAddAccountModalOpen(true);
+  }, []);
+
   const handleToggleQuickLogMobile = useCallback(() => {
     setIsMobileMoreOpen(false);
+    const currentAccounts = repository.getAccounts();
+    const currentActive = repository.getActiveAccount();
+    if (currentAccounts.length === 0 || !currentActive || currentActive.id === 'no_account') {
+      handleOpenAddAccount('trade');
+      return;
+    }
     setIsQuickLogOpen((prev) => !prev);
-  }, []);
+  }, [handleOpenAddAccount]);
 
   const [overviewResetTick, setOverviewResetTick] = useState(0);
   const [calendarResetTick, setCalendarResetTick] = useState(0);
@@ -953,23 +979,11 @@ function PipVaultWorkspace({
     [trades, activeAccount?.id, primaryAccountId]
   );
 
-  // Derive Today's P&L polarity for reactive ambient zenith lighting
+  // Derive Today's P&L polarity for reactive ambient zenith lighting (local calendar date)
   const isTodayPnLNegative = useMemo(() => {
-    const now = new Date();
-    const todayISO = now.toISOString().split('T')[0];
-    const todayLocal = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(
-      2,
-      '0'
-    )}-${String(now.getDate()).padStart(2, '0')}`;
-
+    const todayLocal = getTodayLocalDateStr();
     const todaySum = activeAccountTrades.reduce((sum, t) => {
-      if (!t.date) return sum;
-      const isToday =
-        t.date === todayISO ||
-        t.date === todayLocal ||
-        t.date.startsWith(todayISO) ||
-        t.date.startsWith(todayLocal);
-      if (!isToday) return sum;
+      if (!t.date || !isSameLocalDay(t.date, todayLocal)) return sum;
       return sum + (typeof t.netPnL === 'number' && !isNaN(t.netPnL) ? t.netPnL : 0);
     }, 0);
 
@@ -992,10 +1006,17 @@ function PipVaultWorkspace({
     trade: Trade,
     copyOptions?: { copyToAccountIds?: string[]; scaleByAccountSize?: boolean }
   ) => {
-    const resolvedAccountId =
+    const candidateAccountId =
       trade.accountId && accounts.some((a) => a.id === trade.accountId)
         ? trade.accountId
-        : activeAccount?.id || accounts[0]?.id || 'acc_primary';
+        : activeAccount?.id !== 'no_account'
+          ? activeAccount?.id
+          : accounts[0]?.id;
+    if (!candidateAccountId || candidateAccountId === 'no_account') {
+      handleOpenAddAccount('trade');
+      return;
+    }
+    const resolvedAccountId = candidateAccountId;
     const stampedTrade: Trade = {
       ...trade,
       accountId: resolvedAccountId,
@@ -1063,7 +1084,12 @@ function PipVaultWorkspace({
     const existing = trades.find((t) => t.id === updatedTrade.id);
     const preservedTrade: Trade = {
       ...updatedTrade,
-      accountId: updatedTrade.accountId || existing?.accountId || activeAccount?.id || accounts[0]?.id || 'acc_primary',
+      accountId:
+        updatedTrade.accountId ||
+        existing?.accountId ||
+        (activeAccount?.id !== 'no_account' ? activeAccount?.id : undefined) ||
+        accounts[0]?.id ||
+        '',
     };
     const res = await repository.updateTrade(preservedTrade);
     if (!res.success) {
@@ -1411,6 +1437,10 @@ function PipVaultWorkspace({
         onClose={() => setIsAppTourOpen(false)}
         onLogTrade={() => {
           setIsAppTourOpen(false);
+          if (accounts.length === 0 || !activeAccount || activeAccount.id === 'no_account') {
+            handleOpenAddAccount('trade');
+            return;
+          }
           setIsQuickLogOpen(true);
         }}
       />
@@ -1501,6 +1531,10 @@ function PipVaultWorkspace({
         onToggleZenMode={() => setIsZenMode((prev) => !prev)}
         onOpenQuickLog={() => {
           setIsMobileMoreOpen(false);
+          if (accounts.length === 0 || !activeAccount || activeAccount.id === 'no_account') {
+            handleOpenAddAccount('trade');
+            return;
+          }
           setIsQuickLogOpen(true);
         }}
         onOpenCommandPalette={handleOpenCommandPalette}
@@ -1552,6 +1586,7 @@ function PipVaultWorkspace({
                   onNavigateTrades={() => handleNavigateView('trades')}
                   onNavigatePipSurgeon={() => handleNavigateView('ai-coach')}
                   onNavigatePropPlan={() => handleNavigateView('prop-firm')}
+                  onOpenAddAccount={() => handleOpenAddAccount('first')}
                   onOverviewRoboContextChange={setOverviewRoboCtx}
                   wrappedTrigger={wrappedTrigger}
                   resetTabSignal={overviewResetTick}
@@ -1594,6 +1629,7 @@ function PipVaultWorkspace({
                     });
                   }}
                   onOpenMt5Sync={() => setIsMt5SyncModalOpen(true)}
+                  onOpenAddAccount={() => handleOpenAddAccount('first')}
                   onNotify={(message, type) => setToast({ type, message })}
                 />
               )}
@@ -1634,6 +1670,7 @@ function PipVaultWorkspace({
                   account={activeAccount}
                   accounts={accounts}
                   onSelectTrade={handleSelectTrade}
+                  onOpenAddAccount={() => handleOpenAddAccount('first')}
                   traderName={metadata.userName}
                   theme={theme}
                   isPrivacyMode={isPrivacyMode}
@@ -1647,6 +1684,7 @@ function PipVaultWorkspace({
                   accountId={activeAccount?.id}
                   primaryAccountId={primaryAccountId}
                   onSelectTrade={handleSelectTrade}
+                  onOpenAddAccount={() => handleOpenAddAccount('first')}
                   resetToTodaySignal={calendarResetTick}
                 />
               )}
@@ -1704,6 +1742,7 @@ function PipVaultWorkspace({
                   primaryAccountId={primaryAccountId}
                   onUpdateAccount={(acc) => repository.updateAccount(acc)}
                   onSavePlan={(updated) => repository.updateTradingPlan(updated, activeAccount.id)}
+                  onOpenAddAccount={() => handleOpenAddAccount('first')}
                 />
               )}
 
@@ -1764,6 +1803,7 @@ function PipVaultWorkspace({
                   trades={activeAccountTrades}
                   goals={goals}
                   plan={activePlan}
+                  activeAccount={activeAccount}
                   isPrivacyMode={isPrivacyMode}
                   theme={theme}
                   onAddGoal={(g) => repository.addGoal(g)}
@@ -1778,6 +1818,7 @@ function PipVaultWorkspace({
                       });
                     }
                   }}
+                  onOpenAddAccount={() => handleOpenAddAccount('first')}
                   onNotify={(message, type = 'success') => setToast({ type, message })}
                 />
               )}
@@ -2030,7 +2071,13 @@ function PipVaultWorkspace({
             onTogglePrivacyMode={handleTogglePrivacyMode}
             onToggleZenMode={() => setIsZenMode((prev) => !prev)}
             onTriggerSync={handleTriggerSync}
-            onOpenQuickLog={() => setIsQuickLogOpen(true)}
+            onOpenQuickLog={() => {
+              if (accounts.length === 0 || !activeAccount || activeAccount.id === 'no_account') {
+                handleOpenAddAccount('trade');
+                return;
+              }
+              setIsQuickLogOpen(true);
+            }}
             onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
           />
         )}
@@ -2132,6 +2179,33 @@ function PipVaultWorkspace({
         onCancel={() => setTradePendingDelete(null)}
       />
 
+      {/* First-Account / Prop-Preset Setup Modal */}
+      <AccountRequiredModal
+        isOpen={isAddAccountModalOpen}
+        onClose={() => setIsAddAccountModalOpen(false)}
+        isLoggedIn={metadata.isLoggedIn}
+        hasTradingAccount={accounts.length > 0}
+        existingAccounts={accounts}
+        customTitle={
+          addAccountReason === 'trade'
+            ? 'Account Required to Log Trade'
+            : 'Create Your First Trading Account'
+        }
+        customSubtitle={
+          addAccountReason === 'trade'
+            ? 'Create a Personal / Live account or choose a Market-First Preloaded Prop Firm preset before logging your trade.'
+            : 'Pick a Personal / Live account or load a Preloaded Prop Firm preset to start tracking equity, risk, and analytics.'
+        }
+        onSignInWithGoogle={handleConnectGoogle}
+        onCreateTradingAccount={(newAcc) => {
+          repository.addAccount(newAcc);
+          setToast({
+            type: 'success',
+            message: `Created "${newAcc.name}" and set as active account.`,
+          });
+        }}
+      />
+
       {/* MetaTrader 5 Import Modal (Screenshot AI · Report File) */}
       <Mt5SyncModal
         isOpen={isMt5SyncModalOpen}
@@ -2213,7 +2287,9 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (route.kind === 'legal') {
+    if (route.kind === 'auth-action') {
+      document.title = 'Security Action — PipVault.';
+    } else if (route.kind === 'legal') {
       const titles: Record<LegalPageType, string> = {
         privacy: 'Privacy Policy — PipVault.',
         terms: 'Terms & Conditions — PipVault.',
@@ -2226,11 +2302,11 @@ export default function App() {
     }
   }, [route]);
 
-  // Lock landing (/) and legal/policy routes to deep obsidian dark mode + default background
+  // Lock landing (/), legal/policy routes, and /auth/action to deep obsidian dark mode + default background
   // regardless of any saved light-mode or custom-background preference for the /app workspace.
   useLayoutEffect(() => {
     const html = document.documentElement;
-    if (route.kind === 'landing' || route.kind === 'legal') {
+    if (route.kind === 'landing' || route.kind === 'legal' || route.kind === 'auth-action') {
       html.setAttribute('data-pv-surface', 'landing');
       html.classList.add('dark');
       html.classList.remove('light');
@@ -2286,6 +2362,15 @@ export default function App() {
   const handleNavigateHome = useCallback(() => {
     handleNavigatePath('/');
   }, [handleNavigatePath]);
+
+  if (route.kind === 'auth-action') {
+    return (
+      <AuthActionPage
+        onOpenApp={handleOpenApp}
+        onNavigateHome={handleNavigateHome}
+      />
+    );
+  }
 
   if (route.kind === 'legal') {
     return <LegalDocumentPage page={route.page} onNavigate={handleNavigatePath} />;

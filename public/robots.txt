@@ -1,0 +1,12 @@
+User-agent: *
+Allow: /
+Allow: /privacy
+Allow: /terms
+Allow: /refund-policy
+Allow: /contact
+Disallow: /app
+Disallow: /auth/
+Disallow: /reset-password
+Disallow: /api/
+
+Sitemap: https://www.pipvaultjournal.com/sitemap.xml

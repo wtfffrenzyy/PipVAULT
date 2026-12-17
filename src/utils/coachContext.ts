@@ -11,6 +11,7 @@ export interface CoachBreakdownRow {
 }
 
 export interface CoachRecentTrade {
+  id: string;
   date: string;
   symbol: string;
   side: 'BUY' | 'SELL';
@@ -287,6 +288,7 @@ export function buildCoachContext(
     .slice(-20)
     .reverse()
     .map(({ trade, pnl, r, symbol, session }) => ({
+      id: trade.id,
       date: (trade.date || '').trim(),
       symbol,
       side: trade.direction === 'SELL' ? 'SELL' : 'BUY',

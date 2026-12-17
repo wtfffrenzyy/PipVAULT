@@ -1,21 +1,32 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import ReactMarkdown from 'react-markdown';
 import {
   Activity,
   AlertCircle,
   ArrowUp,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Copy,
   Crosshair,
   Flame,
+  Loader2,
   Lock,
   SquarePen,
   TrendingDown,
+  X,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import type { Account, Trade } from '../../types';
 import { buildCoachContext } from '../../utils/coachContext';
+import { formatCurrency } from '../../utils/calculations';
+import { extractDateOnly } from '../../utils/localDate';
+import { loadMediaOnDemand } from '../../utils/mediaCache';
+import { getTradeScreenshots } from '../../utils/screenshots';
 import { getFirebaseAuth } from '../../services/firebase';
+import { repository } from '../../services/repository';
+import { OnDemandScreenshot } from '../OnDemandScreenshot';
 import { PipSurgeonIntro } from '../PipSurgeonIntro';
 import { PipSurgeonMascot } from '../PipSurgeonMascot';
 
@@ -40,6 +51,21 @@ interface CoachChatMessage {
   role: 'user' | 'assistant';
   content: string;
   createdAt: number;
+}
+
+interface CitedShotItem {
+  key: string;
+  trade: Trade;
+  src: string;
+  shotIndex: number;
+}
+
+interface CoachLightboxState {
+  items: CitedShotItem[];
+  index: number;
+  resolvedUrls: Record<string, string>;
+  loading: boolean;
+  error: string | null;
 }
 
 const MAX_STORED_MESSAGES = 20;
@@ -104,12 +130,61 @@ function resolveFirstName(rawName?: string | null, isGuest?: boolean): string {
   return firstToken.slice(0, 24);
 }
 
+function extractCoachTradeCitations(
+  rawText: string,
+  tradesById: Map<string, Trade>
+): { displayText: string; citedShots: CitedShotItem[] } {
+  const citedIds: string[] = [];
+  const seenIds = new Set<string>();
+
+  const completeTagRe = /\[\[\s*TRADES\s*:\s*([^\]]*)\]\]/gi;
+  let match: RegExpExecArray | null = completeTagRe.exec(rawText);
+  while (match !== null) {
+    const rawIds = match[1] || '';
+    for (const token of rawIds.split(/[,\s]+/)) {
+      const cleanedId = token.trim().replace(/^['"`]+|['"`]+$/g, '');
+      if (cleanedId && !seenIds.has(cleanedId)) {
+        seenIds.add(cleanedId);
+        citedIds.push(cleanedId);
+      }
+      if (citedIds.length >= 4) break;
+    }
+    match = completeTagRe.exec(rawText);
+  }
+
+  const displayText = rawText
+    .replace(/\[\[\s*TRADES\s*:[^\]]*\]\]/gi, '')
+    .replace(/\[\[\s*(?:T(?:R(?:A(?:D(?:E(?:S(?:\s*:[^\]]*)?)?)?)?)?)?)?\s*$/i, '')
+    .trim();
+
+  const citedShots: CitedShotItem[] = [];
+  const seenShotKeys = new Set<string>();
+
+  for (const id of citedIds) {
+    if (citedShots.length >= 4) break;
+    const trade = tradesById.get(id);
+    if (!trade || trade.deleted) continue;
+    const shots = getTradeScreenshots(trade);
+    for (let i = 0; i < shots.length; i += 1) {
+      if (citedShots.length >= 4) break;
+      const src = shots[i];
+      const key = `${trade.id}::${i}::${src}`;
+      if (seenShotKeys.has(key)) continue;
+      seenShotKeys.add(key);
+      citedShots.push({ key, trade, src, shotIndex: i });
+    }
+  }
+
+  return { displayText, citedShots };
+}
+
 export const AiCoachView: React.FC<AiCoachViewProps> = ({
   trades,
   activeAccount,
   userUid,
   userName,
   isGuest = false,
+  isPrivacyMode = false,
   isZenMode = false,
   launchNonce = 0,
   theme = 'dark',
@@ -145,6 +220,22 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
   const [limit, setLimit] = useState<number>(DEFAULT_DAILY_LIMIT);
   const [isLoadingQuota, setIsLoadingQuota] = useState<boolean>(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [lightboxState, setLightboxState] = useState<CoachLightboxState | null>(null);
+
+  const resolvedMediaUid = useMemo(
+    () => userUid || repository.getMetadata().uid,
+    [userUid]
+  );
+
+  const tradesById = useMemo(() => {
+    const map = new Map<string, Trade>();
+    for (const trade of trades || []) {
+      if (trade && !trade.deleted && trade.id) {
+        map.set(trade.id, trade);
+      }
+    }
+    return map;
+  }, [trades]);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -398,6 +489,98 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
       // Ignore clipboard permission errors cleanly
     }
   };
+
+  const handleOpenShotLightbox = useCallback(
+    (items: CitedShotItem[], index: number, resolvedUrl?: string) => {
+      const target = items[index];
+      const initialResolved: Record<string, string> = {};
+      if (target && resolvedUrl) {
+        initialResolved[target.key] = resolvedUrl;
+      }
+      setLightboxState({
+        items,
+        index,
+        resolvedUrls: initialResolved,
+        loading: false,
+        error: null,
+      });
+    },
+    []
+  );
+
+  const handleCloseLightbox = useCallback(() => {
+    setLightboxState(null);
+  }, []);
+
+  const handleStepLightbox = useCallback((delta: number) => {
+    setLightboxState((prev) => {
+      if (!prev || prev.items.length <= 1) return prev;
+      const nextIndex = (prev.index + delta + prev.items.length) % prev.items.length;
+      return { ...prev, index: nextIndex, error: null };
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!lightboxState) return;
+    const activeItem = lightboxState.items[lightboxState.index];
+    if (!activeItem) return;
+    if (lightboxState.resolvedUrls[activeItem.key]) {
+      if (lightboxState.loading || lightboxState.error) {
+        setLightboxState((prev) => (prev ? { ...prev, loading: false, error: null } : prev));
+      }
+      return;
+    }
+
+    let cancelled = false;
+    setLightboxState((prev) => (prev ? { ...prev, loading: true, error: null } : prev));
+
+    loadMediaOnDemand(activeItem.src, resolvedMediaUid)
+      .then((resolvedUrl) => {
+        if (cancelled) return;
+        setLightboxState((prev) =>
+          prev
+            ? {
+                ...prev,
+                loading: false,
+                error: null,
+                resolvedUrls: { ...prev.resolvedUrls, [activeItem.key]: resolvedUrl },
+              }
+            : prev
+        );
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        const msg =
+          err instanceof Error && err.message ? err.message : 'Unable to load chart screenshot.';
+        setLightboxState((prev) => (prev ? { ...prev, loading: false, error: msg } : prev));
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [lightboxState?.index, lightboxState?.items, lightboxState?.resolvedUrls, resolvedMediaUid]);
+
+  useEffect(() => {
+    if (!lightboxState) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setLightboxState(null);
+      } else if (e.key === 'ArrowLeft') {
+        handleStepLightbox(-1);
+      } else if (e.key === 'ArrowRight') {
+        handleStepLightbox(1);
+      }
+    };
+
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [Boolean(lightboxState), handleStepLightbox]);
 
   const quotaDisplay = isUnauthenticated
     ? 'Sign in'
@@ -673,6 +856,11 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
                       );
                     }
 
+                    const { displayText, citedShots } = extractCoachTradeCitations(
+                      msg.content,
+                      tradesById
+                    );
+
                     return (
                       <motion.article
                         key={msg.id}
@@ -692,13 +880,71 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
                           </div>
 
                           <div className="text-[14.5px] sm:text-[15px] leading-[1.72] text-slate-800 dark:text-[#E6EDF3] space-y-3 break-words tabular-nums [&_strong]:font-semibold [&_strong]:text-slate-950 dark:[&_strong]:text-white [&_h1]:font-display [&_h1]:text-base [&_h1]:font-semibold [&_h1]:text-slate-950 dark:[&_h1]:text-white [&_h2]:font-display [&_h2]:text-[15px] [&_h2]:font-semibold [&_h2]:text-slate-950 dark:[&_h2]:text-white [&_h3]:font-display [&_h3]:text-[14.5px] [&_h3]:font-semibold [&_h3]:text-slate-950 dark:[&_h3]:text-white [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:space-y-2 [&_li]:leading-[1.68] [&_p]:leading-[1.72] [&_code]:font-mono [&_code]:text-[12.5px] [&_code]:tabular-nums [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded-md [&_code]:bg-slate-900/[0.06] dark:[&_code]:bg-white/[0.08]">
-                            <ReactMarkdown>{msg.content}</ReactMarkdown>
+                            <ReactMarkdown>{displayText}</ReactMarkdown>
                           </div>
+
+                          {citedShots.length > 0 && (
+                            <div className="mt-3.5 flex items-center gap-2.5 overflow-x-auto no-scrollbar pb-1">
+                              {citedShots.map((item, shotIdx) => {
+                                const shortDate = extractDateOnly(item.trade.date).slice(5);
+                                const pnl = Number.isFinite(item.trade.netPnL)
+                                  ? item.trade.netPnL
+                                  : 0;
+                                const rVal =
+                                  typeof item.trade.rMultiple === 'number' &&
+                                  Number.isFinite(item.trade.rMultiple)
+                                    ? item.trade.rMultiple
+                                    : null;
+                                const rLabel =
+                                  rVal !== null
+                                    ? `${rVal >= 0 ? '+' : ''}${rVal.toFixed(1)}R`
+                                    : null;
+                                const pnlLabel = isPrivacyMode
+                                  ? '••••'
+                                  : `${pnl >= 0 ? '+' : ''}${formatCurrency(pnl)}`;
+                                const isWinShot = pnl >= 0;
+
+                                return (
+                                  <div
+                                    key={item.key}
+                                    className="w-40 sm:w-44 shrink-0 rounded-xl overflow-hidden border border-slate-900/[0.1] dark:border-white/[0.12] bg-[#0B1014] shadow-sm"
+                                  >
+                                    <OnDemandScreenshot
+                                      compact
+                                      openLightboxOnLoad
+                                      src={item.src}
+                                      uid={resolvedMediaUid}
+                                      alt={`${item.trade.instrument} ${shortDate} chart`}
+                                      className="w-full aspect-video"
+                                      onOpenLightbox={(resolvedUrl) =>
+                                        handleOpenShotLightbox(citedShots, shotIdx, resolvedUrl)
+                                      }
+                                      badge={
+                                        <div className="absolute inset-x-0 bottom-0 z-10 px-2 py-1.5 bg-gradient-to-t from-black/90 via-black/60 to-transparent pointer-events-none flex items-center justify-between gap-1.5 text-[10px] font-mono tabular-nums text-white preserve-white">
+                                          <span className="font-semibold truncate">
+                                            {item.trade.instrument}
+                                            {shortDate ? ` · ${shortDate}` : ''}
+                                          </span>
+                                          <span
+                                            className={`shrink-0 font-semibold ${
+                                              isWinShot ? 'text-emerald-300' : 'text-rose-300'
+                                            }`}
+                                          >
+                                            {rLabel ?? pnlLabel}
+                                          </span>
+                                        </div>
+                                      }
+                                    />
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
 
                           <div className="mt-2.5 flex items-center">
                             <button
                               type="button"
-                              onClick={() => void handleCopyReply(msg.id, msg.content)}
+                              onClick={() => void handleCopyReply(msg.id, displayText)}
                               aria-label={isCopied ? 'Copied reply' : 'Copy reply'}
                               className="inline-flex items-center gap-1.5 px-2 py-1 -ml-2 rounded-lg text-[11.5px] font-medium text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-900/[0.05] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
                             >
@@ -842,6 +1088,144 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
           </motion.div>
         </div>
       </div>
+
+      {/* Obsidian Glass Full-Screen Lightbox for Cited Trade Charts */}
+      {lightboxState &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Trade chart preview"
+            onClick={handleCloseLightbox}
+            className="fixed inset-0 z-[120] bg-[#06090B]/92 backdrop-blur-xl flex flex-col items-center justify-between p-4 sm:p-6 preserve-white"
+          >
+            {(() => {
+              const activeItem = lightboxState.items[lightboxState.index];
+              const resolvedUrl = activeItem ? lightboxState.resolvedUrls[activeItem.key] : undefined;
+              const dateOnly = activeItem ? extractDateOnly(activeItem.trade.date) : '';
+              const pnl =
+                activeItem && Number.isFinite(activeItem.trade.netPnL)
+                  ? activeItem.trade.netPnL
+                  : 0;
+              const rVal =
+                activeItem &&
+                typeof activeItem.trade.rMultiple === 'number' &&
+                Number.isFinite(activeItem.trade.rMultiple)
+                  ? activeItem.trade.rMultiple
+                  : null;
+              const rStr = rVal !== null ? `${rVal >= 0 ? '+' : ''}${rVal.toFixed(2)}R` : null;
+              const pnlStr = isPrivacyMode
+                ? '••••'
+                : `${pnl >= 0 ? '+' : ''}${formatCurrency(pnl)}`;
+              const isWin = pnl >= 0;
+
+              return (
+                <>
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    className="w-full max-w-5xl flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-[#0D1318]/90 border border-white/10 shadow-2xl"
+                  >
+                    <div className="min-w-0 flex items-center gap-3 flex-wrap">
+                      <span className="font-mono text-sm font-bold text-white tracking-tight">
+                        {activeItem?.trade.instrument}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
+                          activeItem?.trade.direction === 'SELL'
+                            ? 'text-rose-300 bg-rose-500/15 border-rose-500/30'
+                            : 'text-emerald-300 bg-emerald-500/15 border-emerald-500/30'
+                        }`}
+                      >
+                        {activeItem?.trade.direction}
+                      </span>
+                      {dateOnly && (
+                        <span className="text-xs font-mono tabular-nums text-zinc-400">
+                          {dateOnly}
+                        </span>
+                      )}
+                      <span
+                        className={`text-xs font-mono font-semibold tabular-nums ${
+                          isWin ? 'text-emerald-400' : 'text-rose-400'
+                        }`}
+                      >
+                        {rStr ? `${rStr} (${pnlStr})` : pnlStr}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      {lightboxState.items.length > 1 && (
+                        <span className="text-xs font-mono tabular-nums text-zinc-400 mr-1">
+                          {lightboxState.index + 1} / {lightboxState.items.length}
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={handleCloseLightbox}
+                        aria-label="Close chart preview"
+                        className="w-9 h-9 rounded-full flex items-center justify-center bg-white/[0.06] hover:bg-white/[0.14] text-white border border-white/10 transition cursor-pointer"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    className="relative flex-1 w-full max-w-6xl my-4 flex items-center justify-center min-h-0"
+                  >
+                    {lightboxState.items.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => handleStepLightbox(-1)}
+                        aria-label="Previous chart"
+                        className="absolute left-1 sm:left-3 z-10 w-10 h-10 rounded-full flex items-center justify-center bg-[#0D1318]/85 hover:bg-[#131C22] text-white border border-white/15 shadow-xl transition cursor-pointer"
+                      >
+                        <ChevronLeft className="w-5 h-5" />
+                      </button>
+                    )}
+
+                    {resolvedUrl ? (
+                      <img
+                        src={resolvedUrl}
+                        alt={`${activeItem?.trade.instrument || 'Trade'} chart screenshot`}
+                        className="max-w-full max-h-[78dvh] object-contain rounded-2xl border border-white/10 shadow-[0_24px_80px_rgba(0,0,0,0.75)] select-none"
+                      />
+                    ) : lightboxState.loading ? (
+                      <div className="flex flex-col items-center gap-3 text-emerald-300">
+                        <Loader2 className="w-7 h-7 animate-spin" />
+                        <span className="text-xs font-medium tracking-wide">Loading chart…</span>
+                      </div>
+                    ) : (
+                      <div className="flex flex-col items-center gap-2 text-rose-300 px-4 text-center">
+                        <AlertCircle className="w-6 h-6" />
+                        <span className="text-xs font-medium">
+                          {lightboxState.error || 'Unable to load chart screenshot.'}
+                        </span>
+                      </div>
+                    )}
+
+                    {lightboxState.items.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => handleStepLightbox(1)}
+                        aria-label="Next chart"
+                        className="absolute right-1 sm:right-3 z-10 w-10 h-10 rounded-full flex items-center justify-center bg-[#0D1318]/85 hover:bg-[#131C22] text-white border border-white/15 shadow-xl transition cursor-pointer"
+                      >
+                        <ChevronRight className="w-5 h-5" />
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="text-[11px] text-zinc-500 font-medium select-none">
+                    Press Esc to close{lightboxState.items.length > 1 ? ' · Use ← → to switch charts' : ''}
+                  </div>
+                </>
+              );
+            })()}
+          </div>,
+          document.body
+        )}
     </>
   );
 };

@@ -5,12 +5,15 @@ import { Trade } from '../../types';
 import { filterTradesForAccount } from '../../utils/calculations';
 import { containerVariants, itemVariants } from '../../utils/motionVariants';
 import { usePreferences } from '../../contexts/PreferencesContext';
+import { extractDateOnly, getTodayLocalDateStr } from '../../utils/localDate';
+import { NoAccountEmptyState } from '../NoAccountEmptyState';
 
 interface CalendarViewProps {
   trades: Trade[];
   accountId?: string;
   primaryAccountId?: string;
   onSelectTrade: (trade: Trade) => void;
+  onOpenAddAccount?: () => void;
   resetToTodaySignal?: number;
 }
 
@@ -24,6 +27,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   accountId,
   primaryAccountId,
   onSelectTrade,
+  onOpenAddAccount,
   resetToTodaySignal = 0,
 }) => {
   const { formatDate, formatTime } = usePreferences();
@@ -39,18 +43,16 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   // Strictly isolate Calendar trades to the active account in memory (zero extra Firestore reads)
   const accountTrades = useMemo(
     () =>
-      accountId
+      accountId && accountId !== 'no_account'
         ? filterTradesForAccount(trades, accountId, primaryAccountId)
-        : trades.filter((t) => !t.deleted),
+        : [],
     [trades, accountId, primaryAccountId]
   );
 
   const liveNow = new Date();
   const liveYear = liveNow.getFullYear();
   const liveMonth = liveNow.getMonth();
-  const todayStr = `${liveYear}-${String(liveMonth + 1).padStart(2, '0')}-${String(
-    liveNow.getDate()
-  ).padStart(2, '0')}`;
+  const todayStr = getTodayLocalDateStr(liveNow);
 
   const year = currentMonthDate.getFullYear();
   const month = currentMonthDate.getMonth(); // 0-indexed
@@ -71,7 +73,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
     accountTrades.forEach((t) => {
       if (t.deleted) return;
-      const dateStr = t.date; // YYYY-MM-DD
+      const dateStr = extractDateOnly(t.date); // YYYY-MM-DD
+      if (!dateStr) return;
       if (!map.has(dateStr)) {
         map.set(dateStr, { pnl: 0, totalR: 0, count: 0, wins: 0, losses: 0, trades: [] });
       }
@@ -102,6 +105,18 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   }
 
   const selectedDayTrades = selectedDayStr ? dailyStatsMap.get(selectedDayStr)?.trades || [] : [];
+
+  if (!accountId || accountId === 'no_account') {
+    return (
+      <div className="py-4 sm:py-6 lg:py-7 w-full min-w-0">
+        <NoAccountEmptyState
+          title="Calendar Needs a Trading Account"
+          description="Create your first trading account or load a Preloaded Prop Firm preset to track daily P&L cells and session executions."
+          onAddAccount={onOpenAddAccount}
+        />
+      </div>
+    );
+  }
 
   return (
     <motion.div

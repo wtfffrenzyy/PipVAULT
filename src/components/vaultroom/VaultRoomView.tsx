@@ -15,16 +15,19 @@ import {
   Search,
   Target,
   Trash2,
+  TrendingUp,
+  ShieldCheck,
   Wind,
   X,
 } from 'lucide-react';
-import type { Goal, GoalCategory, Trade, TradingPlan } from '../../types';
+import type { Account, Goal, GoalCategory, Trade, TradingPlan } from '../../types';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { usePreferences } from '../../contexts/PreferencesContext';
 import { AnimatedGlassNumber } from '../AnimatedGlassNumber';
 import { EngravedCandlestickCanvas } from './EngravedCandlestickCanvas';
 import { StillnessOverlay } from './StillnessOverlay';
 import { sanitizeDecimalInput, parseDecimalOrNull } from '../../utils/decimalInput';
+import { getLocalTradeTimestamp } from '../../utils/localDate';
 import {
   BUILTIN_FOLDERS,
   WEEKLY_STUDY_GOAL_MINS,
@@ -45,12 +48,14 @@ interface VaultRoomViewProps {
   trades: Trade[];
   goals: Goal[];
   plan: TradingPlan;
+  activeAccount?: Account | null;
   isPrivacyMode: boolean;
   theme: 'dark' | 'light';
   onAddGoal: (goal: Goal) => void;
   onUpdateGoal: (goal: Goal) => void;
   onToggleGoal: (id: string) => void;
   onDeleteGoal: (id: string) => Promise<void> | void;
+  onOpenAddAccount?: () => void;
   onNotify?: (message: string, type?: 'success' | 'info' | 'error') => void;
 }
 
@@ -60,6 +65,13 @@ const DEC_FORMAT: Intl.NumberFormatOptions = {
 };
 
 const GOAL_CATEGORIES: GoalCategory[] = ['PnL', 'WinRate', 'Discipline', 'Account', 'Risk', 'Custom'];
+
+function resolveGoalMode(goal: Goal): 'profit' | 'discipline' {
+  if (goal.goalMode === 'profit' || goal.goalMode === 'discipline') return goal.goalMode;
+  return goal.category === 'PnL' || goal.category === 'Account' || goal.unit.includes('$')
+    ? 'profit'
+    : 'discipline';
+}
 
 function isDollarGoal(goal: Goal): boolean {
   return (
@@ -124,12 +136,14 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
   trades,
   goals,
   plan,
+  activeAccount,
   isPrivacyMode,
   theme,
   onAddGoal,
   onUpdateGoal,
   onToggleGoal,
   onDeleteGoal,
+  onOpenAddAccount,
   onNotify,
 }) => {
   const { t } = useLanguage();
@@ -170,10 +184,11 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
   // Goal Create / Edit Modal state
   const [goalModalOpen, setGoalModalOpen] = useState(false);
   const [editingGoal, setEditingGoal] = useState<Goal | null>(null);
+  const [goalMode, setGoalMode] = useState<'profit' | 'discipline'>('discipline');
   const [goalTitle, setGoalTitle] = useState('');
   const [goalCategory, setGoalCategory] = useState<GoalCategory>('Discipline');
   const [goalUnit, setGoalUnit] = useState('%');
-  const [goalTarget, setGoalTarget] = useState('100');
+  const [goalTarget, setGoalTarget] = useState('90');
   const [goalCurrent, setGoalCurrent] = useState('0');
   const [goalDeadline, setGoalDeadline] = useState('');
 
@@ -193,12 +208,38 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
     return trades
       .filter((tr) => tr && !tr.deleted)
       .slice()
-      .sort((a, b) => {
-        const aTime = Date.parse(`${a.date || ''}T${a.time || '00:00'}`) || 0;
-        const bTime = Date.parse(`${b.date || ''}T${b.time || '00:00'}`) || 0;
-        return bTime - aTime;
-      });
+      .sort(
+        (a, b) => getLocalTradeTimestamp(b.date, b.time) - getLocalTradeTimestamp(a.date, a.time)
+      );
   }, [trades]);
+
+  const hasLiveAccount = Boolean(activeAccount && activeAccount.id !== 'no_account');
+
+  const activeAccountNetProfit = useMemo(() => {
+    if (!hasLiveAccount || !activeAccount) return 0;
+    const tradeSum = sortedTrades.reduce(
+      (sum, tr) => sum + (typeof tr.netPnL === 'number' && Number.isFinite(tr.netPnL) ? tr.netPnL : 0),
+      0
+    );
+    const balAdj =
+      typeof activeAccount.balanceAdjustment === 'number' &&
+      Number.isFinite(activeAccount.balanceAdjustment)
+        ? activeAccount.balanceAdjustment
+        : 0;
+    return Number((tradeSum + balAdj).toFixed(2));
+  }, [hasLiveAccount, activeAccount, sortedTrades]);
+
+  const activeAccountProfitTargetDollar = useMemo(() => {
+    if (!hasLiveAccount || !activeAccount) return 800;
+    if (typeof activeAccount.profitTarget === 'number' && activeAccount.profitTarget > 0) {
+      return Number(activeAccount.profitTarget.toFixed(2));
+    }
+    const base =
+      typeof activeAccount.initialBalance === 'number' && activeAccount.initialBalance > 0
+        ? activeAccount.initialBalance
+        : 10000;
+    return Number((base * 0.08).toFixed(2));
+  }, [hasLiveAccount, activeAccount]);
 
   useEffect(() => {
     if (!selectedTradeId && sortedTrades.length > 0) {
@@ -408,19 +449,33 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
   };
 
   // Goal modal helpers
-  const openNewGoalModal = () => {
+  const openNewGoalModal = (preferredMode: 'profit' | 'discipline' = 'discipline') => {
     setEditingGoal(null);
-    setGoalTitle('');
-    setGoalCategory('Discipline');
-    setGoalUnit('%');
-    setGoalTarget('90');
-    setGoalCurrent('0');
+    setGoalMode(preferredMode);
+    if (preferredMode === 'profit') {
+      setGoalTitle(
+        hasLiveAccount && activeAccount
+          ? `${activeAccount.name} Profit Target`
+          : 'Monthly Net Profit Target'
+      );
+      setGoalCategory('PnL');
+      setGoalUnit('$');
+      setGoalTarget(String(activeAccountProfitTargetDollar));
+      setGoalCurrent(String(Math.max(0, activeAccountNetProfit)));
+    } else {
+      setGoalTitle('');
+      setGoalCategory('Discipline');
+      setGoalUnit('%');
+      setGoalTarget('90');
+      setGoalCurrent('0');
+    }
     setGoalDeadline('');
     setGoalModalOpen(true);
   };
 
   const openEditGoalModal = (goal: Goal) => {
     setEditingGoal(goal);
+    setGoalMode(resolveGoalMode(goal));
     setGoalTitle(goal.title);
     setGoalCategory(goal.category);
     setGoalUnit(goal.unit);
@@ -428,6 +483,46 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
     setGoalCurrent(String(goal.currentValue));
     setGoalDeadline(goal.deadline || '');
     setGoalModalOpen(true);
+  };
+
+  const handleGoalModeSwitch = (nextMode: 'profit' | 'discipline') => {
+    setGoalMode(nextMode);
+    if (editingGoal) return;
+    if (nextMode === 'profit') {
+      setGoalCategory('PnL');
+      setGoalUnit('$');
+      setGoalTarget(String(activeAccountProfitTargetDollar));
+      setGoalCurrent(String(Math.max(0, activeAccountNetProfit)));
+      if (!goalTitle.trim()) {
+        setGoalTitle(
+          hasLiveAccount && activeAccount
+            ? `${activeAccount.name} Profit Target`
+            : 'Monthly Net Profit Target'
+        );
+      }
+    } else {
+      setGoalCategory('Discipline');
+      setGoalUnit('%');
+      setGoalTarget('90');
+      setGoalCurrent('0');
+      if (goalTitle.trim().endsWith('Profit Target')) {
+        setGoalTitle('');
+      }
+    }
+  };
+
+  const handleSyncGoalFromAccount = () => {
+    if (!hasLiveAccount || !activeAccount) {
+      onOpenAddAccount?.();
+      return;
+    }
+    setGoalCategory('PnL');
+    setGoalUnit('$');
+    setGoalTarget(String(activeAccountProfitTargetDollar));
+    setGoalCurrent(String(Math.max(0, activeAccountNetProfit)));
+    if (!goalTitle.trim()) {
+      setGoalTitle(`${activeAccount.name} Profit Target`);
+    }
   };
 
   const handleGoalCategoryChange = (cat: GoalCategory) => {
@@ -452,6 +547,7 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
         ...editingGoal,
         title: cleanTitle,
         category: goalCategory,
+        goalMode,
         unit: goalUnit.trim() || '%',
         targetValue: parsedTarget,
         currentValue: parsedCurrent,
@@ -467,6 +563,7 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
         id: `goal_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         title: cleanTitle,
         category: goalCategory,
+        goalMode,
         unit: goalUnit.trim() || '%',
         targetValue: parsedTarget,
         currentValue: parsedCurrent,
@@ -548,7 +645,7 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
 
             <button
               type="button"
-              onClick={openNewGoalModal}
+              onClick={() => openNewGoalModal()}
               className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-xl text-sm font-medium border border-slate-900/12 dark:border-white/12 bg-white/75 dark:bg-white/[0.05] hover:bg-white dark:hover:bg-white/[0.1] text-[#0b1310] dark:text-white transition-colors cursor-pointer"
             >
               <Target className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
@@ -697,7 +794,7 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
 
             <button
               type="button"
-              onClick={openNewGoalModal}
+              onClick={() => openNewGoalModal('discipline')}
               className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-xl text-xs font-semibold border border-slate-900/12 dark:border-white/12 bg-white/70 dark:bg-white/[0.05] hover:bg-white dark:hover:bg-white/[0.1] text-[#0b1310] dark:text-white transition-colors cursor-pointer shrink-0"
             >
               <Plus className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
@@ -712,16 +809,26 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
                 No active targets yet.
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xs">
-                Set a discipline, win-rate, or account milestone to track right beside your study room.
+                Track Profit Targets synced to your account or build Discipline milestones right beside your study room.
               </p>
-              <button
-                type="button"
-                onClick={openNewGoalModal}
-                className="mt-4 inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl text-xs font-semibold text-emerald-700 dark:text-emerald-400 border border-emerald-600/30 dark:border-emerald-400/25 bg-emerald-500/[0.08] hover:bg-emerald-500/[0.14] transition-colors cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>{t('vr.newGoal')}</span>
-              </button>
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => openNewGoalModal('profit')}
+                  className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl text-xs font-semibold text-emerald-700 dark:text-emerald-400 border border-emerald-600/30 dark:border-emerald-400/25 bg-emerald-500/[0.08] hover:bg-emerald-500/[0.14] transition-colors cursor-pointer"
+                >
+                  <TrendingUp className="w-3.5 h-3.5" />
+                  <span>Profit Target</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openNewGoalModal('discipline')}
+                  className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl text-xs font-semibold text-[#0b1310] dark:text-slate-200 border border-slate-900/12 dark:border-white/15 bg-white/60 dark:bg-white/[0.04] hover:bg-white dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <span>Discipline Goal</span>
+                </button>
+              </div>
             </div>
           ) : (
             <div className="space-y-3">
@@ -732,6 +839,7 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
                 const maskMoney = isPrivacyMode && isDollarGoal(goal);
                 const prefixUnit = goal.unit === '$' ? '$' : '';
                 const suffixUnit = goal.unit === '$' ? '' : goal.unit;
+                const mode = resolveGoalMode(goal);
 
                 return (
                   <div
@@ -760,15 +868,26 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
                         </button>
 
                         <div className="min-w-0 flex-1">
-                          <h3
-                            className={`text-sm sm:text-[15px] font-semibold leading-snug break-words ${
-                              goal.completed
-                                ? 'line-through text-slate-500 dark:text-slate-400'
-                                : 'text-[#0b1310] dark:text-white'
-                            }`}
-                          >
-                            {goal.title}
-                          </h3>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <h3
+                              className={`text-sm sm:text-[15px] font-semibold leading-snug break-words ${
+                                goal.completed
+                                  ? 'line-through text-slate-500 dark:text-slate-400'
+                                  : 'text-[#0b1310] dark:text-white'
+                              }`}
+                            >
+                              {goal.title}
+                            </h3>
+                            <span
+                              className={`text-[10px] font-mono font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded-md ${
+                                mode === 'profit'
+                                  ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                                  : 'bg-slate-900/8 dark:bg-white/10 text-slate-600 dark:text-slate-300'
+                              }`}
+                            >
+                              {mode === 'profit' ? 'Profit' : 'Discipline'}
+                            </span>
+                          </div>
                           <p className="font-mono text-[11px] text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
                             {goal.category}
                             {goal.deadline ? ` · Due ${goal.deadline}` : ''}
@@ -1310,6 +1429,82 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
               </div>
 
               <form onSubmit={handleSaveGoal} className="mt-4 space-y-4">
+                {/* Profit Target vs Discipline Segmented Selector */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="block font-mono text-[11px] uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                      Goal Focus
+                    </label>
+                    {goalMode === 'profit' && hasLiveAccount && activeAccount && (
+                      <button
+                        type="button"
+                        onClick={handleSyncGoalFromAccount}
+                        className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                      >
+                        Sync from {activeAccount.name}
+                      </button>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-900/[0.05] dark:bg-white/[0.05] border border-slate-900/10 dark:border-white/10">
+                    <button
+                      type="button"
+                      onClick={() => handleGoalModeSwitch('profit')}
+                      className={`min-h-[40px] rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                        goalMode === 'profit'
+                          ? 'bg-emerald-600 text-white preserve-white shadow-sm'
+                          : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      <TrendingUp className="w-3.5 h-3.5" />
+                      <span>Profit Target</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleGoalModeSwitch('discipline')}
+                      className={`min-h-[40px] rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                        goalMode === 'discipline'
+                          ? 'bg-emerald-600 text-white preserve-white shadow-sm'
+                          : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5" />
+                      <span>Discipline</span>
+                    </button>
+                  </div>
+
+                  {!editingGoal && (
+                    <div className="flex flex-wrap gap-1.5 pt-0.5">
+                      {(goalMode === 'profit'
+                        ? [
+                            { label: '$ Account Target', title: hasLiveAccount && activeAccount ? `${activeAccount.name} Profit Target` : 'Account Profit Target', cat: 'PnL' as GoalCategory, unit: '$', target: String(activeAccountProfitTargetDollar), cur: String(Math.max(0, activeAccountNetProfit)) },
+                            { label: '+5% Gain', title: '5% Account Gain Milestone', cat: 'Account' as GoalCategory, unit: '%', target: '5', cur: '0' },
+                            { label: '+10R Net', title: 'Gain +10R This Month', cat: 'PnL' as GoalCategory, unit: 'R', target: '10', cur: '0' },
+                          ]
+                        : [
+                            { label: '90% Rule Adherence', title: '90% Rule Adherence This Month', cat: 'Discipline' as GoalCategory, unit: '%', target: '90', cur: '0' },
+                            { label: '20 Clean Sessions', title: '20 Zero-FOMO Trading Sessions', cat: 'Discipline' as GoalCategory, unit: ' sessions', target: '20', cur: '0' },
+                            { label: 'Max 1% Risk', title: '100% Risk Cap Compliance', cat: 'Risk' as GoalCategory, unit: '%', target: '100', cur: '0' },
+                          ]
+                      ).map((preset) => (
+                        <button
+                          key={preset.label}
+                          type="button"
+                          onClick={() => {
+                            setGoalTitle(preset.title);
+                            setGoalCategory(preset.cat);
+                            setGoalUnit(preset.unit);
+                            setGoalTarget(preset.target);
+                            setGoalCurrent(preset.cur);
+                          }}
+                          className="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-900/[0.04] dark:bg-white/[0.05] hover:bg-emerald-500/12 border border-slate-900/10 dark:border-white/10 text-slate-700 dark:text-slate-300 transition-colors cursor-pointer"
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
                 <div className="space-y-1.5">
                   <label className="block font-mono text-[11px] uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
                     Goal Title
@@ -1319,7 +1514,11 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
                     required
                     value={goalTitle}
                     onChange={(e) => setGoalTitle(e.target.value)}
-                    placeholder="e.g., 90% rule adherence this month"
+                    placeholder={
+                      goalMode === 'profit'
+                        ? 'e.g., Reach +$800 phase 1 target'
+                        : 'e.g., 90% rule adherence this month'
+                    }
                     autoFocus
                     className="pv-vaultroom-field w-full min-h-[46px] px-3.5 rounded-xl"
                   />

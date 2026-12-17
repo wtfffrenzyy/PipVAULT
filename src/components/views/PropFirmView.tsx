@@ -29,6 +29,8 @@ import { CountUpText } from '../CountUpText';
 import { sanitizeDecimalInput, parseDecimalOrNull } from '../../utils/decimalInput';
 import { buildAdvancedPhaseAccount, getNextPropPhase } from '../../config/propFirmPresets';
 import { PropAccountPresetModal } from '../PropAccountPresetModal';
+import { getTodayLocalDateStr, isSameLocalDay } from '../../utils/localDate';
+import { NoAccountEmptyState } from '../NoAccountEmptyState';
 
 interface PropFirmViewProps {
   account: Account;
@@ -37,6 +39,7 @@ interface PropFirmViewProps {
   primaryAccountId?: string;
   onUpdateAccount?: (updatedAccount: Account) => void;
   onSavePlan?: (updatedPlan: TradingPlan) => void | Promise<{ success: boolean; error?: string }>;
+  onOpenAddAccount?: () => void;
 }
 
 const KILLZONE_OPTIONS: SessionName[] = ['Asia', 'London', 'New York', 'Overlap'];
@@ -65,6 +68,7 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({
   primaryAccountId,
   onUpdateAccount,
   onSavePlan,
+  onOpenAddAccount,
 }) => {
   const isPrimary = !primaryAccountId || account.id === primaryAccountId;
   const accountTrades = useMemo(
@@ -96,22 +100,11 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({
 
   const metrics = calculateMetrics(accountTrades, account.initialBalance);
 
-  // Live today's P&L / drawdown
+  // Live today's P&L / drawdown (local calendar date)
   const todayLossAmount = useMemo(() => {
-    const now = new Date();
-    const todayISO = now.toISOString().split('T')[0];
-    const todayLocal = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(
-      2,
-      '0'
-    )}-${String(now.getDate()).padStart(2, '0')}`;
+    const todayLocal = getTodayLocalDateStr();
     const todayNet = accountTrades.reduce((sum, t) => {
-      if (!t.date) return sum;
-      const isToday =
-        t.date === todayISO ||
-        t.date === todayLocal ||
-        t.date.startsWith(todayISO) ||
-        t.date.startsWith(todayLocal);
-      if (!isToday) return sum;
+      if (!t.date || !isSameLocalDay(t.date, todayLocal)) return sum;
       return sum + (typeof t.netPnL === 'number' && Number.isFinite(t.netPnL) ? t.netPnL : 0);
     }, 0);
     return todayNet < 0 ? roundToTwo(Math.abs(todayNet)) : 0;
@@ -433,6 +426,18 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({
     () => (Array.isArray(plan.allowedSessions) ? plan.allowedSessions : []),
     [plan.allowedSessions]
   );
+
+  if (!account || account.id === 'no_account') {
+    return (
+      <div className="pv-prop-desk-root p-4 sm:p-6 lg:p-7 max-w-7xl mx-auto">
+        <NoAccountEmptyState
+          title="No Prop Firm or Trading Account Yet"
+          description="Load a Market-First Preloaded Prop Firm preset (Forex, Futures, Crypto) or create a custom trading portfolio to manage drawdown rules and your Trading Plan."
+          onAddAccount={onOpenAddAccount}
+        />
+      </div>
+    );
+  }
 
   return (
     <motion.div

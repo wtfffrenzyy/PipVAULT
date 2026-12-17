@@ -17,6 +17,10 @@ import {
   createUserWithEmailAndPassword,
   updateProfile as firebaseUpdateProfile,
   sendPasswordResetEmail,
+  sendEmailVerification,
+  applyActionCode,
+  verifyPasswordResetCode,
+  confirmPasswordReset,
   verifyBeforeUpdateEmail,
   updateEmail,
   updatePassword,
@@ -27,6 +31,7 @@ import {
   signOut as firebaseSignOut,
   onAuthStateChanged,
   User,
+  type ActionCodeSettings,
 } from 'firebase/auth';
 import {
   getFirestore,
@@ -1717,6 +1722,11 @@ export async function syncOwnLeaderboardEntryToFirestore(
   }
 }
 
+export const PIPVAULT_ACTION_CODE_SETTINGS: ActionCodeSettings = {
+  url: 'https://www.pipvaultjournal.com/auth/action',
+  handleCodeInApp: true,
+};
+
 export {
   setPersistence,
   browserLocalPersistence,
@@ -1730,6 +1740,10 @@ export {
   createUserWithEmailAndPassword,
   firebaseUpdateProfile,
   sendPasswordResetEmail,
+  sendEmailVerification,
+  applyActionCode,
+  verifyPasswordResetCode,
+  confirmPasswordReset,
   verifyBeforeUpdateEmail,
   updateEmail,
   updatePassword,
@@ -1742,4 +1756,4 @@ export {
   browserPopupRedirectResolver,
   Timestamp,
 };
-export type { User };
+export type { User, ActionCodeSettings };

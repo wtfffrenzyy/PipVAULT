@@ -193,6 +193,7 @@ export interface Goal {
   currentValue: number;
   unit: string;
   category: GoalCategory;
+  goalMode?: 'profit' | 'discipline';
   deadline?: string;
   completed: boolean;
   updatedAt?: string;

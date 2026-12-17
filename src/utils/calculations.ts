@@ -1,4 +1,5 @@
 import { Trade } from '../types';
+import { extractDateOnly, getLocalTradeTimestamp, parseLocalDate } from './localDate';
 
 /**
  * Strictly isolates trades to a single trading account.
@@ -10,7 +11,7 @@ export function filterTradesForAccount(
   activeAccountId: string | undefined,
   primaryAccountId: string | undefined
 ): Trade[] {
-  if (!activeAccountId) return [];
+  if (!activeAccountId || activeAccountId === 'no_account') return [];
   return trades.filter((t) => {
     if (t.deleted) return false;
     if (t.accountId) return t.accountId === activeAccountId;
@@ -138,15 +139,20 @@ export function calculateMetrics(trades: Trade[], accountBalance: number = 10000
   const avgR = totalTrades > 0 ? totalR / totalTrades : 0;
   const expectancy = totalTrades > 0 ? totalPnL / totalTrades : 0;
 
-  // Drawdown calculation from equity curve
-  const sorted = [...activeTrades].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-  let peak = accountBalance;
-  let currentEquity = accountBalance;
+  // Drawdown calculation from equity curve (local-timezone safe ordering)
+  const safeAccountBalance =
+    typeof accountBalance === 'number' && Number.isFinite(accountBalance) ? accountBalance : 0;
+  const sorted = [...activeTrades].sort(
+    (a, b) => getLocalTradeTimestamp(a.date, a.time) - getLocalTradeTimestamp(b.date, b.time)
+  );
+  let peak = safeAccountBalance;
+  let currentEquity = safeAccountBalance;
   let maxDdDollar = 0;
   let maxDdPercent = 0;
 
   sorted.forEach((t) => {
-    currentEquity += t.netPnL;
+    const pnl = typeof t.netPnL === 'number' && Number.isFinite(t.netPnL) ? t.netPnL : 0;
+    currentEquity += pnl;
     if (currentEquity > peak) {
       peak = currentEquity;
     } else {
@@ -184,27 +190,28 @@ export function calculateMetrics(trades: Trade[], accountBalance: number = 10000
 }
 
 export function buildEquityCurve(trades: Trade[], initialBalance: number = 10000): EquityPoint[] {
+  const safeInitial =
+    typeof initialBalance === 'number' && Number.isFinite(initialBalance) ? initialBalance : 0;
   const activeTrades = trades.filter((t) => !t.deleted);
   if (activeTrades.length === 0) {
-    return [{ date: 'Start', equity: initialBalance, pnl: 0, r: 0 }];
+    return [{ date: 'Start', equity: safeInitial, pnl: 0, r: 0 }];
   }
 
-  const sorted = [...activeTrades].sort((a, b) => {
-    const timeA = new Date(`${a.date}T${a.time || '00:00'}`).getTime();
-    const timeB = new Date(`${b.date}T${b.time || '00:00'}`).getTime();
-    return timeA - timeB;
-  });
+  const sorted = [...activeTrades].sort(
+    (a, b) => getLocalTradeTimestamp(a.date, a.time) - getLocalTradeTimestamp(b.date, b.time)
+  );
 
-  const points: EquityPoint[] = [{ date: 'Start', equity: initialBalance, pnl: 0, r: 0 }];
-  let currentEquity = initialBalance;
+  const points: EquityPoint[] = [{ date: 'Start', equity: safeInitial, pnl: 0, r: 0 }];
+  let currentEquity = safeInitial;
 
   sorted.forEach((t) => {
-    currentEquity += t.netPnL;
+    const pnl = typeof t.netPnL === 'number' && Number.isFinite(t.netPnL) ? t.netPnL : 0;
+    currentEquity += pnl;
     points.push({
       date: t.date,
       tradeId: t.id,
       equity: Number(currentEquity.toFixed(2)),
-      pnl: t.netPnL,
+      pnl,
       r: t.rMultiple,
       symbol: t.instrument,
       result: t.result,
@@ -337,8 +344,8 @@ export function calculateTradingDayStreaks(trades: Trade[]): DailyStreakStats {
   const dailyPnLMap = new Map<string, { pnl: number; count: number }>();
 
   activeTrades.forEach((t) => {
-    if (!t.date) return;
-    const dateKey = t.date.split('T')[0];
+    const dateKey = extractDateOnly(t.date);
+    if (!dateKey) return;
     const prev = dailyPnLMap.get(dateKey) || { pnl: 0, count: 0 };
     dailyPnLMap.set(dateKey, {
       pnl: prev.pnl + (typeof t.netPnL === 'number' && !isNaN(t.netPnL) ? t.netPnL : 0),
@@ -347,7 +354,7 @@ export function calculateTradingDayStreaks(trades: Trade[]): DailyStreakStats {
   });
 
   const sortedDates = Array.from(dailyPnLMap.keys()).sort(
-    (a, b) => new Date(a).getTime() - new Date(b).getTime()
+    (a, b) => (parseLocalDate(a)?.getTime() || 0) - (parseLocalDate(b)?.getTime() || 0)
   );
 
   let profitableDaysCount = 0;

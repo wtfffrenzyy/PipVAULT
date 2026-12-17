@@ -36,6 +36,7 @@ import {
 } from '../../utils/motionVariants';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { usePreferences } from '../../contexts/PreferencesContext';
+import { NoAccountEmptyState } from '../NoAccountEmptyState';
 
 interface TradesViewProps {
   trades: Trade[];
@@ -56,6 +57,7 @@ interface TradesViewProps {
   onDeleteTrade: (id: string) => void;
   onBulkDeleteTrades?: (ids: string[]) => void;
   onOpenMt5Sync?: () => void;
+  onOpenAddAccount?: () => void;
   onNotify?: (message: string, type: 'success' | 'info' | 'error') => void;
 }
 
@@ -311,6 +313,7 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
   onDeleteTrade,
   onBulkDeleteTrades,
   onOpenMt5Sync,
+  onOpenAddAccount,
   onNotify,
 }) => {
   const { t } = useLanguage();
@@ -476,6 +479,19 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
       setIsExportingPdf(false);
     }
   };
+
+  const hasNoAccount = !account || account.id === 'no_account' || accounts.length === 0;
+  if (hasNoAccount) {
+    return (
+      <div className="py-4 sm:py-6 lg:py-7 w-full min-w-0">
+        <NoAccountEmptyState
+          title="No Trading Account for Execution Log"
+          description="Create your first Personal / Live account or load a Preloaded Prop Firm preset before logging or importing executions."
+          onAddAccount={onOpenAddAccount}
+        />
+      </div>
+    );
+  }
 
   return (
     <motion.div

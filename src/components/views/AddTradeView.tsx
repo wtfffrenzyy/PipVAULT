@@ -43,6 +43,7 @@ import {
   parseDecimalOrNull,
   formatInitialDecimal,
 } from '../../utils/decimalInput';
+import { getTodayLocalDateStr } from '../../utils/localDate';
 
 interface AddTradeViewProps {
   account: Account;
@@ -78,7 +79,7 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
   onCreateTradingAccount,
   onSelectAccount,
 }) => {
-  const getCurrentDateStr = () => new Date().toISOString().split('T')[0];
+  const getCurrentDateStr = () => getTodayLocalDateStr();
   const getCurrentTimeStr = () =>
     new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
 

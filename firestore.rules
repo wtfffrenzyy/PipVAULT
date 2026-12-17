@@ -34,7 +34,8 @@ service cloud.firestore {
         'mindsetLogs',
         'goals',
         'settings',
-        'screenshots'
+        'screenshots',
+        'coachUsage'
       ];
     }
 

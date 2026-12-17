@@ -31,6 +31,7 @@ import {
   formatPasswordResetError,
   signOutUser,
   updateAuthDisplayName,
+  triggerWelcomeAndVerificationOnce,
 } from './googleAuth';
 import {
   auth,
@@ -1889,7 +1890,7 @@ export class LocalRepository {
             photoURL: photoURL || null,
             draft: onboardingDraft,
           });
-          this.accounts = [bundle.account];
+          this.accounts = [];
           this.setups = bundle.setups;
           this.plan = bundle.plan;
           this.hydratePlansByAccount(undefined, bundle.plan);
@@ -1905,7 +1906,7 @@ export class LocalRepository {
           this.setCachedFirstName(this.extractFirstName(bundle.displayName, email));
           onboardingProfilePatch = bundle.profilePatch;
         } else {
-          this.accounts = [createDefaultPrimaryAccount()];
+          this.accounts = [];
           this.setups = createStarterSetups();
           this.plan = { ...sampleTradingPlan, updatedAt: new Date().toISOString() };
           this.hydratePlansByAccount(undefined, this.plan);
@@ -1977,6 +1978,9 @@ export class LocalRepository {
       this.syncState = isFirebaseConfigured && !cloudHydrationOffline ? 'synced' : 'offline';
       this.saveToLocalOnly({ markSyncedNow: !cloudHydrationOffline });
       this.notify();
+      if (initializedBrandNewUser && isFirebaseConfigured && !cloudHydrationOffline) {
+        triggerWelcomeAndVerificationOnce().catch(() => undefined);
+      }
       if (this.metadata.leaderboardOptIn !== false) {
         this.scheduleLeaderboardSync({ immediate: true });
       }
@@ -2871,7 +2875,7 @@ export class LocalRepository {
       this.accounts = Array.from(accountMap.values());
     }
 
-    const defaultAccountId = this.accounts[0]?.id || 'acc_primary';
+    const defaultAccountId = this.accounts[0]?.id || '';
 
     if (incoming.trades && Array.isArray(incoming.trades) && incoming.trades.length > 0) {
       const realExistingTrades = this.trades.filter(
@@ -3345,11 +3349,14 @@ export class LocalRepository {
   public addTrade(trade: Trade) {
     const activeAcc = this.getActiveAccount();
     const fallbackAccountId =
-      activeAcc.id !== 'no_account' ? activeAcc.id : this.accounts[0]?.id || 'acc_primary';
+      activeAcc.id !== 'no_account' ? activeAcc.id : this.accounts[0]?.id || '';
     const resolvedAccountId =
       trade.accountId && this.accounts.some((a) => a.id === trade.accountId)
         ? trade.accountId
         : fallbackAccountId;
+    if (!resolvedAccountId || resolvedAccountId === 'no_account') {
+      return;
+    }
     const nowIso = new Date().toISOString();
     const nowMs = Date.now();
     let stampedTrade: Trade = this.normalizeTradeRiskAndR({
@@ -3613,11 +3620,19 @@ export class LocalRepository {
   ): Promise<{ success: boolean; copiedCount: number; targetCount: number; error?: string }> {
     const activeAcc = this.getActiveAccount();
     const fallbackAccountId =
-      activeAcc.id !== 'no_account' ? activeAcc.id : this.accounts[0]?.id || 'acc_primary';
+      activeAcc.id !== 'no_account' ? activeAcc.id : this.accounts[0]?.id || '';
     const resolvedAccountId =
       trade.accountId && this.accounts.some((a) => a.id === trade.accountId)
         ? trade.accountId
         : fallbackAccountId;
+    if (!resolvedAccountId || resolvedAccountId === 'no_account') {
+      return {
+        success: false,
+        copiedCount: 0,
+        targetCount: 0,
+        error: 'Create a trading account first before logging a trade.',
+      };
+    }
 
     const validTargetIds = Array.from(
       new Set(
@@ -3931,7 +3946,7 @@ export class LocalRepository {
     const preservedAccountId =
       updated.accountId ||
       existing.accountId ||
-      (activeAcc.id !== 'no_account' ? activeAcc.id : this.accounts[0]?.id || 'acc_primary');
+      (activeAcc.id !== 'no_account' ? activeAcc.id : this.accounts[0]?.id || '');
 
     const {
       beforeScreenshot: _b,
@@ -4696,7 +4711,7 @@ export class LocalRepository {
       this.journals = demo.journals;
     } else {
       this.trades = [];
-      this.accounts = [createDefaultPrimaryAccount()];
+      this.accounts = [];
       this.setups = createStarterSetups();
       this.plan = { ...sampleTradingPlan, updatedAt: new Date().toISOString(), updatedAtMs: Date.now() };
       this.hydratePlansByAccount(undefined, this.plan);

@@ -25,6 +25,7 @@ import {
   onAuthStateChanged,
   reauthenticateCurrentUser,
   requestEmailChange,
+  requestEmailVerificationResend,
   requestPasswordReset,
 } from '../../services/googleAuth';
 import { useLanguage } from '../../contexts/LanguageContext';
@@ -129,6 +130,10 @@ export const ProfilePreferencesSection: React.FC<ProfilePreferencesSectionProps>
   const [resetCooldown, setResetCooldown] = useState(0);
   const [resetConfirmation, setResetConfirmation] = useState<string | null>(null);
   const [resetError, setResetError] = useState<string | null>(null);
+  const [verifySending, setVerifySending] = useState(false);
+  const [verifyCooldown, setVerifyCooldown] = useState(0);
+  const [verifyMessage, setVerifyMessage] = useState<string | null>(null);
+  const [verifyError, setVerifyError] = useState<string | null>(null);
 
   const [tzSearch, setTzSearch] = useState('');
 
@@ -154,12 +159,13 @@ export const ProfilePreferencesSection: React.FC<ProfilePreferencesSectionProps>
   }, []);
 
   useEffect(() => {
-    if (resetCooldown <= 0) return;
+    if (resetCooldown <= 0 && verifyCooldown <= 0) return;
     const timer = window.setInterval(() => {
       setResetCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+      setVerifyCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [resetCooldown]);
+  }, [resetCooldown, verifyCooldown]);
 
   // Tick live timezone clock every 30s while Settings is mounted
   useEffect(() => {
@@ -455,6 +461,31 @@ export const ProfilePreferencesSection: React.FC<ProfilePreferencesSectionProps>
     }
   };
 
+  const handleResendVerification = async () => {
+    if (verifySending || verifyCooldown > 0) return;
+    setVerifySending(true);
+    setVerifyMessage(null);
+    setVerifyError(null);
+    try {
+      const outcome = await requestEmailVerificationResend();
+      if (outcome === 'already-verified') {
+        setAuthFlags(getAuthProviderFlags());
+        setVerifyMessage('Email is already verified.');
+      } else {
+        const msg = `Verification link sent to ${displayEmail}`;
+        setVerifyMessage(msg);
+        setVerifyCooldown(45);
+        notifySaved(msg);
+      }
+    } catch (err: unknown) {
+      setVerifyError(
+        err instanceof Error ? err.message : 'Could not send verification email right now.'
+      );
+    } finally {
+      setVerifySending(false);
+    }
+  };
+
   // --- Regional Handlers ---
   const handleSelectTimezone = (zone: string) => {
     setTimezone(zone);
@@ -746,8 +777,21 @@ export const ProfilePreferencesSection: React.FC<ProfilePreferencesSectionProps>
 
         {/* EMAIL */}
         <div className="pv-pref-block">
-          <label className="pv-pref-label">Email</label>
-          <div className="pv-pref-row-field">
+          <div className="flex items-center justify-between gap-2">
+            <label className="pv-pref-label !mb-0">Email</label>
+            {isSignedInAccount && authFlags.isSignedIn && (
+              <span
+                className={`text-[10.5px] font-mono font-semibold px-2 py-0.5 rounded-full ${
+                  authFlags.emailVerified
+                    ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                    : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                }`}
+              >
+                {authFlags.emailVerified ? 'Verified' : 'Unverified'}
+              </span>
+            )}
+          </div>
+          <div className="pv-pref-row-field mt-1.5">
             <span className="pv-pref-row-value font-mono text-[13.5px]">
               {displayEmail || 'Not signed in'}
             </span>
@@ -763,6 +807,37 @@ export const ProfilePreferencesSection: React.FC<ProfilePreferencesSectionProps>
           <p className="pv-pref-helper">
             You sign in with this email, and every PipVault email and receipt goes here.
           </p>
+          {isSignedInAccount && authFlags.isSignedIn && !authFlags.emailVerified && (
+            <div className="mt-2.5 space-y-2">
+              {verifyMessage && (
+                <div className="rounded-xl px-3 py-2 text-xs bg-emerald-500/12 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
+                  <Check className="w-3.5 h-3.5 shrink-0" />
+                  <span>{verifyMessage}</span>
+                </div>
+              )}
+              {verifyError && (
+                <div className="rounded-xl px-3 py-2 text-xs bg-rose-500/12 border border-rose-500/30 text-rose-600 dark:text-rose-300 flex items-center gap-2">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{verifyError}</span>
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={handleResendVerification}
+                disabled={verifySending || verifyCooldown > 0}
+                className="pv-pref-pill-btn disabled:opacity-50"
+              >
+                <Mail className="w-3.5 h-3.5" />
+                <span>
+                  {verifySending
+                    ? 'Sending…'
+                    : verifyCooldown > 0
+                      ? `Resend in ${verifyCooldown}s`
+                      : 'Resend Verification Email'}
+                </span>
+              </button>
+            </div>
+          )}
         </div>
 
         {/* PASSWORD */}

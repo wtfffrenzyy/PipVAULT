@@ -27,6 +27,7 @@ import {
   extractCryptoBaseCoin,
 } from '../utils/marketEngine';
 import { sanitizeDecimalInput, parseDecimalOrNull } from '../utils/decimalInput';
+import { getTodayLocalDateStr } from '../utils/localDate';
 
 interface EditTradeModalProps {
   trade: Trade | null;
@@ -82,7 +83,7 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
     setEntryInput(trade.entry > 0 ? String(trade.entry) : '');
     setExitInput(trade.exit > 0 ? String(trade.exit) : '');
     setSlInput(trade.sl > 0 ? String(trade.sl) : '');
-    setDateInput(trade.date || new Date().toISOString().split('T')[0]);
+    setDateInput(trade.date || getTodayLocalDateStr());
     setTimeInput(trade.time || '12:00');
     setSession(SESSIONS.includes(trade.session) ? trade.session : 'New York');
     setSetup(trade.setup || setups[0]?.name || 'General Setup');

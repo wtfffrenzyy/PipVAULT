@@ -13,6 +13,7 @@ import { PsychologyLog, Account } from '../../types';
 import { ConfirmDeleteModal } from '../ConfirmDeleteModal';
 import { containerVariants, itemVariants } from '../../utils/motionVariants';
 import { sanitizeDecimalInput, parseDecimalOrNull } from '../../utils/decimalInput';
+import { getTodayLocalDateStr } from '../../utils/localDate';
 
 interface MindsetLogsViewProps {
   logs: PsychologyLog[];
@@ -54,7 +55,7 @@ export const MindsetLogsView: React.FC<MindsetLogsViewProps> = ({
     const newLog: PsychologyLog = {
       id: `psych_${Date.now()}`,
       accountId: currentAccountId,
-      date: new Date().toISOString().split('T')[0],
+      date: getTodayLocalDateStr(),
       mood,
       stressLevel,
       energyLevel,

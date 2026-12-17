@@ -8,6 +8,9 @@ import roboVoiceHandler from './api/robo-voice';
 import mt5ScreenshotHandler from './api/mt5-screenshot';
 import leaderboardHandler from './api/leaderboard';
 import leaderboardSyncHandler from './api/leaderboard-sync';
+import sendWelcomeEmailHandler from './api/send-welcome-email';
+import sendVerificationEmailHandler from './api/send-verification-email';
+import sendResetEmailHandler from './api/send-reset-email';
 
 dotenv.config();
 
@@ -89,6 +92,17 @@ async function startServer() {
   // Incremental Authenticated Leaderboard Sync
   app.post('/api/leaderboard-sync', async (req: Request, res: Response) => {
     await leaderboardSyncHandler(req, res);
+  });
+
+  // Branded Obsidian Glass Email Delivery (Welcome, Verification, Password Reset)
+  app.post('/api/send-welcome-email', async (req: Request, res: Response) => {
+    await sendWelcomeEmailHandler(req, res);
+  });
+  app.post('/api/send-verification-email', async (req: Request, res: Response) => {
+    await sendVerificationEmailHandler(req, res);
+  });
+  app.post('/api/send-reset-email', async (req: Request, res: Response) => {
+    await sendResetEmailHandler(req, res);
   });
 
   // Standard JSON error handling middleware

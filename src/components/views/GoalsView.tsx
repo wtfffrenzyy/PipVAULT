@@ -5,6 +5,7 @@ import { Goal, GoalCategory } from '../../types';
 import { generateUUID } from '../../utils/uuid';
 import { containerVariants, itemVariants } from '../../utils/motionVariants';
 import { sanitizeDecimalInput, parseDecimalOrNull } from '../../utils/decimalInput';
+import { formatLocalDateStr } from '../../utils/localDate';
 
 interface GoalsViewProps {
   goals: Goal[];
@@ -26,7 +27,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
   const [currentValue, setCurrentValue] = useState<number | string>(0);
   const [unit, setUnit] = useState('$');
   const [deadline, setDeadline] = useState(
-    new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
+    formatLocalDateStr(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000))
   );
 
   const handleSubmit = (e: React.FormEvent) => {

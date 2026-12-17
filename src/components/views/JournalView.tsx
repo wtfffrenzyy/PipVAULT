@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { BookOpen, Plus, Trash2 } from 'lucide-react';
 import { JournalEntry } from '../../types';
 import { containerVariants, itemVariants } from '../../utils/motionVariants';
+import { getTodayLocalDateStr } from '../../utils/localDate';
 
 interface JournalViewProps {
   entries: JournalEntry[];
@@ -20,11 +21,12 @@ export const JournalView: React.FC<JournalViewProps> = ({ entries, onAddEntry, o
     e.preventDefault();
     if (!howTraded.trim()) return;
 
+    const todayLocal = getTodayLocalDateStr();
     const newEntry: JournalEntry = {
       id: `j_${Date.now()}`,
-      date: new Date().toISOString().split('T')[0],
+      date: todayLocal,
       type: 'daily',
-      title: title || `Daily Reflection - ${new Date().toISOString().split('T')[0]}`,
+      title: title || `Daily Reflection - ${todayLocal}`,
       howTraded,
       whatLearned,
       improvements,

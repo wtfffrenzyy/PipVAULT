@@ -1,4 +1,11 @@
 import { Account, Trade } from '../types';
+import {
+  extractDateOnly,
+  formatLocalDateStr as toLocalDateStr,
+  getLocalCutoffDate,
+  getLocalTradeTimestamp,
+  parseLocalDate,
+} from './localDate';
 
 export type AnalyticsTimeframe = '7D' | '30D' | '90D' | 'ALL';
 
@@ -231,10 +238,8 @@ function safeNum(v: unknown, fallback = 0): number {
 }
 
 function getTradeTimestamp(trade: Trade): number {
-  const dateStr = (trade.date || '').trim() || '1970-01-01';
-  const timeStr = (trade.time || '').trim() || '00:00';
-  const parsed = new Date(`${dateStr}T${timeStr}`).getTime();
-  if (Number.isFinite(parsed)) return parsed;
+  const localTs = getLocalTradeTimestamp(trade.date, trade.time);
+  if (localTs > 0) return localTs;
   const created = new Date(trade.createdAt || 0).getTime();
   return Number.isFinite(created) ? created : 0;
 }
@@ -303,20 +308,6 @@ function normalizeTimeframeLabel(raw?: string): string {
   return s;
 }
 
-function toLocalDateStr(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-}
-
-function parseLocalDate(dateStr: string): Date | null {
-  const parts = (dateStr || '').split('-').map(Number);
-  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return null;
-  const d = new Date(parts[0], parts[1] - 1, parts[2]);
-  return Number.isNaN(d.getTime()) ? null : d;
-}
-
 export function filterTradesByAnalyticsTimeframe(
   trades: Trade[],
   timeframe: AnalyticsTimeframe
@@ -325,16 +316,11 @@ export function filterTradesByAnalyticsTimeframe(
   if (timeframe === 'ALL') return valid;
 
   const days = timeframe === '7D' ? 7 : timeframe === '30D' ? 30 : 90;
-  const now = new Date();
-  now.setHours(23, 59, 59, 999);
-  const cutoff = new Date(now);
-  cutoff.setDate(cutoff.getDate() - days);
-  cutoff.setHours(0, 0, 0, 0);
-  const cutoffMs = cutoff.getTime();
+  const cutoffMs = getLocalCutoffDate(days).getTime();
 
   return valid.filter((t) => {
     const d = parseLocalDate(t.date);
-    if (!d) return true;
+    if (!d) return false;
     return d.getTime() >= cutoffMs;
   });
 }
@@ -373,7 +359,7 @@ function computeRadarProfile(subset: Trade[], startBalance: number): RadarProfil
       grossLoss += Math.abs(Math.min(0, pnl));
     }
     if (isRuleFollowed(t)) followed += 1;
-    const dayKey = (t.date || '').slice(0, 10) || 'Unknown';
+    const dayKey = extractDateOnly(t.date) || 'Unknown';
     dailyMap.set(dayKey, (dailyMap.get(dayKey) || 0) + pnl);
   }
 
@@ -568,7 +554,7 @@ export function buildAnalyticsSummary(
     if (!bestTrade || pnl > safeNum(bestTrade.netPnL, -Infinity)) bestTrade = t;
     if (!worstTrade || pnl < safeNum(worstTrade.netPnL, Infinity)) worstTrade = t;
 
-    const dayKey = (t.date || '').slice(0, 10) || 'Unknown';
+    const dayKey = extractDateOnly(t.date) || 'Unknown';
     const dayAcc = dailyPnLMap.get(dayKey) || { netPnL: 0, count: 0, wins: 0, losses: 0 };
     dayAcc.netPnL += pnl;
     dayAcc.count += 1;

@@ -19,6 +19,8 @@ import { AnalyticsHeroRow } from '../analytics/AnalyticsHeroRow';
 import { AnalyticsEdgeRows } from '../analytics/AnalyticsEdgeRows';
 import { AnalyticsBreakdowns } from '../analytics/AnalyticsBreakdowns';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { getLocalTradeTimestamp } from '../../utils/localDate';
+import { NoAccountEmptyState } from '../NoAccountEmptyState';
 
 interface AnalyticsViewProps {
   trades: Trade[];
@@ -26,6 +28,7 @@ interface AnalyticsViewProps {
   account: Account;
   accounts?: Account[];
   onSelectTrade?: (trade: Trade) => void;
+  onOpenAddAccount?: () => void;
   traderName?: string;
   theme?: 'dark' | 'light';
   isPrivacyMode?: boolean;
@@ -51,6 +54,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   allTrades,
   account,
   accounts = [],
+  onOpenAddAccount,
   traderName = 'Trader',
   theme,
   isPrivacyMode = false,
@@ -123,21 +127,22 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
         if (!t.accountId) return !primaryIsBacktest;
         return livePropIds.size === 0 ? !isBacktestAccount(account) : livePropIds.has(t.accountId);
       })
-      .sort((a, b) => {
-        const timeA = new Date(`${a.date || '1970-01-01'}T${a.time || '00:00'}`).getTime();
-        const timeB = new Date(`${b.date || '1970-01-01'}T${b.time || '00:00'}`).getTime();
-        return timeA - timeB;
-      });
+      .sort(
+        (a, b) => getLocalTradeTimestamp(a.date, a.time) - getLocalTradeTimestamp(b.date, b.time)
+      );
   }, [allTrades, trades, liveAndPropAccounts, accounts, account]);
 
   const totalStartingBalance = useMemo(() => {
     if (liveAndPropAccounts.length === 0) {
-      return isBacktestAccount(account) ? 0 : account.initialBalance || 0;
+      if (isBacktestAccount(account) || account.id === 'no_account') return 0;
+      return typeof account.initialBalance === 'number' && Number.isFinite(account.initialBalance)
+        ? account.initialBalance
+        : 0;
     }
     return liveAndPropAccounts.reduce(
       (sum, acc) =>
         sum +
-        (typeof acc.initialBalance === 'number' && !Number.isNaN(acc.initialBalance)
+        (typeof acc.initialBalance === 'number' && Number.isFinite(acc.initialBalance)
           ? acc.initialBalance
           : 0),
       0
@@ -147,7 +152,11 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   const scopedTrades = analyticsScope === 'combined' ? combinedTrades : trades;
 
   const effectiveStartingBalance =
-    analyticsScope === 'combined' ? totalStartingBalance : account.initialBalance;
+    analyticsScope === 'combined'
+      ? totalStartingBalance
+      : typeof account.initialBalance === 'number' && Number.isFinite(account.initialBalance)
+        ? account.initialBalance
+        : 0;
 
   const effectiveAccount = useMemo<Account>(() => {
     if (analyticsScope === 'combined') {
@@ -242,6 +251,19 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
     }
   };
 
+  const hasNoAccount = !account || account.id === 'no_account' || accounts.length === 0;
+  if (hasNoAccount) {
+    return (
+      <div className="pv-analytics-root w-full space-y-6 pb-8">
+        <NoAccountEmptyState
+          title="No Account Selected for Analytics"
+          description="Create your first trading portfolio or load a Preloaded Prop Firm preset to unlock live equity curves, drawdown guardrails, and combined analytics."
+          onAddAccount={onOpenAddAccount}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="pv-analytics-root w-full space-y-6 pb-8">
       {/* ==================== HEADER & CONTROLS ==================== */}
@@ -283,7 +305,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                     : 'text-[#475569] dark:text-[#94a3b8] hover:text-[#0b1310] dark:hover:text-white'
                 }`}
               >
-                Account
+                Active Account
               </button>
               <button
                 ref={scopePill.registerItem('combined')}
@@ -296,7 +318,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                 }`}
               >
                 <Layers className="w-3 h-3" />
-                All ({livePropCount})
+                All Accounts ({livePropCount})
               </button>
             </div>
           )}

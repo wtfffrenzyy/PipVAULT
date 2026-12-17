@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X, PlusCircle, CheckCircle2, Sparkles } from 'lucide-react';
 import { Account, AccountType } from '../types';
@@ -20,6 +20,9 @@ interface AccountRequiredModalProps {
   isLoggedIn: boolean;
   hasTradingAccount: boolean;
   existingAccounts?: Account[];
+  initialTab?: 'prompt' | 'create-account' | 'prop-preset';
+  customTitle?: string;
+  customSubtitle?: string;
   onSignInWithGoogle: () => Promise<boolean>;
   onCreateTradingAccount: (account: Account) => void;
 }
@@ -30,10 +33,13 @@ export const AccountRequiredModal: React.FC<AccountRequiredModalProps> = ({
   isLoggedIn,
   hasTradingAccount,
   existingAccounts = [],
+  initialTab = 'prompt',
+  customTitle,
+  customSubtitle,
   onSignInWithGoogle,
   onCreateTradingAccount,
 }) => {
-  const [activeTab, setActiveTab] = useState<'prompt' | 'create-account' | 'prop-preset'>('prompt');
+  const [activeTab, setActiveTab] = useState<'prompt' | 'create-account' | 'prop-preset'>(initialTab);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -45,6 +51,14 @@ export const AccountRequiredModal: React.FC<AccountRequiredModalProps> = ({
   );
   const currency = 'USD';
   const [initialBalance, setInitialBalance] = useState('10000');
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setActiveTab(initialTab);
+    setError(null);
+    setAccountName(existingAccounts.length === 0 ? 'Main Trading Account' : '');
+    setMarketType(getDefaultMarketFromProfile(repository.getMetadata().uid));
+  }, [isOpen, initialTab, existingAccounts.length]);
 
   const trimmedAccountName = accountName.trim();
   const isDuplicateName = trimmedAccountName !== '' && existingAccounts.some(
@@ -146,12 +160,13 @@ export const AccountRequiredModal: React.FC<AccountRequiredModalProps> = ({
           <div className="text-center space-y-3">
             <div>
               <h2 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
-                Account Required to Log Trade
+                {customTitle || (hasTradingAccount ? 'Add Trading Account' : 'Account Required to Log Trade')}
               </h2>
               <p className="text-xs text-slate-600 dark:text-[#9ca3af] mt-1.5 leading-relaxed">
-                {!isLoggedIn
-                  ? 'Sign in to create an account so your trades, psychology logs, and screenshots are automatically synced.'
-                  : 'You need an active trading portfolio account to calculate risk %, position sizing, and track drawdown.'}
+                {customSubtitle ||
+                  (!isLoggedIn
+                    ? 'Sign in to create an account so your trades, psychology logs, and screenshots are automatically synced.'
+                    : 'Create a Personal / Live account or choose a Market-First Preloaded Prop Firm preset to calculate risk % and track drawdown.')}
               </p>
             </div>
           </div>

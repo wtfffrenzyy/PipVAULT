@@ -10,6 +10,8 @@ import {
   createUserWithEmailAndPassword,
   firebaseUpdateProfile,
   sendPasswordResetEmail,
+  sendEmailVerification,
+  PIPVAULT_ACTION_CODE_SETTINGS,
   verifyBeforeUpdateEmail,
   updateEmail,
   updatePassword,
@@ -368,7 +370,8 @@ export function formatPasswordResetError(err: unknown): { code: string; message:
 }
 
 /**
- * Sends a Firebase password reset email.
+ * Sends a branded Obsidian Glass password reset email via /api/send-reset-email,
+ * falling back seamlessly to Firebase modular sendPasswordResetEmail if needed.
  */
 export async function requestPasswordReset(email: string): Promise<void> {
   const trimmedEmail = email.trim();
@@ -379,13 +382,97 @@ export async function requestPasswordReset(email: string): Promise<void> {
   }
 
   try {
+    const resp = await fetch('/api/send-reset-email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: trimmedEmail }),
+    });
+    if (resp.ok) {
+      const data = (await resp.json().catch(() => null)) as {
+        ok?: boolean;
+        fallbackToClient?: boolean;
+      } | null;
+      if (data?.ok === true) {
+        return;
+      }
+    }
+  } catch {
+    // Network / serverless unavailable -> fallback to Firebase modular reset below
+  }
+
+  try {
     const activeAuth = auth || getFirebaseAuth();
-    await sendPasswordResetEmail(activeAuth, trimmedEmail);
+    await sendPasswordResetEmail(activeAuth, trimmedEmail, PIPVAULT_ACTION_CODE_SETTINGS);
   } catch (err: unknown) {
     const formatted = formatPasswordResetError(err);
     const normalizedErr = new Error(formatted.message);
     (normalizedErr as { code?: string }).code = formatted.code;
     throw normalizedErr;
+  }
+}
+
+/**
+ * Sends a branded verification email for the currently signed-in user,
+ * falling back gracefully to Firebase modular sendEmailVerification.
+ */
+export async function requestEmailVerificationResend(): Promise<'sent' | 'already-verified'> {
+  const activeAuth = auth || getFirebaseAuth();
+  const user = activeAuth?.currentUser;
+  if (!user || !user.email) {
+    throw new Error('Sign in with an email account to resend verification.');
+  }
+  if (user.emailVerified) {
+    return 'already-verified';
+  }
+
+  try {
+    const idToken = await user.getIdToken();
+    const resp = await fetch('/api/send-verification-email', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+    });
+    if (resp.ok) {
+      const data = (await resp.json().catch(() => null)) as {
+        ok?: boolean;
+        alreadyVerified?: boolean;
+        fallbackToClient?: boolean;
+      } | null;
+      if (data?.alreadyVerified) return 'already-verified';
+      if (data?.ok === true) return 'sent';
+    }
+  } catch {
+    // Fall back to Firebase modular verification email below
+  }
+
+  await sendEmailVerification(user, PIPVAULT_ACTION_CODE_SETTINGS);
+  return 'sent';
+}
+
+/**
+ * Fire-and-forget welcome + initial verification email trigger for brand-new signups.
+ */
+export async function triggerWelcomeAndVerificationOnce(): Promise<void> {
+  try {
+    const activeAuth = auth || getFirebaseAuth();
+    const user = activeAuth?.currentUser;
+    if (!user || !user.email) return;
+    const idToken = await user.getIdToken();
+    await fetch('/api/send-welcome-email', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+    }).catch(() => undefined);
+
+    if (!user.emailVerified) {
+      await requestEmailVerificationResend().catch(() => undefined);
+    }
+  } catch {
+    // Non-blocking background notification helper
   }
 }
 
@@ -464,6 +551,7 @@ export async function reauthenticateWithPasswordForDelete(
 export interface AuthProviderFlags {
   isSignedIn: boolean;
   email: string | null;
+  emailVerified: boolean;
   hasPassword: boolean;
   hasGoogle: boolean;
   providerIds: string[];
@@ -476,6 +564,7 @@ export function getAuthProviderFlags(): AuthProviderFlags {
     return {
       isSignedIn: false,
       email: null,
+      emailVerified: false,
       hasPassword: false,
       hasGoogle: false,
       providerIds: [],
@@ -487,6 +576,7 @@ export function getAuthProviderFlags(): AuthProviderFlags {
   return {
     isSignedIn: true,
     email: user.email || null,
+    emailVerified: Boolean(user.emailVerified),
     hasPassword: providerIds.includes('password'),
     hasGoogle: providerIds.includes('google.com'),
     providerIds,
