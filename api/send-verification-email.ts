@@ -6,8 +6,8 @@ import {
   rewriteFirebaseActionLink,
   sendViaResend,
   verifyCallerToken,
-} from './_firebaseAdmin';
-import { buildVerificationEmailHtml } from './_emailTemplates';
+} from './_firebaseAdmin.js';
+import { buildVerificationEmailHtml } from './_emailTemplates.js';
 
 interface ReqLike {
   method?: string;

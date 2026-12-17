@@ -8,7 +8,7 @@ import {
   getAdminFirestoreApp,
   loadAdminConfig,
   type StoredUserEntry,
-} from './_leaderboardEngine';
+} from './_leaderboardEngine.js';
 
 interface VercelRequestLike {
   method?: string;

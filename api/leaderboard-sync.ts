@@ -6,7 +6,7 @@ import {
   getAdminFirestoreApp,
   getAuthVerifyApp,
   loadAdminConfig,
-} from './_leaderboardEngine';
+} from './_leaderboardEngine.js';
 
 interface VercelRequestLike {
   method?: string;

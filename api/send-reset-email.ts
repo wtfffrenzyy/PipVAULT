@@ -4,8 +4,8 @@ import {
   loadEmailAdminConfig,
   rewriteFirebaseActionLink,
   sendViaResend,
-} from './_firebaseAdmin';
-import { buildPasswordResetEmailHtml } from './_emailTemplates';
+} from './_firebaseAdmin.js';
+import { buildPasswordResetEmailHtml } from './_emailTemplates.js';
 
 interface ReqLike {
   method?: string;

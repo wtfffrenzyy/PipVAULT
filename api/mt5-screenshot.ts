@@ -9,7 +9,7 @@ import {
   computeMt5RMultiple,
   detectTradingSession,
   parseMt5Timestamp,
-} from '../src/utils/mt5Normalizer';
+} from '../src/utils/mt5Normalizer.js';
 
 const MAX_IMAGES = 3;
 const MAX_IMAGE_BASE64_CHARS = 2_200_000; // ~1.6 MB raw image cap per screenshot

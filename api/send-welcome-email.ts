@@ -6,8 +6,8 @@ import {
   loadEmailAdminConfig,
   sendViaResend,
   verifyCallerToken,
-} from './_firebaseAdmin';
-import { buildWelcomeEmailHtml } from './_emailTemplates';
+} from './_firebaseAdmin.js';
+import { buildWelcomeEmailHtml } from './_emailTemplates.js';
 
 interface ReqLike {
   method?: string;
