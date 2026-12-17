@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Download, FileSpreadsheet, Layers, Loader2, Sparkles } from 'lucide-react';
 import { Account, Trade } from '../../types';
 import { isBacktestAccount } from '../../utils/accountHelpers';
@@ -11,7 +11,6 @@ import { buildPipSurgeonAnalyticsReview } from '../../utils/pipSurgeonReview';
 import { exportAnalyticsPdf } from '../../utils/analyticsPdfExport';
 import { exportAnalyticsExcel } from '../../utils/exportAnalyticsExcel';
 import { useSlidingPill } from '../../hooks/useSlidingPill';
-import { useScrollBlurRevealGroup } from '../../hooks/useScrollBlurReveal';
 import {
   FloatingAnalyticsTooltip,
   FloatingTooltipState,
@@ -178,8 +177,6 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   );
 
   const replayKey = `${analyticsScope}-${effectiveAccount.id}-${timeframe}-${filteredTrades.length}`;
-  const analyticsRootRef = useRef<HTMLDivElement | null>(null);
-  useScrollBlurRevealGroup(analyticsRootRef, [replayKey]);
 
   const tfPill = useSlidingPill<AnalyticsTimeframe>(timeframe);
   const scopePill = useSlidingPill<'active' | 'combined'>(analyticsScope);
@@ -246,7 +243,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   };
 
   return (
-    <div ref={analyticsRootRef} className="pv-analytics-root w-full space-y-6 pb-8">
+    <div className="pv-analytics-root w-full space-y-6 pb-8">
       {/* ==================== HEADER & CONTROLS ==================== */}
       <header
         data-tour-id="analytics-flow"

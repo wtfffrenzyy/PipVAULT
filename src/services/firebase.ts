@@ -62,6 +62,7 @@ import {
 } from 'firebase/storage';
 import provisionedFirebaseConfig from '../../firebase-applet-config.json';
 import { filterOutTombstoned } from '../utils/firebaseCache';
+import type { LeaderboardUserDocEntry } from '../types';
 
 const readEnv = (key: string): string | undefined => {
   const val = (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.[key];
@@ -1614,6 +1615,7 @@ export async function upsertMt5TradesBatchToFirestore(
  * Admin credentials are not configured in the active environment (0 polling, 0 listeners).
  */
 export async function fetchLeaderboardSnapshotFromClient(): Promise<{
+  entries?: Record<string, unknown> | null;
   weekly: unknown[];
   monthly: unknown[];
   allTime: unknown[];
@@ -1628,20 +1630,90 @@ export async function fetchLeaderboardSnapshotFromClient(): Promise<{
   try {
     const snap = await getDoc(doc(db, 'leaderboards', 'global_v1'));
     if (!snap.exists()) {
-      return { weekly: [], monthly: [], allTime: [], updatedAt: null };
+      return { entries: null, weekly: [], monthly: [], allTime: [], updatedAt: null };
     }
     const data = snap.data() as Record<string, unknown>;
+    let updatedAt: string | null = null;
+    if (typeof data.updatedAt === 'string') {
+      updatedAt = data.updatedAt;
+    } else {
+      const updatedMs = extractMillisFromTimestamp(data.updatedAt);
+      if (updatedMs !== null) {
+        updatedAt = new Date(updatedMs).toISOString();
+      }
+    }
     return {
+      entries:
+        data.entries && typeof data.entries === 'object' && !Array.isArray(data.entries)
+          ? (data.entries as Record<string, unknown>)
+          : null,
       weekly: Array.isArray(data.weekly) ? data.weekly : [],
       monthly: Array.isArray(data.monthly) ? data.monthly : [],
       allTime: Array.isArray(data.allTime) ? data.allTime : [],
-      updatedAt: typeof data.updatedAt === 'string' ? data.updatedAt : null,
+      updatedAt,
     };
   } catch (err) {
     if (!isFirestoreOfflineError(err)) {
       console.warn('[Firestore] Client leaderboard read skipped:', err);
     }
     return null;
+  }
+}
+
+/**
+ * Self-scoped fallback sync updating ONLY `entries[uid]` inside `leaderboards/global_v1`
+ * when server-side Firebase Admin credentials are not configured yet.
+ */
+export async function syncOwnLeaderboardEntryToFirestore(
+  uid: string,
+  entry: LeaderboardUserDocEntry | null
+): Promise<boolean> {
+  if (
+    !isFirebaseConfigured ||
+    !uid ||
+    isBrowserOffline() ||
+    !(await ensureAuthTokenReadyForFirestore())
+  ) {
+    return false;
+  }
+  const currentUser = authInstance?.currentUser;
+  if (!currentUser || currentUser.uid !== uid) return false;
+
+  const lbRef = doc(db, 'leaderboards', 'global_v1');
+  try {
+    if (entry === null) {
+      try {
+        await updateDoc(lbRef, {
+          [`entries.${uid}`]: deleteField(),
+          updatedAt: serverTimestamp(),
+        });
+      } catch (err: any) {
+        const code = String(err?.code || '');
+        const msg = String(err?.message || '').toLowerCase();
+        if (code === 'not-found' || msg.includes('no document to update')) {
+          return true;
+        }
+        throw err;
+      }
+      return true;
+    }
+
+    await setDoc(
+      lbRef,
+      {
+        entries: {
+          [uid]: sanitizeForFirestore(entry),
+        },
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+    return true;
+  } catch (err) {
+    if (!isFirestoreOfflineError(err)) {
+      console.warn('[Firestore] Client leaderboard entry sync skipped:', err);
+    }
+    return false;
   }
 }
 

@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Search,
@@ -36,7 +36,6 @@ import {
 } from '../../utils/motionVariants';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { usePreferences } from '../../contexts/PreferencesContext';
-import { useScrollBlurRevealGroup } from '../../hooks/useScrollBlurReveal';
 
 interface TradesViewProps {
   trades: Trade[];
@@ -76,6 +75,9 @@ interface TradeLogRowProps {
   onDeleteTrade: (id: string) => void;
 }
 
+const TRADES_GRID_COLS =
+  'md:grid md:grid-cols-[2.5rem_minmax(7.75rem,1.2fr)_minmax(7.25rem,1.2fr)_3.75rem_minmax(6.5rem,1.05fr)_5rem_5rem_4.75rem_5.75rem_3.75rem_4.25rem_auto] md:items-center';
+
 const TradeLogRow = React.memo<TradeLogRowProps>(
   ({
     trade,
@@ -95,16 +97,20 @@ const TradeLogRow = React.memo<TradeLogRowProps>(
     const { formatDate, formatTime } = usePreferences();
     const { riskAmount: displayRisk, rMultiple: displayR } = computeTradeRiskAndR(trade, account);
     return (
-      <tr
+      <div
+        role="row"
         data-pv-reveal=""
         data-pv-reveal-stagger={rowIndex % 4}
         onClick={() => onSelectTrade(trade)}
-        className={`h-11 transition-colors cursor-pointer group ${
-          isSelected ? 'bg-[var(--acc-soft)]' : 'bg-transparent hover:bg-white/[0.025]'
+        className={`group cursor-pointer transition-colors p-3.5 md:p-0 md:min-h-[2.75rem] grid grid-cols-[auto_1fr_auto] items-start gap-x-2.5 gap-y-2 md:gap-0 text-xs ${TRADES_GRID_COLS} ${
+          isSelected
+            ? 'bg-[var(--acc-soft)]'
+            : 'bg-transparent hover:bg-slate-900/[0.025] dark:hover:bg-white/[0.025]'
         }`}
       >
-        <td
-          className="py-2.5 pl-5 pr-2"
+        {/* Checkbox */}
+        <div
+          className="pt-0.5 md:pt-0 md:py-2.5 md:pl-5 md:pr-2 shrink-0"
           onClick={(e) => {
             e.stopPropagation();
             onToggleSelect(trade.id);
@@ -112,7 +118,7 @@ const TradeLogRow = React.memo<TradeLogRowProps>(
         >
           <button
             type="button"
-            className="p-1 cursor-pointer"
+            className="p-0.5 md:p-1 cursor-pointer"
             aria-label={`Select ${trade.instrument}`}
           >
             {isSelected ? (
@@ -121,70 +127,98 @@ const TradeLogRow = React.memo<TradeLogRowProps>(
               <Square className="w-4 h-4 text-[#64748b] group-hover:text-[#94a3b8]" />
             )}
           </button>
-        </td>
-        <td className="py-2.5 px-3 font-mono tabular-nums text-[#94a3b8]">
+        </div>
+
+        {/* Date (row 2 left on mobile, Col 2 on tablet/desktop) */}
+        <div className="col-start-2 row-start-2 md:col-start-auto md:row-start-auto md:py-2.5 md:px-3 font-mono tabular-nums text-[11px] md:text-xs text-[#475569] dark:text-[#94a3b8] truncate">
           <span>{formatDate(trade.date, { includeYear: true })}</span>
           {trade.time && (
             <span className="ml-1.5 text-[10.5px] text-[#64748b]">
               {formatTime(trade.time, trade.date)}
             </span>
           )}
-        </td>
-        <td className="py-2.5 px-3">
-          <div className="font-semibold text-white group-hover:text-[var(--acc)] transition-colors">
-            {trade.instrument}
+        </div>
+
+        {/* Instrument + Lot Size */}
+        <div className="col-start-2 row-start-1 md:col-start-auto md:row-start-auto md:py-2.5 md:px-3 min-w-0">
+          <div className="flex items-center gap-1.5 md:block min-w-0">
+            <div className="font-bold md:font-semibold text-sm md:text-xs text-[#0F172A] dark:text-white group-hover:text-[var(--acc)] transition-colors truncate">
+              {trade.instrument}
+            </div>
+            <div className="flex items-center gap-1.5 text-[10px] font-mono text-[#64748b] md:mt-0.5 shrink-0">
+              {trade.lotSize > 0 && (
+                <span>
+                  {formatTradeSize(trade.lotSize, trade.instrument, undefined, {
+                    compact: true,
+                    assetClass: trade.assetClass,
+                  })}
+                </span>
+              )}
+              {sessionFilter !== 'ALL' && <span>{trade.session}</span>}
+              {tagFilter !== 'ALL' && (
+                <span className="inline-flex items-center gap-0.5 text-sky-500 dark:text-sky-400">
+                  <Tag className="w-2.5 h-2.5" />
+                  {tagFilter}
+                </span>
+              )}
+            </div>
           </div>
-          <div className="flex items-center gap-1.5 text-[10px] font-mono text-[#64748b] mt-0.5">
-            {trade.lotSize > 0 && (
-              <span>
-                {formatTradeSize(trade.lotSize, trade.instrument, undefined, {
-                  compact: true,
-                  assetClass: trade.assetClass,
-                })}
-              </span>
-            )}
-            {sessionFilter !== 'ALL' && <span>{trade.session}</span>}
-            {tagFilter !== 'ALL' && (
-              <span className="inline-flex items-center gap-0.5 text-sky-400">
-                <Tag className="w-2.5 h-2.5" />
-                {tagFilter}
-              </span>
-            )}
-          </div>
-        </td>
-        <td className="py-2.5 px-3">
+        </div>
+
+        {/* Side */}
+        <div className="col-start-2 row-start-1 justify-self-end md:justify-self-auto md:col-start-auto md:row-start-auto md:py-2.5 md:px-3 self-center">
           <span
-            className={`font-mono text-[11px] font-semibold ${
-              trade.direction === 'BUY' ? 'text-emerald-400' : 'text-red-400'
+            data-pv-semantic-pnl="true"
+            className={`font-mono text-[10px] md:text-[11px] font-bold md:font-semibold ${
+              trade.direction === 'BUY' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500 dark:text-red-400'
             }`}
           >
             {trade.direction}
           </span>
-        </td>
-        <td className="py-2.5 px-3 text-[#94a3b8]">{trade.setup}</td>
-        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#f8fafc]">
+        </div>
+
+        {/* Setup */}
+        <div className="col-start-2 row-start-3 md:col-start-auto md:row-start-auto md:py-2.5 md:px-3 text-[11px] md:text-xs text-[#475569] dark:text-[#94a3b8] truncate">
+          {trade.setup}
+        </div>
+
+        {/* Entry + Exit (grouped summary on mobile, separate numeric columns on tablet/desktop) */}
+        <div className="hidden md:block py-2.5 px-3 text-right font-mono tabular-nums text-[#0F172A] dark:text-[#f8fafc]">
           {trade.entry}
-        </td>
-        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#f8fafc]">
+        </div>
+        <div className="hidden md:block py-2.5 px-3 text-right font-mono tabular-nums text-[#0F172A] dark:text-[#f8fafc]">
           {trade.exit}
-        </td>
-        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#94a3b8]">
+        </div>
+        <div className="hidden md:block py-2.5 px-3 text-right font-mono tabular-nums text-[#475569] dark:text-[#94a3b8]">
           {formatRiskDollar(displayRisk)}
-        </td>
-        <td
-          className={`py-2.5 px-3 text-right font-mono tabular-nums font-semibold ${
-            trade.netPnL >= 0 ? 'text-emerald-400' : 'text-red-400'
+        </div>
+
+        {/* Compact mobile Entry -> Exit · Risk line inside same shared card */}
+        <div className="col-span-2 col-start-1 row-start-4 pt-1.5 border-t border-slate-900/[0.06] dark:border-white/[0.04] text-[11px] font-mono tabular-nums text-[#64748b] dark:text-[#8B989E] truncate md:hidden">
+          {trade.entry} → {trade.exit} · Risk {formatRiskDollar(displayRisk)}
+        </div>
+
+        {/* Net P&L */}
+        <div
+          data-pv-semantic-pnl="true"
+          className={`col-start-3 row-start-1 md:col-start-auto md:row-start-auto md:py-2.5 md:px-3 text-right font-mono tabular-nums font-bold md:font-semibold text-sm md:text-xs ${
+            trade.netPnL >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500 dark:text-red-400'
           }`}
         >
           {trade.netPnL >= 0
             ? `+$${trade.netPnL.toFixed(2)}`
             : `-$${Math.abs(trade.netPnL).toFixed(2)}`}
-        </td>
-        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#0F172A] dark:text-[#f8fafc]">
+        </div>
+
+        {/* R-Multiple */}
+        <div className="col-start-3 row-start-2 md:col-start-auto md:row-start-auto text-right md:py-2.5 md:px-3 font-mono tabular-nums text-[11px] md:text-xs text-[#0F172A] dark:text-[#f8fafc]">
           {formatRMultiple(displayR)}
-        </td>
-        <td className="py-2.5 px-3">
+        </div>
+
+        {/* Result */}
+        <div className="col-start-3 row-start-3 md:col-start-auto md:row-start-auto text-right md:text-left md:py-2.5 md:px-3">
           <span
+            data-pv-semantic-pnl="true"
             className={`text-[11px] font-semibold ${
               trade.result === 'WIN'
                 ? 'text-emerald-600 dark:text-emerald-400'
@@ -195,9 +229,11 @@ const TradeLogRow = React.memo<TradeLogRowProps>(
           >
             {trade.result}
           </span>
-        </td>
-        <td
-          className="py-2.5 pl-3 pr-5 text-right whitespace-nowrap"
+        </div>
+
+        {/* Actions */}
+        <div
+          className="col-start-3 row-start-4 pt-1 border-t border-slate-900/[0.06] dark:border-white/[0.04] md:border-t-0 md:pt-0 md:col-start-auto md:row-start-auto md:py-2.5 md:pl-3 md:pr-5 text-right whitespace-nowrap"
           onClick={(e) => e.stopPropagation()}
         >
           <div className="inline-flex items-center gap-1">
@@ -254,8 +290,8 @@ const TradeLogRow = React.memo<TradeLogRowProps>(
               <Trash2 className="w-3.5 h-3.5" />
             </button>
           </div>
-        </td>
-      </tr>
+        </div>
+      </div>
     );
   }
 );
@@ -294,7 +330,6 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
   const [isExportingExcel, setIsExportingExcel] = useState(false);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const itemsPerPage = 12;
-  const tradesRootRef = useRef<HTMLDivElement | null>(null);
 
   // Reset pagination & selections cleanly when switching trading accounts
   useEffect(() => {
@@ -362,7 +397,6 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
     () => filtered.slice((safePage - 1) * itemsPerPage, safePage * itemsPerPage),
     [filtered, safePage]
   );
-  useScrollBlurRevealGroup(tradesRootRef, [account?.id, safePage, paginatedTrades.length]);
 
   const toggleSelectAll = useCallback(() => {
     setSelectedTradeIds((prev) => {
@@ -445,7 +479,6 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
 
   return (
     <motion.div
-      ref={tradesRootRef}
       variants={containerVariants}
       initial="hidden"
       animate="show"
@@ -645,207 +678,48 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
         </div>
       </SpotlightCard>
 
-      {/* Mobile Stacked Trade Cards (< 768px) + High-Density Trades Table (>= 768px) */}
+      {/* Unified Responsive Trades List across Mobile, Tablet, and Desktop */}
       <SpotlightCard
         data-tour-id="trades-list"
         variants={itemVariants}
         spotlight={false}
         className="rounded-2xl overflow-hidden min-w-0"
       >
-        {/* Mobile Card Stack (< 768px) */}
-        <div className="md:hidden divide-y divide-[rgba(255,255,255,0.06)]">
-          {paginatedTrades.length > 0 ? (
-            paginatedTrades.map((trade, idx) => {
-              const isSelected = selectedTradeIds.has(trade.id);
-              const { riskAmount: displayRisk, rMultiple: displayR } = computeTradeRiskAndR(trade, account);
-              return (
-                <div
-                  key={trade.id}
-                  data-pv-reveal=""
-                  data-pv-reveal-stagger={idx % 4}
-                  onClick={() => onSelectTrade(trade)}
-                  className={`p-3.5 space-y-2.5 transition-colors cursor-pointer ${
-                    isSelected ? 'bg-[var(--acc-soft)]' : 'hover:bg-white/[0.02]'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2 min-w-0">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleSelectOne(trade.id);
-                        }}
-                        aria-label={`Select ${trade.instrument}`}
-                        className="p-0.5 shrink-0 cursor-pointer"
-                      >
-                        {isSelected ? (
-                          <CheckSquare className="w-4 h-4 text-[var(--acc)]" />
-                        ) : (
-                          <Square className="w-4 h-4 text-[#64748b]" />
-                        )}
-                      </button>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="font-bold text-sm text-white truncate">
-                            {trade.instrument}
-                          </span>
-                          <span
-                            className={`font-mono text-[10px] font-bold shrink-0 ${
-                              trade.direction === 'BUY' ? 'text-emerald-400' : 'text-red-400'
-                            }`}
-                          >
-                            {trade.direction}
-                          </span>
-                          {trade.lotSize > 0 && (
-                            <span className="font-mono text-[10px] text-[#64748b] shrink-0">
-                              · {formatTradeSize(trade.lotSize, trade.instrument, undefined, {
-                                compact: true,
-                                assetClass: trade.assetClass,
-                              })}
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-[11px] text-[#94a3b8] font-mono tabular-nums truncate">
-                          {formatDate(trade.date, { includeYear: true })}
-                          {trade.time ? ` ${formatTime(trade.time, trade.date)}` : ''} · {trade.setup}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="text-right shrink-0">
-                      <div
-                        className={`text-sm font-bold font-mono tabular-nums ${
-                          trade.netPnL >= 0 ? 'text-emerald-400' : 'text-red-400'
-                        }`}
-                      >
-                        {trade.netPnL >= 0
-                          ? `+$${trade.netPnL.toFixed(2)}`
-                          : `-$${Math.abs(trade.netPnL).toFixed(2)}`}
-                      </div>
-                      <div className="text-[11px] font-mono tabular-nums text-[#94a3b8]">
-                        {formatRMultiple(displayR)} ·{' '}
-                        <span
-                          className={
-                            trade.result === 'WIN'
-                              ? 'text-emerald-400 font-semibold'
-                              : trade.result === 'LOSS'
-                              ? 'text-red-400 font-semibold'
-                              : 'text-[#94a3b8]'
-                          }
-                        >
-                          {trade.result}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-white/[0.04]">
-                    <div className="text-[11px] font-mono tabular-nums text-[#8B989E] truncate">
-                      {trade.entry} → {trade.exit} · Risk {formatRiskDollar(displayRisk)}
-                    </div>
-                    <div
-                      className="inline-flex items-center gap-1 shrink-0"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      {onOpenCertificate && (
-                        <button
-                          type="button"
-                          data-tour-id={idx === 0 ? 'trade-certificate-btn' : undefined}
-                          onClick={() => onOpenCertificate(trade)}
-                          className="p-1.5 text-[#94a3b8] hover:text-[var(--acc)] rounded-lg cursor-pointer"
-                          aria-label={`Certificate for ${trade.instrument}`}
-                        >
-                          <Award className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                      {onEditTrade && (
-                        <button
-                          type="button"
-                          onClick={() => onEditTrade(trade)}
-                          className="p-1.5 text-[#94a3b8] hover:text-[var(--acc)] rounded-lg cursor-pointer"
-                          aria-label={`Edit ${trade.instrument}`}
-                        >
-                          <Pencil className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                      {onCopyTradesToAccounts && (
-                        <button
-                          type="button"
-                          onClick={() => handleOpenSingleCopy(trade)}
-                          className="p-1.5 text-[#94a3b8] hover:text-[var(--acc)] rounded-lg cursor-pointer"
-                          title="Copy to accounts"
-                          aria-label={`Copy ${trade.instrument} to accounts`}
-                        >
-                          <Copy className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => onDeleteTrade(trade.id)}
-                        className="p-1.5 text-[#94a3b8] hover:text-red-400 rounded-lg cursor-pointer"
-                        aria-label={`Delete ${trade.instrument}`}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })
-          ) : (
-            <div className="py-12 px-4 text-center">
-              <p className="text-sm font-semibold text-white">No trades match these filters</p>
-              <p className="text-xs text-[#94a3b8] mt-1">
-                Try broadening your search or clearing active filters.
-              </p>
-              {hasActiveFilters && (
+        <div className="md:overflow-x-auto">
+          <div className="w-full md:min-w-[860px]" role="table" aria-label="Trades Log">
+            {/* Column Headers (visible across tablet & desktop) */}
+            <div
+              role="row"
+              className={`hidden ${TRADES_GRID_COLS} border-b border-slate-900/[0.08] dark:border-[rgba(255,255,255,0.04)] bg-[#EDF2F0] dark:bg-transparent text-[#475569] dark:text-[#8B989E] text-[11px] font-medium whitespace-nowrap`}
+            >
+              <div role="columnheader" className="py-3 pl-5 pr-2">
                 <button
                   type="button"
-                  onClick={resetFilters}
-                  className="mt-4 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/[0.025] border border-white/[0.05] text-xs font-semibold text-[#F8FAFC] hover:bg-white/[0.04] transition-colors cursor-pointer"
+                  onClick={toggleSelectAll}
+                  className="p-1 cursor-pointer"
+                  aria-label="Select all trades on page"
                 >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Reset all filters</span>
+                  {selectedTradeIds.size === paginatedTrades.length && paginatedTrades.length > 0 ? (
+                    <CheckSquare className="w-4 h-4 text-[var(--acc)]" />
+                  ) : (
+                    <Square className="w-4 h-4 text-[#8B989E]" />
+                  )}
                 </button>
-              )}
+              </div>
+              <div role="columnheader" className="py-3 px-3">Date</div>
+              <div role="columnheader" className="py-3 px-3">Instrument</div>
+              <div role="columnheader" className="py-3 px-3">Side</div>
+              <div role="columnheader" className="py-3 px-3">Setup</div>
+              <div role="columnheader" className="py-3 px-3 text-right">Entry</div>
+              <div role="columnheader" className="py-3 px-3 text-right">Exit</div>
+              <div role="columnheader" className="py-3 px-3 text-right">Risk</div>
+              <div role="columnheader" className="py-3 px-3 text-right">Net P&amp;L</div>
+              <div role="columnheader" className="py-3 px-3 text-right">R</div>
+              <div role="columnheader" className="py-3 px-3">Result</div>
+              <div role="columnheader" className="py-3 pl-3 pr-5 text-right">Actions</div>
             </div>
-          )}
-        </div>
 
-        {/* Tablet & Desktop Table (>= 768px) */}
-        <div className="hidden md:block overflow-x-auto">
-          <table className="w-full min-w-[860px] text-left text-xs text-[#8B989E] border-collapse bg-transparent whitespace-nowrap">
-            <thead className="bg-[#EDF2F0] dark:bg-transparent">
-              <tr className="border-b border-slate-900/[0.08] dark:border-[rgba(255,255,255,0.04)] text-[#475569] dark:text-[#8B989E] text-[11px] font-medium bg-transparent">
-                <th className="py-3 pl-5 pr-2 w-10">
-                  <button
-                    type="button"
-                    onClick={toggleSelectAll}
-                    className="p-1 cursor-pointer"
-                    aria-label="Select all trades on page"
-                  >
-                    {selectedTradeIds.size === paginatedTrades.length && paginatedTrades.length > 0 ? (
-                      <CheckSquare className="w-4 h-4 text-[var(--acc)]" />
-                    ) : (
-                      <Square className="w-4 h-4 text-[#8B989E]" />
-                    )}
-                  </button>
-                </th>
-                <th className="py-3 px-3">Date</th>
-                <th className="py-3 px-3">Instrument</th>
-                <th className="py-3 px-3">Side</th>
-                <th className="py-3 px-3">Setup</th>
-                <th className="py-3 px-3 text-right">Entry</th>
-                <th className="py-3 px-3 text-right">Exit</th>
-                <th className="py-3 px-3 text-right">Risk</th>
-                <th className="py-3 px-3 text-right">Net P&amp;L</th>
-                <th className="py-3 px-3 text-right">R</th>
-                <th className="py-3 px-3">Result</th>
-                <th className="py-3 pl-3 pr-5 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[rgba(255,255,255,0.04)] bg-transparent">
+            <div className="divide-y divide-slate-900/[0.06] dark:divide-[rgba(255,255,255,0.04)]">
               {paginatedTrades.length > 0 ? (
                 paginatedTrades.map((trade, idx) => (
                   <TradeLogRow
@@ -866,27 +740,27 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
                   />
                 ))
               ) : (
-                <tr>
-                  <td colSpan={12} className="py-14 text-center">
-                    <p className="text-sm font-semibold text-[#0F172A] dark:text-white">No trades match these filters</p>
-                    <p className="text-xs text-[#475569] dark:text-[#94a3b8] mt-1">
-                      Try broadening your search or clearing active filters.
-                    </p>
-                    {hasActiveFilters && (
-                      <button
-                        type="button"
-                        onClick={resetFilters}
-                        className="pv-glass-btn mt-4 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.025] border border-slate-900/[0.08] dark:border-white/[0.05] text-xs font-semibold text-[#0F172A] dark:text-[#F8FAFC] hover:bg-slate-900/[0.08] dark:hover:bg-white/[0.04] transition-colors cursor-pointer"
-                      >
-                        <RotateCcw className="w-3.5 h-3.5" />
-                        <span>Reset all filters</span>
-                      </button>
-                    )}
-                  </td>
-                </tr>
+                <div className="py-12 md:py-14 px-4 text-center">
+                  <p className="text-sm font-semibold text-[#0F172A] dark:text-white">
+                    No trades match these filters
+                  </p>
+                  <p className="text-xs text-[#475569] dark:text-[#94a3b8] mt-1">
+                    Try broadening your search or clearing active filters.
+                  </p>
+                  {hasActiveFilters && (
+                    <button
+                      type="button"
+                      onClick={resetFilters}
+                      className="pv-glass-btn mt-4 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.025] border border-slate-900/[0.08] dark:border-white/[0.05] text-xs font-semibold text-[#0F172A] dark:text-[#F8FAFC] hover:bg-slate-900/[0.08] dark:hover:bg-white/[0.04] transition-colors cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Reset all filters</span>
+                    </button>
+                  )}
+                </div>
               )}
-            </tbody>
-          </table>
+            </div>
+          </div>
         </div>
 
         {/* Pagination Footer */}

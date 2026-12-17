@@ -16,6 +16,14 @@ service cloud.firestore {
       return id is string && id.size() > 0 && id.size() <= 128;
     }
 
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
     function isAllowedUserSubcollection(subcollection) {
       return subcollection in [
         'data',
@@ -28,6 +36,64 @@ service cloud.firestore {
         'settings',
         'screenshots'
       ];
+    }
+
+    function isValidLeaderboardPeriodMetrics(m) {
+      return m is map
+        && m.keys().hasAll(['netR', 'disciplinePct', 'streakDays', 'profitFactor', 'winRate', 'tradesCount', 'activeDays'])
+        && m.keys().hasOnly(['netR', 'disciplinePct', 'streakDays', 'profitFactor', 'winRate', 'tradesCount', 'activeDays'])
+        && m.netR is number && m.netR >= -50000 && m.netR <= 50000
+        && m.disciplinePct is number && m.disciplinePct >= 0 && m.disciplinePct <= 100
+        && m.streakDays is number && m.streakDays >= 0 && m.streakDays <= 10000
+        && m.profitFactor is number && m.profitFactor >= 0 && m.profitFactor <= 9.99
+        && m.winRate is number && m.winRate >= 0 && m.winRate <= 100
+        && m.tradesCount is number && m.tradesCount >= 0 && m.tradesCount <= 1000000
+        && m.activeDays is number && m.activeDays >= 0 && m.activeDays <= 10000;
+    }
+
+    function isValidLeaderboardUserEntry(entry) {
+      return entry is map
+        && entry.keys().hasAll(['handle', 'primaryMarket', 'sourceBadge', 'weekly', 'monthly', 'allTime'])
+        && entry.keys().hasOnly(['handle', 'primaryMarket', 'sourceBadge', 'weekly', 'monthly', 'allTime', 'updatedAt'])
+        && entry.handle is string
+        && entry.handle.size() >= 3
+        && entry.handle.size() <= 20
+        && entry.handle.matches('^[a-z0-9_]+$')
+        && entry.primaryMarket in ['Forex', 'Futures', 'Crypto']
+        && entry.sourceBadge in ['Imported', 'Self-Logged']
+        && isValidLeaderboardPeriodMetrics(entry.weekly)
+        && isValidLeaderboardPeriodMetrics(entry.monthly)
+        && isValidLeaderboardPeriodMetrics(entry.allTime)
+        && (!('updatedAt' in entry) || entry.updatedAt == request.time || (entry.updatedAt is string && entry.updatedAt.size() <= 64));
+    }
+
+    function isValidLeaderboardUpdatedAt(data) {
+      return !('updatedAt' in data)
+        || data.updatedAt == request.time
+        || (data.updatedAt is string && data.updatedAt.size() <= 64);
+    }
+
+    function isValidLeaderboardDocCreate() {
+      return incoming() is map
+        && incoming().keys().hasAll(['entries'])
+        && incoming().keys().hasOnly(['entries', 'updatedAt'])
+        && incoming().entries is map
+        && incoming().entries.keys().hasOnly([request.auth.uid])
+        && (!(request.auth.uid in incoming().entries) || isValidLeaderboardUserEntry(incoming().entries[request.auth.uid]))
+        && isValidLeaderboardUpdatedAt(incoming());
+    }
+
+    function isValidLeaderboardDocUpdate() {
+      return incoming() is map
+        && incoming().diff(existing()).affectedKeys().hasOnly(['entries', 'updatedAt'])
+        && 'entries' in incoming()
+        && incoming().entries is map
+        && (
+          (!('entries' in existing()) && incoming().entries.keys().hasOnly([request.auth.uid]))
+          || ('entries' in existing() && existing().entries is map && incoming().entries.diff(existing().entries).affectedKeys().hasOnly([request.auth.uid]))
+        )
+        && (!(request.auth.uid in incoming().entries) || isValidLeaderboardUserEntry(incoming().entries[request.auth.uid]))
+        && isValidLeaderboardUpdatedAt(incoming());
     }
 
     // Default deny
@@ -57,11 +123,18 @@ service cloud.firestore {
       }
     }
 
-    // Privacy-first global Leaderboard snapshot — server-written only, 1-read for signed-in users
+    // 1-Read Global Leaderboard snapshot: authenticated users can read global_v1
+    // and safely upsert/remove ONLY their own entries[request.auth.uid] key.
+    match /leaderboards/global_v1 {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && isValidLeaderboardDocCreate();
+      allow update: if isSignedIn() && isValidLeaderboardDocUpdate();
+      allow delete: if false;
+    }
+
+    // Deny all other documents in /leaderboards
     match /leaderboards/{docId} {
-      allow get: if isSignedIn() && isValidId(docId);
-      allow list: if false;
-      allow write: if false;
+      allow read, write: if false;
     }
   }
 }

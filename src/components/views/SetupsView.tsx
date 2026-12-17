@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Layers, Plus, CheckCircle2, X, Trash2, Edit3, AlertTriangle } from 'lucide-react';
 import { Setup, Trade } from '../../types';
@@ -6,7 +6,6 @@ import { calculateSetupStats } from '../../utils/calculations';
 import { generateUUID } from '../../utils/uuid';
 import { ConfirmDeleteModal } from '../ConfirmDeleteModal';
 import { containerVariants, itemVariants } from '../../utils/motionVariants';
-import { useScrollBlurRevealGroup } from '../../hooks/useScrollBlurReveal';
 
 interface SetupsViewProps {
   setups: Setup[];
@@ -31,8 +30,6 @@ export const SetupsView: React.FC<SetupsViewProps> = ({
   const [rules, setRules] = useState<string[]>(['']);
   const [setupToDelete, setSetupToDelete] = useState<Setup | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
-  const setupsRootRef = useRef<HTMLDivElement | null>(null);
-  useScrollBlurRevealGroup(setupsRootRef, [setups.length]);
 
   const trimmedName = name.trim();
   const isDuplicateName = trimmedName !== '' && setups.some((s) => {
@@ -124,7 +121,6 @@ export const SetupsView: React.FC<SetupsViewProps> = ({
 
   return (
     <motion.div
-      ref={setupsRootRef}
       variants={containerVariants}
       initial="hidden"
       animate="show"

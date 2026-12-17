@@ -170,7 +170,7 @@ export const MindsetLogsView: React.FC<MindsetLogsViewProps> = ({
         {/* Form Column */}
         <motion.div
           variants={itemVariants}
-          className="pv-glass-card glass-card rounded-2xl p-6 space-y-4 h-fit sticky top-20"
+          className="pv-glass-card glass-card rounded-2xl p-6 space-y-4 h-fit lg:sticky lg:top-20"
         >
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-bold text-white uppercase tracking-wider">

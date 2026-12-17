@@ -288,13 +288,12 @@ export const TopBar: React.FC<TopBarProps> = ({
             const Icon = item.icon;
             const isActive = activeView === item.id;
             return (
-              <motion.button
+              <button
                 key={item.id}
                 type="button"
-                whileTap={{ scale: 0.97 }}
                 onClick={() => setActiveView(item.id as ActiveView)}
                 aria-current={isActive ? 'page' : undefined}
-                className={`relative flex items-center gap-2 px-3 xl:px-3.5 py-2 rounded-xl text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 z-10 ${
+                className={`pv-top-nav-btn relative flex items-center gap-2 px-3 xl:px-3.5 py-2 rounded-xl text-xs font-medium cursor-pointer whitespace-nowrap shrink-0 z-10 ${
                   isActive
                     ? 'text-slate-900 dark:text-white font-semibold'
                     : 'text-slate-600 dark:text-[#94a3b8] hover:text-slate-900 dark:hover:text-white hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.035]'
@@ -317,7 +316,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                     ? t(NAV_ITEM_LABEL_KEYS[item.id]!)
                     : item.label}
                 </span>
-              </motion.button>
+              </button>
             );
           })}
         </div>

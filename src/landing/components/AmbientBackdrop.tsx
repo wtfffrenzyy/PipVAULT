@@ -15,7 +15,7 @@ export function AmbientBackdrop({ isDark = true }: AmbientBackdropProps) {
     <div
       aria-hidden="true"
       data-testid="ambient-backdrop"
-      className="fixed inset-0 -z-10 overflow-hidden pointer-events-none bg-[#F8FAFC] dark:bg-[#070909] transition-colors duration-300"
+      className="fixed inset-0 z-0 overflow-hidden pointer-events-none bg-[#F8FAFC] dark:bg-[#070909] transition-colors duration-300"
       style={{ contain: 'strict' }}
     >
       {/* 3 Pre-Feathered Multi-Stop Drifting Aurora Orbs (zero live blur) */}

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ArrowRight,
@@ -25,7 +25,6 @@ import { AnimatedGlassNumber } from '../AnimatedGlassNumber';
 import { EngravedCandlestickCanvas } from './EngravedCandlestickCanvas';
 import { StillnessOverlay } from './StillnessOverlay';
 import { sanitizeDecimalInput, parseDecimalOrNull } from '../../utils/decimalInput';
-import { useScrollBlurRevealGroup } from '../../hooks/useScrollBlurReveal';
 import {
   BUILTIN_FOLDERS,
   WEEKLY_STUDY_GOAL_MINS,
@@ -232,9 +231,6 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
       );
     });
   }, [notes, activeFolder, searchQuery]);
-
-  const vaultRootRef = useRef<HTMLDivElement | null>(null);
-  useScrollBlurRevealGroup(vaultRootRef, [activeTab, activeFolder, goals.length, filteredNotes.length]);
 
   // Escape handler for modals
   useEffect(() => {
@@ -508,7 +504,7 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
   const ringOffset = ringCirc * (1 - studySummary.weeklyProgressPct / 100);
 
   return (
-    <div ref={vaultRootRef} className="pv-vaultroom-page pv-screen-enter space-y-6 sm:space-y-8">
+    <div className="pv-vaultroom-page pv-screen-enter space-y-6 sm:space-y-8">
       {/* A. EDITORIAL HERO + PROCEDURAL ENGRAVED CANDLESTICK CANVAS */}
       <section
         data-tour-id="vaultroom-entry"

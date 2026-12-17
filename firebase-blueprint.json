@@ -107,15 +107,18 @@
     },
     "LeaderboardSnapshot": {
       "title": "LeaderboardSnapshot",
-      "description": "Pre-aggregated 1-read global leaderboard snapshot written strictly server-side",
+      "description": "Pre-aggregated 1-read global leaderboard snapshot storing per-user skill-normalized entries keyed by uid",
       "type": "object",
       "properties": {
+        "entries": { "type": "object" },
         "weekly": { "type": "array", "items": { "type": "object" } },
         "monthly": { "type": "array", "items": { "type": "object" } },
         "allTime": { "type": "array", "items": { "type": "object" } },
+        "backfillVersion": { "type": "number" },
+        "backfilledAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["weekly", "monthly", "allTime", "updatedAt"]
+      "required": ["entries"]
     }
   },
   "firestore": {
@@ -161,7 +164,7 @@
     },
     "/leaderboards/{docId}": {
       "schema": "LeaderboardSnapshot",
-      "description": "Server-only pre-aggregated leaderboard snapshots readable by signed-in users"
+      "description": "1-read global leaderboard snapshot; authenticated users can read global_v1 and safely upsert/remove only their own entries[uid] key"
     }
   }
 }

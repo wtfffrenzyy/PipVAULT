@@ -30,12 +30,6 @@ import { EditTradeModal } from './components/EditTradeModal';
 import { TradeCertificateModal } from './components/TradeCertificateModal';
 import { Mt5SyncModal } from './components/mt5/Mt5SyncModal';
 import { AccountPurgeOverlay } from './components/AccountPurgeOverlay';
-import { CommunityFeedbackModal } from './components/CommunityFeedbackModal';
-import {
-  shouldShowCommunityPrompt,
-  snoozeCommunityPrompt,
-  dismissCommunityPromptPermanently,
-} from './constants/communityLinks';
 import {
   PipVaultWrapped,
   getWrappedScheduleInfo,
@@ -205,7 +199,6 @@ function PipVaultWorkspace({
   const [editingTrade, setEditingTrade] = useState<Trade | null>(null);
   const [certificateTrade, setCertificateTrade] = useState<Trade | null>(null);
   const [isWrappedOpen, setIsWrappedOpen] = useState(false);
-  const [isCommunityModalOpen, setIsCommunityModalOpen] = useState(false);
   const [isMt5SyncModalOpen, setIsMt5SyncModalOpen] = useState(false);
   const [isThemePickerOpen, setIsThemePickerOpen] = useState(false);
   const [isAppTourOpen, setIsAppTourOpen] = useState(false);
@@ -218,7 +211,6 @@ function PipVaultWorkspace({
   });
   const [onboardingWelcomeData, setOnboardingWelcomeData] =
     useState<OnboardingWelcomeData | null>(null);
-  const hasShownCommunityThisSessionRef = useRef(false);
   const initialMetadata = repository.getMetadata();
   const initialSessionKey = initialMetadata.isLoggedIn
     ? initialMetadata.isGuest
@@ -937,84 +929,6 @@ function PipVaultWorkspace({
     wrappedSchedule.prevMonthKey,
   ]);
 
-  // Smart non-intrusive Community & Feedback popup (~1.5s after entering authenticated workspace)
-  // Never overlaps with PipVault Wrapped (waits until Wrapped is closed or not auto-opening)
-  useEffect(() => {
-    if (isWrappedOpen && isCommunityModalOpen) {
-      setIsCommunityModalOpen(false);
-      return;
-    }
-    if (
-      !metadata.isLoggedIn ||
-      showWelcomeSplash ||
-      isWelcomeHolding ||
-      accountPurgeState ||
-      isWrappedOpen ||
-      isCommunityModalOpen ||
-      hasShownCommunityThisSessionRef.current ||
-      !shouldShowCommunityPrompt()
-    ) {
-      return;
-    }
-
-    // If Wrapped is scheduled to auto-open on days 1–7 right now, defer until after Wrapped closes
-    if (showWrappedFeature) {
-      try {
-        const uidForKey = metadata.isGuest ? 'guest' : metadata.uid;
-        const seenKey = getWrappedSeenStorageKey(uidForKey, wrappedSchedule.prevMonthKey);
-        if (localStorage.getItem(seenKey) !== 'true') {
-          return;
-        }
-      } catch {
-        // ignore storage errors
-      }
-    }
-
-    // Avoid stacking on top of any other open overlay/modal
-    if (
-      isAboutModalOpen ||
-      isAuthModalOpen ||
-      isCommandPaletteOpen ||
-      isQuickLogOpen ||
-      isMobileMoreOpen ||
-      Boolean(selectedTrade) ||
-      Boolean(editingTrade) ||
-      Boolean(certificateTrade) ||
-      Boolean(tradePendingDelete)
-    ) {
-      return;
-    }
-
-    const timer = window.setTimeout(() => {
-      if (isWrappedOpenRef.current || hasShownCommunityThisSessionRef.current) return;
-      if (!shouldShowCommunityPrompt()) return;
-      hasShownCommunityThisSessionRef.current = true;
-      setIsCommunityModalOpen(true);
-    }, 1500);
-
-    return () => window.clearTimeout(timer);
-  }, [
-    metadata.isLoggedIn,
-    metadata.isGuest,
-    metadata.uid,
-    showWelcomeSplash,
-    isWelcomeHolding,
-    accountPurgeState,
-    showWrappedFeature,
-    wrappedSchedule.prevMonthKey,
-    isWrappedOpen,
-    isCommunityModalOpen,
-    isAboutModalOpen,
-    isAuthModalOpen,
-    isCommandPaletteOpen,
-    isQuickLogOpen,
-    isMobileMoreOpen,
-    selectedTrade,
-    editingTrade,
-    certificateTrade,
-    tradePendingDelete,
-  ]);
-
   const wrappedTrigger = useMemo(
     () =>
       showWrappedFeature
@@ -1325,8 +1239,6 @@ function PipVaultWorkspace({
     setEditingTrade(null);
     setCertificateTrade(null);
     setIsWrappedOpen(false);
-    setIsCommunityModalOpen(false);
-    hasShownCommunityThisSessionRef.current = false;
     setIsQuickLogOpen(false);
     setIsCommandPaletteOpen(false);
     setActiveView('overview');
@@ -1395,8 +1307,6 @@ function PipVaultWorkspace({
       setEditingTrade(null);
       setCertificateTrade(null);
       setIsWrappedOpen(false);
-      setIsCommunityModalOpen(false);
-      hasShownCommunityThisSessionRef.current = false;
       setIsQuickLogOpen(false);
       setIsCommandPaletteOpen(false);
       setIsAuthModalOpen(false);
@@ -2201,20 +2111,6 @@ function PipVaultWorkspace({
         />
       )}
 
-      {/* Animated Theme-Aware Community & Feedback Modal */}
-      <CommunityFeedbackModal
-        isOpen={isCommunityModalOpen && !isWrappedOpen}
-        onClose={() => setIsCommunityModalOpen(false)}
-        onRemindLater={() => {
-          snoozeCommunityPrompt(7);
-          setIsCommunityModalOpen(false);
-        }}
-        onDontShowAgain={() => {
-          dismissCommunityPromptPermanently();
-          setIsCommunityModalOpen(false);
-        }}
-      />
-
       {/* Confirmation Modal for Trade Deletion */}
       <ConfirmationModal
         isOpen={!!tradePendingDelete}
@@ -2281,7 +2177,6 @@ function PipVaultWorkspace({
           isCommandPaletteOpen ||
           isQuickLogOpen ||
           isMobileMoreOpen ||
-          isCommunityModalOpen ||
           isMt5SyncModalOpen ||
           isAppTourOpen ||
           Boolean(selectedTrade) ||

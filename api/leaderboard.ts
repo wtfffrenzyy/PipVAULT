@@ -1,7 +1,14 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import { initializeApp, getApps, getApp, cert, type App } from 'firebase-admin/app';
-import { getFirestore } from 'firebase-admin/firestore';
+import { getAuth } from 'firebase-admin/auth';
+import { FieldValue, getFirestore, type Firestore } from 'firebase-admin/firestore';
+import {
+  CURRENT_BACKFILL_VERSION,
+  LEADERBOARD_DOC_PATH,
+  buildStoredUserEntry,
+  extractSnapshotFromDocData,
+  getAdminFirestoreApp,
+  loadAdminConfig,
+  type StoredUserEntry,
+} from './_leaderboardEngine';
 
 interface VercelRequestLike {
   method?: string;
@@ -14,168 +21,123 @@ interface VercelResponseLike {
   setHeader?: (name: string, value: string) => void;
 }
 
-interface SanitizedLeaderboardEntry {
-  handle: string;
-  primaryMarket: 'Forex' | 'Futures' | 'Crypto';
-  sourceBadge: 'Imported' | 'Self-Logged';
-  netR: number;
-  disciplinePct: number;
-  streakDays: number;
-  profitFactor: number;
-  winRate: number;
-  tradesCount: number;
-  activeDays: number;
-}
+const BACKFILL_CHUNK_SIZE = 20;
 
-interface ResolvedAdminTarget {
-  projectId: string;
-  databaseId: string;
-  serviceAccount: {
-    projectId: string;
-    clientEmail: string;
-    privateKey: string;
-  } | null;
-}
+async function runOneTimeBackfill(
+  db: Firestore,
+  adminApp: NonNullable<ReturnType<typeof getAdminFirestoreApp>>
+): Promise<Record<string, StoredUserEntry>> {
+  const usersSnap = await db.collection('users').get();
+  const profileByUid = new Map<string, Record<string, unknown>>();
 
-const LEADERBOARD_DOC_PATH = 'leaderboards/global_v1';
-const ADMIN_APP_NAME = 'pipvault-leaderboard-admin';
+  for (const userDoc of usersSnap.docs) {
+    profileByUid.set(userDoc.id, (userDoc.data() || {}) as Record<string, unknown>);
+  }
 
-function loadAdminTarget(): ResolvedAdminTarget {
-  let fileConfig: {
-    projectId?: unknown;
-    firestoreDatabaseId?: unknown;
-  } = {};
-
+  // Also check Firebase Auth user list in case any registered user has no root users/{uid} doc yet
   try {
-    const configPath = path.join(process.cwd(), 'firebase-applet-config.json');
-    const raw = fs.readFileSync(configPath, 'utf8');
-    const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === 'object') {
-      fileConfig = parsed as typeof fileConfig;
-    }
-  } catch {
-    // Fall back to environment variables
-  }
-
-  let serviceAccount: ResolvedAdminTarget['serviceAccount'] = null;
-  const rawJson = process.env.FIREBASE_SERVICE_ACCOUNT_KEY?.trim();
-  if (rawJson) {
-    try {
-      const parsed = JSON.parse(rawJson) as {
-        project_id?: string;
-        projectId?: string;
-        client_email?: string;
-        clientEmail?: string;
-        private_key?: string;
-        privateKey?: string;
-      };
-      const saProjectId = (parsed.project_id || parsed.projectId || '').trim();
-      const saClientEmail = (parsed.client_email || parsed.clientEmail || '').trim();
-      const saPrivateKey = (parsed.private_key || parsed.privateKey || '')
-        .replace(/\\n/g, '\n')
-        .trim();
-      if (saProjectId && saClientEmail && saPrivateKey) {
-        serviceAccount = {
-          projectId: saProjectId,
-          clientEmail: saClientEmail,
-          privateKey: saPrivateKey,
-        };
+    const authAdmin = getAuth(adminApp);
+    let nextPageToken: string | undefined;
+    do {
+      const listRes = await authAdmin.listUsers(1000, nextPageToken);
+      for (const userRecord of listRes.users) {
+        if (!profileByUid.has(userRecord.uid)) {
+          profileByUid.set(userRecord.uid, {
+            uid: userRecord.uid,
+            email: userRecord.email || null,
+            displayName: userRecord.displayName || null,
+          });
+        } else {
+          const existing = profileByUid.get(userRecord.uid)!;
+          if (!existing.email && userRecord.email) existing.email = userRecord.email;
+          if (!existing.displayName && userRecord.displayName) {
+            existing.displayName = userRecord.displayName;
+          }
+        }
       }
-    } catch {
-      // Ignore malformed service account JSON; try individual vars below
+      nextPageToken = listRes.pageToken;
+    } while (nextPageToken);
+  } catch {
+    // Firebase Auth user listing is optional if only Firestore users collection is accessible
+  }
+
+  const eligibleUsers = Array.from(profileByUid.entries()).filter(([, profileData]) => {
+    if (profileData.accountStatus === 'pending_deletion') return false;
+    if (profileData.leaderboardOptIn === false) return false;
+    return true;
+  });
+
+  const now = new Date();
+  const entriesByUid: Record<string, StoredUserEntry> = {};
+
+  for (let i = 0; i < eligibleUsers.length; i += BACKFILL_CHUNK_SIZE) {
+    const chunk = eligibleUsers.slice(i, i + BACKFILL_CHUNK_SIZE);
+    const workspaceSnaps = await Promise.all(
+      chunk.map(([uid]) => db.doc(`users/${uid}/data/workspace`).get().catch(() => null))
+    );
+
+    for (let j = 0; j < chunk.length; j += 1) {
+      const [uid, profileData] = chunk[j];
+      const wsSnap = workspaceSnaps[j];
+      const workspaceData = (wsSnap && wsSnap.exists ? wsSnap.data() : {}) as Record<
+        string,
+        unknown
+      >;
+      const wsMeta =
+        workspaceData.metadata && typeof workspaceData.metadata === 'object'
+          ? (workspaceData.metadata as Record<string, unknown>)
+          : {};
+
+      // Respect opt-out stored inside workspace metadata too
+      if (wsMeta.leaderboardOptIn === false) continue;
+
+      entriesByUid[uid] = buildStoredUserEntry({
+        uid,
+        profileData,
+        workspaceData,
+        now,
+      });
     }
   }
 
-  if (!serviceAccount) {
-    const envClientEmail = process.env.FIREBASE_CLIENT_EMAIL?.trim() || '';
-    const envPrivateKey = (process.env.FIREBASE_PRIVATE_KEY || '').replace(/\\n/g, '\n').trim();
-    const envProjectId =
-      process.env.FIREBASE_PROJECT_ID?.trim() ||
-      process.env.VITE_FIREBASE_PROJECT_ID?.trim() ||
-      (typeof fileConfig.projectId === 'string' ? fileConfig.projectId.trim() : '');
-    if (envProjectId && envClientEmail && envPrivateKey) {
-      serviceAccount = {
-        projectId: envProjectId,
-        clientEmail: envClientEmail,
-        privateKey: envPrivateKey,
-      };
+  const nowIso = now.toISOString();
+  await db.runTransaction(async (tx) => {
+    const ref = db.doc(LEADERBOARD_DOC_PATH);
+    const currentSnap = await tx.get(ref);
+    const currentData = (currentSnap.exists ? currentSnap.data() : {}) as Record<string, unknown>;
+    const existingEntries =
+      currentData.entries && typeof currentData.entries === 'object' && !Array.isArray(currentData.entries)
+        ? (currentData.entries as Record<string, StoredUserEntry>)
+        : {};
+
+    const mergedEntries: Record<string, StoredUserEntry> = {
+      ...existingEntries,
+      ...entriesByUid,
+    };
+
+    // Remove any explicitly opted-out users from existing entries
+    for (const [uid, profileData] of profileByUid.entries()) {
+      if (profileData.leaderboardOptIn === false || profileData.accountStatus === 'pending_deletion') {
+        delete mergedEntries[uid];
+      }
     }
-  }
 
-  const projectId =
-    serviceAccount?.projectId ||
-    process.env.FIREBASE_PROJECT_ID?.trim() ||
-    process.env.VITE_FIREBASE_PROJECT_ID?.trim() ||
-    (typeof fileConfig.projectId === 'string' ? fileConfig.projectId.trim() : '');
+    tx.set(
+      ref,
+      {
+        entries: mergedEntries,
+        weekly: FieldValue.delete(),
+        monthly: FieldValue.delete(),
+        allTime: FieldValue.delete(),
+        backfillVersion: CURRENT_BACKFILL_VERSION,
+        backfilledAt: nowIso,
+        updatedAt: nowIso,
+      },
+      { merge: true }
+    );
+  });
 
-  const databaseId =
-    process.env.FIREBASE_DATABASE_ID?.trim() ||
-    process.env.VITE_FIREBASE_DATABASE_ID?.trim() ||
-    (typeof fileConfig.firestoreDatabaseId === 'string'
-      ? fileConfig.firestoreDatabaseId.trim()
-      : '') ||
-    '(default)';
-
-  return { projectId, databaseId, serviceAccount };
-}
-
-function getOrInitAdminFirestoreApp(target: ResolvedAdminTarget): App | null {
-  if (!target.serviceAccount || !target.projectId) return null;
-  const existing = getApps().find((a) => a.name === ADMIN_APP_NAME);
-  if (existing) return existing;
-  return initializeApp(
-    {
-      credential: cert(target.serviceAccount),
-      projectId: target.projectId,
-    },
-    ADMIN_APP_NAME
-  );
-}
-
-function normalizeMarket(raw: unknown): 'Forex' | 'Futures' | 'Crypto' {
-  if (raw === 'Futures' || raw === 'Crypto' || raw === 'Forex') return raw;
-  return 'Forex';
-}
-
-function normalizeSourceBadge(raw: unknown): 'Imported' | 'Self-Logged' {
-  return raw === 'Imported' ? 'Imported' : 'Self-Logged';
-}
-
-function sanitizeEntries(raw: unknown): SanitizedLeaderboardEntry[] {
-  if (!Array.isArray(raw)) return [];
-  const out: SanitizedLeaderboardEntry[] = [];
-  const seenHandles = new Set<string>();
-
-  for (const item of raw) {
-    if (!item || typeof item !== 'object') continue;
-    const rec = item as Record<string, unknown>;
-    const handle =
-      typeof rec.handle === 'string'
-        ? rec.handle.trim().toLowerCase().replace(/^@+/, '').slice(0, 20)
-        : '';
-    if (!handle || seenHandles.has(handle)) continue;
-    seenHandles.add(handle);
-
-    const num = (v: unknown, fallback = 0): number =>
-      typeof v === 'number' && Number.isFinite(v) ? v : fallback;
-
-    out.push({
-      handle,
-      primaryMarket: normalizeMarket(rec.primaryMarket),
-      sourceBadge: normalizeSourceBadge(rec.sourceBadge),
-      netR: Math.round(num(rec.netR) * 10) / 10,
-      disciplinePct: Math.max(0, Math.min(100, Math.round(num(rec.disciplinePct)))),
-      streakDays: Math.max(0, Math.floor(num(rec.streakDays))),
-      profitFactor: Math.max(0, Math.min(9.99, Math.round(num(rec.profitFactor) * 100) / 100)),
-      winRate: Math.max(0, Math.min(100, Math.round(num(rec.winRate) * 10) / 10)),
-      tradesCount: Math.max(0, Math.floor(num(rec.tradesCount))),
-      activeDays: Math.max(0, Math.floor(num(rec.activeDays))),
-    });
-
-    if (out.length >= 50) break;
-  }
-
-  return out;
+  return entriesByUid;
 }
 
 export default async function handler(
@@ -189,8 +151,8 @@ export default async function handler(
     return;
   }
 
-  const target = loadAdminTarget();
-  const adminApp = getOrInitAdminFirestoreApp(target);
+  const config = loadAdminConfig();
+  const adminApp = getAdminFirestoreApp(config);
 
   if (!adminApp) {
     if (res.setHeader) res.setHeader('Cache-Control', 'no-store');
@@ -206,32 +168,36 @@ export default async function handler(
 
   try {
     const db =
-      target.databaseId && target.databaseId !== '(default)'
-        ? getFirestore(adminApp, target.databaseId)
+      config.databaseId && config.databaseId !== '(default)'
+        ? getFirestore(adminApp, config.databaseId)
         : getFirestore(adminApp);
 
     const snap = await db.doc(LEADERBOARD_DOC_PATH).get();
-    if (res.setHeader) {
-      res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
-    }
+    const existingData = (snap.exists ? snap.data() : {}) as Record<string, unknown>;
+    const backfillVersion =
+      typeof existingData.backfillVersion === 'number' ? existingData.backfillVersion : 0;
 
-    if (!snap.exists) {
-      res.status(200).json({
-        weekly: [],
-        monthly: [],
-        allTime: [],
-        updatedAt: null,
-      });
+    if (!snap.exists || backfillVersion < CURRENT_BACKFILL_VERSION) {
+      const backfilledEntries = await runOneTimeBackfill(db, adminApp);
+      const freshSnap = await db.doc(LEADERBOARD_DOC_PATH).get();
+      const freshData = (freshSnap.exists
+        ? freshSnap.data()
+        : { entries: backfilledEntries, updatedAt: new Date().toISOString() }) as Record<
+        string,
+        unknown
+      >;
+      const payload = extractSnapshotFromDocData(freshData);
+      if (res.setHeader) {
+        res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
+      }
+      res.status(200).json(payload);
       return;
     }
 
-    const data = (snap.data() || {}) as Record<string, unknown>;
-    res.status(200).json({
-      weekly: sanitizeEntries(data.weekly),
-      monthly: sanitizeEntries(data.monthly),
-      allTime: sanitizeEntries(data.allTime),
-      updatedAt: typeof data.updatedAt === 'string' ? data.updatedAt : null,
-    });
+    if (res.setHeader) {
+      res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
+    }
+    res.status(200).json(extractSnapshotFromDocData(existingData));
   } catch (err) {
     console.warn('[api/leaderboard] Admin snapshot read unavailable; using client fallback:', err);
     if (res.setHeader) res.setHeader('Cache-Control', 'no-store');

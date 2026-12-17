@@ -2379,18 +2379,16 @@ html:not([data-pv-surface="landing"]).light .pv-s2-root .rg input[type="range"] 
   from {
     opacity: 0;
     transform: translate3d(0, 8px, 0);
-    filter: blur(4px);
   }
   to {
     opacity: 1;
     transform: translate3d(0, 0, 0);
-    filter: blur(0);
   }
 }
 
 .pv-pill-reveal {
-  animation: pvPillReveal calc(var(--pv-dur-sheet) * 1.8) var(--pv-ease-smooth) backwards;
-  will-change: transform, opacity, filter;
+  animation: pvPillReveal calc(var(--pv-dur-sheet) * 1.6) var(--pv-ease-smooth) backwards;
+  will-change: transform, opacity;
 }
 
 /* =========================================================================
@@ -4362,68 +4360,50 @@ html:not([data-pv-surface="landing"]).light .pv-tour-example-box {
   z-index: 1;
 }
 
-/* Snappy, GPU-light blur-fade entrance on scroll for scrollable cards, analytics, rows, and sections */
-.pv-scroll-reveal {
-  opacity: 0;
-  transform: translate3d(0, 10px, 0);
-  filter: blur(3px);
-  will-change: opacity, transform;
-}
-
-.pv-scroll-reveal.is-revealed {
+/* Native CSS Scroll-Driven Reveal (zero JS IntersectionObserver, zero blur filter)
+ * Strictly opacity + translate3d inside workspace; Landing, reduced-motion, and fixed chrome stay crisp. */
+html:not([data-pv-surface="landing"]) :is(.pv-scroll-reveal, [data-pv-reveal]),
+html[data-pv-surface="landing"] :is(.pv-scroll-reveal, [data-pv-reveal]) {
   opacity: 1;
-  transform: translate3d(0, 0, 0);
-  filter: blur(0px);
-  transition:
-    opacity 280ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
-    filter 260ms ease-out;
-  transition-delay: 0ms;
-}
-
-/* Custom Background Mode: omit filter blur on card transitions so mobile GPUs never double-blur over backdrop-filter */
-html[data-bg-mode="custom"] .pv-scroll-reveal {
-  filter: none;
-}
-
-html[data-bg-mode="custom"] .pv-scroll-reveal.is-revealed {
-  filter: none;
-  transition:
-    opacity 280ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
-  transition-delay: 0ms;
-}
-
-.pv-scroll-reveal.is-settled {
-  opacity: 1;
-  filter: none;
   transform: none;
-  will-change: auto;
-  transition-delay: 0ms;
+  filter: none;
 }
 
-/* Never hide or blur fixed chrome, navigation docks, or solid popup surfaces */
+@keyframes pvScrollEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    html:not([data-pv-surface="landing"]) :is(.pv-scroll-reveal, [data-pv-reveal]):not(.pv-top-deck):not(.pv-bottom-nav):not(.pv-popup-surface):not(.pv-locked-frost) {
+      animation: pvScrollEnter linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 18%;
+    }
+  }
+}
+
+/* Never hide, transform, or blur fixed chrome, navigation docks, or solid popup surfaces */
 .pv-top-deck.pv-scroll-reveal,
 .pv-bottom-nav.pv-scroll-reveal,
 .pv-popup-surface.pv-scroll-reveal,
-.pv-locked-frost.pv-scroll-reveal {
+.pv-locked-frost.pv-scroll-reveal,
+.pv-top-deck[data-pv-reveal],
+.pv-bottom-nav[data-pv-reveal],
+.pv-popup-surface[data-pv-reveal],
+.pv-locked-frost[data-pv-reveal] {
   opacity: 1 !important;
   filter: none !important;
   transform: none !important;
+  animation: none !important;
   will-change: auto !important;
-  transition: none !important;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .pv-scroll-reveal,
-  .pv-scroll-reveal.is-revealed,
-  .pv-scroll-reveal.is-settled {
-    opacity: 1 !important;
-    filter: none !important;
-    transform: none !important;
-    transition: none !important;
-    will-change: auto !important;
-  }
 }
 
 /* ============================================================================
@@ -4712,6 +4692,150 @@ html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade=
   color: var(--pv-grade-accent-text) !important;
 }
 
+/* 17l. Light Mode Color Grade Parity (beats Default Light #059669 rules cleanly in Custom Mode) */
+html[data-bg-mode="custom"][data-theme-mode="light"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) :is(.pv-locked-frost, .pv-popup-surface) :is(.pv-more-tile.pv-more-active, .pv-more-row.pv-more-active),
+html[data-bg-mode="custom"][data-theme-mode="dark"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) :is(.pv-locked-frost, .pv-popup-surface) :is(.pv-more-tile.pv-more-active, .pv-more-row.pv-more-active) {
+  background-color: var(--pv-grade-accent-soft) !important;
+  border-color: var(--pv-grade-accent-border) !important;
+}
 
+html[data-bg-mode="custom"][data-theme-mode="light"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-toggle-switch[aria-checked="true"],
+html[data-bg-mode="custom"].light:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-toggle-switch[aria-checked="true"],
+html[data-bg-mode="custom"]:not(.dark)[data-theme-mode="light"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-toggle-switch[aria-checked="true"],
+html[data-bg-mode="custom"][data-theme-mode="light"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-s2-root .sw[aria-checked="true"] {
+  background: var(--pv-grade-accent) !important;
+  background-color: var(--pv-grade-accent) !important;
+  border-color: var(--pv-grade-accent-border) !important;
+  box-shadow:
+    0 0 0 1px var(--pv-grade-accent-border),
+    0 4px 12px var(--pv-grade-accent-soft) !important;
+}
 
+html[data-bg-mode="custom"][data-theme-mode="light"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-market-seg-btn[data-active="true"],
+html[data-bg-mode="custom"].light:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-market-seg-btn[data-active="true"],
+html[data-bg-mode="custom"]:not(.dark):not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-market-seg-btn[data-active="true"] {
+  background: var(--pv-grade-accent) !important;
+  background-color: var(--pv-grade-accent) !important;
+  border-color: var(--pv-grade-accent-border) !important;
+  color: var(--pv-grade-accent-fg) !important;
+  box-shadow: 0 3px 10px var(--pv-grade-accent-soft) !important;
+}
 
+html[data-bg-mode="custom"][data-theme-mode="light"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-market-badge[data-market="forex"],
+html[data-bg-mode="custom"].light:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-market-badge[data-market="forex"],
+html[data-bg-mode="custom"]:not(.dark):not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-market-badge[data-market="forex"] {
+  background: var(--pv-grade-accent-soft) !important;
+  border-color: var(--pv-grade-accent-border) !important;
+  color: var(--pv-grade-accent-text) !important;
+}
+
+html[data-bg-mode="custom"][data-theme-mode="light"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-s2-root .rg input[type="range"],
+html[data-bg-mode="custom"].light:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-s2-root .rg input[type="range"] {
+  accent-color: var(--pv-grade-accent) !important;
+}
+
+html[data-bg-mode="custom"][data-theme-mode="light"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-tour-cutout,
+html[data-bg-mode="custom"].light:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-tour-cutout {
+  border-color: var(--pv-grade-accent) !important;
+  box-shadow:
+    0 0 0 9999px rgba(15, 23, 42, 0.16),
+    0 0 0 1px var(--pv-grade-accent-border),
+    0 0 22px var(--pv-grade-accent-soft) !important;
+}
+
+html[data-bg-mode="custom"][data-theme-mode="light"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-tour-cutout::after,
+html[data-bg-mode="custom"].light:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-tour-cutout::after {
+  border-color: var(--pv-grade-accent-border) !important;
+}
+
+html[data-bg-mode="custom"][data-theme-mode="light"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-tour-stem,
+html[data-bg-mode="custom"].light:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-tour-stem {
+  background: linear-gradient(
+    to bottom,
+    var(--pv-grade-accent) 0%,
+    var(--pv-grade-accent-border) 60%,
+    var(--pv-grade-accent-soft) 100%
+  ) !important;
+}
+
+html[data-bg-mode="custom"][data-theme-mode="light"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-tour-connector[data-placement="above"] .pv-tour-stem,
+html[data-bg-mode="custom"].light:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-tour-connector[data-placement="above"] .pv-tour-stem {
+  background: linear-gradient(
+    to top,
+    var(--pv-grade-accent) 0%,
+    var(--pv-grade-accent-border) 60%,
+    var(--pv-grade-accent-soft) 100%
+  ) !important;
+}
+
+html[data-bg-mode="custom"][data-theme-mode="light"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-tour-anchor-dot,
+html[data-bg-mode="custom"].light:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) .pv-tour-anchor-dot {
+  background: var(--pv-grade-accent) !important;
+  box-shadow:
+    0 0 0 3px var(--pv-grade-accent-soft),
+    0 0 10px var(--pv-grade-accent-border) !important;
+}
+
+/* Global Light & Dark UI Interactive Accent Sync (buttons, links, tabs, pills, borders, sliders — preserves semantic P&L) */
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) :is(button, a, [role="tab"], [role="switch"], input, select, textarea):is([class~="bg-emerald-600"], [class~="bg-emerald-500"], [class~="bg-emerald-700"], [class~="bg-[#059669]"]):not([data-pv-semantic-pnl="true"]):not([data-pv-semantic-pnl="true"] *) {
+  background-color: var(--pv-grade-accent) !important;
+  border-color: var(--pv-grade-accent-border) !important;
+  color: var(--pv-grade-accent-fg) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) :is(button, a, [role="tab"]):is([class~="bg-emerald-600"], [class~="bg-emerald-500"], [class~="bg-emerald-700"], [class~="bg-[#059669]"]):not([data-pv-semantic-pnl="true"]):not([data-pv-semantic-pnl="true"] *) * {
+  color: var(--pv-grade-accent-fg) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) :is(button, a, [role="tab"]):is([class~="bg-emerald-50"], [class~="bg-emerald-100"], [class~="bg-emerald-500/10"], [class~="bg-emerald-500/12"], [class~="bg-emerald-500/15"], [class~="bg-emerald-500/18"], [class~="bg-emerald-500/20"], [class~="bg-emerald-600/12"], [class~="bg-emerald-600/18"]):not([data-pv-semantic-pnl="true"]):not([data-pv-semantic-pnl="true"] *) {
+  background-color: var(--pv-grade-accent-soft) !important;
+  border-color: var(--pv-grade-accent-border) !important;
+  color: var(--pv-grade-accent-text) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) :is(button, a, [role="tab"], svg):is([class~="text-emerald-600"], [class~="text-emerald-700"], [class~="text-emerald-800"], [class~="text-emerald-500"], [class~="text-emerald-400"]):not([class~="bg-emerald-600"]):not([class~="bg-emerald-500"]):not([data-pv-semantic-pnl="true"]):not([data-pv-semantic-pnl="true"] *) {
+  color: var(--pv-grade-accent-text) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) :is(button, a, [role="tab"], input, select, textarea):is([class~="border-emerald-200"], [class~="border-emerald-300"], [class~="border-emerald-400"], [class~="border-emerald-500"], [class~="border-emerald-600"], [class~="border-emerald-500/30"], [class~="border-emerald-500/35"], [class~="border-emerald-500/40"], [class~="border-emerald-500/45"], [class~="border-emerald-500/50"], [class~="border-emerald-600/20"], [class~="border-emerald-600/30"]):not([data-pv-semantic-pnl="true"]):not([data-pv-semantic-pnl="true"] *) {
+  border-color: var(--pv-grade-accent-border) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) :is(button, a, [role="tab"]):is([class~="hover:text-emerald-500"], [class~="hover:text-emerald-600"], [class~="hover:text-emerald-700"], [class~="hover:text-emerald-400"]):hover:not([data-pv-semantic-pnl="true"]) {
+  color: var(--pv-grade-accent-text) !important;
+}
+
+html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade="natural"]) :is(input, select, textarea):focus-visible {
+  outline-color: var(--pv-grade-accent-border) !important;
+}
+
+/* ============================================================================
+ * 18. TOP-BAR PRIMARY NAV HOVER SPRING POP-OUT (Compositor-Only)
+ * ============================================================================ */
+@media (hover: hover) {
+  .pv-top-deck .pv-top-nav-btn {
+    transition:
+      transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1),
+      color 150ms ease,
+      background-color 150ms ease,
+      box-shadow 180ms ease;
+    will-change: transform;
+  }
+
+  .pv-top-deck .pv-top-nav-btn:hover {
+    transform: translateY(-1.5px) scale(1.07);
+    box-shadow: 0 6px 18px -6px var(--acc-glow, rgba(16, 185, 129, 0.28));
+  }
+
+  .pv-top-deck .pv-top-nav-btn:active {
+    transform: translateY(0) scale(0.97);
+    transition-duration: 90ms;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pv-top-deck .pv-top-nav-btn {
+    transition: color 150ms ease, background-color 150ms ease !important;
+    transform: none !important;
+  }
+}

@@ -129,20 +129,28 @@ export const MonthlyDisciplineCard: React.FC<MonthlyDisciplineCardProps> = ({
         )}
       </div>
 
-      {/* 7-Day Adherence Mini Bar Strip */}
-      <div className="grid grid-cols-7 gap-1.5 pt-1" aria-label="7-day discipline history">
+      {/* Weekly Adherence Mini Bar Strip (Sunday -> Saturday) */}
+      <div className="grid grid-cols-7 gap-1.5 pt-1" aria-label="Weekly discipline history (Sunday to Saturday)">
         {disciplineSummary.last7Days.map((day) => {
-          const ratio = Math.max(0.08, day.pct / 100);
+          const ratio = day.isFuture ? 0.08 : Math.max(0.08, day.pct / 100);
           return (
-            <div key={day.dateKey} className="flex flex-col items-center gap-1.5 min-w-0">
+            <div
+              key={day.dateKey}
+              aria-disabled={day.isFuture || undefined}
+              className={`flex flex-col items-center gap-1.5 min-w-0 ${
+                day.isFuture ? 'opacity-40 pointer-events-none select-none' : ''
+              }`}
+            >
               <div className="w-full h-11 rounded-lg pv-track-bg bg-slate-900/[0.06] dark:bg-white/[0.05] overflow-hidden flex items-end p-0.5">
                 <div
                   className={`w-full h-full rounded-[5px] pv-analytics-bar-y ${
-                    day.pct >= 75
-                      ? 'bg-emerald-500 dark:bg-emerald-400 pv-discipline-bar-strong'
-                      : day.pct > 0
-                        ? 'bg-emerald-500/55 dark:bg-emerald-400/55 pv-discipline-bar-soft'
-                        : 'bg-slate-400/20 dark:bg-white/10'
+                    day.isFuture
+                      ? 'bg-slate-400/15 dark:bg-white/[0.07]'
+                      : day.pct >= 75
+                        ? 'bg-emerald-500 dark:bg-emerald-400 pv-discipline-bar-strong'
+                        : day.pct > 0
+                          ? 'bg-emerald-500/55 dark:bg-emerald-400/55 pv-discipline-bar-soft'
+                          : 'bg-slate-400/20 dark:bg-white/10'
                   }`}
                   style={{ transform: `scaleY(${ratio})` }}
                 />
@@ -151,7 +159,9 @@ export const MonthlyDisciplineCard: React.FC<MonthlyDisciplineCardProps> = ({
                 className={`font-mono text-[10px] tabular-nums ${
                   day.isToday
                     ? 'font-bold text-emerald-700 dark:text-emerald-400 pv-discipline-today'
-                    : 'text-slate-500 dark:text-slate-400'
+                    : day.isFuture
+                      ? 'text-slate-400/70 dark:text-slate-500/70'
+                      : 'text-slate-500 dark:text-slate-400'
                 }`}
               >
                 {day.dayLabel}

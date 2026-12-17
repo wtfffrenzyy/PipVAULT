@@ -361,7 +361,7 @@ export interface MonthlyDisciplineSummary {
   todayCheckedCount: number;
   totalRules: number;
   checkedDaysThisMonth: number;
-  last7Days: Array<{ dateKey: string; dayLabel: string; pct: number; isToday: boolean }>;
+  last7Days: Array<{ dateKey: string; dayLabel: string; pct: number; isToday: boolean; isFuture: boolean }>;
 }
 
 const SHORT_WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'] as const;
@@ -427,17 +427,20 @@ export function computeMonthlyDisciplineSummary(
     }
   }
 
+  // Current calendar week: Sunday (0) -> Saturday (6)
+  const sunday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay());
   const last7Days: MonthlyDisciplineSummary['last7Days'] = [];
-  for (let i = 6; i >= 0; i -= 1) {
-    const dt = new Date(now);
-    dt.setDate(now.getDate() - i);
+  for (let dayOffset = 0; dayOffset < 7; dayOffset += 1) {
+    const dt = new Date(sunday.getFullYear(), sunday.getMonth(), sunday.getDate() + dayOffset);
     const key = getLocalDateKey(dt);
-    const count = (log[key] || []).filter((r) => ruleSet.has(r)).length;
+    const isFuture = key > todayKey;
+    const count = isFuture ? 0 : (log[key] || []).filter((r) => ruleSet.has(r)).length;
     last7Days.push({
       dateKey: key,
       dayLabel: SHORT_WEEKDAYS[dt.getDay()],
-      pct: totalRules > 0 ? Math.round((count / totalRules) * 100) : 0,
+      pct: !isFuture && totalRules > 0 ? Math.round((count / totalRules) * 100) : 0,
       isToday: key === todayKey,
+      isFuture,
     });
   }
 

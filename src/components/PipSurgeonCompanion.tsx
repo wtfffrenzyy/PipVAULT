@@ -1836,9 +1836,15 @@ export const PipSurgeonCompanion: React.FC<PipSurgeonCompanionProps> = ({
   maybeScheduleNonOverviewPeepRef.current = maybeScheduleNonOverviewPeep;
   resetIdleTimerRef.current = resetIdleTimer;
 
-  // Pre-paint rest positioning so the actor never flashes at (0,0) when becoming visible
+  // Pre-paint rest positioning so the actor never flashes at (0,0) when becoming visible while idle
   useLayoutEffect(() => {
-    if (!isHidden && phaseRef.current === 'idle') {
+    if (
+      !isHidden &&
+      phaseRef.current === 'idle' &&
+      !isInIntroRef.current &&
+      !isStuntActiveRef.current &&
+      !bubbleVisibleRef.current
+    ) {
       writeRestTransforms();
     }
   }, [isHidden, activeView, writeRestTransforms]);
@@ -1952,18 +1958,32 @@ export const PipSurgeonCompanion: React.FC<PipSurgeonCompanionProps> = ({
     writeRestTransforms,
   ]);
 
-  // Tab & Visibility Orchestrator: Overview intro/wide-gaps vs Non-Overview gated edge-peeping
+  // Tab & Visibility Orchestrator: keeps active speech/bubble/position persistent across workspace tab switches
   useEffect(() => {
     clearAmbientTimer();
     clearIdleTimer();
     clearTabPeepTimer();
     clearTabReturnTimer();
-    cancelAllStuntsAndReset();
     tabPeepCountRef.current = 0;
 
     if (isHidden) {
+      cancelAllStuntsAndReset();
       return;
     }
+
+    // Never cut off active speech, hide Robo's speech bubble mid-sentence, or snap his fixed perch on tab changes
+    const hasActiveSpeechOrStunt =
+      isInIntroRef.current ||
+      isStuntActiveRef.current ||
+      bubbleVisibleRef.current ||
+      phaseRef.current !== 'idle';
+
+    if (hasActiveSpeechOrStunt) {
+      setIsOffscreenHidden(false);
+      return;
+    }
+
+    cancelAllStuntsAndReset();
 
     if (activeView === 'overview') {
       ambientCountRef.current = 0;

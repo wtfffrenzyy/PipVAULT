@@ -259,15 +259,15 @@ export const WrappedShareView: React.FC<WrappedShareViewProps> = ({
       }}
       onClick={(e) => e.stopPropagation()}
     >
-      {/* Mobile-only Top Bar (desktop puts controls cleanly inside the 320px right pane) */}
-      <div className="flex md:hidden items-center justify-between gap-3 px-5 py-4 border-b border-white/[0.07] shrink-0">
+      {/* Unified Responsive Top Bar across Mobile, Tablet, and Desktop */}
+      <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-white/[0.07] shrink-0">
         <button
           type="button"
           onClick={onBack}
           className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold text-[#cbd5e1] hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Back</span>
+          <span>Back to Recap</span>
         </button>
 
         <div
@@ -283,7 +283,7 @@ export const WrappedShareView: React.FC<WrappedShareViewProps> = ({
               setMode('image');
               setReplayNonce((n) => n + 1);
             }}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
+            className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
               mode === 'image'
                 ? 'bg-[#4ade80] text-[#041109] shadow-sm'
                 : 'text-[#94a3b8] hover:text-white'
@@ -300,7 +300,7 @@ export const WrappedShareView: React.FC<WrappedShareViewProps> = ({
               setMode('video');
               setReplayNonce((n) => n + 1);
             }}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
+            className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
               mode === 'video'
                 ? 'bg-[#4ade80] text-[#041109] shadow-sm'
                 : 'text-[#94a3b8] hover:text-white'
@@ -311,17 +311,22 @@ export const WrappedShareView: React.FC<WrappedShareViewProps> = ({
           </button>
         </div>
 
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close Share Recap"
-          className="w-9 h-9 rounded-xl flex items-center justify-center text-[#94a3b8] hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer"
-        >
-          <X className="w-4 h-4" />
-        </button>
+        <div className="flex items-center gap-2">
+          <span className="text-[11px] font-mono text-[#7f9488] hidden sm:inline">
+            {stats.monthYearLabel}
+          </span>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close Share Recap"
+            className="w-9 h-9 rounded-xl flex items-center justify-center text-[#94a3b8] hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
-      {/* Main Content: Sleek horizontal 2-pane flex card on desktop (gap: 36px), stacked on mobile */}
+      {/* Main Content: Sleek horizontal 2-pane flex card on desktop (gap: 36px), stacked cleanly on mobile & tablet */}
       <div className="flex-1 min-h-0 overflow-y-auto md:overflow-visible p-5 sm:p-6 md:p-7 flex flex-col md:flex-row items-center justify-center gap-6 md:gap-9">
         {/* Left Pane: Crisp 9:16 Live Canvas Preview */}
         <div className="flex flex-col items-center justify-center shrink-0">
@@ -352,59 +357,6 @@ export const WrappedShareView: React.FC<WrappedShareViewProps> = ({
 
         {/* Right Pane: Clean 320px Control Panel on Desktop */}
         <div className="flex flex-col justify-center space-y-4 w-full max-w-md md:w-[320px] md:max-w-[320px] md:shrink-0">
-          {/* Desktop Back + Segmented Format Switcher */}
-          <div className="hidden md:flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={onBack}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 -ml-2.5 rounded-xl text-xs font-semibold text-[#94a3b8] hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Back to Recap</span>
-            </button>
-            <span className="text-[11px] font-mono text-[#7f9488]">{stats.monthYearLabel}</span>
-          </div>
-
-          <div
-            role="tablist"
-            aria-label="Share Recap Format"
-            className="hidden md:grid grid-cols-2 p-1 rounded-xl bg-white/[0.04] border border-white/[0.08]"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'image'}
-              onClick={() => {
-                setMode('image');
-                setReplayNonce((n) => n + 1);
-              }}
-              className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
-                mode === 'image'
-                  ? 'bg-[#4ade80] text-[#041109] shadow-sm'
-                  : 'text-[#94a3b8] hover:text-white'
-              }`}
-            >
-              <ImageIcon className="w-3.5 h-3.5" />
-              <span>Story Image</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'video'}
-              onClick={() => {
-                setMode('video');
-                setReplayNonce((n) => n + 1);
-              }}
-              className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
-                mode === 'video'
-                  ? 'bg-[#4ade80] text-[#041109] shadow-sm'
-                  : 'text-[#94a3b8] hover:text-white'
-              }`}
-            >
-              <Film className="w-3.5 h-3.5" />
-              <span>Story Video</span>
-            </button>
-          </div>
 
           <div>
             <div className="text-[11px] font-mono uppercase tracking-[0.14em] text-[#4ade80]">

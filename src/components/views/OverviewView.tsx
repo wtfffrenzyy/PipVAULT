@@ -41,7 +41,6 @@ import {
   EASE_OBSIDIAN,
 } from '../../utils/motionVariants';
 import { useSlidingPill } from '../../hooks/useSlidingPill';
-import { useScrollBlurRevealGroup } from '../../hooks/useScrollBlurReveal';
 import { detectDocumentThemeMode } from '../../utils/appearanceTuning';
 import { usePreferences } from '../../contexts/PreferencesContext';
 
@@ -968,8 +967,6 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
 }) => {
   const [activeTab, setActiveTab] = useState<'overview' | 'screenshots'>(initialTab);
   const [timeframe, setTimeframe] = useState<'1W' | '1M' | '3M' | '6M' | 'ALL'>('ALL');
-  const overviewRootRef = useRef<HTMLDivElement | null>(null);
-  useScrollBlurRevealGroup(overviewRootRef, [activeTab, account.id, timeframe]);
 
   // Shared GPU sliding pills for Overview/Screenshots & Timeframe selectors
   const tabPill = useSlidingPill<'overview' | 'screenshots'>(activeTab);
@@ -1198,7 +1195,6 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
 
   return (
     <motion.div
-      ref={overviewRootRef}
       variants={containerVariants}
       initial="hidden"
       animate="show"
@@ -1556,23 +1552,18 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                       </span>
                     </div>
 
-                    {/* Subtle Vertical Divider (Horizontal on Mobile) */}
+                    {/* Subtle Divider (Horizontal on Mobile, Vertical on Tablet/Desktop) */}
                     <span
-                      className="hidden md:block h-7 w-px bg-[rgba(255,255,255,0.08)] shrink-0"
-                      aria-hidden="true"
-                    />
-                    <span
-                      className="block md:hidden w-full h-px bg-[rgba(255,255,255,0.08)]"
+                      className="w-full h-px md:w-px md:h-7 bg-slate-900/[0.08] dark:bg-[rgba(255,255,255,0.08)] shrink-0"
                       aria-hidden="true"
                     />
 
                     {/* Daily Loss Guardrail Segment (Smooth GPU scaleX Fill) */}
                     <div className="flex flex-col justify-center gap-1.5 min-w-[210px]">
-                      <div className="flex items-center justify-center md:justify-between gap-2 text-[11px] font-mono tabular-nums">
+                      <div className="flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums">
                         <span className="text-[#94a3b8] font-sans font-medium whitespace-nowrap">
                           Daily Loss Guardrail ({dailyLossLimitPct.toFixed(1)}%)
                         </span>
-                        <span className="text-[#64748b] md:hidden" aria-hidden="true">·</span>
                         <span className={`font-semibold whitespace-nowrap ${dailyGuardrailTextColor}`}>
                           {dailyDrawdownUsagePct}% used
                         </span>

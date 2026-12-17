@@ -241,10 +241,7 @@ export type LeaderboardMarket = 'Forex' | 'Futures' | 'Crypto';
 export type LeaderboardMarketFilter = 'All' | LeaderboardMarket;
 export type LeaderboardSourceBadge = 'Imported' | 'Self-Logged';
 
-export interface LeaderboardEntry {
-  handle: string;
-  primaryMarket: LeaderboardMarket;
-  sourceBadge: LeaderboardSourceBadge;
+export interface LeaderboardPeriodMetrics {
   netR: number;
   disciplinePct: number;
   streakDays: number;
@@ -254,6 +251,22 @@ export interface LeaderboardEntry {
   activeDays: number;
 }
 
+export interface LeaderboardEntry extends LeaderboardPeriodMetrics {
+  handle: string;
+  primaryMarket: LeaderboardMarket;
+  sourceBadge: LeaderboardSourceBadge;
+}
+
+export interface LeaderboardUserDocEntry {
+  handle: string;
+  primaryMarket: LeaderboardMarket;
+  sourceBadge: LeaderboardSourceBadge;
+  weekly: LeaderboardPeriodMetrics;
+  monthly: LeaderboardPeriodMetrics;
+  allTime: LeaderboardPeriodMetrics;
+  updatedAt?: string;
+}
+
 export interface LeaderboardSnapshot {
   weekly: LeaderboardEntry[];
   monthly: LeaderboardEntry[];
@@ -261,5 +274,6 @@ export interface LeaderboardSnapshot {
   updatedAt: string | null;
   fallbackToClient?: boolean;
 }
+
 
 

@@ -121,6 +121,38 @@ export function suggestHandleFromName(name: string): string {
   return cleaned;
 }
 
+export function resolveLeaderboardHandle(params: {
+  handle?: string | null;
+  displayName?: string | null;
+  email?: string | null;
+  uid?: string | null;
+}): string {
+  const existing = validateHandle(params.handle || '');
+  if (existing.valid) return existing.cleaned;
+
+  const emailPrefix =
+    typeof params.email === 'string' && params.email.includes('@')
+      ? params.email.split('@')[0]
+      : '';
+  const rawBase = (params.displayName || '').trim() || emailPrefix || 'trader';
+  let prefix = rawBase
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 15)
+    .replace(/_+$/g, '');
+  if (!prefix || RESERVED_HANDLES.has(prefix)) {
+    prefix = 'trader';
+  }
+
+  const uidAlnum = String(params.uid || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+  const suffix = (uidAlnum.slice(-4) || uidAlnum.slice(0, 4) || '0000').padEnd(4, '0');
+  const candidate = `${prefix}_${suffix}`.slice(0, 20);
+  return RESERVED_HANDLES.has(candidate) ? `tr_${suffix}` : candidate;
+}
+
 export interface HandleValidationResult {
   valid: boolean;
   cleaned: string;
@@ -416,7 +448,8 @@ export function readCachedTraderProfile(uid?: string): CachedTraderProfile | nul
       goals: Array.isArray(parsed.goals) ? parsed.goals.filter((s): s is string => typeof s === 'string') : [],
       foundUs: typeof parsed.foundUs === 'string' ? parsed.foundUs : undefined,
       onboardingCompleted: Boolean(parsed.onboardingCompleted),
-      leaderboardOptIn: Boolean(parsed.leaderboardOptIn),
+      leaderboardOptIn:
+        parsed.leaderboardOptIn === undefined ? true : Boolean(parsed.leaderboardOptIn),
       updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
     };
   } catch {
@@ -456,7 +489,8 @@ export function syncTraderProfileCacheFromCloud(uid: string, profile: UserProfil
     goals: Array.isArray(profile.goals) ? profile.goals : [],
     foundUs: profile.foundUs,
     onboardingCompleted: Boolean(profile.onboardingCompleted),
-    leaderboardOptIn: Boolean(profile.leaderboardOptIn),
+    leaderboardOptIn:
+      profile.leaderboardOptIn === undefined ? true : Boolean(profile.leaderboardOptIn),
     updatedAt: new Date().toISOString(),
   });
 
@@ -960,6 +994,7 @@ export function applyOnboardingDraftToJournal(params: {
     goals: draft.goals,
     foundUs: draft.foundUs || undefined,
     onboardingCompleted: true,
+    leaderboardOptIn: true,
     updatedAt: nowIso,
   };
 
@@ -979,6 +1014,7 @@ export function applyOnboardingDraftToJournal(params: {
     goals: draft.goals,
     foundUs: draft.foundUs || undefined,
     onboardingCompleted: true,
+    leaderboardOptIn: true,
   };
 
   // Persist zero-read local caches & handoff flag, then clear pre-signup draft

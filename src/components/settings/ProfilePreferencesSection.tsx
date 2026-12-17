@@ -32,6 +32,7 @@ import { usePreferences } from '../../contexts/PreferencesContext';
 import { SUPPORTED_LANGUAGES, type LanguageCode } from '../../i18n/translations';
 import {
   readCachedTraderProfile,
+  resolveLeaderboardHandle,
   sanitizeHandle,
   validateHandle,
   type OnboardingMarket,
@@ -193,6 +194,14 @@ export const ProfilePreferencesSection: React.FC<ProfilePreferencesSectionProps>
   );
   const displayHandle = meta.userHandle || cachedProfile?.handle || '';
   const displayEmail = authFlags.email || meta.userEmail || '';
+  const effectiveHandle =
+    displayHandle ||
+    resolveLeaderboardHandle({
+      displayName,
+      email: displayEmail,
+      uid: meta.uid,
+    });
+  const isLeaderboardEnabled = meta.leaderboardOptIn !== false;
 
   const activeStyles = cachedProfile?.styles || [];
   const activePrimaryMarket: OnboardingMarket | '' =
@@ -264,16 +273,12 @@ export const ProfilePreferencesSection: React.FC<ProfilePreferencesSectionProps>
       notifySaved('Sign in with Google or Email to join the Leaderboard');
       return;
     }
-    const next = !Boolean(meta.leaderboardOptIn);
-    if (next && !displayHandle) {
-      notifySaved('Set your @handle above to join the Leaderboard');
-      return;
-    }
+    const next = !(meta.leaderboardOptIn !== false);
     repository.updateTraderProfile({ leaderboardOptIn: next });
     setCachedProfile(readCachedTraderProfile(repository.getMetadata().uid));
     notifySaved(
       next
-        ? `Joined Leaderboard as @${displayHandle}`
+        ? `Joined Leaderboard as @${effectiveHandle}`
         : 'Removed from Leaderboard'
     );
   };
@@ -525,14 +530,18 @@ export const ProfilePreferencesSection: React.FC<ProfilePreferencesSectionProps>
           <label className="pv-pref-label">Handle</label>
           <div className="pv-pref-row-field">
             <span className="pv-pref-row-value font-mono font-medium">
-              {displayHandle ? `@${displayHandle}` : '@set_handle'}
+              {displayHandle
+                ? `@${displayHandle}`
+                : isSignedInAccount
+                  ? `@${effectiveHandle} (auto)`
+                  : '@set_handle'}
             </span>
             <button type="button" onClick={openHandleModal} className="pv-pref-pill-btn">
               Change
             </button>
           </div>
           <p className="pv-pref-helper">
-            Your unique public handle for verified sharing and certificates.
+            Your unique public handle for verified sharing, Leaderboard, and certificates.
           </p>
         </div>
 
@@ -546,34 +555,35 @@ export const ProfilePreferencesSection: React.FC<ProfilePreferencesSectionProps>
             <button
               type="button"
               role="switch"
-              aria-checked={Boolean(meta.leaderboardOptIn && displayHandle)}
+              aria-checked={Boolean(isSignedInAccount && isLeaderboardEnabled)}
               aria-label="Appear on Leaderboard"
-              disabled={!isSignedInAccount || (!displayHandle && !meta.leaderboardOptIn)}
+              disabled={!isSignedInAccount}
               onClick={handleToggleLeaderboardOptIn}
               className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors duration-200 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
-                meta.leaderboardOptIn && displayHandle
+                isSignedInAccount && isLeaderboardEnabled
                   ? 'bg-emerald-500 border-emerald-500/60'
                   : 'bg-slate-900/15 dark:bg-white/12 border-slate-900/15 dark:border-white/15'
               }`}
             >
               <span
                 className={`inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform duration-200 ${
-                  meta.leaderboardOptIn && displayHandle ? 'translate-x-6' : 'translate-x-1'
+                  isSignedInAccount && isLeaderboardEnabled ? 'translate-x-6' : 'translate-x-1'
                 }`}
               />
             </button>
           </div>
-          {!displayHandle ? (
-            <p className="text-[11.5px] font-medium text-amber-600 dark:text-amber-400 mt-1.5">
-              Set your @handle above to join the Leaderboard
-            </p>
-          ) : !isSignedInAccount ? (
+          {!isSignedInAccount ? (
             <p className="text-[11.5px] font-medium text-amber-600 dark:text-amber-400 mt-1.5">
               Sign in with Google or Email to join the global Leaderboard.
             </p>
+          ) : !displayHandle ? (
+            <p className="pv-pref-helper mt-1.5">
+              Using auto-assigned <span className="font-mono">@{effectiveHandle}</span> — customize
+              anytime in Handle above.
+            </p>
           ) : null}
           <p className="pv-pref-helper">
-            Privacy-first rankings: only your @{displayHandle || 'handle'}, primary market,
+            Privacy-first rankings: only your @{effectiveHandle}, primary market,
             source badge, R-multiple, discipline %, and consistency stats appear — never your real
             name, email, account balance, or dollar P&amp;L.
           </p>

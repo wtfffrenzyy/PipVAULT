@@ -1,9 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   ArrowUpRight,
   Award,
-  Flame,
   Lock,
   RefreshCw,
   ShieldCheck,
@@ -18,16 +17,12 @@ import type {
   LeaderboardTimeframe,
   Trade,
 } from '../../types';
-import {
-  LEADERBOARD_MIN_QUALIFIER,
-  computeLocalQualifierProgress,
-  fetchLeaderboardSnapshot,
-} from '../../utils/leaderboardClient';
-import { useScrollBlurRevealGroup } from '../../hooks/useScrollBlurReveal';
+import { fetchLeaderboardSnapshot } from '../../utils/leaderboardClient';
+import { resolveLeaderboardHandle } from '../../utils/onboardingAutoFill';
 import { repository } from '../../services/repository';
 
 interface LeaderboardViewProps {
-  allTrades: Trade[];
+  allTrades?: Trade[];
   activeAccountId?: string;
   metadata: AppMetadata;
   onOpenSettingsProfile: () => void;
@@ -83,7 +78,36 @@ function formatSignedR(val: number): string {
 function formatPrimaryMetric(entry: LeaderboardEntry, tab: LeaderboardMetricTab): string {
   if (tab === 'netR') return formatSignedR(entry.netR);
   if (tab === 'discipline') return `${Math.round(entry.disciplinePct)}%`;
+  if (entry.tradesCount === 0) return '0.00 PF';
   return `${entry.profitFactor.toFixed(2)} PF`;
+}
+
+function formatRowSubtext(
+  entry: LeaderboardEntry,
+  tab: LeaderboardMetricTab,
+  compact: boolean
+): string {
+  if (tab === 'discipline') {
+    if (entry.activeDays === 0 && entry.streakDays === 0 && entry.disciplinePct === 0) {
+      return '0% · 0 days';
+    }
+    return compact
+      ? `${entry.streakDays}d streak · ${entry.activeDays}d`
+      : `${entry.streakDays}d streak · ${entry.activeDays} ${entry.activeDays === 1 ? 'day' : 'days'}`;
+  }
+  if (entry.tradesCount === 0) {
+    return '0.0R · 0 trades';
+  }
+  return compact
+    ? `${entry.winRate.toFixed(0)}% WR · ${entry.tradesCount}t`
+    : `${entry.winRate.toFixed(1)}% WR · ${entry.tradesCount} ${entry.tradesCount === 1 ? 'trade' : 'trades'}`;
+}
+
+function hasActivityForMetric(entry: LeaderboardEntry, tab: LeaderboardMetricTab): boolean {
+  if (tab === 'discipline') {
+    return entry.activeDays >= 1 || entry.streakDays >= 1 || entry.disciplinePct > 0;
+  }
+  return entry.tradesCount >= 1;
 }
 
 function formatUpdatedRelative(iso: string | null): string {
@@ -99,13 +123,10 @@ function formatUpdatedRelative(iso: string | null): string {
 }
 
 export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
-  allTrades,
-  activeAccountId,
   metadata,
   onOpenSettingsProfile,
   onOpenAuthModal,
 }) => {
-  const containerRef = useRef<HTMLDivElement | null>(null);
   const [snapshot, setSnapshot] = useState<LeaderboardSnapshot>({
     weekly: [],
     monthly: [],
@@ -118,91 +139,92 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
   const [activeTimeframe, setActiveTimeframe] = useState<LeaderboardTimeframe>('monthly');
   const [activeMarket, setActiveMarket] = useState<LeaderboardMarketFilter>('All');
 
-  const loadSnapshot = useCallback(async (manual = false) => {
-    if (manual) {
-      setIsRefreshing(true);
-    } else {
-      setIsLoading(true);
-    }
-    try {
-      const data = await fetchLeaderboardSnapshot();
-      setSnapshot(data);
-    } finally {
-      setIsLoading(false);
-      setIsRefreshing(false);
-    }
-  }, []);
+  const isSignedIn = Boolean(metadata.isLoggedIn && !metadata.isGuest);
+  const isOptedIn = Boolean(isSignedIn && metadata.leaderboardOptIn !== false);
+  const resolvedHandle = useMemo(() => {
+    if (!isSignedIn) return '';
+    return resolveLeaderboardHandle({
+      handle: metadata.userHandle,
+      displayName: metadata.userName,
+      email: metadata.userEmail,
+      uid: metadata.uid,
+    });
+  }, [isSignedIn, metadata.userHandle, metadata.userName, metadata.userEmail, metadata.uid]);
+
+  const loadSnapshot = useCallback(
+    async (manual = false) => {
+      if (manual) {
+        setIsRefreshing(true);
+      } else {
+        setIsLoading(true);
+      }
+      try {
+        if (manual && isSignedIn && metadata.leaderboardOptIn !== false) {
+          await repository.syncLeaderboardNow();
+        }
+        const data = await fetchLeaderboardSnapshot();
+        setSnapshot(data);
+      } finally {
+        setIsLoading(false);
+        setIsRefreshing(false);
+      }
+    },
+    [isSignedIn, metadata.leaderboardOptIn]
+  );
 
   // Single 1-read fetch on mount (zero polling, zero onSnapshot listeners)
   useEffect(() => {
     void loadSnapshot(false);
   }, [loadSnapshot]);
 
-  const userHandle = (metadata.userHandle || '').trim().toLowerCase().replace(/^@+/, '');
-  const isSignedIn = Boolean(metadata.isLoggedIn && !metadata.isGuest);
-  const isOptedIn = Boolean(isSignedIn && metadata.leaderboardOptIn && userHandle);
-
-  const qualifierProgress = useMemo(() => {
-    const discLog = repository.getDisciplineLog(activeAccountId);
-    return computeLocalQualifierProgress({
-      trades: allTrades,
-      disciplineLog: discLog,
-      timeframe: activeTimeframe,
-      metricTab: activeMetric,
-    });
-  }, [allTrades, activeAccountId, activeTimeframe, activeMetric]);
-
   const rankedRows = useMemo(() => {
     const rawList = snapshot[activeTimeframe] || [];
-    const minQualifier = LEADERBOARD_MIN_QUALIFIER[activeMetric];
 
     const filtered = rawList.filter((entry) => {
       if (activeMarket !== 'All' && entry.primaryMarket !== activeMarket) {
         return false;
       }
-      if (minQualifier.unit === 'days') {
-        return entry.activeDays >= minQualifier.count;
-      }
-      return entry.tradesCount >= minQualifier.count;
+      return true;
     });
 
-    const sorted = [...filtered].sort((a, b) => {
+    return [...filtered].sort((a, b) => {
+      const aActive = hasActivityForMetric(a, activeMetric) ? 1 : 0;
+      const bActive = hasActivityForMetric(b, activeMetric) ? 1 : 0;
+      if (bActive !== aActive) return bActive - aActive;
+
       if (activeMetric === 'netR') {
-        return b.netR - a.netR || b.profitFactor - a.profitFactor || b.tradesCount - a.tradesCount;
+        return (
+          b.netR - a.netR ||
+          b.profitFactor - a.profitFactor ||
+          b.tradesCount - a.tradesCount ||
+          a.handle.localeCompare(b.handle)
+        );
       }
       if (activeMetric === 'discipline') {
         return (
           b.disciplinePct - a.disciplinePct ||
           b.streakDays - a.streakDays ||
-          b.activeDays - a.activeDays
+          b.activeDays - a.activeDays ||
+          a.handle.localeCompare(b.handle)
         );
       }
       return (
         b.profitFactor - a.profitFactor ||
         b.winRate - a.winRate ||
-        b.tradesCount - a.tradesCount
+        b.tradesCount - a.tradesCount ||
+        a.handle.localeCompare(b.handle)
       );
     });
-
-    return sorted.slice(0, 50);
   }, [snapshot, activeTimeframe, activeMetric, activeMarket]);
 
   const myRank = useMemo(() => {
-    if (!userHandle || !isOptedIn) return null;
-    const idx = rankedRows.findIndex((r) => r.handle === userHandle);
+    if (!resolvedHandle || !isOptedIn) return null;
+    const idx = rankedRows.findIndex((r) => r.handle === resolvedHandle);
     return idx >= 0 ? idx + 1 : null;
-  }, [rankedRows, userHandle, isOptedIn]);
+  }, [rankedRows, resolvedHandle, isOptedIn]);
 
   const podiumRows = rankedRows.slice(0, 3);
   const listRows = rankedRows.slice(3);
-
-  useScrollBlurRevealGroup(containerRef, [
-    activeMetric,
-    activeTimeframe,
-    activeMarket,
-    isLoading,
-    rankedRows.length,
-  ]);
 
   const activeMetricMeta =
     METRIC_TABS.find((t) => t.id === activeMetric) || METRIC_TABS[0];
@@ -210,7 +232,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
     TIMEFRAME_PILLS.find((t) => t.id === activeTimeframe)?.label || 'Monthly';
 
   return (
-    <div ref={containerRef} className="pv-leaderboard-root space-y-5 pb-10">
+    <div className="pv-leaderboard-root space-y-5 pb-10">
       {/* Header */}
       <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="min-w-0">
@@ -245,13 +267,13 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
             onClick={onOpenSettingsProfile}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/18 transition-colors cursor-pointer"
           >
-            <span>{isOptedIn ? `@${userHandle}` : 'Privacy & Opt-In'}</span>
+            <span>{isOptedIn && resolvedHandle ? `@${resolvedHandle}` : 'Opted Out · Settings'}</span>
             <ArrowUpRight className="w-3.5 h-3.5" />
           </button>
         </div>
       </header>
 
-      {/* Opt-In or Qualifier Banner */}
+      {/* Status Banner */}
       {!isSignedIn ? (
         <section
           data-pv-reveal=""
@@ -266,8 +288,8 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                 Sign in to join the global Leaderboard
               </h2>
               <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-                You are browsing in Guest mode. Create an account and set your @handle to compete
-                privately by R-multiple and discipline.
+                You are browsing in Guest mode. Sign in to compete privately by R-multiple and
+                discipline with your @handle.
               </p>
             </div>
           </div>
@@ -292,9 +314,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
             </div>
             <div className="min-w-0">
               <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
-                {userHandle
-                  ? `Opt in to appear as @${userHandle}`
-                  : 'Set your @handle & opt in to join'}
+                Opt in to appear as @{resolvedHandle}
               </h2>
               <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
                 Only your @handle, primary market, source badge, and R-based metrics are visible —
@@ -311,39 +331,6 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
             <ArrowUpRight className="w-3.5 h-3.5" />
           </button>
         </section>
-      ) : !qualifierProgress.qualified ? (
-        <section
-          data-pv-reveal=""
-          className="pv-glass-card pv-roundable-card rounded-2xl border border-slate-900/10 dark:border-white/[0.09] p-4 sm:p-5 space-y-2.5"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs font-semibold text-slate-900 dark:text-white">
-              <Flame className="w-4 h-4 text-emerald-500" />
-              <span>
-                {qualifierProgress.current} / {qualifierProgress.required} {qualifierProgress.unit}{' '}
-                logged to qualify for {activeTimeframeLabel} {activeMetricMeta.label}
-              </span>
-            </div>
-            <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-              {Math.min(
-                100,
-                Math.round((qualifierProgress.current / qualifierProgress.required) * 100)
-              )}
-              %
-            </span>
-          </div>
-          <div className="w-full h-1.5 rounded-full bg-slate-900/10 dark:bg-white/10 overflow-hidden">
-            <div
-              className="h-full rounded-full bg-emerald-500 transition-[width] duration-300"
-              style={{
-                width: `${Math.min(
-                  100,
-                  Math.round((qualifierProgress.current / qualifierProgress.required) * 100)
-                )}%`,
-              }}
-            />
-          </div>
-        </section>
       ) : myRank !== null ? (
         <section
           data-pv-reveal=""
@@ -352,9 +339,12 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
           <div className="flex items-center gap-2.5 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">
             <Award className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
             <span>
-              You are ranked <span className="font-mono font-bold text-emerald-700 dark:text-emerald-300">#{myRank}</span> in{' '}
-              {activeTimeframeLabel} {activeMetricMeta.label} as{' '}
-              <span className="font-mono">@{userHandle}</span>
+              You are ranked{' '}
+              <span className="font-mono font-bold text-emerald-700 dark:text-emerald-300">
+                #{myRank}
+              </span>{' '}
+              in {activeTimeframeLabel} {activeMetricMeta.label} as{' '}
+              <span className="font-mono">@{resolvedHandle}</span>
             </span>
           </div>
           <span className="font-mono text-xs font-bold tabular-nums text-emerald-700 dark:text-emerald-300">
@@ -425,7 +415,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
           </div>
         </div>
 
-        {/* Market Filter Chips + Qualifier Rule Caption */}
+        {/* Market Filter Chips + Live Count */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-1 border-t border-slate-900/[0.06] dark:border-white/[0.06]">
           <div className="flex items-center gap-1.5 flex-wrap">
             {MARKET_CHIPS.map((market) => {
@@ -447,9 +437,9 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
             })}
           </div>
 
-          <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
-            Min qualifier: {LEADERBOARD_MIN_QUALIFIER[activeMetric].count}{' '}
-            {LEADERBOARD_MIN_QUALIFIER[activeMetric].unit} · Top 50
+          <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+            {rankedRows.length} {rankedRows.length === 1 ? 'trader' : 'traders'} · Real users only ·
+            ±25R outlier guard
           </span>
         </div>
       </section>
@@ -473,12 +463,13 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
             <Trophy className="w-5 h-5" />
           </div>
           <h2 className="text-base font-semibold text-slate-900 dark:text-white">
-            No qualified traders in this window yet
+            {activeMarket !== 'All'
+              ? `No ${activeMarket} traders on the board yet`
+              : 'No traders on the board yet'}
           </h2>
           <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 max-w-md mx-auto">
-            {activeMarket !== 'All'
-              ? `No ${activeMarket} traders meet the ${LEADERBOARD_MIN_QUALIFIER[activeMetric].count}-${LEADERBOARD_MIN_QUALIFIER[activeMetric].unit} qualifier for ${activeTimeframeLabel} ${activeMetricMeta.label} yet.`
-              : `Be the first to qualify by logging ${LEADERBOARD_MIN_QUALIFIER[activeMetric].count}+ ${LEADERBOARD_MIN_QUALIFIER[activeMetric].unit} and enabling Leaderboard visibility in Settings → Profile.`}
+            Signed-in PipVault traders appear here automatically unless opted out in Settings →
+            Profile.
           </p>
         </section>
       ) : (
@@ -487,7 +478,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
             {podiumRows.map((entry, idx) => {
               const rank = idx + 1;
-              const isMe = Boolean(userHandle && entry.handle === userHandle);
+              const isMe = Boolean(resolvedHandle && entry.handle === resolvedHandle);
               const rankBadgeClass =
                 rank === 1
                   ? 'bg-emerald-500/18 text-emerald-700 dark:text-emerald-300 border-emerald-500/40'
@@ -547,14 +538,10 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                       {formatPrimaryMetric(entry, activeMetric)}
                     </div>
                     <div className="mt-1.5 flex items-center justify-between gap-2 font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                      <span>
-                        {activeMetric === 'discipline'
-                          ? `${entry.streakDays}d streak · ${entry.activeDays} days`
-                          : `${entry.winRate.toFixed(1)}% WR · ${entry.tradesCount} trades`}
-                      </span>
+                      <span>{formatRowSubtext(entry, activeMetric, false)}</span>
                       <span>
                         {activeMetric === 'netR'
-                          ? `${entry.disciplinePct}% disc`
+                          ? `${Math.round(entry.disciplinePct)}% disc`
                           : formatSignedR(entry.netR)}
                       </span>
                     </div>
@@ -564,7 +551,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
             })}
           </div>
 
-          {/* Ranked Rows #4 - #50 */}
+          {/* All Remaining Ranked Rows (#4+) */}
           {listRows.length > 0 && (
             <section
               data-pv-reveal=""
@@ -573,7 +560,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
               <div className="divide-y divide-slate-900/[0.07] dark:divide-white/[0.06]">
                 {listRows.map((entry, idx) => {
                   const rank = idx + 4;
-                  const isMe = Boolean(userHandle && entry.handle === userHandle);
+                  const isMe = Boolean(resolvedHandle && entry.handle === resolvedHandle);
                   return (
                     <div
                       key={entry.handle}
@@ -618,9 +605,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                           {formatPrimaryMetric(entry, activeMetric)}
                         </div>
                         <div className="font-mono text-[10.5px] text-slate-500 dark:text-slate-400 tabular-nums">
-                          {activeMetric === 'discipline'
-                            ? `${entry.streakDays}d streak · ${entry.activeDays}d`
-                            : `${entry.winRate.toFixed(0)}% WR · ${entry.tradesCount}t`}
+                          {formatRowSubtext(entry, activeMetric, true)}
                         </div>
                       </div>
                     </div>

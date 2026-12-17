@@ -248,7 +248,7 @@ export function LandingPage({
         introDone={introDone}
       />
 
-      <main>
+      <main className="relative z-10">
         <HeroSection
           introDone={introDone}
           isAuthenticated={isAuthenticated}

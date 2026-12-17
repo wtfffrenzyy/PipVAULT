@@ -56,6 +56,7 @@ import {
   persistReconciledTradesBatchToFirestore,
   persistWorkspaceAndScreenshotsBatchToFirestore,
   upsertMt5TradesBatchToFirestore,
+  syncOwnLeaderboardEntryToFirestore,
   UserWorkspaceData,
 } from './firebase';
 import { exportTradesToCSV } from '../utils/csvExport';
@@ -63,6 +64,7 @@ import { getTradeScreenshots } from '../utils/screenshots';
 import { computeTradeRiskAndR } from '../utils/instruments';
 import { isBacktestAccount, MAX_BACKTEST_ACCOUNTS } from '../utils/accountHelpers';
 import { generateUUID } from '../utils/uuid';
+import { buildUserLeaderboardDocEntry } from '../utils/leaderboardClient';
 import {
   PENDING_THEME_PICKER_KEY,
   applyOnboardingDraftToJournal,
@@ -76,6 +78,7 @@ import {
   buildQuickTradePrefsFromDraft,
   writeOnboardingPrefs,
   sanitizeHandle,
+  resolveLeaderboardHandle,
   DEFAULT_ONBOARDING_DRAFT,
   type OnboardingMarket,
 } from '../utils/onboardingAutoFill';
@@ -168,6 +171,7 @@ export class LocalRepository {
   private firestoreSyncDebounceTimer: ReturnType<typeof setTimeout> | null = null;
   private leaderboardSyncDebounceTimer: ReturnType<typeof setTimeout> | null = null;
   private leaderboardSyncWaitPromise: Promise<unknown> | null = null;
+  private lastSyncedLeaderboardSignature = '';
   private lastLocalWriteIso = '';
   private lastPersistedCloudHash: string | null = null;
   private isWorkspaceInitialized = false;
@@ -739,6 +743,13 @@ export class LocalRepository {
       }
     }
 
+    if (typeof cloudData.metadata?.leaderboardOptIn === 'boolean') {
+      this.metadata.leaderboardOptIn = cloudData.metadata.leaderboardOptIn;
+    }
+    if (typeof cloudData.metadata?.userHandle === 'string' && !this.metadata.userHandle) {
+      this.metadata.userHandle = cloudData.metadata.userHandle;
+    }
+
     this.recalculateAccountBalances();
 
     const nextSnapshot = JSON.stringify({
@@ -866,7 +877,7 @@ export class LocalRepository {
       journals: this.journals,
       disciplineLogs: this.disciplineLogs,
       privacyMode: Boolean(this.metadata.privacyMode),
-      leaderboardOptIn: Boolean(this.metadata.leaderboardOptIn),
+      leaderboardOptIn: this.metadata.leaderboardOptIn !== false,
       userName: this.metadata.userName || '',
       userAvatar: this.metadata.userAvatar || '',
     });
@@ -970,12 +981,13 @@ export class LocalRepository {
       userEmail: this.metadata.userEmail || '',
       userName: this.metadata.userName || 'Trader',
       userAvatar: this.metadata.userAvatar || '',
+      ...(this.metadata.userHandle ? { userHandle: this.metadata.userHandle } : {}),
       lastSyncedAt: syncedAt,
       isLoggedIn: true,
       isGuest: false,
       syncEnabled: true,
       privacyMode: Boolean(this.metadata.privacyMode),
-      leaderboardOptIn: Boolean(this.metadata.leaderboardOptIn),
+      leaderboardOptIn: this.metadata.leaderboardOptIn !== false,
     };
   }
 
@@ -1226,9 +1238,12 @@ export class LocalRepository {
         userAvatar: storedAvatar,
         lastSyncedAt: localUserData?.metadata?.lastSyncedAt,
         privacyMode: userPrivacy,
-        leaderboardOptIn: Boolean(
-          localUserData?.metadata?.leaderboardOptIn ?? cachedProfile?.leaderboardOptIn
-        ),
+        leaderboardOptIn:
+          localUserData?.metadata?.leaderboardOptIn !== undefined
+            ? Boolean(localUserData.metadata.leaderboardOptIn)
+            : cachedProfile?.leaderboardOptIn !== undefined
+              ? Boolean(cachedProfile.leaderboardOptIn)
+              : true,
       };
       this.syncState = isFirebaseConfigured ? 'synced' : 'offline';
     } catch {
@@ -1666,9 +1681,12 @@ export class LocalRepository {
           privacyMode: userPrivacy,
           onboardingCompleted:
             localUserData?.metadata?.onboardingCompleted ?? cachedProfile?.onboardingCompleted,
-          leaderboardOptIn: Boolean(
-            localUserData?.metadata?.leaderboardOptIn ?? cachedProfile?.leaderboardOptIn
-          ),
+          leaderboardOptIn:
+            localUserData?.metadata?.leaderboardOptIn !== undefined
+              ? Boolean(localUserData.metadata.leaderboardOptIn)
+              : cachedProfile?.leaderboardOptIn !== undefined
+                ? Boolean(cachedProfile.leaderboardOptIn)
+                : true,
         };
         // Strictly in-memory on cache-fresh fast path; run targeted cleanup sweep if needed
         const hadUnpurgedDemoCheck = !isDemoPurgedFlagSet(uid);
@@ -1683,6 +1701,9 @@ export class LocalRepository {
           forceSubcollectionScan: hadUnpurgedDemoCheck,
           awaitCloud: false,
         });
+        if (this.metadata.leaderboardOptIn !== false) {
+          this.scheduleLeaderboardSync({ immediate: true });
+        }
         return;
       }
 
@@ -1750,11 +1771,14 @@ export class LocalRepository {
           existingCloudProfile?.onboardingCompleted ??
           localUserData?.metadata?.onboardingCompleted ??
           cachedProfileFallback?.onboardingCompleted,
-        leaderboardOptIn: Boolean(
-          existingCloudProfile?.leaderboardOptIn ??
-            localUserData?.metadata?.leaderboardOptIn ??
-            cachedProfileFallback?.leaderboardOptIn
-        ),
+        leaderboardOptIn:
+          existingCloudProfile?.leaderboardOptIn !== undefined
+            ? Boolean(existingCloudProfile.leaderboardOptIn)
+            : localUserData?.metadata?.leaderboardOptIn !== undefined
+              ? Boolean(localUserData.metadata.leaderboardOptIn)
+              : cachedProfileFallback?.leaderboardOptIn !== undefined
+                ? Boolean(cachedProfileFallback.leaderboardOptIn)
+                : true,
       };
       this.hasHydratedFromAuth = true;
 
@@ -1953,6 +1977,9 @@ export class LocalRepository {
       this.syncState = isFirebaseConfigured && !cloudHydrationOffline ? 'synced' : 'offline';
       this.saveToLocalOnly({ markSyncedNow: !cloudHydrationOffline });
       this.notify();
+      if (this.metadata.leaderboardOptIn !== false) {
+        this.scheduleLeaderboardSync({ immediate: true });
+      }
     } catch (err) {
       console.error('Error loading user data:', err);
       this.syncState = 'offline';
@@ -1973,6 +2000,7 @@ export class LocalRepository {
       this.leaderboardSyncDebounceTimer = null;
     }
     this.leaderboardSyncWaitPromise = null;
+    this.lastSyncedLeaderboardSignature = '';
     this.currentUid = null;
     this.hasHydratedFromAuth = false;
     this.hasPendingUnsyncedChanges = false;
@@ -2194,6 +2222,7 @@ export class LocalRepository {
       this.setCachedFirstName(this.extractFirstName(userName, this.metadata.userEmail));
     }
     this.persistUserData();
+    this.scheduleLeaderboardSync();
   }
 
   public updateTraderProfile(patch: {
@@ -2245,8 +2274,8 @@ export class LocalRepository {
     const requestedOptIn =
       patch.leaderboardOptIn !== undefined
         ? Boolean(patch.leaderboardOptIn)
-        : Boolean(this.metadata.leaderboardOptIn ?? existing?.leaderboardOptIn);
-    const nextLeaderboardOptIn = Boolean(requestedOptIn && nextHandle);
+        : this.metadata.leaderboardOptIn !== false && existing?.leaderboardOptIn !== false;
+    const nextLeaderboardOptIn = requestedOptIn;
 
     this.metadata = {
       ...this.metadata,
@@ -2321,19 +2350,153 @@ export class LocalRepository {
     const affectsLeaderboard =
       patch.leaderboardOptIn !== undefined ||
       patch.handle !== undefined ||
+      patch.displayName !== undefined ||
       patch.primaryMarket !== undefined ||
       patch.markets !== undefined;
     if (affectsLeaderboard && (nextLeaderboardOptIn || patch.leaderboardOptIn === false)) {
       this.scheduleLeaderboardSync({
         immediate: true,
+        force: true,
         optInOverride: nextLeaderboardOptIn,
         afterPromise: profileSavePromise,
       });
     }
   }
 
+  private resolveLeaderboardPrimaryMarket(): OnboardingMarket {
+    const cachedProfile = readCachedTraderProfile(this.currentUid || undefined);
+    const fromProfile = cachedProfile?.primaryMarket || cachedProfile?.markets?.[0];
+    if (fromProfile === 'Forex' || fromProfile === 'Futures' || fromProfile === 'Crypto') {
+      return fromProfile;
+    }
+    const activeAcc = this.getActiveAccount();
+    const mt = normalizeMarketType(activeAcc?.marketType);
+    if (mt === 'futures') return 'Futures';
+    if (mt === 'crypto') return 'Crypto';
+    return 'Forex';
+  }
+
+  private async runLeaderboardSyncCycle(options?: {
+    optInOverride?: boolean;
+    force?: boolean;
+  }): Promise<void> {
+    try {
+      const currentUser = auth?.currentUser;
+      const uid = this.currentUid || currentUser?.uid || '';
+      if (!currentUser || !uid || this.metadata.isGuest) return;
+      if (isBrowserOffline()) return;
+
+      const activeOptIn =
+        options?.optInOverride !== undefined
+          ? options.optInOverride
+          : this.metadata.leaderboardOptIn !== false;
+
+      if (this.leaderboardSyncWaitPromise) {
+        try {
+          await this.leaderboardSyncWaitPromise;
+        } catch {
+          // ignore upstream non-fatal error
+        } finally {
+          this.leaderboardSyncWaitPromise = null;
+        }
+      }
+
+      // Ensure any debounced workspace changes (trades, plan, discipline check-ins) are flushed
+      // to Firestore BEFORE the server reads `users/{uid}/data/workspace`.
+      if (this.hasPendingUnsyncedChanges || this.firestoreSyncDebounceTimer) {
+        try {
+          await this.flushWorkspaceToFirestoreImmediate();
+        } catch {
+          // Continue gracefully even if flush fails
+        }
+      }
+
+      const resolvedHandle = resolveLeaderboardHandle({
+        handle: this.metadata.userHandle,
+        displayName: this.metadata.userName || currentUser.displayName,
+        email: currentUser.email || this.metadata.userEmail,
+        uid,
+      });
+      const primaryMarket = this.resolveLeaderboardPrimaryMarket();
+
+      const localEntry = activeOptIn
+        ? buildUserLeaderboardDocEntry({
+            handle: resolvedHandle,
+            primaryMarket,
+            trades: this.trades,
+            disciplineLogsByAccount: this.disciplineLogs,
+            plansByAccount: this.plansByAccount,
+            fallbackPlan: this.plan,
+          })
+        : null;
+
+      const signature = JSON.stringify(
+        localEntry
+          ? {
+              optIn: true,
+              handle: localEntry.handle,
+              primaryMarket: localEntry.primaryMarket,
+              sourceBadge: localEntry.sourceBadge,
+              weekly: localEntry.weekly,
+              monthly: localEntry.monthly,
+              allTime: localEntry.allTime,
+            }
+          : { optIn: false }
+      );
+
+      if (!options?.force && this.lastSyncedLeaderboardSignature === signature) {
+        return;
+      }
+
+      const idToken = await currentUser.getIdToken();
+      if (!idToken) return;
+
+      let serverSynced = false;
+      try {
+        const res = await fetch('/api/leaderboard-sync', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({ optIn: activeOptIn }),
+        });
+        if (res.ok) {
+          const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+          serverSynced = json.synced === true;
+        }
+      } catch {
+        serverSynced = false;
+      }
+
+      if (!serverSynced) {
+        const fallbackOk = await syncOwnLeaderboardEntryToFirestore(uid, localEntry);
+        if (fallbackOk) {
+          this.lastSyncedLeaderboardSignature = signature;
+        }
+      } else {
+        this.lastSyncedLeaderboardSignature = signature;
+      }
+    } catch {
+      // Non-blocking background leaderboard sync
+    }
+  }
+
+  public async syncLeaderboardNow(): Promise<void> {
+    if (typeof window === 'undefined') return;
+    if (!isFirebaseConfigured || !this.currentUid || !this.metadata.isLoggedIn || this.metadata.isGuest) {
+      return;
+    }
+    if (this.leaderboardSyncDebounceTimer) {
+      clearTimeout(this.leaderboardSyncDebounceTimer);
+      this.leaderboardSyncDebounceTimer = null;
+    }
+    await this.runLeaderboardSyncCycle({ force: true });
+  }
+
   public scheduleLeaderboardSync(options?: {
     immediate?: boolean;
+    force?: boolean;
     optInOverride?: boolean;
     afterPromise?: Promise<unknown>;
   }) {
@@ -2345,14 +2508,10 @@ export class LocalRepository {
     const activeOptIn =
       options?.optInOverride !== undefined
         ? options.optInOverride
-        : Boolean(this.metadata.leaderboardOptIn);
-    const hasHandle = Boolean(this.metadata.userHandle && this.metadata.userHandle.trim().length >= 3);
+        : this.metadata.leaderboardOptIn !== false;
 
-    // Skip automatic background syncs if user hasn't opted in (unless explicitly opting out)
+    // Skip automatic background syncs if user explicitly opted out (unless this IS the opt-out action)
     if (!activeOptIn && options?.optInOverride !== false) {
-      return;
-    }
-    if (activeOptIn && !hasHandle) {
       return;
     }
 
@@ -2365,55 +2524,19 @@ export class LocalRepository {
       this.leaderboardSyncDebounceTimer = null;
     }
 
-    const executeSync = async () => {
-      try {
-        const currentUser = auth?.currentUser;
-        if (!currentUser || !this.currentUid || this.metadata.isGuest) return;
-        if (isBrowserOffline()) return;
-
-        if (this.leaderboardSyncWaitPromise) {
-          try {
-            await this.leaderboardSyncWaitPromise;
-          } catch {
-            // ignore upstream non-fatal error
-          } finally {
-            this.leaderboardSyncWaitPromise = null;
-          }
-        }
-
-        // Ensure any debounced workspace changes (trades, plan, discipline check-ins) are flushed
-        // to Firestore BEFORE the server reads `users/{uid}/data/workspace`.
-        if (this.hasPendingUnsyncedChanges || this.firestoreSyncDebounceTimer) {
-          try {
-            await this.flushWorkspaceToFirestoreImmediate();
-          } catch {
-            // Continue gracefully even if flush fails
-          }
-        }
-
-        const idToken = await currentUser.getIdToken();
-        if (!idToken) return;
-
-        await fetch('/api/leaderboard-sync', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${idToken}`,
-          },
-          body: JSON.stringify({ optIn: activeOptIn }),
-        });
-      } catch {
-        // Non-blocking background leaderboard sync
-      }
-    };
-
     if (options?.immediate) {
-      void executeSync();
+      void this.runLeaderboardSyncCycle({
+        optInOverride: activeOptIn,
+        force: options?.force,
+      });
     } else {
       this.leaderboardSyncDebounceTimer = setTimeout(() => {
         this.leaderboardSyncDebounceTimer = null;
-        void executeSync();
-      }, 2000);
+        void this.runLeaderboardSyncCycle({
+          optInOverride: activeOptIn,
+          force: options?.force,
+        });
+      }, 1500);
     }
   }
 

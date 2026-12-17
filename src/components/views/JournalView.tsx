@@ -127,7 +127,7 @@ export const JournalView: React.FC<JournalViewProps> = ({ entries, onAddEntry, o
         </motion.div>
 
         {/* Writer form */}
-        <motion.div variants={itemVariants} className="pv-glass-card glass-card rounded-2xl p-6 space-y-4 h-fit sticky top-20">
+        <motion.div variants={itemVariants} className="pv-glass-card glass-card rounded-2xl p-6 space-y-4 h-fit lg:sticky lg:top-20">
           <h3 className="text-xs font-bold text-[#8B989E] uppercase tracking-wider">Write Today's Review</h3>
 
           <form onSubmit={handleSubmit} className="space-y-3 text-xs">

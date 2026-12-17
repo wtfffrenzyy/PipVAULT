@@ -244,7 +244,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   )}
                 </div>
                 {hasTrades && (
-                  <span className="text-[9px] sm:text-[10px] font-mono text-[#9ca3af] hidden md:inline shrink-0">{stat.count}t</span>
+                  <span className="text-[9px] sm:text-[10px] font-mono text-[#9ca3af] shrink-0">{stat.count}t</span>
                 )}
               </div>
 

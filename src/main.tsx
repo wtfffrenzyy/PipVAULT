@@ -14,7 +14,28 @@ import {
 } from './utils/appearanceTuning';
 
 if (typeof document !== 'undefined') {
-  applyAppearanceTuning(loadAppearanceTuning(), detectDocumentThemeMode());
+  const path = window.location.pathname.replace(/\/+$/, '').toLowerCase();
+  const hashView = window.location.hash.replace('#', '').split('?')[0].trim().toLowerCase();
+  const isLegalPath =
+    path === '/privacy' ||
+    path === '/terms' ||
+    path === '/refund-policy' ||
+    path === '/contact';
+  const isLandingPath = (path === '' || path === '/') && !hashView;
+  if (isLandingPath || isLegalPath) {
+    const html = document.documentElement;
+    html.setAttribute('data-pv-surface', 'landing');
+    html.classList.add('dark');
+    html.classList.remove('light');
+    html.setAttribute('data-theme', 'dark');
+    html.setAttribute('data-theme-mode', 'dark');
+    html.setAttribute('data-bg-mode', 'default');
+    html.setAttribute('data-bg-type', 'default');
+    html.style.colorScheme = 'dark';
+  } else {
+    document.documentElement.setAttribute('data-pv-surface', 'app');
+    applyAppearanceTuning(loadAppearanceTuning(), detectDocumentThemeMode());
+  }
 }
 
 // Intercept benign browser/iframe lifecycle and popup closure exceptions
