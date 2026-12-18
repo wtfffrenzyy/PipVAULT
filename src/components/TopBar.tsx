@@ -57,7 +57,7 @@ function getUserInitials(name?: string, email?: string): string {
   return source.slice(0, 2).toUpperCase();
 }
 
-export const TopBar: React.FC<TopBarProps> = ({
+export const TopBar: React.FC<TopBarProps> = React.memo(({
   activeView,
   setActiveView,
   accounts = [],
@@ -506,6 +506,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               <img
                 src={metadata.userAvatar}
                 alt={displayName}
+                decoding="async"
                 referrerPolicy="no-referrer"
                 onError={() => setAvatarLoadError(true)}
                 className="w-5 h-5 rounded-full object-cover border border-[rgba(255,255,255,0.16)] shrink-0"
@@ -543,6 +544,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                     <img
                       src={metadata.userAvatar}
                       alt={displayName}
+                      decoding="async"
                       referrerPolicy="no-referrer"
                       onError={() => setAvatarLoadError(true)}
                       className="w-9 h-9 rounded-full object-cover border border-slate-900/[0.12] dark:border-white/[0.14] shrink-0"
@@ -553,8 +555,19 @@ export const TopBar: React.FC<TopBarProps> = ({
                     </div>
                   )}
                   <div className="min-w-0 flex-1">
-                    <div className="text-xs font-semibold text-slate-900 dark:text-[#F8FAFC] truncate">
-                      {displayName}
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-xs font-semibold text-slate-900 dark:text-[#F8FAFC] truncate">
+                        {displayName}
+                      </span>
+                      {(String(metadata.plan || '').toLowerCase() === 'pro' ||
+                        String(metadata.plan || '').toLowerCase() === 'elite' ||
+                        ['active', 'trialing'].includes(
+                          String(metadata.subscriptionStatus || '').toLowerCase()
+                        )) && (
+                        <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9.5px] font-bold tracking-[0.07em] uppercase bg-[#4fd37e]/15 text-[#15803d] dark:text-[#4fd37e] border border-[#4fd37e]/45 shrink-0">
+                          {String(metadata.plan || '').toLowerCase() === 'elite' ? 'ELITE' : 'PRO'}
+                        </span>
+                      )}
                     </div>
                     <div className="text-[11px] text-slate-600 dark:text-[#8B989E] truncate mt-0.5">
                       {metadata.isGuest
@@ -706,4 +719,4 @@ export const TopBar: React.FC<TopBarProps> = ({
       </AnimatePresence>
     </header>
   );
-};
+});

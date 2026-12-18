@@ -37,7 +37,10 @@ import {
   Compass,
   CreditCard,
   Sparkles,
+  Lock,
 } from 'lucide-react';
+import { ProLockOverlay } from '../ProLockOverlay';
+import { navigateToCheckout } from '../../config/planLimits';
 import { AppMetadata, Trade, Account, Setup, TradingPlan } from '../../types';
 import { repository } from '../../services/repository';
 import { openCustomerBillingPortal } from '../../services/dodoBilling';
@@ -117,6 +120,7 @@ export interface SettingsViewProps {
   onScheduleAccountDeletion?: () => Promise<{ success: boolean; message?: string }>;
   onNavigateLegal?: (path: '/privacy' | '/terms' | '/refund-policy' | '/contact') => void;
   onNavigateCheckout?: () => void;
+  isPro?: boolean;
   theme: 'dark' | 'light';
   setTheme: (theme: 'dark' | 'light') => void;
   themePreference?: ThemePreference;
@@ -274,6 +278,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onScheduleAccountDeletion,
   onNavigateLegal,
   onNavigateCheckout,
+  isPro = false,
   theme,
   setTheme,
   themePreference,
@@ -807,6 +812,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   const handleExportTradesExcel = async () => {
+    if (!isPro) {
+      navigateToCheckout(onNavigateCheckout);
+      return;
+    }
     if (isCsvExporting) return;
     setIsCsvExporting(true);
     try {
@@ -856,8 +865,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
   };
 
-  const isProPlan = metadata.plan === 'pro' || metadata.plan === 'elite';
-  const planTierLabel = metadata.plan === 'elite' ? 'Elite' : isProPlan ? 'Pro' : 'Free';
+  const normalizedPlan = String(metadata.plan || '').trim().toLowerCase();
+  const normalizedSubStatus = String(metadata.subscriptionStatus || '').trim().toLowerCase();
+  const isProPlan =
+    normalizedPlan === 'pro' ||
+    normalizedPlan === 'elite' ||
+    normalizedSubStatus === 'active' ||
+    normalizedSubStatus === 'trialing';
+  const planTierLabel = normalizedPlan === 'elite' ? 'Elite' : isProPlan ? 'Pro' : 'Free';
 
   const subscriptionStatusLabel = useMemo(() => {
     const raw = (metadata.subscriptionStatus || '').trim().toLowerCase();
@@ -1062,7 +1077,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     initials
                   )}
                 </div>
-                <h2>{formattedDisplayName}</h2>
+                <div className="flex items-center justify-center gap-2 max-w-full">
+                  <h2 className="truncate">{formattedDisplayName}</h2>
+                  {isProPlan && (
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold tracking-[0.08em] uppercase bg-[#4fd37e]/15 text-[#15803d] dark:text-[#4fd37e] border border-[#4fd37e]/45 shrink-0">
+                      {normalizedPlan === 'elite' ? 'ELITE' : 'PRO'}
+                    </span>
+                  )}
+                </div>
                 {metadata.userHandle && (
                   <p
                     className="font-mono text-[12px] font-medium -mt-1 mb-0.5"
@@ -1236,8 +1258,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       <CreditCard className="w-3.5 h-3.5 text-emerald-500" />
                       <span>Subscription</span>
                     </div>
-                    <h2 className="pv-pref-card-title">
-                      {isProPlan ? `PipVault ${planTierLabel}` : 'PipVault Starter (Free)'}
+                    <h2 className="pv-pref-card-title flex items-center gap-2 flex-wrap">
+                      <span>{isProPlan ? `PipVault ${planTierLabel}` : 'PipVault Starter (Free)'}</span>
+                      {isProPlan && (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold tracking-[0.08em] uppercase bg-[#4fd37e]/15 text-[#15803d] dark:text-[#4fd37e] border border-[#4fd37e]/45 shrink-0">
+                          {normalizedPlan === 'elite' ? 'ELITE' : 'PRO'}
+                        </span>
+                      )}
                     </h2>
                   </div>
                   <span
@@ -1449,8 +1476,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         </div>
                       )}
                       <div className="min-w-0">
-                        <div className="text-[15.5px] font-bold text-[#0b1310] dark:text-white truncate">
-                          {formattedDisplayName}
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="text-[15.5px] font-bold text-[#0b1310] dark:text-white truncate">
+                            {formattedDisplayName}
+                          </span>
+                          {isProPlan && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold tracking-[0.08em] uppercase bg-[#4fd37e]/15 text-[#15803d] dark:text-[#4fd37e] border border-[#4fd37e]/45 shrink-0">
+                              {normalizedPlan === 'elite' ? 'ELITE' : 'PRO'}
+                            </span>
+                          )}
                         </div>
                         <div className="text-[12.5px] font-mono text-[#475569] dark:text-slate-400 truncate">
                           {metadata.userHandle ? `@${metadata.userHandle}` : displayEmail}
@@ -1664,6 +1698,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 hidden
               />
 
+              <ProLockOverlay
+                locked={!isPro}
+                compact
+                title="Custom Photo & Video Backgrounds"
+                description="Upgrade to PipVault Pro ($6.99/mo) to upload custom photo or looping video backgrounds."
+                minHeightClass="min-h-[175px]"
+                onUpgrade={onNavigateCheckout}
+              >
               <div className="bgs" id="bgs">
                 {/* Option 1: Default (Untouched Stock PipVault Background) */}
                 <button
@@ -1689,7 +1731,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 {/* Option 2: Photo (Upload / Change / Select IndexedDB Image) */}
                 <button
                   type="button"
-                  disabled={isProcessingImage}
+                  disabled={isProcessingImage || !isPro}
                   className={`up${isCustomBgActive ? ' on' : ''}`}
                   style={
                     customImageUrl
@@ -1705,6 +1747,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       : undefined
                   }
                   onClick={() => {
+                    if (!isPro) {
+                      navigateToCheckout(onNavigateCheckout);
+                      return;
+                    }
                     clearUploadError();
                     if (customImageUrl && !isCustomBgActive) {
                       setBgType('custom');
@@ -1732,7 +1778,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 {/* Option 3: Video Background (Upload / Change / Select IndexedDB Video) */}
                 <button
                   type="button"
-                  disabled={isProcessingVideo}
+                  disabled={isProcessingVideo || !isPro}
                   className={`up${isVideoBgActive ? ' on' : ''}`}
                   style={
                     customVideoUrl
@@ -1746,6 +1792,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       : undefined
                   }
                   onClick={() => {
+                    if (!isPro) {
+                      navigateToCheckout(onNavigateCheckout);
+                      return;
+                    }
                     clearUploadError();
                     if (customVideoUrl && !isVideoBgActive) {
                       setBgType('video');
@@ -1799,6 +1849,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   )}
                 </button>
               </div>
+              </ProLockOverlay>
 
               <div className="flex items-center justify-between gap-2 -mt-1">
                 <span className="text-[11px] ap-helper-text" style={{ color: 'var(--muted)' }}>
@@ -1997,7 +2048,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 {isCustomBgActive && (
                   <>
                     <div
-                      className="absolute top-2 left-2 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-medium pointer-events-none backdrop-blur-md border"
+                      className="absolute top-2 left-2 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-medium pointer-events-none border"
                       style={{
                         background:
                           theme === 'dark'
@@ -2026,7 +2077,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         updateTuning(centerPatch);
                         showToast('Image centered');
                       }}
-                      className="absolute top-2 right-2 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[9.5px] font-semibold cursor-pointer backdrop-blur-md border transition-transform active:scale-95"
+                      className="absolute top-2 right-2 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[9.5px] font-semibold cursor-pointer border transition-transform active:scale-95"
                       style={{
                         background:
                           theme === 'dark'
@@ -3024,13 +3075,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   >
                     {isCsvExporting ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : !isPro ? (
+                      <Lock className="w-4 h-4" />
                     ) : (
                       <FileSpreadsheet className="w-4 h-4" />
                     )}
                     <span>
                       {isCsvExporting
                         ? 'Exporting…'
-                        : `Export Excel / CSV (${currentTrades.length} trades)`}
+                        : !isPro
+                          ? 'Export Excel / CSV (Pro)'
+                          : `Export Excel / CSV (${currentTrades.length} trades)`}
                     </span>
                   </button>
 
@@ -3098,8 +3153,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         <CreditCard className="w-3.5 h-3.5 text-emerald-500" />
                         <span>Billing &amp; Plan</span>
                       </div>
-                      <h2 className="pv-pref-card-title">
-                        {isProPlan ? `PipVault ${planTierLabel}` : 'PipVault Free'}
+                      <h2 className="pv-pref-card-title flex items-center gap-2 flex-wrap">
+                        <span>{isProPlan ? `PipVault ${planTierLabel}` : 'PipVault Free'}</span>
+                        {isProPlan && (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold tracking-[0.08em] uppercase bg-[#4fd37e]/15 text-[#15803d] dark:text-[#4fd37e] border border-[#4fd37e]/45 shrink-0">
+                            {normalizedPlan === 'elite' ? 'ELITE' : 'PRO'}
+                          </span>
+                        )}
                       </h2>
                     </div>
                     <span

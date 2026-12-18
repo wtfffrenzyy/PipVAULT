@@ -201,7 +201,7 @@ export const TradeScreenshotGallery: React.FC<TradeScreenshotGalleryProps> = ({
               openLightboxOnLoad
               onOpenLightbox={(resolvedUrl) => openLightbox(idx, resolvedUrl)}
               badge={
-                <span className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-md bg-black/75 text-white preserve-white font-mono text-[10px] font-semibold border border-white/10 backdrop-blur-sm pointer-events-none">
+                <span className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-md bg-black/82 text-white preserve-white font-mono text-[10px] font-semibold border border-white/10 pointer-events-none">
                   #{idx + 1}
                 </span>
               }
@@ -354,7 +354,7 @@ export const TradeScreenshotGallery: React.FC<TradeScreenshotGalleryProps> = ({
                       setLightboxIndex(idx);
                       setZoom(1);
                     }}
-                    className={`px-3 py-1.5 rounded-lg font-mono text-xs font-semibold shrink-0 border transition-all cursor-pointer ${
+                    className={`px-3 py-1.5 rounded-lg font-mono text-xs font-semibold shrink-0 border transition-[transform,opacity,background-color,border-color,color] cursor-pointer ${
                       idx === lightboxIndex
                         ? 'border-emerald-400 bg-emerald-500/20 text-white preserve-white ring-1 ring-emerald-400/40'
                         : 'border-white/15 bg-white/[0.06] text-[#cbd5e1] hover:text-white hover:border-white/30'

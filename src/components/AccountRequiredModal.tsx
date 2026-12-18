@@ -185,7 +185,7 @@ export const AccountRequiredModal: React.FC<AccountRequiredModalProps> = ({
                   type="button"
                   onClick={handleGoogleSignIn}
                   disabled={loading}
-                  className="w-full py-3.5 px-4 rounded-2xl bg-slate-900 dark:bg-[#e5e5e5] hover:bg-slate-800 dark:hover:bg-white text-white dark:text-[#0a0a0b] preserve-white font-bold text-xs shadow-sm flex items-center justify-center gap-3 transition-all cursor-pointer"
+                  className="w-full py-3.5 px-4 rounded-2xl bg-slate-900 dark:bg-[#e5e5e5] hover:bg-slate-800 dark:hover:bg-white text-white dark:text-[#0a0a0b] preserve-white font-bold text-xs shadow-sm flex items-center justify-center gap-3 transition-[transform,opacity,background-color,border-color,color] cursor-pointer"
                 >
                   <svg className="w-4 h-4" viewBox="0 0 24 24">
                     <path fill="currentColor" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.66-5.17 3.66-9.17z" />
@@ -201,7 +201,7 @@ export const AccountRequiredModal: React.FC<AccountRequiredModalProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveTab('create-account')}
-                className="w-full py-3 px-4 rounded-2xl bg-slate-900/[0.04] dark:bg-white/[0.06] hover:bg-slate-900/[0.08] dark:hover:bg-white/[0.10] border border-slate-900/[0.10] dark:border-white/[0.10] text-slate-900 dark:text-white font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
+                className="w-full py-3 px-4 rounded-2xl bg-slate-900/[0.04] dark:bg-white/[0.06] hover:bg-slate-900/[0.08] dark:hover:bg-white/[0.10] border border-slate-900/[0.10] dark:border-white/[0.10] text-slate-900 dark:text-white font-bold text-xs flex items-center justify-center gap-2 transition-[transform,opacity,background-color,border-color,color] cursor-pointer"
               >
                 <PlusCircle className="w-4 h-4 text-slate-500 dark:text-[#9ca3af]" />
                 <span>Create Trading Portfolio Account</span>
@@ -211,7 +211,7 @@ export const AccountRequiredModal: React.FC<AccountRequiredModalProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveTab('prop-preset')}
-                className="pv-grade-soft-btn w-full py-3 px-4 rounded-2xl bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
+                className="pv-grade-soft-btn w-full py-3 px-4 rounded-2xl bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-bold text-xs flex items-center justify-center gap-2 transition-[transform,opacity,background-color,border-color,color] cursor-pointer"
               >
                 <Sparkles className="w-4 h-4 pv-grade-accent-icon" />
                 <span>Load Preloaded Prop Firm Account</span>
@@ -336,7 +336,7 @@ export const AccountRequiredModal: React.FC<AccountRequiredModalProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="w-2/3 py-2.5 rounded-xl btn-primary-obsidian font-bold text-xs shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-2/3 py-2.5 rounded-xl btn-primary-obsidian font-bold text-xs shadow-sm transition-[transform,opacity,background-color,border-color,color] flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   <span>Create & Continue</span>

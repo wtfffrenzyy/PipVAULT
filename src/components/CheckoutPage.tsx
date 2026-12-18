@@ -25,10 +25,14 @@ import { GpuSnowfallLayer } from '../landing/components/GpuSnowfallLayer';
 import { useAuth } from '../contexts/AuthContext';
 import { repository } from '../services/repository';
 import {
+  clearPendingCheckoutMeta,
   openCustomerBillingPortal,
   pollForProPlanActivation,
+  readPendingCheckoutMeta,
   resendProMagicLoginEmail,
   startProOverlayCheckout,
+  verifyDodoCheckoutStatus,
+  type VerifiedCheckoutPayload,
 } from '../services/dodoBilling';
 import type { BillingDetails } from '../types';
 import {
@@ -148,14 +152,50 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
 
   const initialUrlContext = useMemo(() => {
     if (typeof window === 'undefined') {
-      return { statusSuccess: false, emailFromUrl: '', initialPromo: SANTA65_CODE };
+      return {
+        shouldVerifyReturn: false,
+        emailFromUrl: '',
+        sessionIdFromUrl: '',
+        paymentIdFromUrl: '',
+        subscriptionIdFromUrl: '',
+        statusHints: [] as string[],
+        initialPromo: SANTA65_CODE,
+      };
     }
     const sp = new URLSearchParams(window.location.search);
-    const statusSuccess = (sp.get('status') || '').trim().toLowerCase() === 'success';
+    const statusHints = sp
+      .getAll('status')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean);
+    const checkoutReturn = sp.get('checkout_return') === '1';
+    const paymentIdFromUrl = (sp.get('payment_id') || sp.get('paymentId') || '').trim();
+    const subscriptionIdFromUrl = (
+      sp.get('subscription_id') ||
+      sp.get('subscriptionId') ||
+      ''
+    ).trim();
+    const sessionIdFromUrl = (sp.get('session_id') || sp.get('sessionId') || '').trim();
     const emailFromUrl = (sp.get('email') || '').trim().toLowerCase();
     const rawPromo = (sp.get('promo') || '').trim().toUpperCase();
     const initialPromo = rawPromo === 'NONE' ? '' : SANTA65_CODE;
-    return { statusSuccess, emailFromUrl, initialPromo };
+
+    const shouldVerifyReturn = Boolean(
+      checkoutReturn ||
+        paymentIdFromUrl ||
+        subscriptionIdFromUrl ||
+        sessionIdFromUrl ||
+        statusHints.length > 0
+    );
+
+    return {
+      shouldVerifyReturn,
+      emailFromUrl,
+      sessionIdFromUrl,
+      paymentIdFromUrl,
+      subscriptionIdFromUrl,
+      statusHints,
+      initialPromo,
+    };
   }, []);
 
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodChoice>('card_upi');
@@ -172,17 +212,22 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   );
   const [discountError, setDiscountError] = useState<string | null>(null);
 
-  // Post-payment success state (shows immediately on ?status=success or on Dodo completion)
+  // Checkout verification / terminal stage
+  const [checkoutStage, setCheckoutStage] = useState<'form' | 'verifying' | 'failed' | 'success'>(
+    () => (initialUrlContext.shouldVerifyReturn ? 'verifying' : 'form')
+  );
+  const [failedPaymentMessage, setFailedPaymentMessage] = useState<string>(
+    "Your card or UPI payment couldn't be verified. No Pro charge was completed."
+  );
+
+  // Post-payment success state (populated ONLY after server-side Dodo confirmation)
   const [paymentSuccessState, setPaymentSuccessState] = useState<{
     email: string;
+    sessionId?: string;
+    paymentId?: string;
+    subscriptionId?: string;
     activatingSignedIn: boolean;
-  } | null>(() => {
-    if (!initialUrlContext.statusSuccess) return null;
-    return {
-      email: initialUrlContext.emailFromUrl || readMagicLoginEmailHint() || '',
-      activatingSignedIn: false,
-    };
-  });
+  } | null>(null);
 
   const [isResendingMagic, setIsResendingMagic] = useState(false);
   const [resendCooldownSec, setResendCooldownSec] = useState(0);
@@ -285,47 +330,133 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     return () => unsub();
   }, [user?.displayName, user?.email]);
 
-  // Handle ?status=success redirect return from Dodo Payments
+  const finalizeVerifiedSuccess = useCallback(
+    (payload: VerifiedCheckoutPayload, fallbackEmail: string) => {
+      const resolvedEmail = (payload.email || fallbackEmail || '').trim().toLowerCase();
+      if (resolvedEmail) {
+        saveMagicLoginEmailHint(resolvedEmail);
+      }
+      clearPendingCheckoutMeta();
+      clearPendingCheckoutIntent();
+      setIsSubmitting(false);
+      setCheckoutError(null);
+
+      if (isAuthenticated) {
+        setPaymentSuccessState({
+          email: resolvedEmail,
+          sessionId: payload.sessionId,
+          paymentId: payload.paymentId,
+          subscriptionId: payload.subscriptionId,
+          activatingSignedIn: true,
+        });
+        setCheckoutStage('success');
+        setToast({
+          type: 'success',
+          message: 'Welcome to PipVault Pro! Unlocking your workspace...',
+        });
+        void pollForProPlanActivation().then(() => {
+          onOpenApp();
+        });
+      } else {
+        setPaymentSuccessState({
+          email: resolvedEmail,
+          sessionId: payload.sessionId,
+          paymentId: payload.paymentId,
+          subscriptionId: payload.subscriptionId,
+          activatingSignedIn: false,
+        });
+        setResendFeedback(null);
+        setCheckoutStage('success');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    },
+    [isAuthenticated, onOpenApp]
+  );
+
+  // Always verify Dodo return parameters server-side (never trust ?status=success blindly)
   const returnHandledRef = useRef(false);
   useEffect(() => {
-    if (!initialUrlContext.statusSuccess || authLoading || returnHandledRef.current) return;
+    if (!initialUrlContext.shouldVerifyReturn || authLoading || returnHandledRef.current) return;
     returnHandledRef.current = true;
 
-    const resolvedEmail =
+    let cancelled = false;
+    const pendingMeta = readPendingCheckoutMeta();
+    const sessionId = initialUrlContext.sessionIdFromUrl || pendingMeta?.sessionId || '';
+    const paymentId = initialUrlContext.paymentIdFromUrl || pendingMeta?.paymentId || '';
+    const subscriptionId =
+      initialUrlContext.subscriptionIdFromUrl || pendingMeta?.subscriptionId || '';
+    const fallbackEmail =
       initialUrlContext.emailFromUrl ||
+      pendingMeta?.email ||
       readMagicLoginEmailHint() ||
       user?.email?.trim().toLowerCase() ||
       form.email.trim().toLowerCase();
 
-    if (resolvedEmail) {
-      saveMagicLoginEmailHint(resolvedEmail);
-    }
+    const failAndShowCard = (message?: string) => {
+      if (cancelled) return;
+      clearPendingCheckoutMeta();
+      setFailedPaymentMessage(
+        message || "Your card or UPI payment couldn't be verified. No Pro charge was completed."
+      );
+      setCheckoutStage('failed');
+      setIsSubmitting(false);
+    };
 
-    if (isAuthenticated) {
-      setPaymentSuccessState({
-        email: resolvedEmail,
-        activatingSignedIn: true,
-      });
-      setToast({
-        type: 'success',
-        message: 'Payment received! Unlocking your PipVault Pro workspace...',
-      });
-      void pollForProPlanActivation().then(() => {
-        onOpenApp();
-      });
-    } else {
-      setPaymentSuccessState({
-        email: resolvedEmail,
-        activatingSignedIn: false,
-      });
-    }
+    const runVerification = async () => {
+      if (!sessionId && !paymentId && !subscriptionId) {
+        failAndShowCard(
+          "Your card or UPI payment couldn't be verified. No Pro charge was completed."
+        );
+        return;
+      }
+
+      const deadline = Date.now() + 40000;
+      while (!cancelled && Date.now() < deadline) {
+        const res = await verifyDodoCheckoutStatus({ sessionId, paymentId, subscriptionId });
+        if (cancelled) return;
+
+        if (res.status === 'succeeded') {
+          finalizeVerifiedSuccess(
+            {
+              email: res.customerEmail || fallbackEmail,
+              sessionId: sessionId || undefined,
+              paymentId: res.paymentId || paymentId || undefined,
+              subscriptionId: res.subscriptionId || subscriptionId || undefined,
+              isProSynced: res.isProSynced,
+            },
+            fallbackEmail
+          );
+          return;
+        }
+
+        if (res.status === 'failed') {
+          failAndShowCard(
+            "Your card or UPI payment couldn't be verified. No Pro charge was completed."
+          );
+          return;
+        }
+
+        await new Promise((resolve) => window.setTimeout(resolve, 2500));
+      }
+
+      if (!cancelled) {
+        failAndShowCard(
+          "We couldn't confirm your payment with Dodo Payments yet. No Pro charge was finalized — if funds were debited, wait a minute and check your email."
+        );
+      }
+    };
+
+    setCheckoutStage('verifying');
+    void runVerification();
+
+    return () => {
+      cancelled = true;
+    };
   }, [
     authLoading,
+    finalizeVerifiedSuccess,
     form.email,
-    initialUrlContext.emailFromUrl,
-    initialUrlContext.statusSuccess,
-    isAuthenticated,
-    onOpenApp,
+    initialUrlContext,
     user?.email,
   ]);
 
@@ -597,40 +728,24 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         onStatusToast: (nextToast) => {
           setToast(nextToast);
         },
-        onSuccess: (confirmedEmail) => {
-          const finalConfirmedEmail = (confirmedEmail || buyerEmail).trim().toLowerCase();
-          if (finalConfirmedEmail) {
-            saveMagicLoginEmailHint(finalConfirmedEmail);
-          }
+        onVerifying: () => {
           setIsSubmitting(false);
           setCheckoutError(null);
-          clearPendingCheckoutIntent();
-
-          if (isAuthenticated) {
-            setPaymentSuccessState({
-              email: finalConfirmedEmail,
-              activatingSignedIn: true,
-            });
-            setToast({
-              type: 'success',
-              message: 'Welcome to PipVault Pro! Opening your workspace...',
-            });
-            window.setTimeout(() => {
-              onOpenApp();
-            }, 650);
-          } else {
-            setPaymentSuccessState({
-              email: finalConfirmedEmail,
-              activatingSignedIn: false,
-            });
-            setResendFeedback(null);
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }
+          setCheckoutStage('verifying');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        },
+        onSuccess: (verifiedPayload) => {
+          finalizeVerifiedSuccess(verifiedPayload, buyerEmail);
         },
         onError: (msg) => {
           setIsSubmitting(false);
           setCheckoutError(msg);
+          setFailedPaymentMessage(
+            msg || "Your card or UPI payment couldn't be verified. No Pro charge was completed."
+          );
+          setCheckoutStage('failed');
           setToast({ type: 'error', message: msg });
+          window.scrollTo({ top: 0, behavior: 'smooth' });
         },
         onClose: () => {
           setIsSubmitting(false);
@@ -658,6 +773,19 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     await launchCheckoutSession();
   };
 
+  const handleTryAgainFromFailed = () => {
+    setCheckoutStage('form');
+    setCheckoutError(null);
+    setIsSubmitting(false);
+    try {
+      if (window.location.search) {
+        window.history.replaceState({}, '', '/checkout');
+      }
+    } catch {
+      // Ignore history API restrictions
+    }
+  };
+
   const handleResendMagicLink = async () => {
     if (isResendingMagic || resendCooldownSec > 0) return;
     const targetEmail = (paymentSuccessState?.email || form.email || '').trim().toLowerCase();
@@ -671,14 +799,19 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
 
     setIsResendingMagic(true);
     setResendFeedback(null);
-    const res = await resendProMagicLoginEmail(targetEmail);
+    const pendingMeta = readPendingCheckoutMeta();
+    const res = await resendProMagicLoginEmail(targetEmail, {
+      sessionId: paymentSuccessState?.sessionId || pendingMeta?.sessionId,
+      paymentId: paymentSuccessState?.paymentId || pendingMeta?.paymentId,
+      subscriptionId: paymentSuccessState?.subscriptionId || pendingMeta?.subscriptionId,
+    });
     setIsResendingMagic(false);
 
     if (res.ok) {
       setResendCooldownSec(30);
       setResendFeedback({
         type: 'success',
-        message: `Fresh 1-click sign-in link sent to ${targetEmail}. Check your inbox or spam folder.`,
+        message: `Fresh welcome email sent to ${targetEmail} with both your 1-click login and create-password links. Check your inbox or spam folder.`,
       });
       return;
     }
@@ -688,7 +821,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     }
     setResendFeedback({
       type: res.pending ? 'info' : 'error',
-      message: res.error || 'Unable to send login link right now.',
+      message: res.error || 'Unable to send welcome email right now.',
     });
   };
 
@@ -722,32 +855,36 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   const successEmailDisplay = paymentSuccessState?.email || '';
 
   return (
-    <>
-      <GpuSnowfallLayer testId="checkout-snowfall" />
+    <div
+      data-pv-surface="landing"
+      data-theme="dark"
+      className="pv-checkout-scope pv-dark-isolated dark relative min-h-screen w-full bg-[#040a07] text-[#eef6f1] selection:bg-[#4fd37e]/30 selection:text-white"
+      style={{ colorScheme: 'dark' }}
+    >
+      {/* Dual Emerald Radial Glows + Subtle 22px Dot Grid matching pipvault-pricing-dark-3.html */}
       <div
-        data-pv-surface="landing"
-        data-theme="dark"
-        className="pv-checkout-scope pv-dark-isolated pv-checkout-backdrop-enter dark relative isolate min-h-screen w-full bg-[#040a07] text-[#eef6f1] selection:bg-[#4fd37e]/30 selection:text-white"
-        style={{ colorScheme: 'dark' }}
-      >
-        {/* Dual Emerald Radial Glows + Subtle 22px Dot Grid matching pipvault-pricing-dark-3.html */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none fixed inset-0 -z-20"
-          style={{
-            background:
-              'radial-gradient(680px 460px at 10% -6%, rgba(20, 110, 60, 0.55) 0%, transparent 70%), radial-gradient(620px 440px at 92% 104%, rgba(15, 80, 55, 0.4) 0%, transparent 70%)',
-          }}
-        />
-        <div
-          aria-hidden="true"
-          className="pv-checkout-dot-grid pointer-events-none fixed inset-0 -z-20"
-        />
+        aria-hidden="true"
+        className="pv-checkout-backdrop-enter pointer-events-none fixed inset-0 z-0"
+        style={{
+          background:
+            'radial-gradient(680px 460px at 10% -6%, rgba(20, 110, 60, 0.55) 0%, transparent 70%), radial-gradient(620px 440px at 92% 104%, rgba(15, 80, 55, 0.4) 0%, transparent 70%)',
+        }}
+      />
+      <div
+        aria-hidden="true"
+        className="pv-checkout-dot-grid pointer-events-none fixed inset-0 z-0"
+      />
+      <GpuSnowfallLayer testId="checkout-snowfall" />
 
-      {/* Header */}
-      <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#040a07]/80 backdrop-blur-xl">
-        <div className="max-w-[1120px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
+      {/* Header (floating transparently over emerald-dark canvas — no black box dock) */}
+      <header
+        className="sticky top-0 z-30"
+        style={{
+          background: 'linear-gradient(to bottom, rgba(4, 10, 7, 0.85), rgba(4, 10, 7, 0))',
+        }}
+      >
+        <div className="pv-checkout-header-inner max-w-[1120px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2.5 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <a
               href="/"
               onClick={(e) => {
@@ -755,10 +892,10 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 e.preventDefault();
                 onNavigateHome();
               }}
-              className="shrink-0 font-extrabold text-[21px] tracking-[-0.03em] text-[#eef6f1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4fd37e]/70 rounded-lg"
+              className="pv-checkout-brand shrink-0 font-extrabold text-[21px] tracking-[-0.03em] text-[#eef6f1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4fd37e]/70 rounded-lg"
               aria-label="PipVault Home"
             >
-              P<span className="text-[#4fd37e]">i</span>pVault
+              PipVault
               <span className="text-[#4fd37e]">.</span>
             </a>
 
@@ -771,14 +908,15 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 e.preventDefault();
                 onNavigatePricing();
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[12px] font-semibold text-[#8aa095] hover:text-[#eef6f1] bg-[#0d1813] hover:bg-[#112a1e]/70 border border-white/[0.09] transition-colors whitespace-nowrap"
+              className="pv-checkout-header-pill inline-flex items-center gap-1 sm:gap-1.5 px-3 py-1.5 rounded-xl text-[12px] font-semibold text-[#8aa095] hover:text-[#eef6f1] bg-[#0d1813] hover:bg-[#112a1e]/70 border border-white/[0.09] transition-colors whitespace-nowrap shrink-0"
             >
               <ArrowLeft className="w-3.5 h-3.5 text-[#4fd37e] shrink-0" aria-hidden="true" />
-              <span>Back to Pricing</span>
+              <span className="sm:hidden">Pricing</span>
+              <span className="hidden sm:inline">Back to Pricing</span>
             </a>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             <div className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#0d1813]/90 border border-[#ff5a6e]/40 text-[12px] font-semibold text-[#eef6f1] shadow-[0_0_24px_-8px_rgba(255,90,110,0.45)]">
               <span
                 className="w-2 h-2 rounded-full bg-[#ff5a6e] shadow-[0_0_10px_#ff5a6e]"
@@ -794,7 +932,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 e.preventDefault();
                 onOpenApp();
               }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-[12px] font-semibold bg-[#0d1813] hover:bg-[#112a1e] text-[#eef6f1] border border-white/[0.12] transition-colors whitespace-nowrap"
+              className="pv-checkout-header-pill inline-flex items-center gap-1 sm:gap-1.5 px-3.5 py-2 rounded-xl text-[12px] font-semibold bg-[#0d1813] hover:bg-[#112a1e] text-[#eef6f1] border border-white/[0.12] transition-colors whitespace-nowrap shrink-0"
             >
               <span>Open App</span>
               <ArrowRight className="w-3.5 h-3.5 text-[#4fd37e] shrink-0" aria-hidden="true" />
@@ -838,7 +976,58 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
 
       {/* Main Content */}
       <main className="relative z-10 max-w-[1120px] mx-auto px-4 sm:px-6 pt-8 sm:pt-11 pb-24">
-        {paymentSuccessState !== null ? (
+        {checkoutStage === 'verifying' ? (
+          <div
+            data-testid="checkout-verifying"
+            className="pv-checkout-card pv-checkout-card-enter max-w-lg mx-auto mt-8 p-8 sm:p-10 text-center"
+          >
+            <div className="mx-auto w-14 h-14 rounded-2xl bg-[#4fd37e]/14 border border-[#4fd37e]/35 flex items-center justify-center text-[#4fd37e]">
+              <Loader2 className="w-7 h-7 animate-spin" aria-hidden="true" />
+            </div>
+            <h1 className="mt-5 text-[23px] sm:text-[26px] font-bold tracking-tight text-[#eef6f1]">
+              Verifying your payment...
+            </h1>
+            <p className="mt-2.5 text-[14px] leading-relaxed text-[#8aa095]">
+              Confirming your transaction directly with Dodo Payments. This usually takes just a few seconds — please keep this tab open.
+            </p>
+          </div>
+        ) : checkoutStage === 'failed' ? (
+          <div
+            data-testid="checkout-payment-failed"
+            className="pv-checkout-card-enter max-w-lg mx-auto mt-8 p-8 sm:p-10 text-center rounded-[28px] bg-[#160a0d] border border-[#ff5a6e]/45 shadow-[0_24px_60px_-28px_rgba(255,90,110,0.35)]"
+          >
+            <div className="mx-auto w-14 h-14 rounded-2xl bg-[#ff5a6e]/16 border border-[#ff5a6e]/40 flex items-center justify-center text-[#ff5a6e]">
+              <AlertCircle className="w-7 h-7" aria-hidden="true" />
+            </div>
+            <div className="mt-5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold uppercase tracking-wider bg-[#ff5a6e]/16 text-[#ff9aa6] border border-[#ff5a6e]/35">
+              <span>Verification Unsuccessful</span>
+            </div>
+            <h1 className="mt-3.5 text-2xl sm:text-[28px] font-bold tracking-tight text-[#eef6f1]">
+              Payment Failed
+            </h1>
+            <p className="mt-3 text-[14.5px] leading-relaxed text-[#cbd5e1]">
+              {failedPaymentMessage}
+            </p>
+            <div className="mt-7 flex flex-col sm:flex-row gap-3">
+              <button
+                type="button"
+                onClick={handleTryAgainFromFailed}
+                data-testid="checkout-failed-try-again"
+                className="pv-checkout-cta-solid flex-1 min-h-[50px] inline-flex items-center justify-center gap-2 px-6 py-3 text-[15px] cursor-pointer"
+              >
+                <RefreshCw className="w-4 h-4" aria-hidden="true" />
+                <span>Try Again</span>
+              </button>
+              <button
+                type="button"
+                onClick={onNavigatePricing}
+                className="sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-[16px] text-[14px] font-semibold bg-[#07100c] hover:bg-[#112a1e]/70 text-[#eef6f1] border border-white/[0.12] transition-colors cursor-pointer"
+              >
+                <span>Back to Pricing</span>
+              </button>
+            </div>
+          </div>
+        ) : checkoutStage === 'success' && paymentSuccessState !== null ? (
           <div
             data-testid="checkout-guest-success"
             className="pv-checkout-card-pro pv-checkout-card-enter relative overflow-hidden max-w-xl mx-auto mt-6 p-7 sm:p-10 text-center"
@@ -858,7 +1047,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
 
             <div className="mt-5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold uppercase tracking-wider bg-[#4fd37e]/16 text-[#86f0be] border border-[#4fd37e]/35">
               <CheckCircle2 className="w-3.5 h-3.5 text-[#4fd37e]" aria-hidden="true" />
-              <span>PipVault Pro Activated</span>
+              <span>PIPVAULT PRO ACTIVATED</span>
             </div>
 
             {paymentSuccessState.activatingSignedIn ? (
@@ -887,11 +1076,16 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 </h1>
 
                 <p className="mt-3 text-[14.5px] leading-relaxed text-[#cbd5e1]">
-                  Your PipVault Pro workspace is ready. Check your inbox for your{' '}
+                  We sent your welcome email with both a{' '}
                   <span className="text-[#eef6f1] font-semibold">
-                    1-click passwordless login link
-                  </span>
-                  {successEmailDisplay ? ' sent to:' : '.'}
+                    1-Click Direct Login (no password needed)
+                  </span>{' '}
+                  and a{' '}
+                  <span className="text-[#eef6f1] font-semibold">
+                    Create Your Password
+                  </span>{' '}
+                  button
+                  {successEmailDisplay ? ' to:' : '.'}
                 </p>
 
                 {successEmailDisplay && (
@@ -902,8 +1096,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 )}
 
                 <p className="mt-3.5 text-[12.5px] leading-relaxed text-[#8aa095]">
-                  Open the email on any device and tap{' '}
-                  <span className="text-[#eef6f1] font-medium">Open PipVault Pro</span> to enter immediately. You can optionally set a password anytime in Settings.
+                  Choose whichever sign-in option you prefer inside the email. Can&apos;t see it yet? Check spam/promotions or tap below to resend.
                 </p>
 
                 {resendFeedback && (
@@ -914,13 +1107,15 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                         ? 'bg-[#07100c] border-[#4fd37e]/40 text-[#86f0be]'
                         : resendFeedback.type === 'error'
                           ? 'bg-[#1a0a0d] border-[#ff5a6e]/40 text-[#ffb3bd]'
-                          : 'bg-[#07100c] border-white/[0.14] text-[#cbd5e1]'
+                          : 'bg-[#1c1507] border-amber-400/40 text-amber-200'
                     }`}
                   >
                     {resendFeedback.type === 'success' ? (
                       <CheckCircle2 className="w-4 h-4 text-[#4fd37e] shrink-0 mt-0.5" />
-                    ) : (
+                    ) : resendFeedback.type === 'error' ? (
                       <AlertCircle className="w-4 h-4 text-[#ff5a6e] shrink-0 mt-0.5" />
+                    ) : (
+                      <Loader2 className="w-4 h-4 text-amber-300 animate-spin shrink-0 mt-0.5" />
                     )}
                     <span>{resendFeedback.message}</span>
                   </div>
@@ -937,7 +1132,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                     {isResendingMagic ? (
                       <>
                         <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                        <span>Sending login link...</span>
+                        <span>Sending welcome email...</span>
                       </>
                     ) : resendCooldownSec > 0 ? (
                       <>
@@ -947,7 +1142,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                     ) : (
                       <>
                         <RefreshCw className="w-4 h-4" aria-hidden="true" />
-                        <span>Resend login link</span>
+                        <span>Resend welcome email</span>
                       </>
                     )}
                   </button>
@@ -1749,7 +1944,6 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
           </div>
         )}
       </main>
-      </div>
-    </>
+    </div>
   );
 };

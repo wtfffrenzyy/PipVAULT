@@ -366,7 +366,7 @@ export const PropAccountPresetPanel: React.FC<PropAccountPresetPanelProps> = ({
                 role="radio"
                 aria-checked={active}
                 onClick={() => handleSelectMarket(mkt)}
-                className={`px-3 py-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                className={`px-3 py-2.5 rounded-xl border text-left transition-[transform,opacity,background-color,border-color,color] cursor-pointer ${
                   active
                     ? 'pv-grade-active-surface pv-more-active border-emerald-500/50 bg-emerald-500/12 text-slate-900 dark:text-white shadow-sm'
                     : 'border-slate-900/[0.10] dark:border-white/[0.08] bg-slate-900/[0.03] dark:bg-white/[0.03] text-slate-700 dark:text-[#cbd5e1] hover:border-slate-900/[0.20] dark:hover:border-white/[0.16]'
@@ -416,7 +416,7 @@ export const PropAccountPresetPanel: React.FC<PropAccountPresetPanelProps> = ({
                     key={firm.id}
                     type="button"
                     onClick={() => handleSelectFirm(firm)}
-                    className={`px-3 py-2 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between gap-1.5 ${
+                    className={`px-3 py-2 rounded-xl border text-left transition-[transform,opacity,background-color,border-color,color] cursor-pointer flex items-center justify-between gap-1.5 ${
                       active
                         ? 'pv-grade-active-surface pv-more-active border-emerald-500/50 bg-emerald-500/12 text-slate-900 dark:text-white'
                         : 'border-slate-900/[0.10] dark:border-white/[0.08] bg-slate-900/[0.025] dark:bg-white/[0.03] text-slate-700 dark:text-[#cbd5e1] hover:border-slate-900/[0.18] dark:hover:border-white/[0.16]'
@@ -450,7 +450,7 @@ export const PropAccountPresetPanel: React.FC<PropAccountPresetPanelProps> = ({
                     key={plan.id}
                     type="button"
                     onClick={() => handleSelectPlan(plan)}
-                    className={`px-3 py-2 rounded-xl border text-left transition-all cursor-pointer ${
+                    className={`px-3 py-2 rounded-xl border text-left transition-[transform,opacity,background-color,border-color,color] cursor-pointer ${
                       active
                         ? 'pv-grade-active-surface pv-more-active border-emerald-500/50 bg-emerald-500/12 text-slate-900 dark:text-white'
                         : 'border-slate-900/[0.10] dark:border-white/[0.08] bg-slate-900/[0.025] dark:bg-white/[0.03] text-slate-700 dark:text-[#cbd5e1] hover:border-slate-900/[0.18] dark:hover:border-white/[0.16]'
@@ -486,7 +486,7 @@ export const PropAccountPresetPanel: React.FC<PropAccountPresetPanelProps> = ({
                       key={phase}
                       type="button"
                       onClick={() => handleSelectPhase(phase)}
-                      className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition-all cursor-pointer flex items-center gap-1 ${
+                      className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition-[transform,opacity,background-color,border-color,color] cursor-pointer flex items-center gap-1 ${
                         active
                           ? 'pv-grade-active-surface pv-more-active border-emerald-500/50 bg-emerald-500/15 text-slate-900 dark:text-white'
                           : 'border-slate-900/[0.10] dark:border-white/[0.08] bg-slate-900/[0.025] dark:bg-white/[0.03] text-slate-700 dark:text-[#cbd5e1]'
@@ -514,7 +514,7 @@ export const PropAccountPresetPanel: React.FC<PropAccountPresetPanelProps> = ({
                       key={sz}
                       type="button"
                       onClick={() => handleSelectSize(sz)}
-                      className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-mono font-semibold transition-all cursor-pointer ${
+                      className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-mono font-semibold transition-[transform,opacity,background-color,border-color,color] cursor-pointer ${
                         active
                           ? 'pv-grade-active-surface pv-more-active border-emerald-500/50 bg-emerald-500/15 text-slate-900 dark:text-white'
                           : 'border-slate-900/[0.10] dark:border-white/[0.08] bg-slate-900/[0.025] dark:bg-white/[0.03] text-slate-700 dark:text-[#cbd5e1]'

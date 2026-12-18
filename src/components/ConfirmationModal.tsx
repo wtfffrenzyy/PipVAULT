@@ -94,7 +94,7 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
       onClick={isLoading ? undefined : onCancel}
     >
       <div
-        className="w-[calc(100vw-24px)] max-w-md max-h-[88dvh] flex flex-col pv-popup-surface pv-locked-frost rounded-2xl shadow-2xl overflow-hidden transform transition-all"
+        className="w-[calc(100vw-24px)] max-w-md max-h-[88dvh] flex flex-col pv-popup-surface pv-locked-frost rounded-2xl shadow-2xl overflow-hidden transform transition-[transform,opacity,background-color,border-color,color]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -141,7 +141,7 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
             type="button"
             onClick={onConfirm}
             disabled={isLoading}
-            className={`preserve-white flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl font-semibold text-xs shadow-sm transition-all active:scale-95 cursor-pointer disabled:opacity-50 disabled:pointer-events-none ${variantStyles.confirmButton}`}
+            className={`preserve-white flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl font-semibold text-xs shadow-sm transition-[transform,opacity,background-color,border-color,color] active:scale-95 cursor-pointer disabled:opacity-50 disabled:pointer-events-none ${variantStyles.confirmButton}`}
           >
             {isLoading ? (
               <>

@@ -20,6 +20,8 @@ import {
   getLanguageInfo,
   resolveLanguageCode,
 } from '../../i18n/translations';
+import { FestiveBrandWordmark } from '../../landing/components/FestiveBrandWordmark';
+import { GpuSnowfallLayer } from '../../landing/components/GpuSnowfallLayer';
 import {
   DEFAULT_ONBOARDING_DRAFT,
   OnboardingDraft,
@@ -61,6 +63,12 @@ interface OnboardingFlowProps {
   welcomeData: OnboardingWelcomeData | null;
   onSignupSucceeded: (welcome: OnboardingWelcomeData) => void;
   onEnterJournal: () => void;
+  isAuthenticatedUser?: boolean;
+  isProUser?: boolean;
+  initialDisplayName?: string;
+  userEmail?: string;
+  onCompleteAuthenticated?: (draft: OnboardingDraft) => Promise<void> | void;
+  isCompletingAuthenticated?: boolean;
 }
 
 const STEP_LABEL_KEYS: readonly TranslationKey[] = [
@@ -176,6 +184,28 @@ function capitalizeNameWords(raw: string): string {
   return raw.replace(/(^|\s)(\p{L})/gu, (_, sep: string, ch: string) => sep + ch.toUpperCase());
 }
 
+function SelectionDot({ selected }: { selected: boolean }) {
+  return (
+    <span
+      className={`w-5 h-5 rounded-full border inline-flex items-center justify-center shrink-0 transition-colors duration-150 ${
+        selected
+          ? 'bg-[#4fd37e] border-[#4fd37e] text-[#04120a]'
+          : 'border-white/20 bg-transparent'
+      }`}
+    >
+      {selected && <Check className="w-3 h-3 stroke-[3]" />}
+    </span>
+  );
+}
+
+function CheckBadge() {
+  return (
+    <span className="w-5 h-5 rounded-full bg-[#4fd37e] text-[#04120a] inline-flex items-center justify-center shrink-0">
+      <Check className="w-3 h-3 stroke-[3]" />
+    </span>
+  );
+}
+
 export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
   onNavigateHome,
   onSwitchToLogin,
@@ -185,8 +215,20 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
   welcomeData,
   onSignupSucceeded,
   onEnterJournal,
+  isAuthenticatedUser = false,
+  isProUser = false,
+  initialDisplayName = '',
+  userEmail = '',
+  onCompleteAuthenticated,
+  isCompletingAuthenticated = false,
 }) => {
   const { language, setLanguage, t } = useLanguage();
+
+  const visibleStepKeys = useMemo(
+    () => (isAuthenticatedUser ? STEP_LABEL_KEYS.slice(0, 9) : STEP_LABEL_KEYS),
+    [isAuthenticatedUser]
+  );
+  const maxStepIndex = visibleStepKeys.length - 1;
 
   const [draft, setDraft] = useState<OnboardingDraft>(() => {
     const saved = readOnboardingDraft();
@@ -194,15 +236,27 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
       ? { ...DEFAULT_ONBOARDING_DRAFT, ...saved }
       : { ...DEFAULT_ONBOARDING_DRAFT };
     const activeInfo = getLanguageInfo(language);
+    const seedName = initial.name
+      ? capitalizeNameWords(initial.name)
+      : isAuthenticatedUser && initialDisplayName.trim()
+        ? capitalizeNameWords(initialDisplayName.trim().slice(0, 80))
+        : '';
+    const seedHandle =
+      initial.handle ||
+      (!initial.handleEdited && seedName ? suggestHandleFromName(seedName) : '');
+    const initialMaxStep = isAuthenticatedUser ? 8 : 9;
     return {
       ...initial,
-      name: initial.name ? capitalizeNameWords(initial.name) : '',
+      step: Math.max(0, Math.min(initialMaxStep, Number(initial.step) || 0)),
+      name: seedName,
+      handle: seedHandle,
       language: activeInfo.nativeLabel,
     };
   });
-  const [direction, setDirection] = useState<'fwd' | 'back'>('fwd');
+
   const [hoveredStyle, setHoveredStyle] = useState<string | null>(null);
   const [hoveredEdge, setHoveredEdge] = useState<string | null>(null);
+  const [isLocalCompleting, setIsLocalCompleting] = useState(false);
 
   // Step 10 Account Auth local state (never persisted to localStorage)
   const [email, setEmail] = useState('');
@@ -219,13 +273,36 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
   const codeInputRef = useRef<HTMLInputElement>(null);
   const activeCrumbRef = useRef<HTMLButtonElement>(null);
 
+  // Keep step clamped if auth status resolves after mount
+  useEffect(() => {
+    setDraft((prev) =>
+      prev.step > maxStepIndex ? { ...prev, step: maxStepIndex } : prev
+    );
+  }, [maxStepIndex]);
+
+  // Pre-fill Name when already-authenticated profile name arrives after mount
+  useEffect(() => {
+    if (!isAuthenticatedUser) return;
+    const trimmed = initialDisplayName.trim();
+    if (!trimmed) return;
+    setDraft((prev) => {
+      if (prev.name.trim()) return prev;
+      const capitalized = capitalizeNameWords(trimmed.slice(0, 80));
+      return {
+        ...prev,
+        name: capitalized,
+        handle: prev.handleEdited || prev.handle ? prev.handle : suggestHandleFromName(capitalized),
+      };
+    });
+  }, [isAuthenticatedUser, initialDisplayName]);
+
   // Keep draft.language synced with active LanguageContext
   useEffect(() => {
     const native = getLanguageInfo(language).nativeLabel;
     setDraft((prev) => (prev.language === native ? prev : { ...prev, language: native }));
   }, [language]);
 
-  // Persist Step 1–9 draft strictly to localStorage (ZERO Firestore reads/writes before signup)
+  // Persist draft strictly to localStorage (ZERO Firestore reads/writes before completion)
   useEffect(() => {
     if (welcomeData) return;
     writeOnboardingDraft(draft);
@@ -273,9 +350,20 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
     return match ? t(match.descKey) : t('ob.s7.defaultDesc');
   }, [hoveredEdge, draft.edges, t]);
 
+  const finishingAuthenticated = isCompletingAuthenticated || isLocalCompleting;
+
+  const triggerAuthenticatedComplete = async () => {
+    if (!onCompleteAuthenticated || finishingAuthenticated) return;
+    setIsLocalCompleting(true);
+    try {
+      await onCompleteAuthenticated(draft);
+    } finally {
+      setIsLocalCompleting(false);
+    }
+  };
+
   const goToStep = (nextStep: number) => {
-    const clamped = Math.max(0, Math.min(9, nextStep));
-    setDirection(clamped >= draft.step ? 'fwd' : 'back');
+    const clamped = Math.max(0, Math.min(maxStepIndex, nextStep));
     setAuthError(null);
     setDraft((prev) => ({ ...prev, step: clamped }));
   };
@@ -284,13 +372,21 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
     if (draft.step === 2 && draft.handle.trim() && !handleValidation.valid) {
       return;
     }
-    if (draft.step < 9) {
+    if (isAuthenticatedUser && draft.step >= maxStepIndex) {
+      void triggerAuthenticatedComplete();
+      return;
+    }
+    if (draft.step < maxStepIndex) {
       goToStep(draft.step + 1);
     }
   };
 
   const handleSkip = () => {
-    if (draft.step < 9) {
+    if (isAuthenticatedUser && draft.step >= maxStepIndex) {
+      void triggerAuthenticatedComplete();
+      return;
+    }
+    if (draft.step < maxStepIndex) {
       goToStep(draft.step + 1);
     }
   };
@@ -397,7 +493,6 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
     setAuthError(null);
     if (!verifyInviteCodeGate()) return;
 
-    // Ensure latest draft is flushed to localStorage right before OAuth popup/redirect
     writeOnboardingDraft(draft);
     setIsSubmittingGoogle(true);
     try {
@@ -447,6 +542,27 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
 
   const isBusy = isSubmittingEmail || isSubmittingGoogle;
 
+  const headerRight = isAuthenticatedUser ? (
+    <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-[#0d1813] px-3 py-1.5 text-[12px] text-[#8aa095] max-w-[240px]">
+      {isProUser && (
+        <span className="shrink-0 inline-flex items-center px-2 py-0.5 rounded-full border border-[#4fd37e]/45 bg-[#112a1e] text-[#4fd37e] text-[10px] font-bold tracking-[0.08em] uppercase">
+          PRO
+        </span>
+      )}
+      <span className="truncate font-medium text-[#eef6f1]">
+        {userEmail || initialDisplayName || 'Signed in'}
+      </span>
+    </div>
+  ) : (
+    <button
+      type="button"
+      onClick={onSwitchToLogin}
+      className="text-[14px] font-medium text-[#8aa095] hover:text-[#eef6f1] transition-colors px-3 py-1.5 rounded-lg hover:bg-white/[0.05] cursor-pointer"
+    >
+      {t('ob.login')}
+    </button>
+  );
+
   // --- Post-Signup Welcome Confirmation View ---
   if (welcomeData) {
     const summaryTags = [
@@ -458,36 +574,44 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
 
     return (
       <div
-        className="pv-onboarding-light flex flex-col justify-between px-5 sm:px-8 py-6 sm:py-8 font-sans"
+        className="pv-onboarding-dark pv-dark-isolated dark flex flex-col justify-between px-5 sm:px-8 py-6 sm:py-8 font-sans"
         data-pv-surface="onboarding"
       >
-        <header className="pv-onb-shell w-full max-w-5xl mx-auto flex items-center justify-between">
+        <div aria-hidden="true" className="pv-onb-bg" />
+        <GpuSnowfallLayer testId="onboarding-snowfall" />
+
+        <header className="pv-onb-shell w-full max-w-5xl mx-auto flex items-center justify-between pt-1">
           <button
             type="button"
             onClick={onEnterJournal}
-            className="inline-flex items-center text-[20px] font-bold tracking-tight text-[#0b1310] cursor-pointer focus:outline-none"
+            className="inline-flex items-center text-[21px] font-bold tracking-tight text-[#eef6f1] cursor-pointer focus:outline-none"
           >
-            PipVault<span className="text-[#059669]">.</span>
+            <FestiveBrandWordmark dotClassName="text-[#4fd37e]" />
           </button>
+          {isProUser && (
+            <span className="inline-flex items-center px-2.5 py-1 rounded-full border border-[#4fd37e]/45 bg-[#112a1e] text-[#4fd37e] text-[11px] font-bold tracking-[0.08em] uppercase">
+              PRO
+            </span>
+          )}
         </header>
 
         <main className="pv-onb-shell flex-1 flex items-center justify-center py-10">
-          <div className="w-full max-w-[520px] pv-onb-card p-8 sm:p-10 text-center pv-onb-step-fwd">
-            <div className="mx-auto mb-6 w-16 h-16 rounded-full bg-[#059669] flex items-center justify-center pv-onb-welcome-ring">
-              <Check className="w-8 h-8 text-white stroke-[2.75]" />
+          <div className="w-full max-w-[520px] pv-onb-card p-8 sm:p-10 text-center pv-onb-step-enter">
+            <div className="mx-auto mb-6 w-16 h-16 rounded-full bg-gradient-to-br from-[#4fd37e] to-[#86f0be] flex items-center justify-center pv-onb-welcome-ring">
+              <Check className="w-8 h-8 text-[#04120a] stroke-[2.75]" />
             </div>
 
-            <p className="text-[12px] font-semibold uppercase tracking-[0.18em] text-[#059669] mb-2.5">
+            <p className="text-[12px] font-semibold uppercase tracking-[0.18em] text-[#4fd37e] mb-2.5">
               {t('ob.welcome.eyebrow')}
             </p>
-            <h1 className="text-[30px] sm:text-[36px] font-semibold tracking-[-0.03em] leading-[1.12] text-[#0b1310] mb-3">
+            <h1 className="text-[30px] sm:text-[36px] font-semibold tracking-[-0.03em] leading-[1.12] text-[#eef6f1] mb-3">
               {t('ob.welcome.titlePrefix')}{' '}
-              <strong className="font-extrabold text-[#0b1310]">{displayWelcomeName}</strong>.
+              <strong className="font-extrabold text-[#eef6f1]">{displayWelcomeName}</strong>.
             </h1>
-            <p className="text-[15px] text-[#475569] leading-relaxed mb-7">
+            <p className="text-[15px] text-[#8aa095] leading-relaxed mb-7">
               {welcomeData.handle ? (
                 <>
-                  <span className="font-mono font-semibold text-[#0b1310]">
+                  <span className="font-mono font-semibold text-[#eef6f1]">
                     @{welcomeData.handle}
                   </span>{' '}
                   {t('ob.welcome.handleReady')}
@@ -504,7 +628,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                   return (
                     <span
                       key={tag}
-                      className="inline-flex items-center px-3 py-1.5 rounded-full text-[12px] font-medium bg-[#059669]/[0.09] text-[#047857] border border-[#059669]/25"
+                      className="inline-flex items-center px-3 py-1.5 rounded-full text-[12px] font-medium bg-[#112a1e] text-[#86f0be] border border-[#4fd37e]/35"
                     >
                       {tagKey ? t(tagKey) : tag}
                     </span>
@@ -516,7 +640,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
             <button
               type="button"
               onClick={onEnterJournal}
-              className="pv-onb-primary-btn w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 text-[15px] font-semibold cursor-pointer"
+              className="pv-onb-primary-btn w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 text-[15px] font-bold cursor-pointer"
             >
               <span>{t('ob.welcome.openJournal')}</span>
               <ArrowRight className="w-4 h-4" />
@@ -524,66 +648,70 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
           </div>
         </main>
 
-        <footer className="pv-onb-shell w-full max-w-5xl mx-auto text-center text-[12px] text-[#64748b]">
+        <footer className="pv-onb-shell w-full max-w-5xl mx-auto text-center text-[12px] text-[#8aa095]">
           {t('ob.welcome.footer')}
         </footer>
       </div>
     );
   }
 
+  const activeStep = Math.max(0, Math.min(maxStepIndex, draft.step));
+  const isLastAuthenticatedStep = isAuthenticatedUser && activeStep === maxStepIndex;
   const canContinue = (() => {
-    if (draft.step === 2 && draft.handle.trim().length > 0) {
+    if (activeStep === 2 && draft.handle.trim().length > 0) {
       return handleValidation.valid;
     }
     return true;
   })();
 
-  const stepAnimClass = direction === 'fwd' ? 'pv-onb-step-fwd' : 'pv-onb-step-back';
   const selectedLangCode = resolveLanguageCode(draft.language || language);
+  const progressRatio = (activeStep + 1) / visibleStepKeys.length;
+  const primaryButtonLabel = isLastAuthenticatedStep
+    ? isProUser
+      ? 'Enter PipVault Pro'
+      : 'Enter PipVault'
+    : t('ob.continue');
 
   return (
     <div
-      className="pv-onboarding-light flex flex-col min-h-[100dvh] font-sans"
+      className="pv-onboarding-dark pv-dark-isolated dark flex flex-col min-h-[100dvh] font-sans"
       data-pv-surface="onboarding"
     >
+      <div aria-hidden="true" className="pv-onb-bg" />
+      <GpuSnowfallLayer testId="onboarding-snowfall" />
+
       {/* Minimal Top Bar */}
-      <header className="pv-onb-shell w-full max-w-5xl mx-auto px-5 sm:px-8 pt-5 sm:pt-7 pb-3 flex items-center justify-between">
+      <header className="pv-onb-shell w-full max-w-5xl mx-auto px-5 sm:px-8 pt-6 sm:pt-8 pb-3 flex items-center justify-between gap-4">
         <button
           type="button"
           onClick={onNavigateHome}
-          className="inline-flex items-center text-[21px] font-bold tracking-tight text-[#0b1310] hover:opacity-80 transition-opacity cursor-pointer focus:outline-none"
+          className="inline-flex items-center text-[21px] font-bold tracking-tight text-[#eef6f1] hover:opacity-85 transition-opacity cursor-pointer focus:outline-none"
           aria-label="Return to PipVault home"
         >
-          PipVault<span className="text-[#059669]">.</span>
+          <FestiveBrandWordmark dotClassName="text-[#4fd37e]" />
         </button>
 
-        <button
-          type="button"
-          onClick={onSwitchToLogin}
-          className="text-[14px] font-medium text-[#475569] hover:text-[#0b1310] transition-colors px-3 py-1.5 rounded-lg hover:bg-slate-900/[0.04] cursor-pointer"
-        >
-          {t('ob.login')}
-        </button>
+        {headerRight}
       </header>
 
-      {/* 10-Step Clickable Progress Breadcrumb */}
+      {/* Clickable Step Navigation Bar (9 steps when signed in, 10 steps for guests) */}
       <nav
         aria-label="Onboarding progress"
         className="pv-onb-shell w-full max-w-5xl mx-auto px-5 sm:px-8 pt-2 pb-4"
       >
         <div className="flex items-center justify-between gap-3 mb-2 sm:hidden">
-          <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#059669]">
-            {t('ob.stepCounter', { current: draft.step + 1, total: STEP_LABEL_KEYS.length })}
+          <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#4fd37e]">
+            {t('ob.stepCounter', { current: activeStep + 1, total: visibleStepKeys.length })}
           </span>
-          <span className="text-[12px] font-medium text-[#475569]">
-            {t(STEP_LABEL_KEYS[draft.step])}
+          <span className="text-[12px] font-medium text-[#8aa095]">
+            {t(visibleStepKeys[activeStep])}
           </span>
         </div>
 
-        <div className="pv-onb-crumbs-scroll flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-1.5">
-          {STEP_LABEL_KEYS.map((labelKey, idx) => {
-            const isCurrent = idx === draft.step;
-            const isCompleted = idx < draft.step;
+        <div className="pv-onb-crumbs-scroll flex items-center gap-2 sm:gap-2.5 overflow-x-auto pb-1">
+          {visibleStepKeys.map((labelKey, idx) => {
+            const isCurrent = idx === activeStep;
+            const isCompleted = idx < activeStep;
             const isClickable = isCompleted;
 
             return (
@@ -594,24 +722,24 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                   disabled={!isClickable}
                   onClick={() => isClickable && goToStep(idx)}
                   aria-current={isCurrent ? 'step' : undefined}
-                  className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[12px] transition-colors ${
+                  className={`shrink-0 inline-flex items-center gap-1.5 px-1 py-1.5 text-[12.5px] border-b-2 transition-colors ${
                     isCurrent
-                      ? 'bg-[#059669]/[0.11] text-[#0b1310] font-semibold border border-[#059669]/35'
+                      ? 'text-[#eef6f1] font-semibold border-[#4fd37e]'
                       : isCompleted
-                        ? 'text-[#047857] hover:bg-[#059669]/[0.08] font-medium cursor-pointer'
-                        : 'text-[#94a3b8] font-normal cursor-default'
+                        ? 'text-[#4fd37e] hover:text-[#86f0be] font-medium border-transparent cursor-pointer'
+                        : 'text-[#8aa095] font-normal border-transparent cursor-default'
                   }`}
                 >
                   {isCompleted && (
-                    <span className="w-3.5 h-3.5 rounded-full bg-[#059669] text-white inline-flex items-center justify-center">
+                    <span className="w-3.5 h-3.5 rounded-full bg-[#4fd37e] text-[#04120a] inline-flex items-center justify-center">
                       <Check className="w-2.5 h-2.5 stroke-[3]" />
                     </span>
                   )}
                   <span>{t(labelKey)}</span>
                 </button>
-                {idx < STEP_LABEL_KEYS.length - 1 && (
+                {idx < visibleStepKeys.length - 1 && (
                   <span
-                    className="text-slate-300 text-[11px] select-none shrink-0"
+                    className="text-[rgba(255,255,255,0.18)] text-[11px] select-none shrink-0"
                     aria-hidden="true"
                   >
                     /
@@ -622,28 +750,28 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
           })}
         </div>
 
-        {/* Hairline continuous progress bar */}
-        <div className="mt-2 h-[2px] w-full bg-slate-900/[0.07] rounded-full overflow-hidden">
+        {/* Hairline continuous progress bar (GPU scaleX) */}
+        <div className="mt-2 h-[2px] w-full bg-white/[0.08] rounded-full overflow-hidden">
           <div
-            className="h-full bg-[#059669] rounded-full transition-all duration-300 ease-out"
-            style={{ width: `${((draft.step + 1) / STEP_LABEL_KEYS.length) * 100}%` }}
+            className="pv-onb-progress-fill h-full w-full bg-[#4fd37e] rounded-full"
+            style={{ transform: `scaleX(${progressRatio})` }}
           />
         </div>
       </nav>
 
       {/* Centered Editorial Step Stage */}
       <main className="pv-onb-shell flex-1 w-full max-w-[680px] mx-auto px-5 sm:px-8 py-6 sm:py-10 flex flex-col justify-center">
-        <div key={draft.step} className={stepAnimClass}>
+        <div key={activeStep} className="pv-onb-step-enter">
           {/* STEP 1: LANGUAGE */}
-          {draft.step === 0 && (
+          {activeStep === 0 && (
             <div>
-              <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-[#059669] mb-2.5">
+              <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-[#4fd37e] mb-2.5">
                 01 · {t('ob.step.language')}
               </p>
-              <h1 className="text-[30px] sm:text-[38px] font-bold tracking-[-0.03em] leading-[1.12] text-[#0b1310] mb-2.5">
+              <h1 className="text-[30px] sm:text-[38px] font-bold tracking-[-0.03em] leading-[1.12] text-[#eef6f1] mb-2.5">
                 {t('ob.s1.title')}
               </h1>
-              <p className="text-[15px] text-[#475569] mb-7">{t('ob.s1.subtitle')}</p>
+              <p className="text-[15px] text-[#8aa095] mb-7">{t('ob.s1.subtitle')}</p>
 
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 {SUPPORTED_LANGUAGES.map((lang) => {
@@ -659,14 +787,10 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                       }}
                       className="pv-onb-chip px-4 py-3.5 text-left flex items-center justify-between gap-2 cursor-pointer"
                     >
-                      <span className="text-[15px] font-medium text-[#0b1310]">
+                      <span className="text-[15px] font-medium text-[#eef6f1]">
                         {lang.nativeLabel}
                       </span>
-                      {selected && (
-                        <span className="w-5 h-5 rounded-full bg-[#059669] text-white inline-flex items-center justify-center shrink-0">
-                          <Check className="w-3 h-3 stroke-[3]" />
-                        </span>
-                      )}
+                      {selected && <CheckBadge />}
                     </button>
                   );
                 })}
@@ -674,16 +798,16 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
             </div>
           )}
 
-          {/* STEP 2: NAME (EDITORIAL LIGHT-VIBE INPUT BOX + AUTO-CAPITALIZED BOLD FIRST NAME) */}
-          {draft.step === 1 && (
+          {/* STEP 2: NAME */}
+          {activeStep === 1 && (
             <div>
-              <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-[#059669] mb-2.5">
+              <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-[#4fd37e] mb-2.5">
                 02 · {t('ob.step.name')}
               </p>
-              <h1 className="text-[30px] sm:text-[38px] font-bold tracking-[-0.03em] leading-[1.12] text-[#0b1310] mb-2.5">
+              <h1 className="text-[30px] sm:text-[38px] font-bold tracking-[-0.03em] leading-[1.12] text-[#eef6f1] mb-2.5">
                 {t('ob.s2.title')}
               </h1>
-              <p className="text-[15px] text-[#475569] mb-7">{t('ob.s2.subtitle')}</p>
+              <p className="text-[15px] text-[#8aa095] mb-7">{t('ob.s2.subtitle')}</p>
 
               <label htmlFor="pv-ob-name-input" className="pv-ob-input-box">
                 <span className="pv-ob-input-label">{t('ob.s2.label')}</span>
@@ -722,20 +846,20 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                 </div>
               </label>
 
-              <p className="mt-3 text-[13px] text-[#64748b]">{t('ob.s2.enterHint')}</p>
+              <p className="mt-3 text-[13px] text-[#8aa095]">{t('ob.s2.enterHint')}</p>
             </div>
           )}
 
-          {/* STEP 3: HANDLE (MATCHING EDITORIAL LIGHT-VIBE INPUT BOX) */}
-          {draft.step === 2 && (
+          {/* STEP 3: HANDLE */}
+          {activeStep === 2 && (
             <div>
-              <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-[#059669] mb-2.5">
+              <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-[#4fd37e] mb-2.5">
                 03 · {t('ob.step.handle')}
               </p>
-              <h1 className="text-[30px] sm:text-[38px] font-bold tracking-[-0.03em] leading-[1.12] text-[#0b1310] mb-2.5">
+              <h1 className="text-[30px] sm:text-[38px] font-bold tracking-[-0.03em] leading-[1.12] text-[#eef6f1] mb-2.5">
                 {t('ob.s3.title')}
               </h1>
-              <p className="text-[15px] text-[#475569] mb-7">{t('ob.s3.subtitle')}</p>
+              <p className="text-[15px] text-[#8aa095] mb-7">{t('ob.s3.subtitle')}</p>
 
               <label
                 htmlFor="pv-ob-handle-input"
@@ -745,7 +869,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                 <span className="pv-ob-input-label">{t('ob.s3.label')}</span>
                 <div className="pv-ob-input-row">
                   <span
-                    className="text-[22px] sm:text-[26px] font-semibold text-[#059669]/80 select-none font-mono leading-none shrink-0"
+                    className="text-[22px] sm:text-[26px] font-semibold text-[#4fd37e] select-none font-mono leading-none shrink-0"
                     aria-hidden="true"
                   >
                     @
@@ -787,28 +911,28 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
 
               <div className="mt-3 min-h-[24px]">
                 {draft.handle.length === 0 ? (
-                  <p className="text-[13px] text-[#64748b]">{t('ob.s3.hint')}</p>
+                  <p className="text-[13px] text-[#8aa095]">{t('ob.s3.hint')}</p>
                 ) : handleValidation.valid ? (
-                  <p className="text-[14px] font-medium text-[#059669]">
+                  <p className="text-[14px] font-medium text-[#4fd37e]">
                     {t('ob.s3.free', { handle: handleValidation.cleaned })}
                   </p>
                 ) : (
-                  <p className="text-[14px] font-medium text-[#e11d48]">{translatedHandleError}</p>
+                  <p className="text-[14px] font-medium text-rose-400">{translatedHandleError}</p>
                 )}
               </div>
             </div>
           )}
 
           {/* STEP 4: STYLE */}
-          {draft.step === 3 && (
+          {activeStep === 3 && (
             <div>
-              <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-[#059669] mb-2.5">
+              <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-[#4fd37e] mb-2.5">
                 04 · {t('ob.step.style')}
               </p>
-              <h1 className="text-[30px] sm:text-[38px] font-bold tracking-[-0.03em] leading-[1.12] text-[#0b1310] mb-2.5">
+              <h1 className="text-[30px] sm:text-[38px] font-bold tracking-[-0.03em] leading-[1.12] text-[#eef6f1] mb-2.5">
                 {t('ob.s4.title')}
               </h1>
-              <p className="text-[15px] text-[#475569] mb-6 min-h-[24px] transition-colors">
+              <p className="text-[15px] text-[#8aa095] mb-6 min-h-[24px] transition-colors">
                 {activeStyleDescription}
               </p>
 
@@ -831,22 +955,14 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                       className="pv-onb-chip px-4 py-4 text-left flex items-center justify-between gap-3 cursor-pointer"
                     >
                       <div>
-                        <div className="text-[15px] font-semibold text-[#0b1310]">
+                        <div className="text-[15px] font-semibold text-[#eef6f1]">
                           {t(option.labelKey)}
                         </div>
-                        <div className="text-[12.5px] text-[#64748b] mt-0.5 leading-snug">
+                        <div className="text-[12.5px] text-[#8aa095] mt-0.5 leading-snug">
                           {t(option.descKey)}
                         </div>
                       </div>
-                      <span
-                        className={`w-5 h-5 rounded-full border inline-flex items-center justify-center shrink-0 transition-colors ${
-                          selected
-                            ? 'bg-[#059669] border-[#059669] text-white'
-                            : 'border-slate-300 bg-white'
-                        }`}
-                      >
-                        {selected && <Check className="w-3 h-3 stroke-[3]" />}
-                      </span>
+                      <SelectionDot selected={selected} />
                     </button>
                   );
                 })}
@@ -854,16 +970,16 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
             </div>
           )}
 
-          {/* STEP 5: MARKET (STRICTLY 3 MARKETS ONLY: FOREX, FUTURES, CRYPTO) */}
-          {draft.step === 4 && (
+          {/* STEP 5: MARKET */}
+          {activeStep === 4 && (
             <div>
-              <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-[#059669] mb-2.5">
+              <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-[#4fd37e] mb-2.5">
                 05 · {t('ob.step.market')}
               </p>
-              <h1 className="text-[30px] sm:text-[38px] font-bold tracking-[-0.03em] leading-[1.12] text-[#0b1310] mb-2.5">
+              <h1 className="text-[30px] sm:text-[38px] font-bold tracking-[-0.03em] leading-[1.12] text-[#eef6f1] mb-2.5">
                 {t('ob.s5.title')}
               </h1>
-              <p className="text-[15px] text-[#475569] mb-7">{t('ob.s5.subtitle')}</p>
+              <p className="text-[15px] text-[#8aa095] mb-7">{t('ob.s5.subtitle')}</p>
 
               <div className="grid grid-cols-1 gap-3">
                 {MARKET_OPTIONS.map((option) => {
@@ -880,26 +996,18 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                     >
                       <div className="min-w-0">
                         <div className="flex items-center gap-2.5">
-                          <span className="text-[16px] font-semibold text-[#0b1310]">
+                          <span className="text-[16px] font-semibold text-[#eef6f1]">
                             {t(option.labelKey)}
                           </span>
                           {isPrimary && (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#059669]/[0.14] text-[#047857]">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#4fd37e]/15 text-[#86f0be] border border-[#4fd37e]/35">
                               {t('ob.s5.primaryTag')}
                             </span>
                           )}
                         </div>
-                        <p className="text-[13px] text-[#64748b] mt-0.5">{t(option.descKey)}</p>
+                        <p className="text-[13px] text-[#8aa095] mt-0.5">{t(option.descKey)}</p>
                       </div>
-                      <span
-                        className={`w-5 h-5 rounded-full border inline-flex items-center justify-center shrink-0 transition-colors ${
-                          selected
-                            ? 'bg-[#059669] border-[#059669] text-white'
-                            : 'border-slate-300 bg-white'
-                        }`}
-                      >
-                        {selected && <Check className="w-3 h-3 stroke-[3]" />}
-                      </span>
+                      <SelectionDot selected={selected} />
                     </button>
                   );
                 })}
@@ -907,20 +1015,20 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
             </div>
           )}
 
-          {/* STEP 6: TRADING (CAPITAL + EXPERIENCE ON ONE STEP) */}
-          {draft.step === 5 && (
+          {/* STEP 6: TRADING */}
+          {activeStep === 5 && (
             <div className="space-y-8">
               <div>
-                <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-[#059669] mb-2.5">
+                <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-[#4fd37e] mb-2.5">
                   06 · {t('ob.step.trading')}
                 </p>
-                <h1 className="text-[28px] sm:text-[36px] font-bold tracking-[-0.03em] leading-[1.12] text-[#0b1310]">
+                <h1 className="text-[28px] sm:text-[36px] font-bold tracking-[-0.03em] leading-[1.12] text-[#eef6f1]">
                   {t('ob.s6.title')}
                 </h1>
               </div>
 
               <div>
-                <h2 className="text-[14px] font-semibold text-[#0b1310] mb-3">
+                <h2 className="text-[14px] font-semibold text-[#eef6f1] mb-3">
                   {t('ob.s6.capitalQ')}
                 </h2>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -936,14 +1044,10 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                         }
                         className="pv-onb-chip px-4 py-3 text-left flex items-center justify-between gap-2 cursor-pointer"
                       >
-                        <span className="text-[14.5px] font-medium text-[#0b1310]">
+                        <span className="text-[14.5px] font-medium text-[#eef6f1]">
                           {t(option.labelKey)}
                         </span>
-                        {selected && (
-                          <span className="w-5 h-5 rounded-full bg-[#059669] text-white inline-flex items-center justify-center shrink-0">
-                            <Check className="w-3 h-3 stroke-[3]" />
-                          </span>
-                        )}
+                        {selected && <CheckBadge />}
                       </button>
                     );
                   })}
@@ -951,7 +1055,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
               </div>
 
               <div>
-                <h2 className="text-[14px] font-semibold text-[#0b1310] mb-3">
+                <h2 className="text-[14px] font-semibold text-[#eef6f1] mb-3">
                   {t('ob.s6.expQ')}
                 </h2>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -967,14 +1071,10 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                         }
                         className="pv-onb-chip px-4 py-3 text-left flex items-center justify-between gap-2 cursor-pointer"
                       >
-                        <span className="text-[14.5px] font-medium text-[#0b1310]">
+                        <span className="text-[14.5px] font-medium text-[#eef6f1]">
                           {t(option.labelKey)}
                         </span>
-                        {selected && (
-                          <span className="w-5 h-5 rounded-full bg-[#059669] text-white inline-flex items-center justify-center shrink-0">
-                            <Check className="w-3 h-3 stroke-[3]" />
-                          </span>
-                        )}
+                        {selected && <CheckBadge />}
                       </button>
                     );
                   })}
@@ -984,19 +1084,19 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
           )}
 
           {/* STEP 7: EDGE */}
-          {draft.step === 6 && (
+          {activeStep === 6 && (
             <div>
-              <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-[#059669] mb-2.5">
+              <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-[#4fd37e] mb-2.5">
                 07 · {t('ob.step.edge')}
               </p>
-              <h1 className="text-[30px] sm:text-[38px] font-bold tracking-[-0.03em] leading-[1.12] text-[#0b1310] mb-2.5">
+              <h1 className="text-[30px] sm:text-[38px] font-bold tracking-[-0.03em] leading-[1.12] text-[#eef6f1] mb-2.5">
                 {t('ob.s7.title')}
               </h1>
-              <p className="text-[15px] text-[#475569] mb-6 min-h-[24px]">
+              <p className="text-[15px] text-[#8aa095] mb-6 min-h-[24px]">
                 {activeEdgeDescription}
               </p>
 
-              <div className="grid grid-cols-2 sm:grid-cols-2 gap-2.5 sm:gap-3">
+              <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
                 {EDGE_OPTIONS.map((option) => {
                   const selected = draft.edges.includes(option.value);
                   return (
@@ -1014,18 +1114,10 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                       }
                       className="pv-onb-chip px-4 py-3.5 text-left flex items-center justify-between gap-2 cursor-pointer"
                     >
-                      <span className="text-[14.5px] font-medium text-[#0b1310]">
+                      <span className="text-[14.5px] font-medium text-[#eef6f1]">
                         {t(option.labelKey)}
                       </span>
-                      <span
-                        className={`w-5 h-5 rounded-full border inline-flex items-center justify-center shrink-0 transition-colors ${
-                          selected
-                            ? 'bg-[#059669] border-[#059669] text-white'
-                            : 'border-slate-300 bg-white'
-                        }`}
-                      >
-                        {selected && <Check className="w-3 h-3 stroke-[3]" />}
-                      </span>
+                      <SelectionDot selected={selected} />
                     </button>
                   );
                 })}
@@ -1034,15 +1126,15 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
           )}
 
           {/* STEP 8: HERE TO */}
-          {draft.step === 7 && (
+          {activeStep === 7 && (
             <div>
-              <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-[#059669] mb-2.5">
+              <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-[#4fd37e] mb-2.5">
                 08 · {t('ob.step.hereTo')}
               </p>
-              <h1 className="text-[30px] sm:text-[38px] font-bold tracking-[-0.03em] leading-[1.12] text-[#0b1310] mb-2.5">
+              <h1 className="text-[30px] sm:text-[38px] font-bold tracking-[-0.03em] leading-[1.12] text-[#eef6f1] mb-2.5">
                 {t('ob.s8.title')}
               </h1>
-              <p className="text-[15px] text-[#475569] mb-7">{t('ob.s8.subtitle')}</p>
+              <p className="text-[15px] text-[#8aa095] mb-7">{t('ob.s8.subtitle')}</p>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
                 {GOAL_OPTIONS.map((goal) => {
@@ -1060,18 +1152,10 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                       }
                       className="pv-onb-chip px-4 py-3.5 text-left flex items-center justify-between gap-2 cursor-pointer"
                     >
-                      <span className="text-[14.5px] font-medium text-[#0b1310]">
+                      <span className="text-[14.5px] font-medium text-[#eef6f1]">
                         {t(goal.labelKey)}
                       </span>
-                      <span
-                        className={`w-5 h-5 rounded-full border inline-flex items-center justify-center shrink-0 transition-colors ${
-                          selected
-                            ? 'bg-[#059669] border-[#059669] text-white'
-                            : 'border-slate-300 bg-white'
-                        }`}
-                      >
-                        {selected && <Check className="w-3 h-3 stroke-[3]" />}
-                      </span>
+                      <SelectionDot selected={selected} />
                     </button>
                   );
                 })}
@@ -1079,18 +1163,18 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
             </div>
           )}
 
-          {/* STEP 9: FOUND US (NO SAMPLE PARTNER CHIPS) */}
-          {draft.step === 8 && (
+          {/* STEP 9: FOUND US */}
+          {activeStep === 8 && (
             <div>
-              <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-[#059669] mb-2.5">
+              <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-[#4fd37e] mb-2.5">
                 09 · {t('ob.step.foundUs')}
               </p>
-              <h1 className="text-[30px] sm:text-[38px] font-bold tracking-[-0.03em] leading-[1.12] text-[#0b1310] mb-2.5">
+              <h1 className="text-[30px] sm:text-[38px] font-bold tracking-[-0.03em] leading-[1.12] text-[#eef6f1] mb-2.5">
                 {t('ob.s9.title')}
               </h1>
-              <p className="text-[15px] text-[#475569] mb-7">{t('ob.s9.subtitle')}</p>
+              <p className="text-[15px] text-[#8aa095] mb-7">{t('ob.s9.subtitle')}</p>
 
-              <div className="grid grid-cols-2 sm:grid-cols-2 gap-2.5 sm:gap-3">
+              <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
                 {FOUND_US_OPTIONS.map((source) => {
                   const selected = draft.foundUs === source.value;
                   return (
@@ -1101,14 +1185,10 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                       onClick={() => setDraft((prev) => ({ ...prev, foundUs: source.value }))}
                       className="pv-onb-chip px-4 py-3.5 text-left flex items-center justify-between gap-2 cursor-pointer"
                     >
-                      <span className="text-[14.5px] font-medium text-[#0b1310]">
+                      <span className="text-[14.5px] font-medium text-[#eef6f1]">
                         {t(source.labelKey)}
                       </span>
-                      {selected && (
-                        <span className="w-5 h-5 rounded-full bg-[#059669] text-white inline-flex items-center justify-center shrink-0">
-                          <Check className="w-3 h-3 stroke-[3]" />
-                        </span>
-                      )}
+                      {selected && <CheckBadge />}
                     </button>
                   );
                 })}
@@ -1116,21 +1196,21 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
             </div>
           )}
 
-          {/* STEP 10: ACCOUNT */}
-          {draft.step === 9 && (
+          {/* STEP 10: ACCOUNT (Unauthenticated Visitors Only — VAULT26 Preserved) */}
+          {!isAuthenticatedUser && activeStep === 9 && (
             <div className="max-w-[460px] mx-auto w-full">
-              <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-[#059669] mb-2">
+              <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-[#4fd37e] mb-2">
                 10 · {t('ob.step.account')}
               </p>
-              <h1 className="text-[30px] sm:text-[38px] font-bold tracking-[-0.03em] leading-[1.1] text-[#0b1310] mb-2">
+              <h1 className="text-[30px] sm:text-[38px] font-bold tracking-[-0.03em] leading-[1.1] text-[#eef6f1] mb-2">
                 {t('ob.s10.title')}
               </h1>
-              <p className="text-[15px] text-[#475569] mb-6">{t('ob.s10.subtitle')}</p>
+              <p className="text-[15px] text-[#8aa095] mb-6">{t('ob.s10.subtitle')}</p>
 
               <div className="pv-onb-card p-6 sm:p-7">
                 {authError && (
-                  <div className="mb-4 px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-[#e11d48] text-[13px] font-medium flex items-start gap-2">
-                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <div className="mb-4 px-3.5 py-2.5 rounded-xl bg-rose-500/10 border border-rose-500/35 text-rose-300 text-[13px] font-medium flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-400" />
                     <span>{authError}</span>
                   </div>
                 )}
@@ -1140,10 +1220,10 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                   type="button"
                   disabled={isBusy}
                   onClick={handleGoogleSignup}
-                  className="w-full min-h-[48px] px-4 py-3 rounded-[14px] bg-white hover:bg-slate-50 border border-slate-900/12 text-[#0b1310] text-[14.5px] font-semibold flex items-center justify-center gap-2.5 shadow-xs transition-all cursor-pointer disabled:opacity-50"
+                  className="pv-onb-google-btn w-full min-h-[48px] px-4 py-3 text-[14.5px] font-semibold flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-50"
                 >
                   {isSubmittingGoogle ? (
-                    <Loader2 className="w-4 h-4 animate-spin text-[#059669]" />
+                    <Loader2 className="w-4 h-4 animate-spin text-[#4fd37e]" />
                   ) : (
                     <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
                       <path
@@ -1169,11 +1249,11 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
 
                 {/* Divider */}
                 <div className="my-5 flex items-center gap-3">
-                  <div className="h-px flex-1 bg-slate-900/10" />
-                  <span className="text-[12px] font-medium text-[#64748b]">
+                  <div className="h-px flex-1 bg-white/10" />
+                  <span className="text-[12px] font-medium text-[#8aa095]">
                     {t('ob.s10.orEmail')}
                   </span>
-                  <div className="h-px flex-1 bg-slate-900/10" />
+                  <div className="h-px flex-1 bg-white/10" />
                 </div>
 
                 {/* Email + Password Form */}
@@ -1181,7 +1261,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                   <div>
                     <label
                       htmlFor="pv-onb-email"
-                      className="block text-[12px] font-semibold text-[#334155] mb-1.5"
+                      className="block text-[12px] font-semibold text-[#eef6f1] mb-1.5"
                     >
                       {t('ob.s10.emailLabel')}
                     </label>
@@ -1202,7 +1282,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                   <div>
                     <label
                       htmlFor="pv-onb-password"
-                      className="block text-[12px] font-semibold text-[#334155] mb-1.5"
+                      className="block text-[12px] font-semibold text-[#eef6f1] mb-1.5"
                     >
                       {t('ob.s10.passwordLabel')}
                     </label>
@@ -1222,7 +1302,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                         type="button"
                         onClick={() => setShowPassword((prev) => !prev)}
                         aria-label={showPassword ? 'Hide password' : 'Show password'}
-                        className="p-1.5 rounded-lg text-[#64748b] hover:text-[#0b1310] cursor-pointer shrink-0"
+                        className="p-1.5 rounded-lg text-[#8aa095] hover:text-[#eef6f1] cursor-pointer shrink-0 transition-colors"
                       >
                         {showPassword ? (
                           <EyeOff className="w-4 h-4" />
@@ -1238,12 +1318,12 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                     <button
                       type="button"
                       onClick={() => setShowCodeField((prev) => !prev)}
-                      className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#047857] hover:text-[#059669] cursor-pointer"
+                      className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#4fd37e] hover:text-[#86f0be] cursor-pointer transition-colors"
                     >
                       <KeyRound className="w-3.5 h-3.5" />
                       <span>{t('ob.s10.haveCode')}</span>
                       <ChevronDown
-                        className={`w-3.5 h-3.5 transition-transform ${
+                        className={`w-3.5 h-3.5 transition-transform duration-150 ${
                           showCodeField ? 'rotate-180' : ''
                         }`}
                       />
@@ -1271,7 +1351,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                   <button
                     type="submit"
                     disabled={isBusy}
-                    className="pv-onb-primary-btn w-full mt-2 inline-flex items-center justify-center gap-2 px-5 py-3 text-[15px] font-semibold cursor-pointer"
+                    className="pv-onb-primary-btn w-full mt-2 inline-flex items-center justify-center gap-2 px-5 py-3 text-[15px] font-bold cursor-pointer"
                   >
                     {isSubmittingEmail ? (
                       <>
@@ -1287,12 +1367,12 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                   </button>
                 </form>
 
-                <p className="mt-4 text-center text-[12px] text-[#64748b] leading-relaxed">
+                <p className="mt-4 text-center text-[12px] text-[#8aa095] leading-relaxed">
                   {t('ob.s10.legalPrefix')}{' '}
                   <button
                     type="button"
                     onClick={() => onNavigateLegal('/terms')}
-                    className="underline hover:text-[#0b1310] cursor-pointer"
+                    className="underline hover:text-[#eef6f1] cursor-pointer transition-colors"
                   >
                     {t('ob.s10.terms')}
                   </button>{' '}
@@ -1300,19 +1380,19 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                   <button
                     type="button"
                     onClick={() => onNavigateLegal('/privacy')}
-                    className="underline hover:text-[#0b1310] cursor-pointer"
+                    className="underline hover:text-[#eef6f1] cursor-pointer transition-colors"
                   >
                     {t('ob.s10.privacy')}
                   </button>
                   .
                 </p>
 
-                <div className="mt-4 pt-4 border-t border-slate-900/[0.08] text-center">
-                  <span className="text-[13.5px] text-[#475569]">{t('ob.s10.alreadyHave')} </span>
+                <div className="mt-4 pt-4 border-t border-white/[0.08] text-center">
+                  <span className="text-[13.5px] text-[#8aa095]">{t('ob.s10.alreadyHave')} </span>
                   <button
                     type="button"
                     onClick={onSwitchToLogin}
-                    className="text-[13.5px] font-semibold text-[#059669] hover:text-[#047857] cursor-pointer"
+                    className="text-[13.5px] font-semibold text-[#4fd37e] hover:text-[#86f0be] cursor-pointer transition-colors"
                   >
                     {t('ob.s10.signIn')}
                   </button>
@@ -1323,7 +1403,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                 <button
                   type="button"
                   onClick={handleBack}
-                  className="inline-flex items-center gap-1 text-[13.5px] font-medium text-[#475569] hover:text-[#0b1310] py-2 cursor-pointer"
+                  className="inline-flex items-center gap-1 text-[13.5px] font-medium text-[#8aa095] hover:text-[#eef6f1] py-2 cursor-pointer transition-colors"
                 >
                   <ChevronLeft className="w-4 h-4" />
                   <span>{t('ob.back')}</span>
@@ -1332,15 +1412,16 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
             </div>
           )}
 
-          {/* Per-Step Controls for Steps 1–9 */}
-          {draft.step < 9 && (
+          {/* Per-Step Controls */}
+          {(isAuthenticatedUser || activeStep < 9) && (
             <div className="mt-9 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">
-                {draft.step > 0 && (
+                {activeStep > 0 && (
                   <button
                     type="button"
+                    disabled={finishingAuthenticated}
                     onClick={handleBack}
-                    className="inline-flex items-center gap-1 px-3 py-2.5 rounded-xl text-[14px] font-medium text-[#475569] hover:text-[#0b1310] hover:bg-slate-900/[0.04] transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1 px-3 py-2.5 rounded-xl text-[14px] font-medium text-[#8aa095] hover:text-[#eef6f1] hover:bg-white/[0.05] transition-colors cursor-pointer disabled:opacity-40"
                   >
                     <ChevronLeft className="w-4 h-4" />
                     <span>{t('ob.back')}</span>
@@ -1349,19 +1430,29 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
 
                 <button
                   type="button"
-                  disabled={!canContinue}
+                  disabled={!canContinue || finishingAuthenticated}
                   onClick={handleNext}
-                  className="pv-onb-primary-btn inline-flex items-center justify-center gap-2 px-6 py-3 text-[15px] font-semibold cursor-pointer"
+                  className="pv-onb-primary-btn inline-flex items-center justify-center gap-2 px-6 py-3 text-[15px] font-bold cursor-pointer"
                 >
-                  <span>{t('ob.continue')}</span>
-                  <ArrowRight className="w-4 h-4" />
+                  {finishingAuthenticated ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Entering PipVault…</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>{primaryButtonLabel}</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </>
+                  )}
                 </button>
               </div>
 
               <button
                 type="button"
+                disabled={finishingAuthenticated}
                 onClick={handleSkip}
-                className="text-[13.5px] font-medium text-[#64748b] hover:text-[#0b1310] px-2.5 py-2 rounded-lg hover:bg-slate-900/[0.04] transition-colors cursor-pointer"
+                className="text-[13.5px] font-medium text-[#8aa095] hover:text-[#eef6f1] px-2.5 py-2 rounded-lg hover:bg-white/[0.05] transition-colors cursor-pointer disabled:opacity-40"
               >
                 {t('ob.skip')}
               </button>
@@ -1371,31 +1462,31 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
       </main>
 
       {/* Subtle Community Footer Link */}
-      <footer className="pv-onb-shell w-full max-w-5xl mx-auto px-5 sm:px-8 pb-6 pt-3 flex flex-wrap items-center justify-between gap-3 text-[12.5px] text-[#64748b]">
+      <footer className="pv-onb-shell w-full max-w-5xl mx-auto px-5 sm:px-8 pb-6 pt-3 flex flex-wrap items-center justify-between gap-3 text-[12.5px] text-[#8aa095]">
         <div className="flex items-center gap-3">
           <a
             href={TELEGRAM_COMMUNITY_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 hover:text-[#047857] transition-colors"
+            className="inline-flex items-center gap-1.5 hover:text-[#4fd37e] transition-colors"
           >
             <span>{t('ob.community')}</span>
             <ExternalLink className="w-3 h-3 opacity-70" />
           </a>
-          <span className="text-slate-300" aria-hidden="true">
+          <span className="text-white/20" aria-hidden="true">
             ·
           </span>
           <a
             href={DISCORD_COMMUNITY_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="hover:text-[#047857] transition-colors"
+            className="hover:text-[#4fd37e] transition-colors"
           >
             Discord
           </a>
         </div>
 
-        <span className="text-[12px] text-[#94a3b8]">{t('ob.privateFooter')}</span>
+        <span className="text-[12px] text-[#8aa095]/80">{t('ob.privateFooter')}</span>
       </footer>
     </div>
   );

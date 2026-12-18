@@ -66,7 +66,6 @@ import { AiCoachView } from './components/views/AiCoachView';
 import { RiskCalculatorView } from './components/views/RiskCalculatorView';
 import type { RiskCalculatorPrefill } from './components/RiskCalculatorPanel';
 import { GlobalBackgroundLayer } from './components/GlobalBackgroundLayer';
-import { SnowfallOverlay } from './components/SnowfallOverlay';
 import { PipSurgeonCompanion } from './components/PipSurgeonCompanion';
 import { useAppearance } from './context/AppearanceContext';
 import { useLanguage } from './contexts/LanguageContext';
@@ -276,6 +275,7 @@ function PipVaultWorkspace({
   });
   const [onboardingWelcomeData, setOnboardingWelcomeData] =
     useState<OnboardingWelcomeData | null>(null);
+  const [isCompletingSignedInOnboarding, setIsCompletingSignedInOnboarding] = useState(false);
   const initialMetadata = repository.getMetadata();
   const initialSessionKey = initialMetadata.isLoggedIn
     ? initialMetadata.isGuest
@@ -828,18 +828,32 @@ function PipVaultWorkspace({
     (new URLSearchParams(window.location.search).get('redirect') === '/checkout' ||
       hasPendingCheckoutIntent());
 
-  // Strictly scope Light Theme onboarding surface without ever touching saved /app theme
+  const isAuthenticatedNonGuest = Boolean(metadata.isLoggedIn && !metadata.isGuest);
+  const isProActiveForOnboarding =
+    String(metadata.plan || '').toLowerCase() === 'pro' ||
+    String(metadata.plan || '').toLowerCase() === 'elite' ||
+    ['active', 'trialing'].includes(String(metadata.subscriptionStatus || '').toLowerCase());
+  const shouldShowOnboardingForSignedIn =
+    isAuthenticatedNonGuest && metadata.onboardingCompleted === false && !accountPurgeState;
+
+  // Strictly scope Dark Mode Only onboarding surface without ever touching saved /app theme
   const isShowingOnboarding =
     (!metadata.isLoggedIn &&
       !accountPurgeState &&
       unauthScreen === 'onboarding' &&
       !isCheckoutAuthRedirect) ||
+    shouldShowOnboardingForSignedIn ||
     Boolean(onboardingWelcomeData);
 
   useLayoutEffect(() => {
     const html = document.documentElement;
     if (isShowingOnboarding) {
       html.setAttribute('data-pv-surface', 'onboarding');
+      html.classList.add('dark');
+      html.classList.remove('light');
+      html.setAttribute('data-theme', 'dark');
+      html.setAttribute('data-theme-mode', 'dark');
+      html.style.colorScheme = 'dark';
       return;
     }
     html.setAttribute('data-pv-surface', 'app');
@@ -865,7 +879,7 @@ function PipVaultWorkspace({
       setIsWelcomeHolding(false);
       return;
     }
-    if (onboardingWelcomeData || isCheckoutAuthRedirect) {
+    if (onboardingWelcomeData || isCheckoutAuthRedirect || shouldShowOnboardingForSignedIn) {
       lastWelcomedSessionRef.current = authenticatedSessionKey;
       setShowWelcomeSplash(false);
       setIsWelcomeHolding(false);
@@ -876,12 +890,18 @@ function PipVaultWorkspace({
       setShowWelcomeSplash(true);
       setIsWelcomeHolding(true);
     }
-  }, [authenticatedSessionKey, isCheckoutAuthRedirect, onboardingWelcomeData]);
+  }, [
+    authenticatedSessionKey,
+    isCheckoutAuthRedirect,
+    onboardingWelcomeData,
+    shouldShowOnboardingForSignedIn,
+  ]);
 
   const isThemePickerEligible = Boolean(
     metadata.isLoggedIn &&
       !metadata.isGuest &&
       !onboardingWelcomeData &&
+      !shouldShowOnboardingForSignedIn &&
       !showWelcomeSplash &&
       !isCheckoutAuthRedirect
   );
@@ -1457,6 +1477,22 @@ function PipVaultWorkspace({
     setIsWelcomeHolding(false);
   }, []);
 
+  const handleCompleteOnboardingForSignedInUser = useCallback(
+    async (draft: Parameters<typeof repository.completeOnboardingForSignedInUser>[0]) => {
+      setIsCompletingSignedInOnboarding(true);
+      try {
+        await repository.completeOnboardingForSignedInUser(draft);
+        setOnboardingWelcomeData(null);
+        setShowWelcomeSplash(false);
+        setIsWelcomeHolding(false);
+        setActiveView('overview');
+      } finally {
+        setIsCompletingSignedInOnboarding(false);
+      }
+    },
+    []
+  );
+
   const handleLogoutGoogle = async () => {
     await repository.logoutGoogle();
     setOnboardingWelcomeData(null);
@@ -1573,6 +1609,7 @@ function PipVaultWorkspace({
 
   if (
     onboardingWelcomeData ||
+    shouldShowOnboardingForSignedIn ||
     (!metadata.isLoggedIn && unauthScreen === 'onboarding' && !isCheckoutAuthRedirect)
   ) {
     return (
@@ -1588,6 +1625,12 @@ function PipVaultWorkspace({
         welcomeData={onboardingWelcomeData}
         onSignupSucceeded={handleOnboardingSignupSucceeded}
         onEnterJournal={handleEnterJournalFromOnboarding}
+        isAuthenticatedUser={isAuthenticatedNonGuest}
+        isProUser={isProActiveForOnboarding}
+        initialDisplayName={metadata.userName || ''}
+        userEmail={metadata.userEmail || ''}
+        onCompleteAuthenticated={handleCompleteOnboardingForSignedInUser}
+        isCompletingAuthenticated={isCompletingSignedInOnboarding}
       />
     );
   }
@@ -1616,12 +1659,6 @@ function PipVaultWorkspace({
         theme={theme}
         isNegativePnL={isTodayPnLNegative}
         className="!z-0"
-      />
-
-      {/* Lightweight 60fps Ambient Effects Overlay (above background, behind interactive UI) */}
-      <SnowfallOverlay
-        mode={tuning.ambientEffect}
-        theme={theme}
       />
 
       <CountUpReadyProvider canAnimate={canAnimateCountUp}>
@@ -1826,6 +1863,8 @@ function PipVaultWorkspace({
                   traderName={metadata.userName}
                   theme={theme}
                   isPrivacyMode={isPrivacyMode}
+                  isPro={isProActiveForOnboarding}
+                  onNavigateCheckout={onNavigateCheckout}
                   onSelectTrade={handleSelectTrade}
                   onEditTrade={(t) => {
                     if (isAccountReadOnly(activeAccount)) return;
@@ -1872,14 +1911,17 @@ function PipVaultWorkspace({
                 <AddTradeView
                   account={activeAccount}
                   accounts={accounts}
+                  allTrades={trades}
                   plan={activePlan}
                   setups={setups}
                   isLoggedIn={metadata.isLoggedIn}
                   isPrivacyMode={isPrivacyMode}
+                  isPro={isProActiveForOnboarding}
                   calculatorPrefill={pendingCalculatorPrefill}
                   onConsumeCalculatorPrefill={() => setPendingCalculatorPrefill(null)}
                   onSaveTrade={handleSaveTrade}
                   onNavigateOverview={() => handleNavigateView('overview')}
+                  onNavigateCheckout={onNavigateCheckout}
                   onSignInWithGoogle={handleConnectGoogle}
                   onCreateTradingAccount={(acc) => repository.addAccount(acc)}
                   onSelectAccount={handleSelectAccount}
@@ -1908,6 +1950,8 @@ function PipVaultWorkspace({
                   traderName={metadata.userName}
                   theme={theme}
                   isPrivacyMode={isPrivacyMode}
+                  isPro={isProActiveForOnboarding}
+                  onNavigateCheckout={onNavigateCheckout}
                   wrappedTrigger={wrappedTrigger}
                 />
               )}
@@ -1965,6 +2009,8 @@ function PipVaultWorkspace({
                       });
                     }
                   }}
+                  isPro={isProActiveForOnboarding}
+                  onNavigateCheckout={onNavigateCheckout}
                 />
               )}
 
@@ -2030,6 +2076,8 @@ function PipVaultWorkspace({
                     });
                   }}
                   onOpenMt5Sync={() => setIsMt5SyncModalOpen(true)}
+                  isPro={isProActiveForOnboarding}
+                  onNavigateCheckout={onNavigateCheckout}
                 />
               )}
 
@@ -2058,7 +2106,12 @@ function PipVaultWorkspace({
                 />
               )}
 
-              {activeView === 'backtest' && <BacktestView />}
+              {activeView === 'backtest' && (
+                <BacktestView
+                  isPro={isProActiveForOnboarding}
+                  onNavigateCheckout={onNavigateCheckout}
+                />
+              )}
 
               {activeView === 'ai-coach' && (
                 <AiCoachView
@@ -2069,11 +2122,13 @@ function PipVaultWorkspace({
                   isGuest={Boolean(metadata.isGuest)}
                   isPrivacyMode={isPrivacyMode}
                   isZenMode={isZenMode}
+                  isPro={isProActiveForOnboarding}
                   launchNonce={pipSurgeonLaunchNonce}
                   theme={theme}
                   initialPrompt={pendingCoachPrompt}
                   onConsumeInitialPrompt={handleConsumeInitialPrompt}
                   onOpenAuthModal={handleOpenAuthModal}
+                  onNavigateCheckout={onNavigateCheckout}
                 />
               )}
 
@@ -2128,6 +2183,7 @@ function PipVaultWorkspace({
                   onScheduleAccountDeletion={handleScheduleAccountDeletion}
                   onNavigateLegal={onNavigateLegal}
                   onNavigateCheckout={onNavigateCheckout}
+                  isPro={isProActiveForOnboarding}
                   theme={theme}
                   setTheme={setTheme}
                   themePreference={themePreference}
@@ -2292,7 +2348,10 @@ function PipVaultWorkspace({
         onClose={() => setIsQuickLogOpen(false)}
         account={activeAccount}
         accounts={accounts}
+        allTrades={trades}
         setups={setups}
+        isPro={isProActiveForOnboarding}
+        onNavigateCheckout={onNavigateCheckout}
         onSaveTrade={handleSaveTrade}
         onOpenFullForm={() => handleNavigateView('add-trade')}
       />
@@ -2378,6 +2437,8 @@ function PipVaultWorkspace({
         trade={editingTrade}
         accounts={accounts}
         setups={setups}
+        isPro={isProActiveForOnboarding}
+        onNavigateCheckout={onNavigateCheckout}
         onClose={() => setEditingTrade(null)}
         onSave={handleUpdateTrade}
         onOpenCertificate={(t) => setCertificateTrade(t)}
@@ -2419,6 +2480,8 @@ function PipVaultWorkspace({
           trades={trades}
           account={activeAccount}
           defaultMonthKey={wrappedSchedule.prevMonthKey}
+          isPro={isProActiveForOnboarding}
+          onNavigateCheckout={onNavigateCheckout}
           onNotify={(message, type) => setToast({ type, message })}
         />
       )}

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Download, FileSpreadsheet, Layers, Loader2, Sparkles } from 'lucide-react';
+import { Download, FileSpreadsheet, Layers, Loader2, Lock, Sparkles } from 'lucide-react';
 import { Account, Trade } from '../../types';
 import { isBacktestAccount } from '../../utils/accountHelpers';
 import {
@@ -21,6 +21,8 @@ import { AnalyticsBreakdowns } from '../analytics/AnalyticsBreakdowns';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { parseTradeTimestamp } from '../../utils/localDate';
 import { NoAccountEmptyState } from '../NoAccountEmptyState';
+import { ProLockOverlay } from '../ProLockOverlay';
+import { navigateToCheckout } from '../../config/planLimits';
 
 interface AnalyticsViewProps {
   trades: Trade[];
@@ -32,6 +34,8 @@ interface AnalyticsViewProps {
   traderName?: string;
   theme?: 'dark' | 'light';
   isPrivacyMode?: boolean;
+  isPro?: boolean;
+  onNavigateCheckout?: () => void;
   wrappedTrigger?: {
     label: string;
     subLabel: string;
@@ -58,6 +62,8 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   traderName = 'Trader',
   theme,
   isPrivacyMode = false,
+  isPro = false,
+  onNavigateCheckout,
   wrappedTrigger,
 }) => {
   const [analyticsScope, setAnalyticsScope] = useState<'active' | 'combined'>('active');
@@ -226,6 +232,10 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   };
 
   const handleDownloadExcel = async () => {
+    if (!isPro) {
+      navigateToCheckout(onNavigateCheckout);
+      return;
+    }
     if (isGeneratingExcel) return;
     setIsGeneratingExcel(true);
 
@@ -370,14 +380,26 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
             onClick={handleDownloadExcel}
             disabled={isGeneratingExcel}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-slate-900/[0.06] dark:bg-white/[0.06] text-[#0b1310] dark:text-[#f8fafc] border border-slate-900/10 dark:border-white/[0.09] hover:bg-slate-900/[0.10] dark:hover:bg-white/[0.10] transition-colors disabled:opacity-60 cursor-pointer whitespace-nowrap shrink-0"
-            title="Export 5-sheet theme-synced Analytics Excel workbook (.xlsx)"
+            title={
+              isPro
+                ? 'Export 5-sheet theme-synced Analytics Excel workbook (.xlsx)'
+                : 'Upgrade to PipVault Pro to export Excel / CSV workbooks'
+            }
           >
             {isGeneratingExcel ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-600 dark:text-[#2ee6a6] pv-grade-accent-icon" />
+            ) : !isPro ? (
+              <Lock className="w-3.5 h-3.5 text-emerald-600 dark:text-[#2ee6a6] pv-grade-accent-icon" />
             ) : (
               <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-[#2ee6a6] pv-grade-accent-icon" />
             )}
-            <span>{isGeneratingExcel ? 'Preparing Excel...' : t('nav.exportExcel')}</span>
+            <span>
+              {isGeneratingExcel
+                ? 'Preparing Excel...'
+                : !isPro
+                  ? 'Excel (Pro)'
+                  : t('nav.exportExcel')}
+            </span>
           </button>
 
           {/* PDF Export */}
@@ -409,23 +431,35 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
         onShowTooltip={setTooltip}
       />
 
-      {/* ==================== ROWS 2–3: WIN QUALITY, EDGE MATHS & 6-POINT EDGE RADAR ==================== */}
-      <AnalyticsEdgeRows
-        summary={summary}
-        isDark={isDark}
-        isPrivacyMode={isPrivacyMode}
-        replayKey={replayKey}
-        onShowTooltip={setTooltip}
-      />
+      {/* ==================== ROWS 2–8: ADVANCED ANALYTICS (PRO) ==================== */}
+      <ProLockOverlay
+        locked={!isPro}
+        title="Unlock Full Institutional Analytics"
+        description="Core P&L, equity curve, and win rate stay free. Upgrade to PipVault Pro ($6.99/mo) for edge radar, session breakdowns, heatmaps, and 12-week performance matrix."
+        onUpgrade={onNavigateCheckout}
+        className="space-y-4"
+        minHeightClass="min-h-[380px]"
+      >
+        <div className="space-y-4">
+          {/* ==================== ROWS 2–3: WIN QUALITY, EDGE MATHS & 6-POINT EDGE RADAR ==================== */}
+          <AnalyticsEdgeRows
+            summary={summary}
+            isDark={isDark}
+            isPrivacyMode={isPrivacyMode}
+            replayKey={replayKey}
+            onShowTooltip={setTooltip}
+          />
 
-      {/* ==================== ROWS 4–8: CANDLESTICKS, SESSIONS, HEATMAP, GUARDRAILS & 12-WEEK MATRIX ==================== */}
-      <AnalyticsBreakdowns
-        summary={summary}
-        isDark={isDark}
-        isPrivacyMode={isPrivacyMode}
-        replayKey={replayKey}
-        onShowTooltip={setTooltip}
-      />
+          {/* ==================== ROWS 4–8: CANDLESTICKS, SESSIONS, HEATMAP, GUARDRAILS & 12-WEEK MATRIX ==================== */}
+          <AnalyticsBreakdowns
+            summary={summary}
+            isDark={isDark}
+            isPrivacyMode={isPrivacyMode}
+            replayKey={replayKey}
+            onShowTooltip={setTooltip}
+          />
+        </div>
+      </ProLockOverlay>
 
       {/* Single Portal Floating Tooltip */}
       <FloatingAnalyticsTooltip tooltip={tooltip} />

@@ -21,6 +21,8 @@ import { repository } from '../../services/repository';
 import { containerVariants, itemVariants, gridItemVariants, EASE_OBSIDIAN } from '../../utils/motionVariants';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { sanitizeDecimalInput, parseDecimalOrNull } from '../../utils/decimalInput';
+import { PLAN_LIMITS, countActiveAccounts } from '../../config/planLimits';
+import { ProUpgradeInlineBanner } from '../ProLockOverlay';
 
 interface AccountsViewProps {
   accounts: Account[];
@@ -30,6 +32,8 @@ interface AccountsViewProps {
   onUpdateAccount?: (acc: Account) => void;
   onDeleteAccount: (id: string) => void;
   onOpenMt5Sync?: () => void;
+  isPro?: boolean;
+  onNavigateCheckout?: () => void;
 }
 
 export const AccountsView: React.FC<AccountsViewProps> = ({
@@ -40,7 +44,15 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
   onUpdateAccount,
   onDeleteAccount,
   onOpenMt5Sync,
+  isPro = false,
+  onNavigateCheckout,
 }) => {
+  const maxActiveAccounts = isPro
+    ? PLAN_LIMITS.pro.maxActiveAccounts
+    : PLAN_LIMITS.free.maxActiveAccounts;
+  const activeAccountCount = countActiveAccounts(accounts);
+  const atAccountLimit = activeAccountCount >= maxActiveAccounts;
+  const [showLimitPrompt, setShowLimitPrompt] = useState(false);
   const { t } = useLanguage();
   const [name, setName] = useState('');
   const [type, setType] = useState<AccountType>('Funded');
@@ -120,6 +132,10 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
 
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
+    if (atAccountLimit) {
+      setShowLimitPrompt(true);
+      return;
+    }
     if (!trimmedName) {
       setNameError('Please enter an account name.');
       return;
@@ -176,10 +192,20 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
         <div className="relative z-10 flex items-center flex-wrap gap-2.5 shrink-0">
           <button
             type="button"
-            onClick={() => setIsPropPresetOpen(true)}
+            onClick={() => {
+              if (atAccountLimit) {
+                setShowLimitPrompt(true);
+                return;
+              }
+              setIsPropPresetOpen(true);
+            }}
             className="pv-grade-soft-btn pv-glass-btn h-9 inline-flex items-center gap-1.5 px-3.5 rounded-xl bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
           >
-            <Sparkles className="w-3.5 h-3.5 pv-grade-accent-icon" />
+            {atAccountLimit ? (
+              <Lock className="w-3.5 h-3.5 pv-grade-accent-icon" />
+            ) : (
+              <Sparkles className="w-3.5 h-3.5 pv-grade-accent-icon" />
+            )}
             <span>+ Prop Firm Preset</span>
           </button>
           {onOpenMt5Sync && (
@@ -193,7 +219,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
             </button>
           )}
           <span className="text-xs font-mono text-[#475569] dark:text-[#94a3b8]">
-            {accounts.length} account{accounts.length === 1 ? '' : 's'}
+            {activeAccountCount} / {maxActiveAccounts} account{maxActiveAccounts === 1 ? '' : 's'}
           </span>
         </div>
       </SpotlightCard>
@@ -373,13 +399,40 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
             </h3>
             <button
               type="button"
-              onClick={() => setIsPropPresetOpen(true)}
+              onClick={() => {
+                if (atAccountLimit) {
+                  setShowLimitPrompt(true);
+                  return;
+                }
+                setIsPropPresetOpen(true);
+              }}
               className="pv-grade-soft-btn text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1 cursor-pointer transition-colors"
             >
-              <Sparkles className="w-3 h-3 pv-grade-accent-icon" />
+              {atAccountLimit ? (
+                <Lock className="w-3 h-3 pv-grade-accent-icon" />
+              ) : (
+                <Sparkles className="w-3 h-3 pv-grade-accent-icon" />
+              )}
               Prop Preset
             </button>
           </div>
+          {(atAccountLimit || showLimitPrompt) && (
+            <ProUpgradeInlineBanner
+              title={
+                isPro
+                  ? `Account limit reached (${activeAccountCount} / ${maxActiveAccounts})`
+                  : `Free plan limit reached (${activeAccountCount} / ${maxActiveAccounts} account)`
+              }
+              description={
+                isPro
+                  ? 'You can manage up to 5 active trading accounts on Pro. Archive or delete one to add another.'
+                  : 'Upgrade to PipVault Pro ($6.99/mo) to track up to 5 active Forex, Futures, and Crypto accounts.'
+              }
+              ctaLabel={isPro ? 'View Billing' : 'Upgrade to Pro'}
+              onUpgrade={onNavigateCheckout}
+              className="relative z-10"
+            />
+          )}
           <form onSubmit={handleCreate} noValidate className="relative z-10 space-y-3.5 text-xs">
             {/* Prominent 3-Segment Market Selector */}
             <div>
@@ -466,12 +519,23 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
             </div>
 
             <motion.button
-              whileHover={{ scale: 1.01 }}
-              whileTap={{ scale: 0.98 }}
+              whileHover={{ scale: atAccountLimit ? 1 : 1.01 }}
+              whileTap={{ scale: atAccountLimit ? 1 : 0.98 }}
               type="submit"
-              className="pv-glass-btn pv-glass-btn-primary w-full py-2.5 rounded-xl btn-primary-obsidian text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+              disabled={atAccountLimit && isPro}
+              className={`pv-glass-btn pv-glass-btn-primary w-full py-2.5 rounded-xl btn-primary-obsidian text-xs flex items-center justify-center gap-1.5 ${
+                atAccountLimit ? 'opacity-65 cursor-pointer' : 'cursor-pointer'
+              }`}
             >
-              <Plus className="w-4 h-4" /> Create Account
+              {atAccountLimit ? (
+                <>
+                  <Lock className="w-3.5 h-3.5" /> Account Limit Reached ({activeAccountCount}/{maxActiveAccounts})
+                </>
+              ) : (
+                <>
+                  <Plus className="w-4 h-4" /> Create Account
+                </>
+              )}
             </motion.button>
           </form>
         </SpotlightCard>

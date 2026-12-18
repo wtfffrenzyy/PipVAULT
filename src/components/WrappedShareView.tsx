@@ -283,7 +283,7 @@ export const WrappedShareView: React.FC<WrappedShareViewProps> = ({
               setMode('image');
               setReplayNonce((n) => n + 1);
             }}
-            className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
+            className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-[transform,opacity,background-color,border-color,color] whitespace-nowrap cursor-pointer ${
               mode === 'image'
                 ? 'bg-[#4ade80] text-[#041109] shadow-sm'
                 : 'text-[#94a3b8] hover:text-white'
@@ -300,7 +300,7 @@ export const WrappedShareView: React.FC<WrappedShareViewProps> = ({
               setMode('video');
               setReplayNonce((n) => n + 1);
             }}
-            className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
+            className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-[transform,opacity,background-color,border-color,color] whitespace-nowrap cursor-pointer ${
               mode === 'video'
                 ? 'bg-[#4ade80] text-[#041109] shadow-sm'
                 : 'text-[#94a3b8] hover:text-white'

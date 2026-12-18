@@ -14,7 +14,7 @@ interface GoalsViewProps {
   onDeleteGoal: (id: string) => void;
 }
 
-export const GoalsView: React.FC<GoalsViewProps> = ({
+export const GoalsView: React.FC<GoalsViewProps> = React.memo(({
   goals,
   onAddGoal,
   onToggleGoal,
@@ -75,7 +75,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
           whileHover={{ scale: 1.02 }}
           whileTap={{ scale: 0.97 }}
           onClick={() => setIsAddModalOpen(true)}
-          className="pv-glass-btn pv-glass-btn-primary px-4 py-2 rounded-xl bg-[#e5e5e5] hover:bg-white text-[#0a0a0b] font-bold text-xs shadow-sm transition-all flex items-center gap-1.5 cursor-pointer"
+          className="pv-glass-btn pv-glass-btn-primary px-4 py-2 rounded-xl bg-[#e5e5e5] hover:bg-white text-[#0a0a0b] font-bold text-xs shadow-sm transition-[transform,opacity,background-color,border-color,color] flex items-center gap-1.5 cursor-pointer"
         >
           <Plus className="w-4 h-4" /> Add Goal
         </motion.button>
@@ -93,7 +93,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.97 }}
               onClick={() => setIsAddModalOpen(true)}
-              className="pv-glass-btn pv-glass-btn-primary mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#e5e5e5] hover:bg-white text-[#0a0a0b] font-bold text-xs transition-all cursor-pointer"
+              className="pv-glass-btn pv-glass-btn-primary mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#e5e5e5] hover:bg-white text-[#0a0a0b] font-bold text-xs transition-[transform,opacity,background-color,border-color,color] cursor-pointer"
             >
               <Plus className="w-4 h-4" /> Create First Goal
             </motion.button>
@@ -181,7 +181,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                         className={`h-full w-full origin-left rounded-full transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                           goal.completed ? 'bg-[#22c55e]' : 'bg-emerald-400'
                         }`}
-                        style={{ transform: `scaleX(${Math.max(0, Math.min(1, progressPct / 100))})`, willChange: 'transform' }}
+                        style={{ transform: `scaleX(${Math.max(0, Math.min(1, progressPct / 100))})` }}
                       />
                     </div>
                   </div>
@@ -316,7 +316,7 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
                     whileHover={{ scale: 1.02 }}
                     whileTap={{ scale: 0.97 }}
                     type="submit"
-                    className="pv-glass-btn pv-glass-btn-primary px-4 py-2 rounded-xl btn-primary-obsidian font-bold shadow-sm transition-all cursor-pointer"
+                    className="pv-glass-btn pv-glass-btn-primary px-4 py-2 rounded-xl btn-primary-obsidian font-bold shadow-sm transition-[transform,opacity,background-color,border-color,color] cursor-pointer"
                   >
                     Save Goal
                   </motion.button>
@@ -328,4 +328,4 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
       </AnimatePresence>
     </motion.div>
   );
-};
+});

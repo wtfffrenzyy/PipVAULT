@@ -197,22 +197,27 @@ export function FloatingNavbar({
   );
 }
 
-const GARLAND_SWAG_ANCHORS = [36, 96, 156, 216, 276, 336, 396, 456, 516, 576, 636, 684];
+const GARLAND_SWAG_ANCHORS = [44, 102, 160, 218, 276, 334, 392, 450, 508, 566, 624, 676];
 const GARLAND_BERRY_CLUSTERS = [
-  { x: 90, y: 11.5 },
-  { x: 270, y: 11.5 },
-  { x: 450, y: 11.5 },
-  { x: 630, y: 11.5 },
+  { x: 112, y: 10.5 },
+  { x: 290, y: 11 },
+  { x: 472, y: 10.5 },
+  { x: 616, y: 10 },
 ];
-const GARLAND_FAIRY_LIGHTS = [
-  { x: 52, y: 9, color: '#FBBF24' },
-  { x: 132, y: 10.5, color: '#4FD37E' },
-  { x: 204, y: 9.5, color: '#FBBF24' },
-  { x: 312, y: 10.5, color: '#34D399' },
-  { x: 392, y: 9, color: '#FBBF24' },
-  { x: 492, y: 10.5, color: '#4FD37E' },
-  { x: 564, y: 9.5, color: '#FBBF24' },
-  { x: 668, y: 9, color: '#34D399' },
+const GARLAND_FAIRY_LIGHTS: ReadonlyArray<{
+  x: number;
+  y: number;
+  color: string;
+  core: string;
+  group: 'a' | 'b' | 'c';
+}> = [
+  { x: 62, y: 8.2, color: '#fbbf24', core: '#fef3c7', group: 'a' },
+  { x: 150, y: 9.8, color: '#4fd37e', core: '#d1fae5', group: 'b' },
+  { x: 232, y: 8.6, color: '#fbbf24', core: '#fef3c7', group: 'c' },
+  { x: 342, y: 10.2, color: '#4fd37e', core: '#d1fae5', group: 'a' },
+  { x: 422, y: 8.4, color: '#fbbf24', core: '#fef3c7', group: 'b' },
+  { x: 528, y: 9.8, color: '#4fd37e', core: '#d1fae5', group: 'c' },
+  { x: 654, y: 8.8, color: '#fbbf24', core: '#fef3c7', group: 'a' },
 ];
 
 function NavbarChristmasGarland() {
@@ -220,71 +225,92 @@ function NavbarChristmasGarland() {
     <div
       aria-hidden="true"
       data-testid="navbar-christmas-garland"
-      className="pointer-events-none select-none absolute -top-[7px] left-7 right-7 h-[18px] z-20 overflow-hidden"
+      className="pointer-events-none select-none absolute -top-[8px] left-0 right-0 w-full z-20"
     >
       <svg
-        viewBox="0 0 720 20"
-        preserveAspectRatio="xMidYMin slice"
-        className="w-full h-full"
+        viewBox="0 0 720 22"
+        preserveAspectRatio="xMidYMin meet"
+        className="block w-full h-auto"
         fill="none"
       >
-        {/* Base dark-emerald pine bough swags */}
+        {/* Layered dark-emerald pine bough spine hugging the rounded dock rim */}
         <path
-          d="M 0 6 Q 90 15, 180 6 T 360 6 T 540 6 T 720 6"
+          d="M 18 12 Q 96 3, 180 9.5 T 360 9.5 T 540 9.5 Q 624 3, 702 12"
           stroke="#0f3d26"
-          strokeWidth="6.2"
+          strokeWidth="6.4"
           strokeLinecap="round"
         />
         <path
-          d="M 0 6 Q 90 14, 180 6 T 360 6 T 540 6 T 720 6"
+          d="M 22 11.5 Q 98 3.5, 180 9.2 T 360 9.2 T 540 9.2 Q 622 3.5, 698 11.5"
           stroke="#1b5e3a"
-          strokeWidth="3.2"
+          strokeWidth="3.6"
+          strokeLinecap="round"
+        />
+        <path
+          d="M 28 10.6 Q 100 3.2, 180 8.5 T 360 8.5 T 540 8.5 Q 620 3.2, 692 10.6"
+          stroke="#2e7d52"
+          strokeWidth="1.7"
+          strokeLinecap="round"
+        />
+        <path
+          d="M 38 9.8 Q 104 2.8, 180 7.8 T 360 7.8 T 540 7.8 Q 616 2.8, 682 9.8"
+          stroke="#4fd37e"
+          strokeOpacity="0.28"
+          strokeWidth="0.9"
           strokeLinecap="round"
         />
 
-        {/* Layered evergreen pine needle tufts */}
+        {/* Sharp layered evergreen pine needle strokes */}
         {GARLAND_SWAG_ANCHORS.map((x, idx) => {
-          const isTrough = idx % 2 === 1;
-          const y = isTrough ? 9.5 : 7.5;
+          const y = idx % 2 === 0 ? 7.6 : 9.4;
           return (
             <g key={x}>
               <path
-                d={`M ${x - 14} ${y - 2} L ${x - 20} ${y + 3} M ${x - 7} ${y - 1} L ${x - 11} ${y + 5} M ${x} ${y - 1} L ${x} ${y + 6} M ${x + 7} ${y - 1} L ${x + 11} ${y + 5} M ${x + 14} ${y - 2} L ${x + 20} ${y + 3}`}
+                d={`M ${x - 16} ${y - 2} L ${x - 23} ${y + 3.6} M ${x - 9} ${y - 1.5} L ${x - 14} ${y + 5.6} M ${x - 1} ${y - 1.2} L ${x - 2} ${y + 6.4} M ${x + 7} ${y - 1.5} L ${x + 12} ${y + 5.6} M ${x + 15} ${y - 2} L ${x + 22} ${y + 3.6}`}
                 stroke="#0f3d26"
-                strokeWidth="2"
+                strokeWidth="2.1"
                 strokeLinecap="round"
               />
               <path
-                d={`M ${x - 10} ${y - 2} L ${x - 15} ${y + 3.5} M ${x - 3} ${y - 1} L ${x - 5} ${y + 5} M ${x + 4} ${y - 1} L ${x + 6} ${y + 5} M ${x + 11} ${y - 2} L ${x + 16} ${y + 3}`}
+                d={`M ${x - 12} ${y - 2.2} L ${x - 18} ${y + 2.8} M ${x - 5} ${y - 1.6} L ${x - 8} ${y + 4.8} M ${x + 3} ${y - 1.6} L ${x + 6} ${y + 4.8} M ${x + 11} ${y - 2.2} L ${x + 17} ${y + 2.8}`}
                 stroke="#1b5e3a"
                 strokeWidth="1.5"
                 strokeLinecap="round"
               />
               <path
-                d={`M ${x - 6} ${y - 1.5} L ${x - 9} ${y + 3} M ${x + 2} ${y - 1.5} L ${x + 4} ${y + 3.5}`}
+                d={`M ${x - 7} ${y - 2.4} L ${x - 11} ${y + 2} M ${x + 1} ${y - 2.2} L ${x + 2} ${y + 3} M ${x + 8} ${y - 2.4} L ${x + 12} ${y + 2}`}
                 stroke="#2e7d52"
-                strokeWidth="1.2"
+                strokeWidth="1.15"
+                strokeLinecap="round"
+              />
+              <path
+                d={`M ${x - 4} ${y - 2.6} L ${x - 6} ${y + 0.8} M ${x + 5} ${y - 2.6} L ${x + 7} ${y + 0.8}`}
+                stroke="#4fd37e"
+                strokeOpacity="0.32"
+                strokeWidth="0.75"
                 strokeLinecap="round"
               />
             </g>
           );
         })}
 
-        {/* Subtle crimson holly berry clusters */}
+        {/* Sparse crimson holly berries */}
         {GARLAND_BERRY_CLUSTERS.map((c, idx) => (
           <g key={idx}>
-            <circle cx={c.x - 2.3} cy={c.y} r="2.1" fill="#ff5a6e" />
-            <circle cx={c.x + 2.3} cy={c.y + 0.4} r="2.0" fill="#e11d48" />
-            <circle cx={c.x} cy={c.y - 2.1} r="1.9" fill="#ff5a6e" />
-            <circle cx={c.x - 0.6} cy={c.y - 2.7} r="0.6" fill="#ffd6dc" />
+            <circle cx={c.x - 2.2} cy={c.y + 0.2} r="2.0" fill="#ff5a6e" />
+            <circle cx={c.x + 2.2} cy={c.y + 0.5} r="1.9" fill="#e11d48" />
+            <circle cx={c.x} cy={c.y - 2.0} r="1.8" fill="#ff5a6e" />
+            <circle cx={c.x - 0.6} cy={c.y - 2.6} r="0.55" fill="#ffe4e8" />
           </g>
         ))}
 
-        {/* Warm gold & emerald fairy light dots */}
+        {/* Concentric fairy light halos (zero SVG filter/feGaussianBlur) + opacity-only twinkle */}
         {GARLAND_FAIRY_LIGHTS.map((light, idx) => (
-          <g key={idx}>
-            <circle cx={light.x} cy={light.y} r="4.6" fill={light.color} opacity="0.24" />
+          <g key={idx} className={`pv-garland-twinkle-${light.group}`}>
+            <circle cx={light.x} cy={light.y} r="6.4" fill={light.color} opacity="0.1" />
+            <circle cx={light.x} cy={light.y} r="3.9" fill={light.color} opacity="0.24" />
             <circle cx={light.x} cy={light.y} r="2.0" fill={light.color} />
+            <circle cx={light.x - 0.4} cy={light.y - 0.4} r="0.8" fill={light.core} />
           </g>
         ))}
       </svg>

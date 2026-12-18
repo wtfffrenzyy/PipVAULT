@@ -189,3 +189,21 @@
   transform: translateY(1px);
 }
 
+@media (max-width: 640px) {
+  .pv-checkout-header-inner {
+    padding-left: 12px;
+    padding-right: 12px;
+    gap: 8px;
+    height: 58px;
+  }
+
+  .pv-checkout-header-pill {
+    padding: 6px 10px;
+    font-size: 12px;
+    border-radius: 10px;
+  }
+
+  .pv-checkout-brand {
+    font-size: 19px;
+  }
+}

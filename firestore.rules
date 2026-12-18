@@ -109,28 +109,50 @@ service cloud.firestore {
       allow read: if true;
     }
 
-    function isBillingFieldsUntouchedOnCreate() {
-      return !incoming().keys().hasAny([
+    function isPro(userId) {
+      let userData = get(/databases/$(database)/documents/users/$(userId)).data;
+      return userData != null && (
+        ('plan' in userData && userData.plan in ['pro', 'PRO', 'elite', 'ELITE']) ||
+        ('subscriptionStatus' in userData && userData.subscriptionStatus in ['active', 'trialing'])
+      );
+    }
+
+    function protectedBillingFields() {
+      return [
         'plan',
         'subscriptionStatus',
         'dodoCustomerId',
         'dodoSubscriptionId',
+        'dodoPaymentId',
         'nextBillingDate',
         'cancelAtNextBillingDate',
-        'billingUpdatedAt'
-      ]);
+        'billingUpdatedAt',
+        'welcomeEmailSentForPayment',
+        'welcomeEmailSentAt',
+        'role',
+        'isAdmin'
+      ];
+    }
+
+    function isBillingFieldsUntouchedOnCreate() {
+      return !incoming().keys().hasAny([
+        'dodoCustomerId',
+        'dodoSubscriptionId',
+        'dodoPaymentId',
+        'nextBillingDate',
+        'cancelAtNextBillingDate',
+        'billingUpdatedAt',
+        'welcomeEmailSentForPayment',
+        'welcomeEmailSentAt',
+        'role',
+        'isAdmin'
+      ])
+        && (!('plan' in incoming()) || incoming().plan == 'free')
+        && (!('subscriptionStatus' in incoming()) || !(incoming().subscriptionStatus in ['active', 'trialing']));
     }
 
     function isBillingFieldsUntouchedOnUpdate() {
-      return !incoming().diff(existing()).affectedKeys().hasAny([
-        'plan',
-        'subscriptionStatus',
-        'dodoCustomerId',
-        'dodoSubscriptionId',
-        'nextBillingDate',
-        'cancelAtNextBillingDate',
-        'billingUpdatedAt'
-      ]);
+      return !incoming().diff(existing()).affectedKeys().hasAny(protectedBillingFields());
     }
 
     // User profile documents - strictly isolated per Firebase UID
@@ -140,13 +162,20 @@ service cloud.firestore {
       allow update: if isOwner(userId) && isValidId(userId) && isBillingFieldsUntouchedOnUpdate();
       allow delete: if isOwner(userId) && isValidId(userId);
 
-      // User-isolated subcollections (workspace data, trades, accounts, playbooks, notes, mindsetLogs, goals, settings)
+      // Server-owned AI Coach daily quota ledger (clients may read, never write/reset)
+      match /coachUsage/{docId} {
+        allow list: if isOwner(userId) && isValidId(userId);
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(docId);
+        allow create, update, delete: if false;
+      }
+
+      // User-isolated subcollections (workspace data, trades, accounts, playbooks, notes, mindsetLogs, goals, settings, screenshots)
       match /{subcollection}/{docId} {
         allow list: if isOwner(userId) && isValidId(userId) && isAllowedUserSubcollection(subcollection);
         allow get: if isOwner(userId) && isValidId(userId) && isValidId(docId) && isAllowedUserSubcollection(subcollection);
-        allow create: if isOwner(userId) && isValidId(userId) && isValidId(docId) && isAllowedUserSubcollection(subcollection);
-        allow update: if isOwner(userId) && isValidId(userId) && isValidId(docId) && isAllowedUserSubcollection(subcollection);
-        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(docId) && isAllowedUserSubcollection(subcollection);
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(docId) && isAllowedUserSubcollection(subcollection) && subcollection != 'coachUsage';
+        allow update: if isOwner(userId) && isValidId(userId) && isValidId(docId) && isAllowedUserSubcollection(subcollection) && subcollection != 'coachUsage';
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(docId) && isAllowedUserSubcollection(subcollection) && subcollection != 'coachUsage';
       }
     }
 

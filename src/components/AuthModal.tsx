@@ -222,7 +222,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <button
                   onClick={handleManualSync}
                   disabled={loading}
-                  className="w-full py-3 rounded-xl btn-primary-obsidian font-bold text-xs transition-all shadow-sm flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full py-3 rounded-xl btn-primary-obsidian font-bold text-xs transition-[transform,opacity,background-color,border-color,color] shadow-sm flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
                   <span>{loading ? (stepText || 'Syncing Data...') : 'Sync Data Now to Cloud'}</span>
@@ -232,7 +232,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <button
                 onClick={handleLogout}
                 disabled={loading}
-                className="w-full py-2.5 rounded-xl bg-rose-500/[0.08] hover:bg-rose-500/[0.14] text-rose-600 dark:text-[#ef4444] font-bold text-xs transition-all border border-rose-500/25 cursor-pointer"
+                className="w-full py-2.5 rounded-xl bg-rose-500/[0.08] hover:bg-rose-500/[0.14] text-rose-600 dark:text-[#ef4444] font-bold text-xs transition-[transform,opacity,background-color,border-color,color] border border-rose-500/25 cursor-pointer"
               >
                 Sign Out
               </button>
@@ -268,7 +268,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <button
                   onClick={handleSignIn}
                   disabled={loading}
-                  className="w-full py-3.5 px-4 rounded-2xl bg-slate-900 dark:bg-[#f8fafc] hover:bg-slate-800 dark:hover:bg-white text-white dark:text-[#0f172a] preserve-white font-bold text-xs shadow-sm flex items-center justify-center gap-3 transition-all cursor-pointer"
+                  className="w-full py-3.5 px-4 rounded-2xl bg-slate-900 dark:bg-[#f8fafc] hover:bg-slate-800 dark:hover:bg-white text-white dark:text-[#0f172a] preserve-white font-bold text-xs shadow-sm flex items-center justify-center gap-3 transition-[transform,opacity,background-color,border-color,color] cursor-pointer"
                 >
                   <svg className="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
                     <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.66-5.17 3.66-9.17z" />

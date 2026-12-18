@@ -168,6 +168,7 @@ export const OnDemandScreenshot: React.FC<OnDemandScreenshotProps> = ({
           <img
             src={loadedUrl}
             alt={alt}
+            loading="lazy"
             decoding="async"
             onError={handleImageError}
             className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"

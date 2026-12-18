@@ -52,11 +52,15 @@ export const MagicLoginPage: React.FC<MagicLoginPageProps> = ({
   onOpenApp,
   onNavigateHome,
 }) => {
-  const initialQueryEmail = useMemo(() => {
-    if (typeof window === 'undefined') return '';
+  const initialUrlMeta = useMemo(() => {
+    if (typeof window === 'undefined') return { email: '', fromCheckout: false };
     const sp = new URLSearchParams(window.location.search);
-    return (sp.get('email') || '').trim().toLowerCase();
+    return {
+      email: (sp.get('email') || '').trim().toLowerCase(),
+      fromCheckout: (sp.get('from') || '').trim().toLowerCase() === 'checkout',
+    };
   }, []);
+  const initialQueryEmail = initialUrlMeta.email;
 
   const [emailInput, setEmailInput] = useState<string>(
     () => initialQueryEmail || readStoredMagicEmail()

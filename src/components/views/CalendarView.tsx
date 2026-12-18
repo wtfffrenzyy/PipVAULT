@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, X } from 'lucide-react';
 import { Trade } from '../../types';
@@ -17,12 +17,105 @@ interface CalendarViewProps {
   resetToTodaySignal?: number;
 }
 
+interface DayStat {
+  pnl: number;
+  totalR: number;
+  count: number;
+  wins: number;
+  losses: number;
+  trades: Trade[];
+}
+
+interface CalendarDayCellProps {
+  dateStr: string;
+  stat?: DayStat;
+  isToday: boolean;
+  isSelectedDay: boolean;
+  onSelectDay: (dateStr: string) => void;
+  formatTime: (time?: string, date?: string) => string;
+}
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+
 const getLiveCurrentMonthStart = (): Date => {
   const now = new Date();
   return new Date(now.getFullYear(), now.getMonth(), 1);
 };
 
-export const CalendarView: React.FC<CalendarViewProps> = ({
+const CalendarDayCell = React.memo<CalendarDayCellProps>(
+  ({ dateStr, stat, isToday, isSelectedDay, onSelectDay, formatTime }) => {
+    const dayNum = parseInt(dateStr.split('-')[2], 10);
+    const hasTrades = Boolean(stat && stat.count > 0);
+    const isWinDay = Boolean(hasTrades && stat!.pnl >= 0);
+
+    return (
+      <div
+        onClick={hasTrades ? () => onSelectDay(dateStr) : undefined}
+        className={`h-[72px] sm:h-24 lg:h-28 min-w-0 rounded-xl sm:rounded-2xl border p-1 sm:p-2.5 flex flex-col justify-between transition-[transform,background-color,border-color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] select-none overflow-hidden ${
+          hasTrades
+            ? isWinDay
+              ? 'bg-[#ECFDF5] dark:bg-[rgba(16,185,129,0.1)] border-emerald-600/25 dark:border-[rgba(16,185,129,0.28)] hover:border-emerald-600/50 dark:hover:border-[rgba(16,185,129,0.52)] hover:bg-emerald-50 dark:hover:bg-[rgba(16,185,129,0.14)] active:scale-[0.98] cursor-pointer'
+              : 'bg-[#FEF2F2] dark:bg-[rgba(239,68,68,0.1)] border-red-600/25 dark:border-[rgba(239,68,68,0.28)] hover:border-red-600/50 dark:hover:border-[rgba(239,68,68,0.52)] hover:bg-red-50 dark:hover:bg-[rgba(239,68,68,0.14)] active:scale-[0.98] cursor-pointer'
+            : 'pv-glass-tile border-slate-900/[0.07] dark:border-white/[0.06] text-[#64748B] dark:text-[#8B989E]'
+        } ${isToday || isSelectedDay ? 'ring-1 ring-[var(--acc)]' : ''}`}
+      >
+        <div className="flex items-center justify-between gap-0.5 min-w-0">
+          <div className="flex items-center gap-1 min-w-0">
+            <span
+              className={`text-[10px] sm:text-xs font-bold font-mono leading-none ${
+                isToday
+                  ? 'text-[var(--acc)]'
+                  : hasTrades
+                  ? 'text-[#0F172A] dark:text-white'
+                  : 'text-[#475569] dark:text-[#6b7280]'
+              }`}
+            >
+              {dayNum}
+            </span>
+            {hasTrades && stat && (
+              <div className="hidden sm:flex items-center gap-0.5">
+                {stat.trades.slice(0, 4).map((t, tIdx) => (
+                  <span
+                    key={t.id || tIdx}
+                    title={`${t.instrument} ${t.direction}${t.time ? ` (${formatTime(t.time, t.date)})` : ''}: ${t.result} (${t.netPnL >= 0 ? '+' : ''}$${t.netPnL.toFixed(2)})`}
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      t.result === 'WIN'
+                        ? 'bg-[#22c55e]'
+                        : t.result === 'LOSS'
+                        ? 'bg-[#ef4444]'
+                        : 'bg-[#9ca3af]'
+                    }`}
+                  />
+                ))}
+                {stat.trades.length > 4 && (
+                  <span className="text-[8px] font-bold text-[#9ca3af] leading-none">+{stat.trades.length - 4}</span>
+                )}
+              </div>
+            )}
+          </div>
+          {hasTrades && stat && (
+            <span className="text-[9px] sm:text-[10px] font-mono text-[#9ca3af] shrink-0">{stat.count}t</span>
+          )}
+        </div>
+
+        {hasTrades && stat ? (
+          <div className="min-w-0">
+            <div className={`text-[10px] sm:text-xs lg:text-sm font-black font-mono leading-tight truncate ${isWinDay ? 'text-[#22c55e]' : 'text-[#ef4444]'}`}>
+              {isWinDay ? `+$${Math.round(stat.pnl)}` : `-$${Math.abs(Math.round(stat.pnl))}`}
+            </div>
+            <div className="text-[9px] sm:text-[10px] font-mono font-semibold text-[#9ca3af] mt-0.5 truncate">
+              {stat.totalR >= 0 ? `+${stat.totalR.toFixed(1)}R` : `${stat.totalR.toFixed(1)}R`}
+            </div>
+          </div>
+        ) : (
+          <div className="text-[9px] text-[#6b7280] font-mono hidden sm:block truncate">No trades</div>
+        )}
+      </div>
+    );
+  }
+);
+
+export const CalendarView: React.FC<CalendarViewProps> = React.memo(({
   trades,
   accountId,
   primaryAccountId,
@@ -49,27 +142,27 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     [trades, accountId, primaryAccountId]
   );
 
-  const liveNow = new Date();
-  const liveYear = liveNow.getFullYear();
-  const liveMonth = liveNow.getMonth();
-  const todayStr = getTodayLocalDateStr(liveNow);
+  const { liveYear, liveMonth, todayStr } = useMemo(() => {
+    const now = new Date();
+    return {
+      liveYear: now.getFullYear(),
+      liveMonth: now.getMonth(),
+      todayStr: getTodayLocalDateStr(now),
+    };
+  }, [resetToTodaySignal]);
 
   const year = currentMonthDate.getFullYear();
   const month = currentMonthDate.getMonth(); // 0-indexed
   const isViewingCurrentMonth = year === liveYear && month === liveMonth;
 
-  const monthName = currentMonthDate.toLocaleString('default', { month: 'long', year: 'numeric' });
-
-  // Compute days in month
-  const firstDayIndex = new Date(year, month, 1).getDay();
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const monthName = useMemo(
+    () => currentMonthDate.toLocaleString('default', { month: 'long', year: 'numeric' }),
+    [currentMonthDate]
+  );
 
   // Aggregate daily stats purely for the active account
   const dailyStatsMap = useMemo(() => {
-    const map = new Map<
-      string,
-      { pnl: number; totalR: number; count: number; wins: number; losses: number; trades: Trade[] }
-    >();
+    const map = new Map<string, DayStat>();
 
     accountTrades.forEach((t) => {
       if (t.deleted) return;
@@ -89,22 +182,34 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     return map;
   }, [accountTrades]);
 
-  const nextMonth = () => setCurrentMonthDate(new Date(year, month + 1, 1));
-  const prevMonth = () => setCurrentMonthDate(new Date(year, month - 1, 1));
-  const jumpToToday = () => setCurrentMonthDate(getLiveCurrentMonthStart());
+  const nextMonth = useCallback(() => {
+    setCurrentMonthDate((prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1));
+  }, []);
+  const prevMonth = useCallback(() => {
+    setCurrentMonthDate((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1));
+  }, []);
+  const jumpToToday = useCallback(() => setCurrentMonthDate(getLiveCurrentMonthStart()), []);
+  const handleSelectDay = useCallback((dateStr: string) => setSelectedDayStr(dateStr), []);
 
   // Build 35 or 42 grid cells
-  const daysArray = [];
-  for (let i = 0; i < firstDayIndex; i++) {
-    daysArray.push(null);
-  }
-  for (let d = 1; d <= daysInMonth; d++) {
+  const daysArray = useMemo(() => {
+    const firstDayIndex = new Date(year, month, 1).getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const cells: (string | null)[] = [];
+    for (let i = 0; i < firstDayIndex; i++) {
+      cells.push(null);
+    }
     const monthStr = (month + 1).toString().padStart(2, '0');
-    const dayStr = d.toString().padStart(2, '0');
-    daysArray.push(`${year}-${monthStr}-${dayStr}`);
-  }
+    for (let d = 1; d <= daysInMonth; d++) {
+      cells.push(`${year}-${monthStr}-${d.toString().padStart(2, '0')}`);
+    }
+    return cells;
+  }, [year, month]);
 
-  const selectedDayTrades = selectedDayStr ? dailyStatsMap.get(selectedDayStr)?.trades || [] : [];
+  const selectedDayTrades = useMemo(
+    () => (selectedDayStr ? dailyStatsMap.get(selectedDayStr)?.trades || [] : []),
+    [selectedDayStr, dailyStatsMap]
+  );
 
   if (!accountId || accountId === 'no_account') {
     return (
@@ -150,48 +255,40 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           </div>
 
           {!isViewingCurrentMonth && (
-            <motion.button
+            <button
               type="button"
-              initial={{ opacity: 0, scale: 0.94 }}
-              animate={{ opacity: 1, scale: 1 }}
-              whileHover={{ scale: 1.03 }}
-              whileTap={{ scale: 0.96 }}
               onClick={jumpToToday}
-              className="px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-semibold bg-[var(--acc-soft)] hover:bg-[var(--acc-muted)] text-[var(--acc)] border border-[var(--acc-border)] transition-colors cursor-pointer whitespace-nowrap"
+              className="px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-semibold bg-[var(--acc-soft)] hover:bg-[var(--acc-muted)] text-[var(--acc)] border border-[var(--acc-border)] transition-[transform,background-color,border-color,color] duration-150 active:scale-95 cursor-pointer whitespace-nowrap"
               title="Jump back to current month"
             >
               Today
-            </motion.button>
+            </button>
           )}
 
-          <motion.button
+          <button
             type="button"
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.95 }}
             onClick={prevMonth}
-            className="p-1.5 sm:p-2 rounded-xl bg-white/[0.025] border border-white/[0.05] hover:bg-white/[0.05] hover:border-[var(--acc-border)] text-[#F8FAFC] cursor-pointer transition-colors"
+            className="p-1.5 sm:p-2 rounded-xl bg-white/[0.025] border border-white/[0.05] hover:bg-white/[0.05] hover:border-[var(--acc-border)] text-[#F8FAFC] cursor-pointer transition-[transform,background-color,border-color] duration-150 active:scale-95"
             title="Previous Month"
             aria-label="Previous Month"
           >
             <ChevronLeft className="w-4 h-4" />
-          </motion.button>
-          <motion.button
+          </button>
+          <button
             type="button"
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.95 }}
             onClick={nextMonth}
-            className="p-1.5 sm:p-2 rounded-xl bg-white/[0.025] border border-white/[0.05] hover:bg-white/[0.05] hover:border-[var(--acc-border)] text-[#F8FAFC] cursor-pointer transition-colors"
+            className="p-1.5 sm:p-2 rounded-xl bg-white/[0.025] border border-white/[0.05] hover:bg-white/[0.05] hover:border-[var(--acc-border)] text-[#F8FAFC] cursor-pointer transition-[transform,background-color,border-color] duration-150 active:scale-95"
             title="Next Month"
             aria-label="Next Month"
           >
             <ChevronRight className="w-4 h-4" />
-          </motion.button>
+          </button>
         </div>
       </motion.div>
 
       {/* Grid Container */}
       <motion.div variants={itemVariants} className="grid grid-cols-7 gap-1 sm:gap-2.5 lg:gap-3 min-w-0">
-        {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => (
+        {WEEKDAYS.map((day) => (
           <div key={day} className="text-center text-[10px] sm:text-xs font-bold text-[#8b8b93] uppercase tracking-wider py-1 min-w-0">
             <span className="hidden sm:inline">{day}</span>
             <span className="inline sm:hidden">{day[0]}</span>
@@ -200,82 +297,24 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
         {daysArray.map((dateStr, index) => {
           if (!dateStr) {
-            return <div key={`empty_${index}`} className="h-[72px] sm:h-24 lg:h-28 rounded-xl sm:rounded-2xl bg-[#EEF2F0]/60 dark:bg-white/[0.015] border border-slate-900/[0.05] dark:border-white/[0.035] min-w-0" />;
+            return (
+              <div
+                key={`empty_${index}`}
+                className="h-[72px] sm:h-24 lg:h-28 rounded-xl sm:rounded-2xl bg-[#EEF2F0]/60 dark:bg-white/[0.015] border border-slate-900/[0.05] dark:border-white/[0.035] min-w-0"
+              />
+            );
           }
 
-          const dayNum = parseInt(dateStr.split('-')[2], 10);
-          const stat = dailyStatsMap.get(dateStr);
-          const hasTrades = stat && stat.count > 0;
-          const isWinDay = hasTrades && stat.pnl >= 0;
-          const isToday = dateStr === todayStr;
-          const isSelectedDay = selectedDayStr === dateStr;
-
           return (
-            <motion.div
+            <CalendarDayCell
               key={dateStr}
-              whileHover={hasTrades ? { scale: 1.02 } : undefined}
-              whileTap={hasTrades ? { scale: 0.98 } : undefined}
-              onClick={() => hasTrades && setSelectedDayStr(dateStr)}
-              className={`h-[72px] sm:h-24 lg:h-28 min-w-0 rounded-xl sm:rounded-2xl border p-1 sm:p-2.5 flex flex-col justify-between transition-colors duration-180 select-none overflow-hidden ${
-                hasTrades
-                  ? isWinDay
-                    ? 'bg-[#ECFDF5] dark:bg-[rgba(16,185,129,0.1)] border-emerald-600/25 dark:border-[rgba(16,185,129,0.28)] hover:border-emerald-600/50 dark:hover:border-[rgba(16,185,129,0.52)] hover:bg-emerald-50 dark:hover:bg-[rgba(16,185,129,0.14)] cursor-pointer'
-                    : 'bg-[#FEF2F2] dark:bg-[rgba(239,68,68,0.1)] border-red-600/25 dark:border-[rgba(239,68,68,0.28)] hover:border-red-600/50 dark:hover:border-[rgba(239,68,68,0.52)] hover:bg-red-50 dark:hover:bg-[rgba(239,68,68,0.14)] cursor-pointer'
-                  : 'pv-glass-tile border-slate-900/[0.07] dark:border-white/[0.06] text-[#64748B] dark:text-[#8B989E]'
-              } ${isToday || isSelectedDay ? 'ring-1 ring-[var(--acc)]' : ''}`}
-            >
-              <div className="flex items-center justify-between gap-0.5 min-w-0">
-                <div className="flex items-center gap-1 min-w-0">
-                  <span
-                    className={`text-[10px] sm:text-xs font-bold font-mono leading-none ${
-                      isToday
-                        ? 'text-[var(--acc)]'
-                        : hasTrades
-                        ? 'text-[#0F172A] dark:text-white'
-                        : 'text-[#475569] dark:text-[#6b7280]'
-                    }`}
-                  >
-                    {dayNum}
-                  </span>
-                  {hasTrades && (
-                    <div className="hidden sm:flex items-center gap-0.5">
-                      {stat.trades.slice(0, 4).map((t, tIdx) => (
-                        <span
-                          key={tIdx}
-                          title={`${t.instrument} ${t.direction}${t.time ? ` (${formatTime(t.time, t.date)})` : ''}: ${t.result} (${t.netPnL >= 0 ? '+' : ''}$${t.netPnL.toFixed(2)})`}
-                          className={`w-1.5 h-1.5 rounded-full ${
-                            t.result === 'WIN'
-                              ? 'bg-[#22c55e]'
-                              : t.result === 'LOSS'
-                              ? 'bg-[#ef4444]'
-                              : 'bg-[#9ca3af]'
-                          }`}
-                        />
-                      ))}
-                      {stat.trades.length > 4 && (
-                        <span className="text-[8px] font-bold text-[#9ca3af] leading-none">+{stat.trades.length - 4}</span>
-                      )}
-                    </div>
-                  )}
-                </div>
-                {hasTrades && (
-                  <span className="text-[9px] sm:text-[10px] font-mono text-[#9ca3af] shrink-0">{stat.count}t</span>
-                )}
-              </div>
-
-              {hasTrades ? (
-                <div className="min-w-0">
-                  <div className={`text-[10px] sm:text-xs lg:text-sm font-black font-mono leading-tight truncate ${isWinDay ? 'text-[#22c55e]' : 'text-[#ef4444]'}`}>
-                    {isWinDay ? `+$${Math.round(stat.pnl)}` : `-$${Math.abs(Math.round(stat.pnl))}`}
-                  </div>
-                  <div className="text-[9px] sm:text-[10px] font-mono font-semibold text-[#9ca3af] mt-0.5 truncate">
-                    {stat.totalR >= 0 ? `+${stat.totalR.toFixed(1)}R` : `${stat.totalR.toFixed(1)}R`}
-                  </div>
-                </div>
-              ) : (
-                <div className="text-[9px] text-[#6b7280] font-mono hidden sm:block truncate">No trades</div>
-              )}
-            </motion.div>
+              dateStr={dateStr}
+              stat={dailyStatsMap.get(dateStr)}
+              isToday={dateStr === todayStr}
+              isSelectedDay={selectedDayStr === dateStr}
+              onSelectDay={handleSelectDay}
+              formatTime={formatTime}
+            />
           );
         })}
       </motion.div>
@@ -287,13 +326,14 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
+            transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
             className="fixed inset-0 glass-overlay z-50 flex items-center justify-center p-4"
           >
             <motion.div
               initial={{ scale: 0.97, opacity: 0, y: 8 }}
               animate={{ scale: 1, opacity: 1, y: 0 }}
               exit={{ scale: 0.97, opacity: 0, y: 8 }}
-              transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
               style={{ willChange: 'transform, opacity' }}
               className="w-[calc(100vw-24px)] max-w-2xl max-h-[88dvh] flex flex-col pv-popup-surface pv-locked-frost rounded-2xl overflow-hidden"
             >
@@ -304,43 +344,40 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   </h3>
                   <p className="text-xs text-slate-600 dark:text-[#8B989E] truncate">Click any trade to review execution case study.</p>
                 </div>
-                <motion.button
-                  whileHover={{ scale: 1.1 }}
-                  whileTap={{ scale: 0.9 }}
+                <button
+                  type="button"
                   onClick={() => setSelectedDayStr(null)}
-                  className="p-1.5 text-slate-600 dark:text-[#8B989E] hover:text-slate-950 dark:hover:text-white rounded-lg hover:bg-slate-900/[0.06] dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+                  className="p-1.5 text-slate-600 dark:text-[#8B989E] hover:text-slate-950 dark:hover:text-white rounded-lg hover:bg-slate-900/[0.06] dark:hover:bg-white/10 transition-[transform,background-color,color] duration-150 active:scale-90 cursor-pointer shrink-0"
                 >
                   <X className="w-5 h-5" />
-                </motion.button>
+                </button>
               </div>
 
               <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-2">
                 {selectedDayTrades.map((t) => (
-                  <motion.div
+                  <div
                     key={t.id}
-                    whileHover={{ scale: 1.01 }}
-                    whileTap={{ scale: 0.99 }}
                     onClick={() => {
                       onSelectTrade(t);
                       setSelectedDayStr(null);
                     }}
-                    className="p-3.5 bg-slate-900/[0.03] dark:bg-white/[0.025] hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.05] border border-slate-900/[0.08] dark:border-white/[0.06] hover:border-[var(--acc-border)] rounded-xl flex items-center justify-between cursor-pointer transition-colors"
+                    className="p-3.5 bg-slate-900/[0.03] dark:bg-white/[0.025] hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.05] border border-slate-900/[0.08] dark:border-white/[0.06] hover:border-[var(--acc-border)] rounded-xl flex items-center justify-between cursor-pointer transition-[transform,background-color,border-color] duration-150 active:scale-[0.99]"
                   >
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
                       <span
                         data-pv-semantic-pnl="true"
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold ${t.direction === 'BUY' ? 'bg-emerald-500/15 text-emerald-700 dark:text-[#22c55e]' : 'bg-rose-500/15 text-rose-600 dark:text-[#ef4444]'}`}
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold shrink-0 ${t.direction === 'BUY' ? 'bg-emerald-500/15 text-emerald-700 dark:text-[#22c55e]' : 'bg-rose-500/15 text-rose-600 dark:text-[#ef4444]'}`}
                       >
                         {t.direction}
                       </span>
-                      <span className="font-bold text-slate-900 dark:text-[#f5f5f5] text-xs">{t.instrument}</span>
-                      <span className="text-slate-600 dark:text-[#9ca3af] text-xs font-mono">
+                      <span className="font-bold text-slate-900 dark:text-[#f5f5f5] text-xs truncate">{t.instrument}</span>
+                      <span className="text-slate-600 dark:text-[#9ca3af] text-xs font-mono shrink-0">
                         {formatTime(t.time || '10:00', t.date)}
                       </span>
-                      <span className="text-slate-600 dark:text-[#9ca3af] text-xs">{t.setup}</span>
+                      <span className="text-slate-600 dark:text-[#9ca3af] text-xs truncate hidden sm:inline">{t.setup}</span>
                     </div>
 
-                    <div className="flex items-center gap-4 font-mono text-xs font-bold">
+                    <div className="flex items-center gap-4 font-mono text-xs font-bold shrink-0">
                       <span
                         data-pv-semantic-pnl="true"
                         className={t.netPnL >= 0 ? 'text-emerald-700 dark:text-[#22c55e]' : 'text-rose-600 dark:text-[#ef4444]'}
@@ -349,7 +386,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       </span>
                       <span className="text-slate-600 dark:text-[#9ca3af]">{t.rMultiple >= 0 ? `+${t.rMultiple}R` : `${t.rMultiple}R`}</span>
                     </div>
-                  </motion.div>
+                  </div>
                 ))}
               </div>
             </motion.div>
@@ -358,4 +395,4 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
       </AnimatePresence>
     </motion.div>
   );
-};
+});

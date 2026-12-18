@@ -3,8 +3,38 @@ import { repository } from './repository';
 import { auth, getCurrentUserIdToken } from './firebase';
 import type { BillingDetails } from '../types';
 
+export const PENDING_CHECKOUT_META_KEY = 'pv_pending_checkout';
+
+export interface PendingCheckoutMeta {
+  sessionId?: string;
+  paymentId?: string;
+  subscriptionId?: string;
+  email?: string;
+  isGuest?: boolean;
+  savedAt?: number;
+}
+
+export interface VerifiedCheckoutPayload {
+  email?: string;
+  sessionId?: string;
+  paymentId?: string;
+  subscriptionId?: string;
+  isProSynced?: boolean;
+}
+
+export interface DodoVerificationResponse {
+  status: 'succeeded' | 'processing' | 'failed';
+  rawStatus?: string;
+  paymentStatus?: string | null;
+  paymentId?: string | null;
+  subscriptionId?: string | null;
+  customerEmail?: string | null;
+  isProSynced?: boolean;
+}
+
 export interface ProCheckoutCallbacks {
-  onSuccess?: (customerEmail?: string) => void;
+  onSuccess?: (payload: VerifiedCheckoutPayload) => void;
+  onVerifying?: (payload: PendingCheckoutMeta) => void;
   onError?: (message: string) => void;
   onClose?: () => void;
   onStatusToast?: (toast: { type: 'success' | 'info' | 'error'; message: string }) => void;
@@ -31,20 +61,63 @@ export interface CustomerPortalResult {
 export interface ResendMagicLinkResult {
   ok: boolean;
   pending?: boolean;
+  statusCode?: number;
   retryAfterSec?: number;
   error?: string;
 }
 
 const POLL_INTERVAL_MS = 2500;
-const POLL_MAX_DURATION_MS = 45000;
+const POLL_MAX_DURATION_MS = 40000;
 
 let isDodoInitialized = false;
 let activeCallbacks: ProCheckoutCallbacks | null = null;
 let didHandleTerminalEventForCurrentOpen = false;
 let activeCheckoutIsAuthenticated = false;
 let activeSessionId: string | null = null;
+let activeCheckoutEmail = '';
 let activePollerIntervalId: number | null = null;
 let activePollerStopTimeoutId: number | null = null;
+let isVerifyingTerminal = false;
+
+export function savePendingCheckoutMeta(meta: PendingCheckoutMeta): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const serialized = JSON.stringify({
+      ...meta,
+      email: (meta.email || '').trim().toLowerCase() || undefined,
+      savedAt: Date.now(),
+    });
+    window.sessionStorage.setItem(PENDING_CHECKOUT_META_KEY, serialized);
+    window.localStorage.setItem(PENDING_CHECKOUT_META_KEY, serialized);
+  } catch {
+    // Ignore storage quota or privacy-mode errors
+  }
+}
+
+export function readPendingCheckoutMeta(): PendingCheckoutMeta | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw =
+      window.sessionStorage.getItem(PENDING_CHECKOUT_META_KEY) ||
+      window.localStorage.getItem(PENDING_CHECKOUT_META_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as PendingCheckoutMeta;
+    if (!parsed || typeof parsed !== 'object') return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function clearPendingCheckoutMeta(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.removeItem(PENDING_CHECKOUT_META_KEY);
+    window.localStorage.removeItem(PENDING_CHECKOUT_META_KEY);
+  } catch {
+    // Ignore storage restrictions
+  }
+}
 
 function resolveCheckoutMode(): 'test' | 'live' {
   return import.meta.env.VITE_DODO_MODE === 'live' ? 'live' : 'test';
@@ -62,17 +135,27 @@ function isSafeHttpsUrl(raw: unknown): raw is string {
   }
 }
 
-function isSelfSuccessReturnUrl(raw: string): boolean {
-  if (typeof window === 'undefined') return false;
+function extractReturnIdsFromUrl(raw: string): PendingCheckoutMeta | null {
+  if (typeof window === 'undefined') return null;
   try {
     const parsed = new URL(raw, window.location.origin);
-    return (
-      parsed.origin === window.location.origin &&
-      parsed.pathname.replace(/\/+$/, '').toLowerCase() === '/checkout' &&
-      parsed.searchParams.get('status')?.toLowerCase() === 'success'
-    );
+    if (
+      parsed.origin !== window.location.origin ||
+      parsed.pathname.replace(/\/+$/, '').toLowerCase() !== '/checkout'
+    ) {
+      return null;
+    }
+    return {
+      sessionId: parsed.searchParams.get('session_id') || parsed.searchParams.get('sessionId') || undefined,
+      paymentId: parsed.searchParams.get('payment_id') || parsed.searchParams.get('paymentId') || undefined,
+      subscriptionId:
+        parsed.searchParams.get('subscription_id') ||
+        parsed.searchParams.get('subscriptionId') ||
+        undefined,
+      email: (parsed.searchParams.get('email') || '').trim().toLowerCase() || undefined,
+    };
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -80,7 +163,7 @@ function extractSessionIdFromCheckoutUrl(rawUrl: string): string | null {
   try {
     const parsed = new URL(rawUrl);
     const segments = parsed.pathname.split('/').filter(Boolean);
-    const match = segments.find((seg) => /^cks_[a-zA-Z0-9_-]{8,64}$/.test(seg));
+    const match = segments.find((seg) => /^cks_[a-zA-Z0-9_-]{8,80}$/.test(seg));
     return match || null;
   } catch {
     return null;
@@ -107,16 +190,68 @@ function closeDodoOverlaySafely(): void {
   }
 }
 
-function finishCheckoutSuccess(customerEmail?: string): void {
+export async function verifyDodoCheckoutStatus(ids: {
+  sessionId?: string | null;
+  paymentId?: string | null;
+  subscriptionId?: string | null;
+}): Promise<DodoVerificationResponse> {
+  const qs = new URLSearchParams();
+  if (ids.sessionId) qs.set('sessionId', ids.sessionId);
+  if (ids.paymentId) qs.set('paymentId', ids.paymentId);
+  if (ids.subscriptionId) qs.set('subscriptionId', ids.subscriptionId);
+
+  if (!qs.toString()) {
+    return { status: 'failed', rawStatus: 'missing_ids' };
+  }
+
+  try {
+    const resp = await fetch(`/api/dodo/session-status?${qs.toString()}`, {
+      cache: 'no-store',
+    });
+    if (!resp.ok) {
+      return {
+        status: resp.status === 400 ? 'failed' : 'processing',
+        rawStatus: `http_${resp.status}`,
+      };
+    }
+    const data = (await resp.json()) as Partial<DodoVerificationResponse>;
+    const normalized =
+      data.status === 'succeeded' || data.status === 'failed' || data.status === 'processing'
+        ? data.status
+        : 'processing';
+    return {
+      status: normalized,
+      rawStatus: data.rawStatus || data.paymentStatus || undefined,
+      paymentStatus: data.paymentStatus ?? null,
+      paymentId: data.paymentId ?? null,
+      subscriptionId: data.subscriptionId ?? null,
+      customerEmail: data.customerEmail ?? null,
+      isProSynced: Boolean(data.isProSynced),
+    };
+  } catch {
+    return { status: 'processing', rawStatus: 'network_error' };
+  }
+}
+
+function finishCheckoutSuccess(payload: VerifiedCheckoutPayload): void {
   if (didHandleTerminalEventForCurrentOpen) return;
   didHandleTerminalEventForCurrentOpen = true;
+  isVerifyingTerminal = false;
   stopSessionStatusPoller();
   closeDodoOverlaySafely();
+  clearPendingCheckoutMeta();
 
   const callbacks = activeCallbacks;
   const wasSignedIn = activeCheckoutIsAuthenticated;
+  const finalEmail = (payload.email || activeCheckoutEmail || '').trim().toLowerCase() || undefined;
   activeCallbacks = null;
   activeSessionId = null;
+  activeCheckoutEmail = '';
+
+  const finalPayload: VerifiedCheckoutPayload = {
+    ...payload,
+    email: finalEmail,
+  };
 
   if (wasSignedIn) {
     callbacks?.onStatusToast?.({
@@ -124,23 +259,80 @@ function finishCheckoutSuccess(customerEmail?: string): void {
       message: 'Welcome to PipVault Pro! Activating your Pro workspace...',
     });
     void pollForProPlanActivation().then(() => {
-      callbacks?.onSuccess?.(customerEmail);
+      callbacks?.onSuccess?.(finalPayload);
     });
   } else {
-    callbacks?.onSuccess?.(customerEmail);
+    callbacks?.onSuccess?.(finalPayload);
   }
 }
 
 function finishCheckoutFailure(message: string): void {
   if (didHandleTerminalEventForCurrentOpen) return;
   didHandleTerminalEventForCurrentOpen = true;
+  isVerifyingTerminal = false;
   stopSessionStatusPoller();
   closeDodoOverlaySafely();
+  clearPendingCheckoutMeta();
 
   const callbacks = activeCallbacks;
   activeCallbacks = null;
   activeSessionId = null;
+  activeCheckoutEmail = '';
   callbacks?.onError?.(message);
+}
+
+async function verifyAndFinalizeCurrentSession(hint?: PendingCheckoutMeta): Promise<void> {
+  if (didHandleTerminalEventForCurrentOpen || isVerifyingTerminal) return;
+  const sessionId = hint?.sessionId || activeSessionId || undefined;
+  const paymentId = hint?.paymentId || undefined;
+  const subscriptionId = hint?.subscriptionId || undefined;
+  const email = (hint?.email || activeCheckoutEmail || '').trim().toLowerCase() || undefined;
+
+  if (!sessionId && !paymentId && !subscriptionId) {
+    finishCheckoutFailure(
+      "Your card or UPI payment couldn't be verified. No Pro charge was completed."
+    );
+    return;
+  }
+
+  isVerifyingTerminal = true;
+  stopSessionStatusPoller();
+  closeDodoOverlaySafely();
+  activeCallbacks?.onVerifying?.({ sessionId, paymentId, subscriptionId, email });
+
+  // Wait for Dodo status poll to settle on succeeded/failed
+  const deadline = Date.now() + POLL_MAX_DURATION_MS;
+  while (Date.now() < deadline && !didHandleTerminalEventForCurrentOpen) {
+    const res = await verifyDodoCheckoutStatus({ sessionId, paymentId, subscriptionId });
+    console.info('[DodoCheckout] server verification:', res);
+
+    if (res.status === 'succeeded') {
+      finishCheckoutSuccess({
+        email: res.customerEmail || email,
+        sessionId,
+        paymentId: res.paymentId || paymentId,
+        subscriptionId: res.subscriptionId || subscriptionId,
+        isProSynced: res.isProSynced,
+      });
+      return;
+    }
+
+    if (res.status === 'failed') {
+      finishCheckoutFailure(
+        "Your card or UPI payment couldn't be verified. No Pro charge was completed."
+      );
+      return;
+    }
+
+    await new Promise((resolve) => window.setTimeout(resolve, POLL_INTERVAL_MS));
+  }
+
+  isVerifyingTerminal = false;
+  if (!didHandleTerminalEventForCurrentOpen) {
+    finishCheckoutFailure(
+      "Payment is still unconfirmed by Dodo Payments. If you were charged, tap Resend or check your inbox shortly."
+    );
+  }
 }
 
 function startSessionStatusPoller(): void {
@@ -151,35 +343,25 @@ function startSessionStatusPoller(): void {
 
   const sessionId = activeSessionId;
   const checkStatusOnce = async () => {
-    if (didHandleTerminalEventForCurrentOpen || activeSessionId !== sessionId) {
+    if (didHandleTerminalEventForCurrentOpen || isVerifyingTerminal || activeSessionId !== sessionId) {
       stopSessionStatusPoller();
       return;
     }
-    try {
-      const resp = await fetch(
-        `/api/dodo/session-status?sessionId=${encodeURIComponent(sessionId)}`,
-        { cache: 'no-store' }
-      );
-      if (!resp.ok) return;
-      const data = (await resp.json()) as {
-        paymentStatus?: string | null;
-        paymentId?: string | null;
-        customerEmail?: string | null;
-      };
-      const status = String(data?.paymentStatus || '').toLowerCase();
-      console.info('[DodoCheckout] session-status poll:', { sessionId, status });
+    const res = await verifyDodoCheckoutStatus({ sessionId });
+    console.info('[DodoCheckout] session-status poll:', { sessionId, status: res.status, raw: res.rawStatus });
 
-      if (status === 'succeeded' || status === 'completed') {
-        finishCheckoutSuccess(data.customerEmail || undefined);
-      } else if (status === 'failed' || status === 'cancelled') {
-        finishCheckoutFailure(
-          status === 'failed'
-            ? 'Payment failed. Please check your payment method and try again.'
-            : 'Payment was cancelled. Please try again.'
-        );
-      }
-    } catch {
-      // Transient poll network failure; next interval will retry
+    if (res.status === 'succeeded') {
+      finishCheckoutSuccess({
+        email: res.customerEmail || activeCheckoutEmail || undefined,
+        sessionId,
+        paymentId: res.paymentId || undefined,
+        subscriptionId: res.subscriptionId || undefined,
+        isProSynced: res.isProSynced,
+      });
+    } else if (res.status === 'failed') {
+      finishCheckoutFailure(
+        "Your card or UPI payment couldn't be verified. No Pro charge was completed."
+      );
     }
   };
 
@@ -196,19 +378,27 @@ export async function pollForProPlanActivation(options?: {
   maxAttempts?: number;
   intervalMs?: number;
 }): Promise<boolean> {
-  const maxAttempts = options?.maxAttempts ?? 10;
+  const maxAttempts = options?.maxAttempts ?? 12;
   const intervalMs = options?.intervalMs ?? 1200;
+
+  const isMetadataPro = (meta: { plan?: string; subscriptionStatus?: string } | null | undefined) => {
+    if (!meta) return false;
+    const plan = String(meta.plan || '').toLowerCase();
+    if (plan === 'pro' || plan === 'elite') return true;
+    const status = String(meta.subscriptionStatus || '').toLowerCase();
+    return status === 'active' || status === 'trialing';
+  };
 
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     const refreshed = await repository.refreshUserProfile();
-    if (refreshed?.plan === 'pro') {
+    if (isMetadataPro(refreshed)) {
       return true;
     }
     if (attempt < maxAttempts - 1) {
       await new Promise((resolve) => window.setTimeout(resolve, intervalMs));
     }
   }
-  return repository.getMetadata().plan === 'pro';
+  return isMetadataPro(repository.getMetadata());
 }
 
 function handleDodoCheckoutEvent(event: CheckoutEvent) {
@@ -225,15 +415,15 @@ function handleDodoCheckoutEvent(event: CheckoutEvent) {
     const status = String(event?.data?.status || rawMessage?.status || '').toLowerCase();
 
     if (status === 'succeeded' || status === 'completed') {
-      finishCheckoutSuccess();
+      void verifyAndFinalizeCurrentSession();
       return;
     }
 
-    if (status === 'failed' || status === 'cancelled') {
+    if (status === 'failed' || status === 'cancelled' || status === 'declined') {
       finishCheckoutFailure(
-        status === 'failed'
-          ? 'Payment was declined. Please check your details and try again.'
-          : 'Checkout was cancelled.'
+        status === 'cancelled'
+          ? 'Checkout was cancelled before payment completed. No Pro charge was completed.'
+          : "Your card or UPI payment couldn't be verified. No Pro charge was completed."
       );
       return;
     }
@@ -246,21 +436,21 @@ function handleDodoCheckoutEvent(event: CheckoutEvent) {
       event?.data?.redirectUrl ??
       event?.data?.url;
 
-    stopSessionStatusPoller();
-    closeDodoOverlaySafely();
-
     if (typeof candidate === 'string' && candidate.trim()) {
-      if (isSelfSuccessReturnUrl(candidate)) {
-        finishCheckoutSuccess();
+      const returnIds = extractReturnIdsFromUrl(candidate);
+      if (returnIds) {
+        void verifyAndFinalizeCurrentSession(returnIds);
         return;
       }
+      stopSessionStatusPoller();
+      closeDodoOverlaySafely();
       if (isSafeHttpsUrl(candidate)) {
         window.location.assign(candidate);
         return;
       }
     }
 
-    finishCheckoutSuccess();
+    void verifyAndFinalizeCurrentSession();
     return;
   }
 
@@ -282,11 +472,13 @@ function handleDodoCheckoutEvent(event: CheckoutEvent) {
 
   if (eventType === 'checkout.closed') {
     stopSessionStatusPoller();
-    const callbacks = activeCallbacks;
-    activeCallbacks = null;
-    activeSessionId = null;
-    if (!didHandleTerminalEventForCurrentOpen) {
-      callbacks?.onClose?.();
+    if (!isVerifyingTerminal) {
+      const callbacks = activeCallbacks;
+      activeCallbacks = null;
+      activeSessionId = null;
+      if (!didHandleTerminalEventForCurrentOpen) {
+        callbacks?.onClose?.();
+      }
     }
   }
 }
@@ -343,30 +535,44 @@ export async function startProOverlayCheckout(
     };
   }
 
-  let payload: { checkout_url?: string; session_id?: string; error?: string } = {};
+  let payload: {
+    checkout_url?: string;
+    checkoutUrl?: string;
+    session_id?: string;
+    sessionId?: string;
+    error?: string;
+  } = {};
   try {
-    payload = (await response.json()) as {
-      checkout_url?: string;
-      session_id?: string;
-      error?: string;
-    };
+    payload = (await response.json()) as typeof payload;
   } catch {
     payload = {};
   }
 
-  if (!response.ok || !payload.checkout_url) {
+  const checkoutUrl = payload.checkout_url || payload.checkoutUrl || '';
+  if (!response.ok || !checkoutUrl) {
     return {
       started: false,
       error: payload.error || 'Unable to start checkout right now. Please try again shortly.',
     };
   }
 
+  const resolvedSessionId =
+    payload.session_id || payload.sessionId || extractSessionIdFromCheckoutUrl(checkoutUrl);
+
+  savePendingCheckoutMeta({
+    sessionId: resolvedSessionId || undefined,
+    email: billingDetails.email.trim().toLowerCase(),
+    isGuest: !isSignedIn,
+  });
+
   ensureDodoOverlayInitialized();
   stopSessionStatusPoller();
   didHandleTerminalEventForCurrentOpen = false;
+  isVerifyingTerminal = false;
   activeCheckoutIsAuthenticated = isSignedIn;
+  activeCheckoutEmail = billingDetails.email.trim().toLowerCase();
   activeCallbacks = callbacks ?? null;
-  activeSessionId = payload.session_id || extractSessionIdFromCheckoutUrl(payload.checkout_url);
+  activeSessionId = resolvedSessionId;
 
   const openOptions = {
     manualRedirect: false,
@@ -387,7 +593,7 @@ export async function startProOverlayCheckout(
   };
 
   DodoPayments.Checkout.open({
-    checkoutUrl: payload.checkout_url,
+    checkoutUrl,
     options: openOptions as Parameters<typeof DodoPayments.Checkout.open>[0]['options'],
   });
 
@@ -396,7 +602,14 @@ export async function startProOverlayCheckout(
 
 export const startProCheckout = startProOverlayCheckout;
 
-export async function resendProMagicLoginEmail(email: string): Promise<ResendMagicLinkResult> {
+export async function resendProMagicLoginEmail(
+  email: string,
+  ids?: {
+    sessionId?: string | null;
+    paymentId?: string | null;
+    subscriptionId?: string | null;
+  }
+): Promise<ResendMagicLinkResult> {
   const cleanEmail = email.trim().toLowerCase();
   if (!cleanEmail) {
     return { ok: false, error: 'Please enter a valid email address.' };
@@ -407,18 +620,26 @@ export async function resendProMagicLoginEmail(email: string): Promise<ResendMag
     response = await fetch('/api/auth/send-magic-link', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: cleanEmail }),
+      body: JSON.stringify({
+        email: cleanEmail,
+        ...(ids?.sessionId ? { sessionId: ids.sessionId } : {}),
+        ...(ids?.paymentId ? { paymentId: ids.paymentId } : {}),
+        ...(ids?.subscriptionId ? { subscriptionId: ids.subscriptionId } : {}),
+      }),
     });
   } catch {
     return {
       ok: false,
-      error: 'Network error sending login link. Please check your connection.',
+      error: 'Network error sending welcome email. Please check your connection.',
     };
   }
 
   let payload: {
     ok?: boolean;
+    sent?: boolean;
     pending?: boolean;
+    status?: string;
+    message?: string;
     retryAfterSec?: number;
     error?: string;
   } = {};
@@ -428,16 +649,28 @@ export async function resendProMagicLoginEmail(email: string): Promise<ResendMag
     payload = {};
   }
 
-  if (!response.ok || !payload.ok) {
+  if (response.status === 202 || payload.pending || payload.status === 'activating') {
     return {
       ok: false,
-      pending: Boolean(payload.pending),
-      retryAfterSec: typeof payload.retryAfterSec === 'number' ? payload.retryAfterSec : undefined,
-      error: payload.error || 'Unable to send login link right now. Please try again shortly.',
+      pending: true,
+      statusCode: 202,
+      error:
+        payload.message ||
+        payload.error ||
+        'Confirming your payment with Dodo — wait a few seconds and tap Resend again.',
     };
   }
 
-  return { ok: true };
+  if (!response.ok || (!payload.ok && !payload.sent)) {
+    return {
+      ok: false,
+      statusCode: response.status,
+      retryAfterSec: typeof payload.retryAfterSec === 'number' ? payload.retryAfterSec : undefined,
+      error: payload.error || 'Unable to send welcome email right now. Please try again shortly.',
+    };
+  }
+
+  return { ok: true, statusCode: 200 };
 }
 
 export async function openCustomerBillingPortal(): Promise<CustomerPortalResult> {

@@ -250,7 +250,7 @@ const TraderAvatar: React.FC<{
       <div className="pv-lb-avw">
         <div className="pv-lb-av">
           {avatarUrl ? (
-            <img src={avatarUrl} alt="" />
+            <img src={avatarUrl} alt="" loading="lazy" decoding="async" />
           ) : (
             <svg viewBox="-0.6 -0.6 6.2 6.2" fill="#ffffff" fillOpacity="0.93" aria-hidden="true">
               {rects.map((r, i) => (

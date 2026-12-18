@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { Account, Trade } from '../types';
 import { WrappedShareView } from './WrappedShareView';
+import { ProLockOverlay } from './ProLockOverlay';
 
 export const WRAPPED_FULL_MONTHS = [
   'January',
@@ -633,6 +634,8 @@ interface PipVaultWrappedProps {
   trades: Trade[];
   account: Account;
   defaultMonthKey?: string;
+  isPro?: boolean;
+  onNavigateCheckout?: () => void;
   onNotify?: (message: string, type: 'info' | 'success' | 'error') => void;
 }
 
@@ -714,6 +717,8 @@ export const PipVaultWrapped: React.FC<PipVaultWrappedProps> = ({
   trades,
   account,
   defaultMonthKey,
+  isPro = false,
+  onNavigateCheckout,
   onNotify,
 }) => {
   // Strictly locked to the previous completed calendar month (no month selector)
@@ -1057,6 +1062,59 @@ export const PipVaultWrapped: React.FC<PipVaultWrappedProps> = ({
     `s ${variant}${activeSlide === i ? ' on' : ''}`;
   const isNeg = stats.netPnL < 0;
   const activeHue = HUES[ready ? cur : 0];
+
+  if (!isPro) {
+    return createPortal(
+      <div
+        className="pv-wrap z-[99999] flex items-center justify-center p-4"
+        style={{ '--h': activeHue } as React.CSSProperties}
+        role="dialog"
+        aria-modal="true"
+        aria-label={`PipVault ${stats.monthYearLabel} Wrapped (Pro)`}
+        onClick={onClose}
+      >
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onClose();
+          }}
+          aria-label="Close PipVault Wrapped"
+          className="fixed top-[18px] right-[18px] z-[100000] w-[38px] h-[38px] rounded-full border border-white/15 bg-black/60 text-white flex items-center justify-center cursor-pointer"
+        >
+          <X className="w-4 h-4" />
+        </button>
+        <div
+          className="w-full max-w-lg"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <ProLockOverlay
+            locked
+            title={`Unlock ${stats.monthYearLabel} Wrapped`}
+            description="Get your cinematic monthly story recap with equity growth, best trade spotlight, calendar heatmap, and shareable summary card on PipVault Pro."
+            minHeightClass="min-h-[380px]"
+            onUpgrade={() => {
+              onClose();
+              onNavigateCheckout?.();
+            }}
+          >
+            <div className="p-8 rounded-2xl bg-[#0b1310] text-center space-y-3 border border-white/10">
+              <div className="text-xs uppercase tracking-[0.18em] text-[#4fd37e]">
+                Monthly Wrapped
+              </div>
+              <div className="text-4xl font-extrabold text-[#eef6f1]">
+                {stats.monthYearLabel}
+              </div>
+              <div className="text-sm text-[#9cb3a5]">
+                {stats.totalTrades} trades · {stats.winRate.toFixed(0)}% win rate
+              </div>
+            </div>
+          </ProLockOverlay>
+        </div>
+      </div>,
+      document.body
+    );
+  }
 
   return createPortal(
     <div

@@ -249,7 +249,7 @@ export default async function handler(req, res) {
         discountCode: appliedDiscountCode,
         plan: 'pro',
       },
-      return_url: `${appOrigin}/checkout?status=success&email=${encodeURIComponent(finalEmail)}`,
+      return_url: `${appOrigin}/checkout?checkout_return=1&email=${encodeURIComponent(finalEmail)}`,
       customization: {
         theme: 'dark',
         show_order_details: true,
@@ -279,6 +279,8 @@ export default async function handler(req, res) {
     res.status(200).json({
       checkout_url: session.checkout_url,
       session_id: session.session_id,
+      checkoutUrl: session.checkout_url,
+      sessionId: session.session_id,
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unable to create checkout session.';

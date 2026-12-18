@@ -20,6 +20,7 @@ export interface EmailAdminConfig {
 
 const EMAIL_ADMIN_APP_NAME = 'pv-email-admin-app';
 const DEFAULT_CANONICAL_ORIGIN = 'https://www.pipvaultjournal.com';
+const DEFAULT_FIRESTORE_DATABASE_ID = 'ai-studio-pipvault-89f9f23b-2f3c-45ee-8d19-79cb93ecdd3';
 
 function readProvisionedFirebaseFile(): Record<string, unknown> {
   const candidatePaths = [
@@ -130,7 +131,7 @@ export function loadEmailAdminConfig(): EmailAdminConfig {
     (typeof fileConfig.firestoreDatabaseId === 'string'
       ? fileConfig.firestoreDatabaseId.trim()
       : '') ||
-    '(default)';
+    DEFAULT_FIRESTORE_DATABASE_ID;
 
   return { projectId, apiKey, databaseId, serviceAccount, configIssue };
 }
@@ -296,12 +297,14 @@ export function rewriteFirebaseMagicLoginLink(
   firebaseLink: string,
   email: string,
   apiKeyFallback?: string,
-  safeOrigin?: string
+  safeOrigin?: string,
+  options?: { from?: string }
 ): string {
   const origin = safeOrigin || getSafeAppOrigin();
   const cleanEmail = email.trim().toLowerCase();
   const fallbackTarget = new URL(`${origin}/auth/magic-login`);
   if (cleanEmail) fallbackTarget.searchParams.set('email', cleanEmail);
+  if (options?.from) fallbackTarget.searchParams.set('from', options.from);
 
   try {
     const parsed = new URL(firebaseLink);
@@ -309,6 +312,15 @@ export function rewriteFirebaseMagicLoginLink(
     const oobCode = parsed.searchParams.get('oobCode') || '';
     const apiKey = parsed.searchParams.get('apiKey') || (apiKeyFallback || '').trim();
     const lang = parsed.searchParams.get('lang') || '';
+    const continueUrlRaw = parsed.searchParams.get('continueUrl') || '';
+    let fromParam = options?.from || '';
+    if (!fromParam && continueUrlRaw) {
+      try {
+        fromParam = new URL(continueUrlRaw).searchParams.get('from') || '';
+      } catch {
+        // Ignore unparseable continueUrl
+      }
+    }
 
     if (!oobCode || !apiKey) {
       return firebaseLink;
@@ -320,6 +332,7 @@ export function rewriteFirebaseMagicLoginLink(
     target.searchParams.set('apiKey', apiKey);
     if (lang) target.searchParams.set('lang', lang);
     if (cleanEmail) target.searchParams.set('email', cleanEmail);
+    if (fromParam) target.searchParams.set('from', fromParam);
     return target.toString();
   } catch {
     return fallbackTarget.toString();
@@ -398,4 +411,198 @@ export function isAdminPermissionOrConfigError(err: unknown): boolean {
     msg.includes('could not load the default credentials') ||
     msg.includes('invalid_grant')
   );
+}
+
+export function isUserProActive(userData: Record<string, unknown> | null | undefined): boolean {
+  if (!userData || typeof userData !== 'object') return false;
+  const plan = String(userData.plan || '').trim().toLowerCase();
+  if (plan === 'pro' || plan === 'elite') return true;
+  const status = String(userData.subscriptionStatus || '').trim().toLowerCase();
+  return status === 'active' || status === 'trialing';
+}
+
+export interface ActivateProParams {
+  uid?: string | null;
+  email?: string | null;
+  displayName?: string | null;
+  dodoCustomerId?: string | null;
+  dodoSubscriptionId?: string | null;
+  dodoPaymentId?: string | null;
+  nextBillingDate?: string | null;
+  cancelAtNextBillingDate?: boolean;
+  billingDetails?: Record<string, unknown> | null;
+  createdVia?: string | null;
+  createIfMissing?: boolean;
+  isGuestHint?: boolean;
+  adminAuth?: Auth | null;
+  adminDb?: Firestore | null;
+}
+
+export interface ActivateProResult {
+  uid: string;
+  email: string;
+  displayName: string;
+  wasNewAccountCreated: boolean;
+  isGuestPurchase: boolean;
+  welcomeEmailSentForPayment: string;
+  databaseId: string;
+}
+
+export async function activateProInFirestore(
+  params: ActivateProParams
+): Promise<ActivateProResult | null> {
+  const config = loadEmailAdminConfig();
+  const resolved =
+    params.adminAuth || params.adminDb
+      ? {
+          auth: params.adminAuth || getEmailAdminAuthAndDb(config).auth,
+          db: params.adminDb || getEmailAdminAuthAndDb(config).db,
+        }
+      : getEmailAdminAuthAndDb(config);
+
+  const adminAuth = resolved.auth;
+  const db = resolved.db;
+  if (!db) {
+    throw new Error('Firestore Admin SDK is unavailable.');
+  }
+
+  const nowIso = new Date().toISOString();
+  const cleanEmail = String(params.email || '').trim().toLowerCase();
+  const cleanUid = String(params.uid || '').trim();
+  const cleanDisplayName =
+    String(params.displayName || '').trim() ||
+    (cleanEmail ? cleanEmail.split('@')[0] : '') ||
+    'Trader';
+  const createIfMissing = params.createIfMissing !== false;
+
+  let resolvedUid = '';
+  let resolvedEmail = cleanEmail;
+  let resolvedName = cleanDisplayName;
+  let wasNewAccountCreated = false;
+  let isGuestPurchase = Boolean(params.isGuestHint);
+
+  if (cleanUid) {
+    resolvedUid = cleanUid;
+    if (!resolvedEmail && adminAuth) {
+      try {
+        const record = await adminAuth.getUser(cleanUid);
+        resolvedEmail = (record.email || '').trim().toLowerCase();
+        resolvedName = record.displayName || resolvedName;
+      } catch {
+        // Continue with Firestore merge even if Auth lookup fails
+      }
+    }
+  } else if (cleanEmail) {
+    if (adminAuth) {
+      try {
+        const existingAuthUser = await adminAuth.getUserByEmail(cleanEmail);
+        resolvedUid = existingAuthUser.uid;
+        resolvedEmail = (existingAuthUser.email || cleanEmail).trim().toLowerCase();
+        resolvedName = existingAuthUser.displayName || resolvedName;
+        isGuestPurchase = Boolean(params.isGuestHint || !cleanUid);
+      } catch (err: unknown) {
+        const code = String((err as { code?: string })?.code || '');
+        if (code !== 'auth/user-not-found') {
+          console.warn(
+            '[api/_firebaseAdmin] getUserByEmail error during activation:',
+            err instanceof Error ? err.message : String(err)
+          );
+        }
+      }
+    }
+
+    if (!resolvedUid) {
+      const snap = await db.collection('users').where('email', '==', cleanEmail).limit(1).get();
+      if (!snap.empty) {
+        const docSnap = snap.docs[0];
+        const docData = (docSnap.data() || {}) as Record<string, unknown>;
+        resolvedUid = docSnap.id;
+        resolvedName =
+          (typeof docData.displayName === 'string' && docData.displayName.trim()) || resolvedName;
+      }
+    }
+
+    if (!resolvedUid && createIfMissing && adminAuth) {
+      try {
+        const created = await adminAuth.createUser({
+          email: cleanEmail,
+          displayName: cleanDisplayName,
+          emailVerified: true,
+        });
+        resolvedUid = created.uid;
+        wasNewAccountCreated = true;
+        isGuestPurchase = true;
+      } catch (createErr: unknown) {
+        const code = String((createErr as { code?: string })?.code || '');
+        if (code === 'auth/email-already-exists') {
+          const existing = await adminAuth.getUserByEmail(cleanEmail);
+          resolvedUid = existing.uid;
+          resolvedEmail = (existing.email || cleanEmail).trim().toLowerCase();
+          resolvedName = existing.displayName || resolvedName;
+          isGuestPurchase = true;
+        } else {
+          throw createErr;
+        }
+      }
+    }
+  }
+
+  if (!resolvedUid) {
+    return null;
+  }
+
+  const userRef = db.collection('users').doc(resolvedUid);
+  const existingSnap = await userRef.get();
+  const existingData = existingSnap.exists
+    ? ((existingSnap.data() || {}) as Record<string, unknown>)
+    : {};
+
+  const isBrandNewProfile = !existingSnap.exists;
+  const payload: Record<string, unknown> = {
+    plan: 'pro',
+    subscriptionStatus: 'active',
+    billingUpdatedAt: nowIso,
+  };
+
+  if (resolvedEmail) payload.email = resolvedEmail;
+  if (resolvedName && (isBrandNewProfile || !existingData.displayName)) {
+    payload.displayName = resolvedName;
+  }
+  if (params.dodoCustomerId) payload.dodoCustomerId = String(params.dodoCustomerId).trim();
+  if (params.dodoSubscriptionId) payload.dodoSubscriptionId = String(params.dodoSubscriptionId).trim();
+  if (params.dodoPaymentId) payload.dodoPaymentId = String(params.dodoPaymentId).trim();
+  if (params.nextBillingDate) payload.nextBillingDate = String(params.nextBillingDate).trim();
+  if (typeof params.cancelAtNextBillingDate === 'boolean') {
+    payload.cancelAtNextBillingDate = params.cancelAtNextBillingDate;
+  }
+  if (params.billingDetails && typeof params.billingDetails === 'object') {
+    payload.billingDetails = params.billingDetails;
+  }
+
+  if (isBrandNewProfile) {
+    payload.uid = resolvedUid;
+    payload.onboardingCompleted = false;
+    payload.accountStatus = 'active';
+    payload.createdVia = params.createdVia || (wasNewAccountCreated ? 'checkout' : 'web');
+    payload.createdAt = nowIso;
+  }
+
+  await userRef.set(payload, { merge: true });
+
+  return {
+    uid: resolvedUid,
+    email: resolvedEmail,
+    displayName:
+      (typeof existingData.displayName === 'string' && existingData.displayName.trim()) ||
+      resolvedName,
+    wasNewAccountCreated,
+    isGuestPurchase: Boolean(
+      isGuestPurchase || wasNewAccountCreated || existingData.createdVia === 'checkout'
+    ),
+    welcomeEmailSentForPayment:
+      typeof existingData.welcomeEmailSentForPayment === 'string'
+        ? existingData.welcomeEmailSentForPayment
+        : '',
+    databaseId: config.databaseId,
+  };
 }

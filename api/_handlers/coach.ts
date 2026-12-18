@@ -1,7 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import type { Firestore } from 'firebase-admin/firestore';
+import {
+  getEmailAdminAuthAndDb,
+  isUserProActive,
+  loadEmailAdminConfig,
+} from '../_firebaseAdmin.js';
 
-const DAILY_LIMIT = 10;
+const PRO_DAILY_LIMIT = 20;
 const GROQ_ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions';
 const GROQ_TIMEOUT_MS = 22_000;
 const FIREBASE_AUTH_TIMEOUT_MS = 10_000;
@@ -223,13 +229,94 @@ function buildUsageDocUrl(config: FirebaseRestConfig, uid: string): string {
   return `https://firestore.googleapis.com/v1/projects/${project}/databases/${database}/documents/users/${userId}/coachUsage/daily`;
 }
 
+function buildUserDocUrl(config: FirebaseRestConfig, uid: string): string {
+  const project = encodeURIComponent(config.projectId);
+  const database = encodeURIComponent(config.databaseId || '(default)');
+  const userId = encodeURIComponent(uid);
+  return `https://firestore.googleapis.com/v1/projects/${project}/databases/${database}/documents/users/${userId}`;
+}
+
+async function isUserProServerSide(
+  adminDb: Firestore | null,
+  config: FirebaseRestConfig,
+  uid: string,
+  idToken: string
+): Promise<boolean> {
+  if (adminDb) {
+    try {
+      const snap = await adminDb.collection('users').doc(uid).get();
+      if (!snap.exists) return false;
+      return isUserProActive(snap.data() as Record<string, unknown> | undefined);
+    } catch {
+      // Fall through to REST verification if Admin read fails transiently
+    }
+  }
+
+  if (!config.projectId) return false;
+  try {
+    const url = buildUserDocUrl(config, uid);
+    const response = await fetchWithTimeout(
+      url,
+      {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+        },
+      },
+      FIRESTORE_REST_TIMEOUT_MS
+    );
+    if (!response.ok) return false;
+    const doc = (await response.json()) as {
+      fields?: {
+        plan?: { stringValue?: unknown };
+        subscriptionStatus?: { stringValue?: unknown };
+      };
+    };
+    return isUserProActive({
+      plan: doc?.fields?.plan?.stringValue,
+      subscriptionStatus: doc?.fields?.subscriptionStatus?.stringValue,
+    });
+  } catch {
+    return false;
+  }
+}
+
 async function readDailyUsageCount(
+  adminDb: Firestore | null,
   config: FirebaseRestConfig,
   uid: string,
   idToken: string,
   todayUtc: string
 ): Promise<number> {
   const memCount = getMemoryCount(uid, todayUtc);
+  if (adminDb) {
+    try {
+      const snap = await adminDb
+        .collection('users')
+        .doc(uid)
+        .collection('coachUsage')
+        .doc('daily')
+        .get();
+      if (!snap.exists) return memCount;
+      const data = snap.data() as { date?: unknown; count?: unknown } | undefined;
+      const docDate = typeof data?.date === 'string' ? data.date : '';
+      const rawCount =
+        typeof data?.count === 'number'
+          ? data.count
+          : typeof data?.count === 'string'
+            ? Number.parseInt(data.count, 10)
+            : 0;
+      if (docDate === todayUtc && Number.isFinite(rawCount) && rawCount >= 0) {
+        const resolved = Math.max(Math.floor(rawCount), memCount);
+        setMemoryCount(uid, todayUtc, resolved);
+        return resolved;
+      }
+      return memCount;
+    } catch {
+      // Fall through to REST read if Admin read fails
+    }
+  }
+
   if (!config.projectId) return memCount;
 
   try {
@@ -277,15 +364,55 @@ async function readDailyUsageCount(
   }
 }
 
-async function writeDailyUsageCount(
+async function incrementDailyUsageCount(
+  adminDb: Firestore | null,
   config: FirebaseRestConfig,
   uid: string,
   idToken: string,
   todayUtc: string,
-  nextCount: number
-): Promise<void> {
+  fallbackCount: number
+): Promise<number> {
+  if (adminDb) {
+    try {
+      const docRef = adminDb
+        .collection('users')
+        .doc(uid)
+        .collection('coachUsage')
+        .doc('daily');
+      const nextCount = await adminDb.runTransaction(async (tx) => {
+        const snap = await tx.get(docRef);
+        let current = 0;
+        if (snap.exists) {
+          const data = snap.data() as { date?: unknown; count?: unknown } | undefined;
+          const docDate = typeof data?.date === 'string' ? data.date : '';
+          const parsed =
+            typeof data?.count === 'number'
+              ? data.count
+              : typeof data?.count === 'string'
+                ? Number.parseInt(data.count, 10)
+                : 0;
+          if (docDate === todayUtc && Number.isFinite(parsed) && parsed >= 0) {
+            current = Math.floor(parsed);
+          }
+        }
+        const updated = Math.max(current, fallbackCount) + 1;
+        tx.set(docRef, {
+          date: todayUtc,
+          count: updated,
+          updatedAt: new Date().toISOString(),
+        });
+        return updated;
+      });
+      setMemoryCount(uid, todayUtc, nextCount);
+      return nextCount;
+    } catch {
+      // Fall through to memory/REST fallback
+    }
+  }
+
+  const nextCount = fallbackCount + 1;
   setMemoryCount(uid, todayUtc, nextCount);
-  if (!config.projectId) return;
+  if (!config.projectId) return nextCount;
 
   try {
     const url = buildUsageDocUrl(config, uid);
@@ -309,6 +436,7 @@ async function writeDailyUsageCount(
   } catch {
     // Already recorded in memory fallback
   }
+  return nextCount;
 }
 
 function sanitizeTextString(input: string, maxLen: number): string {
@@ -545,23 +673,37 @@ export default async function handler(
     return;
   }
 
+  const adminConfig = loadEmailAdminConfig();
+  const { db: adminDb } = getEmailAdminAuthAndDb(adminConfig);
+
+  const isPro = await isUserProServerSide(adminDb, firebaseConfig, uid, idToken);
+  if (!isPro) {
+    res.status(403).json({
+      error: 'PipVault Pro required for PipSurgeon AI Coach.',
+      code: 'PRO_REQUIRED',
+      remaining: 0,
+      limit: 0,
+    });
+    return;
+  }
+
   const todayUtc = getUtcDateString();
-  const todayCount = await readDailyUsageCount(firebaseConfig, uid, idToken, todayUtc);
+  const todayCount = await readDailyUsageCount(adminDb, firebaseConfig, uid, idToken, todayUtc);
 
   if (method === 'GET') {
     res.status(200).json({
-      remaining: Math.max(0, DAILY_LIMIT - todayCount),
-      limit: DAILY_LIMIT,
+      remaining: Math.max(0, PRO_DAILY_LIMIT - todayCount),
+      limit: PRO_DAILY_LIMIT,
     });
     return;
   }
 
   // POST /api/coach
-  if (todayCount >= DAILY_LIMIT) {
+  if (todayCount >= PRO_DAILY_LIMIT) {
     res.status(429).json({
-      error: 'Daily limit reached (10/10). Resets at 00:00 UTC.',
+      error: `Daily limit reached (${PRO_DAILY_LIMIT}/${PRO_DAILY_LIMIT}). Resets at 00:00 UTC.`,
       remaining: 0,
-      limit: DAILY_LIMIT,
+      limit: PRO_DAILY_LIMIT,
     });
     return;
   }
@@ -606,12 +748,18 @@ export default async function handler(
     return;
   }
 
-  const nextCount = todayCount + 1;
-  await writeDailyUsageCount(firebaseConfig, uid, idToken, todayUtc, nextCount);
+  const nextCount = await incrementDailyUsageCount(
+    adminDb,
+    firebaseConfig,
+    uid,
+    idToken,
+    todayUtc,
+    todayCount
+  );
 
   res.status(200).json({
     reply,
-    remaining: Math.max(0, DAILY_LIMIT - nextCount),
-    limit: DAILY_LIMIT,
+    remaining: Math.max(0, PRO_DAILY_LIMIT - nextCount),
+    limit: PRO_DAILY_LIMIT,
   });
 }

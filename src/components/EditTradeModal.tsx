@@ -29,11 +29,14 @@ import {
 import { sanitizeDecimalInput, parseDecimalOrNull } from '../utils/decimalInput';
 import { getTodayLocalDateStr } from '../utils/localDate';
 import { isAccountReadOnly } from '../utils/accountHelpers';
+import { PLAN_LIMITS } from '../config/planLimits';
 
 interface EditTradeModalProps {
   trade: Trade | null;
   accounts: Account[];
   setups: Setup[];
+  isPro?: boolean;
+  onNavigateCheckout?: () => void;
   onClose: () => void;
   onSave: (updatedTrade: Trade) => void;
   onOpenCertificate?: (trade: Trade) => void;
@@ -45,10 +48,15 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
   trade,
   accounts,
   setups,
+  isPro = false,
+  onNavigateCheckout,
   onClose,
   onSave,
   onOpenCertificate,
 }) => {
+  const maxScreenshots = isPro
+    ? PLAN_LIMITS.pro.maxScreenshotsPerTrade
+    : PLAN_LIMITS.free.maxScreenshotsPerTrade;
   const [accountId, setAccountId] = useState('');
   const [marketType, setMarketType] = useState<MarketType>('forex');
   const [instrument, setInstrument] = useState('XAUUSD');
@@ -702,6 +710,9 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
                   screenshots={screenshots}
                   onChange={setScreenshots}
                   compact
+                  maxScreenshots={maxScreenshots}
+                  isPro={isPro}
+                  onUpgrade={onNavigateCheckout}
                 />
               </div>
 

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Layers, Plus, CheckCircle2, X, Trash2, Edit3, AlertTriangle } from 'lucide-react';
 import { Setup, Trade } from '../../types';
@@ -6,6 +6,8 @@ import { calculateSetupStats } from '../../utils/calculations';
 import { generateUUID } from '../../utils/uuid';
 import { ConfirmDeleteModal } from '../ConfirmDeleteModal';
 import { containerVariants, itemVariants } from '../../utils/motionVariants';
+import { PLAN_LIMITS } from '../../config/planLimits';
+import { ProUpgradeInlineBanner } from '../ProLockOverlay';
 
 interface SetupsViewProps {
   setups: Setup[];
@@ -13,16 +15,25 @@ interface SetupsViewProps {
   onAddSetup?: (setup: Setup) => void;
   onUpdateSetup?: (setup: Setup) => void;
   onDeleteSetup?: (id: string) => void;
+  isPro?: boolean;
+  onNavigateCheckout?: () => void;
 }
 
-export const SetupsView: React.FC<SetupsViewProps> = ({
+export const SetupsView: React.FC<SetupsViewProps> = React.memo(({
   setups,
   trades,
   onAddSetup,
   onUpdateSetup,
   onDeleteSetup,
+  isPro = false,
+  onNavigateCheckout,
 }) => {
-  const stats = calculateSetupStats(trades);
+  const stats = useMemo(() => calculateSetupStats(trades), [trades]);
+  const maxSetups = isPro
+    ? PLAN_LIMITS.pro.maxPlaybookSetups
+    : PLAN_LIMITS.free.maxPlaybookSetups;
+  const atSetupLimit = setups.length >= maxSetups;
+  const [showLimitPrompt, setShowLimitPrompt] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingSetup, setEditingSetup] = useState<Setup | null>(null);
   const [name, setName] = useState('');
@@ -38,6 +49,10 @@ export const SetupsView: React.FC<SetupsViewProps> = ({
   });
 
   const handleOpenAddModal = () => {
+    if (atSetupLimit) {
+      setShowLimitPrompt(true);
+      return;
+    }
     setEditingSetup(null);
     setName('');
     setDescription('');
@@ -99,6 +114,11 @@ export const SetupsView: React.FC<SetupsViewProps> = ({
         onAddSetup(updatedSetup);
       }
     } else {
+      if (atSetupLimit) {
+        setShowLimitPrompt(true);
+        setIsModalOpen(false);
+        return;
+      }
       const newSetup: Setup = {
         id: generateUUID(),
         name: trimmedName,
@@ -130,21 +150,36 @@ export const SetupsView: React.FC<SetupsViewProps> = ({
       <motion.div
         data-tour-id="playbook-view"
         variants={itemVariants}
-        className="flex items-center justify-between pv-glass-card glass-card rounded-2xl p-4 sm:p-5"
+        className="flex flex-wrap items-center justify-between gap-3 pv-glass-card glass-card rounded-2xl p-4 sm:p-5"
       >
         <h2 className="text-lg sm:text-xl font-bold text-[#F8FAFC] flex items-center gap-2">
-          <Layers className="w-5 h-5 text-[#8B989E]" /> Playbook Setups & Execution Edge
+          <Layers className="w-5 h-5 text-[#8B989E]" /> Playbook Setups &amp; Execution Edge
         </h2>
 
-        <motion.button
-          whileHover={{ scale: 1.02 }}
-          whileTap={{ scale: 0.97 }}
-          onClick={handleOpenAddModal}
-          className="pv-glass-btn pv-glass-btn-primary px-3.5 py-2 bg-[#e5e5e5] hover:bg-white text-[#0a0a0b] rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-all flex-shrink-0 cursor-pointer"
-        >
-          <Plus className="w-4 h-4" /> Add Setup
-        </motion.button>
+        <div className="flex items-center gap-3 flex-shrink-0">
+          {!isPro && (
+            <span className="text-xs font-mono text-slate-600 dark:text-[#94a3b8]">
+              {setups.length} / {maxSetups} setups
+            </span>
+          )}
+          <motion.button
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.97 }}
+            onClick={handleOpenAddModal}
+            className="pv-glass-btn pv-glass-btn-primary px-3.5 py-2 bg-[#e5e5e5] hover:bg-white text-[#0a0a0b] rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-[transform,opacity,background-color,border-color,color] flex-shrink-0 cursor-pointer"
+          >
+            <Plus className="w-4 h-4" /> Add Setup
+          </motion.button>
+        </div>
       </motion.div>
+
+      {!isPro && (atSetupLimit || showLimitPrompt) && (
+        <ProUpgradeInlineBanner
+          title={`Free plan includes ${maxSetups} Playbook setups (${setups.length} / ${maxSetups})`}
+          description="Your existing setups remain editable and viewable. Upgrade to PipVault Pro ($6.99/mo) for unlimited playbook models."
+          onUpgrade={onNavigateCheckout}
+        />
+      )}
 
       {/* Setup Cards Grid */}
       {setups.length === 0 ? (
@@ -160,7 +195,7 @@ export const SetupsView: React.FC<SetupsViewProps> = ({
             whileHover={{ scale: 1.02 }}
             whileTap={{ scale: 0.97 }}
             onClick={handleOpenAddModal}
-            className="pv-glass-btn pv-glass-btn-primary mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#e5e5e5] hover:bg-white text-[#0a0a0b] font-bold text-xs transition-all cursor-pointer"
+            className="pv-glass-btn pv-glass-btn-primary mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#e5e5e5] hover:bg-white text-[#0a0a0b] font-bold text-xs transition-[transform,opacity,background-color,border-color,color] cursor-pointer"
           >
             <Plus className="w-4 h-4" /> Create First Setup
           </motion.button>
@@ -416,6 +451,6 @@ export const SetupsView: React.FC<SetupsViewProps> = ({
       />
     </motion.div>
   );
-};
+});
 
 

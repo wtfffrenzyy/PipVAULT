@@ -1,18 +1,18 @@
 import crypto from 'crypto';
 import {
+  activateProInFirestore,
   getEmailAdminAuthAndDb,
-  getSafeAppOrigin,
+  isUserProActive,
   loadEmailAdminConfig,
-  rewriteFirebaseMagicLoginLink,
-  sendViaResend,
 } from '../../_firebaseAdmin.js';
-import { buildProMagicLoginEmailHtml } from '../../_emailTemplates.js';
+import { sendProWelcomeEmail } from '../../_welcomeEmail.js';
+import { verifyDodoPaymentOrSubscription } from '../dodo/session-status.js';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const COOLDOWN_MS = 25 * 1000; // 25s minimum between resends per email
-const WINDOW_MS = 15 * 60 * 1000; // 15-minute rolling window
+const COOLDOWN_MS = 25 * 1000;
+const WINDOW_MS = 15 * 60 * 1000;
 const MAX_EMAIL_REQUESTS_PER_WINDOW = 5;
-const MAX_IP_REQUESTS_PER_WINDOW = 12;
+const MAX_IP_REQUESTS_PER_WINDOW = 15;
 
 const ipBuckets = new Map();
 
@@ -76,7 +76,7 @@ async function checkAndStampEmailRateLimit(db, email) {
   const ref = db.collection('auth_magic_link_rate_limits').doc(hash);
   const nowMs = Date.now();
 
-  const result = await db.runTransaction(async (tx) => {
+  return db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const data = snap.exists ? snap.data() || {} : {};
     const lastSentMs = typeof data.lastSentMs === 'number' ? data.lastSentMs : 0;
@@ -105,8 +105,6 @@ async function checkAndStampEmailRateLimit(db, email) {
     );
     return { allowed: true };
   });
-
-  return result;
 }
 
 export default async function handler(req, res) {
@@ -121,7 +119,7 @@ export default async function handler(req, res) {
   if (!checkIpRateLimit(clientIp)) {
     res.status(429).json({
       ok: false,
-      error: 'Too many login link requests. Please wait a couple of minutes and try again.',
+      error: 'Too many sign-in link requests. Please wait a couple of minutes and try again.',
     });
     return;
   }
@@ -129,6 +127,10 @@ export default async function handler(req, res) {
   const body = await parseJsonBody(req);
   const email =
     typeof body?.email === 'string' ? body.email.trim().toLowerCase().slice(0, 160) : '';
+  const sessionId = typeof body?.sessionId === 'string' ? body.sessionId.trim() : '';
+  const paymentId = typeof body?.paymentId === 'string' ? body.paymentId.trim() : '';
+  const subscriptionId =
+    typeof body?.subscriptionId === 'string' ? body.subscriptionId.trim() : '';
 
   if (!email || !EMAIL_REGEX.test(email)) {
     res.status(400).json({ ok: false, error: 'Please enter a valid email address.' });
@@ -148,19 +150,6 @@ export default async function handler(req, res) {
   }
 
   try {
-    const rate = await checkAndStampEmailRateLimit(db, email);
-    if (!rate.allowed) {
-      res.status(429).json({
-        ok: false,
-        retryAfterSec: rate.retryAfterSec,
-        error:
-          rate.reason === 'cooldown'
-            ? `Please wait ${rate.retryAfterSec}s before requesting another login link.`
-            : 'Too many login link requests for this email. Please check your inbox or wait a few minutes.',
-      });
-      return;
-    }
-
     let userRecord = null;
     try {
       userRecord = await adminAuth.getUserByEmail(email);
@@ -170,71 +159,128 @@ export default async function handler(req, res) {
       }
     }
 
-    if (!userRecord) {
-      res.status(202).json({
-        ok: false,
-        pending: true,
-        error:
-          'We are still finalizing your Pro account activation. Please wait a few seconds and tap Resend again.',
-      });
-      return;
+    let profileData = {};
+    if (userRecord) {
+      const profileSnap = await db.collection('users').doc(userRecord.uid).get();
+      profileData = profileSnap.exists ? profileSnap.data() || {} : {};
     }
 
-    const profileSnap = await db.collection('users').doc(userRecord.uid).get();
-    const profileData = profileSnap.exists ? profileSnap.data() || {} : {};
-    const plan = String(profileData.plan || '').toLowerCase();
-    const isPro = plan === 'pro' || plan === 'elite';
+    let targetUid = userRecord?.uid || '';
+    let targetDisplayName =
+      (typeof profileData.displayName === 'string' && profileData.displayName.trim()) ||
+      userRecord?.displayName ||
+      email.split('@')[0] ||
+      'Trader';
+    let isNewOrGuest = !userRecord || profileData.createdVia === 'checkout';
+    let isPro = isUserProActive(profileData);
+    let syncedPaymentKey = '';
+
+    // Fallback to direct Dodo verification before returning 202 or 403
+    if (!isPro) {
+      const verification = await verifyDodoPaymentOrSubscription({
+        sessionId,
+        paymentId,
+        subscriptionId,
+        expectedEmail: email,
+        allowEmailScan: true,
+      });
+
+      if (verification.configured && verification.foundAny && verification.emailMatched) {
+        if (verification.status === 'succeeded') {
+          const activation = await activateProInFirestore({
+            uid: verification.firebaseUid || targetUid || null,
+            email,
+            displayName: verification.customerName || targetDisplayName,
+            dodoCustomerId: verification.customerId || null,
+            dodoSubscriptionId: verification.subscriptionId || null,
+            dodoPaymentId: verification.paymentId || null,
+            nextBillingDate: verification.nextBillingDate || null,
+            cancelAtNextBillingDate: verification.cancelAtNextBillingDate,
+            createdVia: 'checkout',
+            createIfMissing: true,
+            isGuestHint: true,
+            adminAuth,
+            adminDb: db,
+          });
+          if (activation) {
+            targetUid = activation.uid;
+            targetDisplayName = activation.displayName || targetDisplayName;
+            isNewOrGuest = Boolean(activation.wasNewAccountCreated || activation.isGuestPurchase);
+            isPro = true;
+            syncedPaymentKey =
+              verification.subscriptionId || verification.paymentId || sessionId || '';
+          }
+        } else if (verification.status === 'processing') {
+          res.status(202).json({
+            ok: false,
+            pending: true,
+            status: 'activating',
+            message: 'Confirming your payment with Dodo — wait a few seconds and tap Resend again.',
+            error: 'Confirming your payment with Dodo — wait a few seconds and tap Resend again.',
+          });
+          return;
+        }
+      }
+    }
 
     if (!isPro) {
       res.status(403).json({
         ok: false,
-        error: 'An active PipVault Pro subscription is required for 1-click Pro magic login.',
+        error: 'An active PipVault Pro subscription is required for 1-click Pro sign-in.',
       });
       return;
     }
 
-    const origin = getSafeAppOrigin();
-    const firebaseLink = await adminAuth.generateSignInWithEmailLink(email, {
-      url: `${origin}/auth/magic-login?email=${encodeURIComponent(email)}`,
-      handleCodeInApp: true,
-    });
-    const magicLoginUrl = rewriteFirebaseMagicLoginLink(
-      firebaseLink,
-      email,
-      adminConfig.apiKey,
-      origin
-    );
-    const displayName =
-      (typeof profileData.displayName === 'string' && profileData.displayName.trim()) ||
-      userRecord.displayName ||
-      email.split('@')[0] ||
-      'Trader';
-
-    const html = buildProMagicLoginEmailHtml({
-      displayName,
-      magicLoginUrl,
-    });
-
-    const sendRes = await sendViaResend({
-      to: email,
-      subject: 'Welcome to PipVault Pro — Your 1-Click Direct Login',
-      html,
-    });
-
-    if (!sendRes.sent) {
-      res.status(sendRes.status && sendRes.status >= 400 ? sendRes.status : 502).json({
+    const rate = await checkAndStampEmailRateLimit(db, email);
+    if (!rate.allowed) {
+      res.status(429).json({
         ok: false,
-        error: sendRes.reason || 'Failed to send login link email.',
+        retryAfterSec: rate.retryAfterSec,
+        error:
+          rate.reason === 'cooldown'
+            ? `Please wait ${rate.retryAfterSec}s before requesting another welcome email.`
+            : 'Too many sign-in link requests for this email. Please check your inbox or wait a few minutes.',
       });
       return;
     }
 
-    res.status(200).json({ ok: true });
+    const emailRes = await sendProWelcomeEmail({
+      adminAuth,
+      adminConfig,
+      email,
+      displayName: targetDisplayName,
+      isNewOrGuest,
+    });
+
+    if (!emailRes.sent) {
+      res.status(emailRes.status && emailRes.status >= 400 ? emailRes.status : 502).json({
+        ok: false,
+        error: emailRes.error || 'Failed to send welcome email.',
+      });
+      return;
+    }
+
+    if (targetUid && syncedPaymentKey) {
+      await db.collection('users').doc(targetUid).set(
+        {
+          welcomeEmailSentForPayment: syncedPaymentKey,
+          welcomeEmailSentAt: new Date().toISOString(),
+        },
+        { merge: true }
+      );
+    }
+
+    res.status(200).json({
+      ok: true,
+      sent: true,
+      hasMagicLink: emailRes.hasMagicLink,
+      hasPasswordLink: emailRes.hasPasswordLink,
+    });
   } catch (err) {
     console.error(
       '[api/auth/send-magic-link] Error:',
       err instanceof Error ? err.message : String(err)
     );
-    res.status(500).json({ ok: false, error: 'Unable to send login link right now.' });
+    res.status(500).json({ ok: false, error: 'Unable to send sign-in email right now.' });
   }
 }

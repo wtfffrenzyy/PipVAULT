@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import React, { useState, useMemo, useCallback, useEffect, useDeferredValue } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Search,
@@ -40,6 +40,7 @@ import {
 import { useLanguage } from '../../contexts/LanguageContext';
 import { usePreferences } from '../../contexts/PreferencesContext';
 import { NoAccountEmptyState } from '../NoAccountEmptyState';
+import { navigateToCheckout } from '../../config/planLimits';
 
 interface TradesViewProps {
   trades: Trade[];
@@ -48,6 +49,8 @@ interface TradesViewProps {
   traderName?: string;
   theme?: 'dark' | 'light';
   isPrivacyMode?: boolean;
+  isPro?: boolean;
+  onNavigateCheckout?: () => void;
   onSelectTrade: (trade: Trade) => void;
   onEditTrade?: (trade: Trade) => void;
   onOpenCertificate?: (trade: Trade) => void;
@@ -101,14 +104,17 @@ const TradeLogRow = React.memo<TradeLogRowProps>(
     onDeleteTrade,
   }) => {
     const { formatDate, formatTime } = usePreferences();
-    const { riskAmount: displayRisk, rMultiple: displayR } = computeTradeRiskAndR(trade, account);
+    const { riskAmount: displayRisk, rMultiple: displayR } = useMemo(
+      () => computeTradeRiskAndR(trade, account),
+      [trade, account]
+    );
     return (
       <div
         role="row"
         data-pv-reveal=""
         data-pv-reveal-stagger={rowIndex % 4}
         onClick={() => onSelectTrade(trade)}
-        className={`group cursor-pointer transition-colors p-3.5 md:p-0 md:min-h-[2.75rem] grid grid-cols-[auto_1fr_auto] items-start gap-x-2.5 gap-y-2 md:gap-0 text-xs ${TRADES_GRID_COLS} ${
+        className={`pv-trade-row group cursor-pointer transition-colors p-3.5 md:p-0 md:min-h-[2.75rem] grid grid-cols-[auto_1fr_auto] items-start gap-x-2.5 gap-y-2 md:gap-0 text-xs ${TRADES_GRID_COLS} ${
           isSelected
             ? 'bg-[var(--acc-soft)]'
             : 'bg-transparent hover:bg-slate-900/[0.025] dark:hover:bg-white/[0.025]'
@@ -311,6 +317,8 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
   traderName,
   theme,
   isPrivacyMode = false,
+  isPro = false,
+  onNavigateCheckout,
   onSelectTrade,
   onEditTrade,
   onOpenCertificate,
@@ -325,8 +333,8 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
 }) => {
   const isReadOnly = isAccountReadOnly(account);
   const { t } = useLanguage();
-  const { formatDate, formatTime } = usePreferences();
   const [search, setSearch] = useState('');
+  const deferredSearch = useDeferredValue(search);
   const [assetFilter, setAssetFilter] = useState<string>('ALL');
   const [directionFilter, setDirectionFilter] = useState<string>('ALL');
   const [resultFilter, setResultFilter] = useState<string>('ALL');
@@ -363,7 +371,7 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
   }, [trades]);
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = deferredSearch.trim().toLowerCase();
     return trades.filter((t) => {
       if (q) {
         const matchSymbol = t.instrument.toLowerCase().includes(q);
@@ -380,7 +388,7 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
       if (tagFilter !== 'ALL' && !(t.tags || []).includes(tagFilter)) return false;
       return true;
     });
-  }, [trades, search, assetFilter, directionFilter, resultFilter, setupFilter, sessionFilter, tagFilter]);
+  }, [trades, deferredSearch, assetFilter, directionFilter, resultFilter, setupFilter, sessionFilter, tagFilter]);
 
   const hasActiveFilters =
     Boolean(search) ||
@@ -440,6 +448,10 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
   }, [trades, selectedTradeIds]);
 
   const handleExportExcel = async () => {
+    if (!isPro) {
+      navigateToCheckout(onNavigateCheckout);
+      return;
+    }
     if (isExportingExcel) return;
     setIsExportingExcel(true);
     try {
@@ -603,15 +615,27 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
               whileTap={{ scale: 0.97 }}
               onClick={handleExportExcel}
               disabled={isExportingExcel}
-              title="Export 5-sheet theme-synced Analytics Excel workbook (.xlsx)"
+              title={
+                isPro
+                  ? 'Export 5-sheet theme-synced Analytics Excel workbook (.xlsx)'
+                  : 'Upgrade to PipVault Pro to export Excel / CSV workbooks'
+              }
               className="pv-glass-btn h-9 flex items-center gap-1.5 px-3 rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.025] hover:bg-slate-900/[0.08] dark:hover:bg-white/[0.04] border border-slate-900/[0.08] dark:border-white/[0.05] hover:border-[var(--acc-border)] text-[#334155] dark:text-[#8B989E] hover:text-[#0F172A] dark:hover:text-[#F8FAFC] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap disabled:opacity-55 disabled:cursor-wait"
             >
               {isExportingExcel ? (
                 <Loader2 className="w-3.5 h-3.5 text-[var(--acc)] animate-spin" />
+              ) : !isPro ? (
+                <Lock className="w-3.5 h-3.5 text-[var(--acc)]" />
               ) : (
                 <FileSpreadsheet className="w-3.5 h-3.5 text-[var(--acc)]" />
               )}
-              <span>{isExportingExcel ? 'Preparing Excel...' : 'Excel'}</span>
+              <span>
+                {isExportingExcel
+                  ? 'Preparing Excel...'
+                  : !isPro
+                    ? 'Excel (Pro)'
+                    : 'Excel'}
+              </span>
             </motion.button>
 
             <motion.button

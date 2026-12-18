@@ -732,13 +732,38 @@ body.pv-intro-active .pv-landing-scope .pv-glass-elevated {
   animation-delay: var(--bulb-delay, 0s);
 }
 
+/* Opacity-only fairy light twinkle for the Landing Page dock pine garland */
+@keyframes pv-garland-twinkle {
+  0%, 100% {
+    opacity: 0.62;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.pv-landing-scope .pv-garland-twinkle-a {
+  animation: pv-garland-twinkle 2.8s ease-in-out infinite;
+}
+
+.pv-landing-scope .pv-garland-twinkle-b {
+  animation: pv-garland-twinkle 3.4s ease-in-out -1.1s infinite;
+}
+
+.pv-landing-scope .pv-garland-twinkle-c {
+  animation: pv-garland-twinkle 3.1s ease-in-out -2.2s infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .pv-landing-scope .pv-animate-aurora-1,
   .pv-landing-scope .pv-animate-aurora-2,
   .pv-landing-scope .pv-animate-aurora-3,
   .pv-landing-scope .pv-animate-candle-a,
   .pv-landing-scope .pv-animate-candle-b,
-  .pv-landing-scope .pv-landing-bulb {
+  .pv-landing-scope .pv-landing-bulb,
+  .pv-landing-scope .pv-garland-twinkle-a,
+  .pv-landing-scope .pv-garland-twinkle-b,
+  .pv-landing-scope .pv-garland-twinkle-c {
     animation: none !important;
   }
 

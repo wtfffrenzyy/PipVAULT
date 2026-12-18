@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback } from 'react';
 import {
   LayoutDashboard,
   ReceiptText,
@@ -112,7 +112,7 @@ interface VerticalRailProps {
   onSelect: (id: ActiveView | 'about') => void;
 }
 
-const VerticalRail: React.FC<VerticalRailProps> = ({
+const VerticalRail: React.FC<VerticalRailProps> = React.memo(({
   side,
   ariaLabel,
   groupTitle,
@@ -199,7 +199,6 @@ const VerticalRail: React.FC<VerticalRailProps> = ({
               {/* Smooth GPU Hover / Focus Tooltip */}
               <div
                 role="tooltip"
-                style={{ willChange: 'transform, opacity' }}
                 className={`pointer-events-none absolute top-1/2 -translate-y-1/2 ${
                   isLeft
                     ? 'left-full ml-3 -translate-x-1.5 group-hover:translate-x-0 group-focus-within:translate-x-0'
@@ -223,9 +222,9 @@ const VerticalRail: React.FC<VerticalRailProps> = ({
       </div>
     </motion.aside>
   );
-};
+});
 
-export const CommandRails: React.FC<CommandRailsProps> = ({
+export const CommandRails: React.FC<CommandRailsProps> = React.memo(({
   activeView,
   isAboutModalOpen,
   isZenMode = false,
@@ -235,18 +234,21 @@ export const CommandRails: React.FC<CommandRailsProps> = ({
 }) => {
   const isDockOnly = useDockOnlyMode();
 
+  const handleSelect = useCallback(
+    (id: ActiveView | 'about') => {
+      if (id === 'about') {
+        onOpenAboutModal();
+      } else {
+        onNavigate(id);
+      }
+      onCloseMobileDrawer();
+    },
+    [onOpenAboutModal, onNavigate, onCloseMobileDrawer]
+  );
+
   if (isDockOnly) {
     return null;
   }
-
-  const handleSelect = (id: ActiveView | 'about') => {
-    if (id === 'about') {
-      onOpenAboutModal();
-    } else {
-      onNavigate(id);
-    }
-    onCloseMobileDrawer();
-  };
 
   return (
     <>
@@ -275,4 +277,4 @@ export const CommandRails: React.FC<CommandRailsProps> = ({
       />
     </>
   );
-};
+});

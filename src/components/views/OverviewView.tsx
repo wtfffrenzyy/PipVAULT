@@ -1290,7 +1290,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                 type="button"
                 whileTap={{ scale: 0.97 }}
                 onClick={wrappedTrigger.onOpen}
-                className="h-10 px-3.5 rounded-xl bg-[var(--acc-soft)] hover:bg-[var(--acc-muted)] border border-[var(--acc-border)] text-[#F8FAFC] transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer backdrop-blur-md"
+                className="h-10 px-3.5 rounded-xl bg-[var(--acc-soft)] hover:bg-[var(--acc-muted)] border border-[var(--acc-border)] text-[#F8FAFC] transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
                 title={`${wrappedTrigger.label} · ${wrappedTrigger.subLabel}`}
               >
                 <span className="w-1.5 h-1.5 rounded-full bg-[var(--acc)] pv-wrap-trigger-dot shrink-0" />

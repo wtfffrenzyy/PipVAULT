@@ -11,7 +11,62 @@ interface JournalViewProps {
   onDeleteEntry?: (id: string) => void;
 }
 
-export const JournalView: React.FC<JournalViewProps> = ({ entries, onAddEntry, onDeleteEntry }) => {
+const JournalEntryCard = React.memo<{
+  entry: JournalEntry;
+  onDeleteEntry?: (id: string) => void;
+}>(({ entry: j, onDeleteEntry }) => (
+  <div className="pv-trade-row p-5 pv-glass-card glass-card glass-card-interactive rounded-2xl space-y-3 group relative">
+    <div className="flex items-center justify-between border-b border-[rgba(255,255,255,0.05)] pb-3">
+      <div className="flex items-center gap-3 min-w-0">
+        <span className="font-bold text-[#F8FAFC] text-sm truncate">{j.title || 'Daily Review'}</span>
+        <span className="text-xs text-[#8B989E] font-mono shrink-0">{j.date}</span>
+      </div>
+      <div className="flex items-center gap-3 shrink-0">
+        {j.pnl !== undefined && (
+          <span className={`font-mono tabular-nums font-bold text-xs ${j.pnl >= 0 ? 'text-[#22c55e]' : 'text-[#ef4444]'}`}>
+            {j.pnl >= 0 ? `+$${j.pnl.toFixed(2)}` : `-$${Math.abs(j.pnl).toFixed(2)}`}
+          </span>
+        )}
+        {onDeleteEntry && (
+          <button
+            onClick={() => {
+              if (window.confirm('Delete this journal reflection?')) {
+                onDeleteEntry(j.id);
+              }
+            }}
+            className="pv-glass-icon text-[#8B989E] hover:text-[#ef4444] p-1.5 rounded-lg hover:bg-white/10 transition-colors opacity-0 group-hover:opacity-100 cursor-pointer"
+            title="Delete Journal Entry"
+          >
+            <Trash2 className="w-4 h-4" />
+          </button>
+        )}
+      </div>
+    </div>
+
+    <div className="space-y-2 text-xs">
+      <div>
+        <span className="font-bold text-[#8B989E] uppercase tracking-wider text-[10px]">How Did I Trade?</span>
+        <p className="text-[#F8FAFC] mt-1 leading-relaxed bg-white/[0.025] p-3 rounded-xl border border-white/[0.05]">{j.howTraded}</p>
+      </div>
+
+      {j.whatLearned && (
+        <div>
+          <span className="font-bold text-[#22c55e] uppercase tracking-wider text-[10px]">Key Takeaway</span>
+          <p className="text-[#F8FAFC] mt-1 leading-relaxed bg-white/[0.025] p-3 rounded-xl border border-white/[0.05]">{j.whatLearned}</p>
+        </div>
+      )}
+
+      {j.improvements && (
+        <div>
+          <span className="font-bold text-[#8B989E] uppercase tracking-wider text-[10px]">Tomorrow's Adjustment</span>
+          <p className="text-[#F8FAFC] mt-1 leading-relaxed bg-white/[0.025] p-3 rounded-xl border border-white/[0.05]">{j.improvements}</p>
+        </div>
+      )}
+    </div>
+  </div>
+));
+
+export const JournalView: React.FC<JournalViewProps> = React.memo(({ entries, onAddEntry, onDeleteEntry }) => {
   const [title, setTitle] = useState('');
   const [howTraded, setHowTraded] = useState('');
   const [whatLearned, setWhatLearned] = useState('');
@@ -64,58 +119,7 @@ export const JournalView: React.FC<JournalViewProps> = ({ entries, onAddEntry, o
           <div className="space-y-4">
             {entries.length > 0 ? (
               entries.map((j) => (
-                <motion.div
-                  key={j.id}
-                  className="p-5 pv-glass-card glass-card glass-card-interactive rounded-2xl space-y-3 group relative"
-                >
-                  <div className="flex items-center justify-between border-b border-[rgba(255,255,255,0.05)] pb-3">
-                    <div className="flex items-center gap-3">
-                      <span className="font-bold text-[#F8FAFC] text-sm">{j.title || 'Daily Review'}</span>
-                      <span className="text-xs text-[#8B989E] font-mono">{j.date}</span>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      {j.pnl !== undefined && (
-                        <span className={`font-mono tabular-nums font-bold text-xs ${j.pnl >= 0 ? 'text-[#22c55e]' : 'text-[#ef4444]'}`}>
-                          {j.pnl >= 0 ? `+$${j.pnl.toFixed(2)}` : `-$${Math.abs(j.pnl).toFixed(2)}`}
-                        </span>
-                      )}
-                      {onDeleteEntry && (
-                        <button
-                          onClick={() => {
-                            if (window.confirm('Delete this journal reflection?')) {
-                              onDeleteEntry(j.id);
-                            }
-                          }}
-                          className="pv-glass-icon text-[#8B989E] hover:text-[#ef4444] p-1.5 rounded-lg hover:bg-white/10 transition-colors opacity-0 group-hover:opacity-100 cursor-pointer"
-                          title="Delete Journal Entry"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="space-y-2 text-xs">
-                    <div>
-                      <span className="font-bold text-[#8B989E] uppercase tracking-wider text-[10px]">How Did I Trade?</span>
-                      <p className="text-[#F8FAFC] mt-1 leading-relaxed bg-white/[0.025] p-3 rounded-xl border border-white/[0.05]">{j.howTraded}</p>
-                    </div>
-
-                    {j.whatLearned && (
-                      <div>
-                        <span className="font-bold text-[#22c55e] uppercase tracking-wider text-[10px]">Key Takeaway</span>
-                        <p className="text-[#F8FAFC] mt-1 leading-relaxed bg-white/[0.025] p-3 rounded-xl border border-white/[0.05]">{j.whatLearned}</p>
-                      </div>
-                    )}
-
-                    {j.improvements && (
-                      <div>
-                        <span className="font-bold text-[#8B989E] uppercase tracking-wider text-[10px]">Tomorrow's Adjustment</span>
-                        <p className="text-[#F8FAFC] mt-1 leading-relaxed bg-white/[0.025] p-3 rounded-xl border border-white/[0.05]">{j.improvements}</p>
-                      </div>
-                    )}
-                  </div>
-                </motion.div>
+                <JournalEntryCard key={j.id} entry={j} onDeleteEntry={onDeleteEntry} />
               ))
             ) : (
               <div className="p-12 text-center pv-glass-card glass-card rounded-2xl space-y-3">
@@ -181,7 +185,7 @@ export const JournalView: React.FC<JournalViewProps> = ({ entries, onAddEntry, o
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.97 }}
               type="submit"
-              className="pv-glass-btn pv-glass-btn-primary w-full py-2.5 rounded-xl bg-[#e5e5e5] hover:bg-[#f0f0f0] text-[#0a0a0b] font-bold shadow-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+              className="pv-glass-btn pv-glass-btn-primary w-full py-2.5 rounded-xl bg-[#e5e5e5] hover:bg-[#f0f0f0] text-[#0a0a0b] font-bold shadow-sm transition-[transform,opacity,background-color,border-color,color] flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-4 h-4" /> Save Journal Entry
             </motion.button>
@@ -190,4 +194,4 @@ export const JournalView: React.FC<JournalViewProps> = ({ entries, onAddEntry, o
       </div>
     </motion.div>
   );
-};
+});

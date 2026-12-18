@@ -37,7 +37,7 @@ export const NoAccountEmptyState: React.FC<NoAccountEmptyStateProps> = ({
               <button
                 type="button"
                 onClick={onAddAccount}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl btn-primary-obsidian text-xs font-bold cursor-pointer shadow-sm transition-all"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl btn-primary-obsidian text-xs font-bold cursor-pointer shadow-sm transition-[transform,opacity,background-color,border-color,color]"
               >
                 <Plus className="w-4 h-4" />
                 <span>Create Account or Load Prop Preset</span>

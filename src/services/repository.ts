@@ -92,6 +92,7 @@ import {
   sanitizeHandle,
   resolveLeaderboardHandle,
   DEFAULT_ONBOARDING_DRAFT,
+  type OnboardingDraft,
   type OnboardingMarket,
 } from '../utils/onboardingAutoFill';
 import {
@@ -2263,6 +2264,71 @@ export class LocalRepository {
         billingDetails: normalized,
       });
     }
+  }
+
+  public async completeOnboardingForSignedInUser(draft: OnboardingDraft): Promise<void> {
+    const uid = this.currentUid || auth?.currentUser?.uid;
+    const email = this.metadata.userEmail || auth?.currentUser?.email || '';
+    const fallbackDisplayName =
+      this.metadata.userName || auth?.currentUser?.displayName || email.split('@')[0] || 'Trader';
+    const photoURL = this.metadata.userAvatar || auth?.currentUser?.photoURL || null;
+    const nowIso = new Date().toISOString();
+
+    if (!uid || this.metadata.isGuest) {
+      this.metadata = {
+        ...this.metadata,
+        onboardingCompleted: true,
+      };
+      this.notify();
+      return;
+    }
+
+    const bundle = applyOnboardingDraftToJournal({
+      uid,
+      email,
+      fallbackDisplayName,
+      photoURL,
+      draft,
+    });
+
+    if (this.setups.length === 0 && bundle.setups.length > 0) {
+      this.setups = bundle.setups;
+    }
+    if (this.goals.length === 0 && bundle.goals.length > 0) {
+      this.goals = bundle.goals;
+    }
+    if (!this.isWorkspaceInitialized) {
+      this.plan = bundle.plan;
+      this.hydratePlansByAccount(undefined, bundle.plan);
+      this.isWorkspaceInitialized = true;
+      markUserWorkspaceInitializedFlag(uid);
+    }
+
+    this.metadata = {
+      ...this.metadata,
+      userName: bundle.displayName,
+      userHandle: bundle.handle || this.metadata.userHandle,
+      onboardingCompleted: true,
+    };
+    this.setCachedFirstName(this.extractFirstName(bundle.displayName, email));
+
+    // Persist onboarding fields via { merge: true } — never include billing fields
+    if (isFirebaseConfigured) {
+      const safePatch = {
+        ...bundle.profilePatch,
+        onboardingCompleted: true,
+        onboardingComplete: true,
+        onboardingCompletedAt: nowIso,
+      } as Partial<Parameters<typeof saveUserProfileToFirestore>[1]>;
+      try {
+        await saveUserProfileToFirestore(uid, safePatch);
+      } catch (e) {
+        console.warn('[Firestore] Signed-in onboarding save deferred:', e);
+      }
+    }
+
+    this.saveToLocalOnly({ markSyncedNow: false });
+    this.notify();
   }
 
   private saveToLocalOnly(options?: { markSyncedNow?: boolean }) {

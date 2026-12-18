@@ -11,7 +11,7 @@ interface AnalyticsEdgeRowsProps {
   onShowTooltip: (t: FloatingTooltipState | null) => void;
 }
 
-export const AnalyticsEdgeRows: React.FC<AnalyticsEdgeRowsProps> = ({
+export const AnalyticsEdgeRows: React.FC<AnalyticsEdgeRowsProps> = React.memo(({
   summary,
   isDark,
   isPrivacyMode,
@@ -501,7 +501,7 @@ export const AnalyticsEdgeRows: React.FC<AnalyticsEdgeRowsProps> = ({
             <button
               type="button"
               onClick={() => setSelectedSetup('ALL')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-all duration-150 active:scale-[0.96] cursor-pointer ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-[transform,opacity,background-color,border-color,color] duration-150 active:scale-[0.96] cursor-pointer ${
                 activeSetupKey === 'ALL'
                   ? 'bg-emerald-600 dark:bg-[#2ee6a6] text-white dark:text-[#04130d] font-semibold shadow-xs'
                   : 'bg-slate-900/[0.06] dark:bg-white/[0.06] text-[#0f172a] dark:text-[#cbd5e1] hover:bg-slate-900/[0.10] dark:hover:text-white'
@@ -517,7 +517,7 @@ export const AnalyticsEdgeRows: React.FC<AnalyticsEdgeRowsProps> = ({
                   key={setup}
                   type="button"
                   onClick={() => setSelectedSetup(setup)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-all duration-150 active:scale-[0.96] cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-[transform,opacity,background-color,border-color,color] duration-150 active:scale-[0.96] cursor-pointer ${
                     isSelected
                       ? 'bg-emerald-600 dark:bg-[#2ee6a6] text-white dark:text-[#04130d] font-semibold shadow-xs'
                       : 'bg-slate-900/[0.06] dark:bg-white/[0.06] text-[#0f172a] dark:text-[#cbd5e1] hover:bg-slate-900/[0.10] dark:hover:text-white'
@@ -739,4 +739,4 @@ export const AnalyticsEdgeRows: React.FC<AnalyticsEdgeRowsProps> = ({
       </section>
     </div>
   );
-};
+});

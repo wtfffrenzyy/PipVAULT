@@ -39,13 +39,18 @@ import {
 } from '../utils/marketEngine';
 import { sanitizeDecimalInput, parseDecimalOrNull } from '../utils/decimalInput';
 import { isAccountReadOnly } from '../utils/accountHelpers';
+import { PLAN_LIMITS, countTradesLoggedToday } from '../config/planLimits';
+import { ProUpgradeInlineBanner } from './ProLockOverlay';
 
 interface QuickLogTradeModalProps {
   isOpen: boolean;
   onClose: () => void;
   account: Account;
   accounts: Account[];
+  allTrades?: Trade[];
   setups: Setup[];
+  isPro?: boolean;
+  onNavigateCheckout?: () => void;
   onSaveTrade: (trade: Trade) => void;
   onOpenFullForm: () => void;
 }
@@ -57,10 +62,25 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
   onClose,
   account,
   accounts,
+  allTrades = [],
   setups,
+  isPro = false,
+  onNavigateCheckout,
   onSaveTrade,
   onOpenFullForm,
 }) => {
+  const maxTradesPerDay = isPro
+    ? PLAN_LIMITS.pro.maxTradesPerDay
+    : PLAN_LIMITS.free.maxTradesPerDay;
+  const maxScreenshots = isPro
+    ? PLAN_LIMITS.pro.maxScreenshotsPerTrade
+    : PLAN_LIMITS.free.maxScreenshotsPerTrade;
+  const tradesLoggedToday = useMemo(
+    () => countTradesLoggedToday(allTrades),
+    [allTrades]
+  );
+  const atDailyTradeLimit = !isPro && tradesLoggedToday >= maxTradesPerDay;
+  const [showTradeLimitPrompt, setShowTradeLimitPrompt] = useState(false);
   const meta = repository.getMetadata();
   const draftUid = meta.isGuest ? 'guest' : meta.uid || 'guest';
   const draftUidRef = useRef(draftUid);
@@ -462,6 +482,11 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (atDailyTradeLimit) {
+      setShowTradeLimitPrompt(true);
+      setError(`Free plan daily limit reached (${tradesLoggedToday}/${maxTradesPerDay} trades today). Upgrade to Pro for unlimited trades.`);
+      return;
+    }
     const sym = instrument.trim().toUpperCase();
     if (!sym) {
       setError('Select an instrument.');
@@ -684,6 +709,13 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
             <form onSubmit={handleSubmit} noValidate className="flex-1 min-h-0 flex flex-col overflow-hidden text-xs">
               <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5">
               <div className={isMobileViewport ? 'w-full max-w-2xl mx-auto space-y-4' : 'space-y-4'}>
+              {!isPro && (atDailyTradeLimit || showTradeLimitPrompt) && (
+                <ProUpgradeInlineBanner
+                  title={`Daily free limit reached (${tradesLoggedToday} / ${maxTradesPerDay} trades today)`}
+                  description="Upgrade to PipVault Pro ($6.99/mo) for unlimited daily trade logging."
+                  onUpgrade={onNavigateCheckout}
+                />
+              )}
               {error && (
                 <div className="p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-[11px] font-medium">
                   {error}
@@ -980,6 +1012,9 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
                   screenshots={screenshots}
                   onChange={setScreenshots}
                   compact
+                  maxScreenshots={maxScreenshots}
+                  isPro={isPro}
+                  onUpgrade={onNavigateCheckout}
                 />
               </div>
 

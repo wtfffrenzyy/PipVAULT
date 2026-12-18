@@ -191,7 +191,7 @@ export const CopyTradeModal: React.FC<CopyTradeModalProps> = ({
                             key={acc.id}
                             type="button"
                             onClick={() => toggleAccount(acc.id)}
-                            className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                            className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border text-left transition-[transform,opacity,background-color,border-color,color] cursor-pointer ${
                               checked
                                 ? 'bg-emerald-500/[0.10] border-emerald-500/40 text-[#F8FAFC]'
                                 : 'bg-white/[0.025] border-white/[0.06] hover:bg-white/[0.045] text-[#F8FAFC]'

@@ -20,7 +20,7 @@ interface AnalyticsHeroRowProps {
   onShowTooltip: (t: FloatingTooltipState | null) => void;
 }
 
-export const AnalyticsHeroRow: React.FC<AnalyticsHeroRowProps> = ({
+export const AnalyticsHeroRow: React.FC<AnalyticsHeroRowProps> = React.memo(({
   summary,
   accountName,
   timeframe,
@@ -855,4 +855,4 @@ export const AnalyticsHeroRow: React.FC<AnalyticsHeroRowProps> = ({
       </section>
     </div>
   );
-};
+});

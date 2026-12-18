@@ -224,7 +224,7 @@ export const MindsetLogsView: React.FC<MindsetLogsViewProps> = ({
                     whileTap={{ scale: 0.95 }}
                     type="button"
                     onClick={() => setStressLevel(s)}
-                    className={`pv-glass-btn flex-1 py-1.5 rounded-lg font-mono font-bold transition-all cursor-pointer ${
+                    className={`pv-glass-btn flex-1 py-1.5 rounded-lg font-mono font-bold transition-[transform,opacity,background-color,border-color,color] cursor-pointer ${
                       stressLevel === s
                         ? 'pv-glass-btn-primary bg-[#e5e5e5] text-[#0a0a0b]'
                         : 'bg-white/[0.025] border border-white/[0.05] text-[#8B989E] hover:text-[#F8FAFC] hover:bg-white/[0.04]'
@@ -246,7 +246,7 @@ export const MindsetLogsView: React.FC<MindsetLogsViewProps> = ({
                     whileTap={{ scale: 0.95 }}
                     type="button"
                     onClick={() => setEnergyLevel(e)}
-                    className={`pv-glass-btn flex-1 py-1.5 rounded-lg font-mono font-bold transition-all cursor-pointer ${
+                    className={`pv-glass-btn flex-1 py-1.5 rounded-lg font-mono font-bold transition-[transform,opacity,background-color,border-color,color] cursor-pointer ${
                       energyLevel === e
                         ? 'pv-glass-btn-primary bg-[#e5e5e5] text-[#0a0a0b]'
                         : 'bg-white/[0.025] border border-white/[0.05] text-[#8B989E] hover:text-[#F8FAFC] hover:bg-white/[0.04]'
@@ -273,7 +273,7 @@ export const MindsetLogsView: React.FC<MindsetLogsViewProps> = ({
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.97 }}
               type="submit"
-              className="pv-glass-btn pv-glass-btn-primary w-full py-2.5 bg-[#e5e5e5] hover:bg-white text-[#0a0a0b] rounded-xl font-semibold shadow-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+              className="pv-glass-btn pv-glass-btn-primary w-full py-2.5 bg-[#e5e5e5] hover:bg-white text-[#0a0a0b] rounded-xl font-semibold shadow-sm transition-[transform,opacity,background-color,border-color,color] flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-4 h-4" /> Save Mindset Entry
             </motion.button>

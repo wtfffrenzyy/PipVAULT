@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Plus, Calculator, AlertTriangle, LogIn, Tag, Hash, X, RotateCcw, Copy, Check, Scale, ChevronDown, ChevronUp, Trash2, Lock } from 'lucide-react';
 import { Trade, AssetClass, TradeDirection, SessionName, TimeFrame, Account, TradingPlan, Setup } from '../../types';
@@ -45,14 +45,18 @@ import {
   formatInitialDecimal,
 } from '../../utils/decimalInput';
 import { getTodayLocalDateStr } from '../../utils/localDate';
+import { PLAN_LIMITS, countTradesLoggedToday } from '../../config/planLimits';
+import { ProUpgradeInlineBanner } from '../ProLockOverlay';
 
 interface AddTradeViewProps {
   account: Account;
   accounts?: Account[];
+  allTrades?: Trade[];
   plan: TradingPlan;
   setups: Setup[];
   isLoggedIn?: boolean;
   isPrivacyMode?: boolean;
+  isPro?: boolean;
   calculatorPrefill?: RiskCalculatorPrefill | null;
   onConsumeCalculatorPrefill?: () => void;
   onSaveTrade: (
@@ -60,6 +64,7 @@ interface AddTradeViewProps {
     copyOptions?: { copyToAccountIds?: string[]; scaleByAccountSize?: boolean }
   ) => void;
   onNavigateOverview: () => void;
+  onNavigateCheckout?: () => void;
   onSignInWithGoogle?: () => Promise<boolean>;
   onCreateTradingAccount?: (account: Account) => void;
   onSelectAccount?: (accountId: string) => void;
@@ -68,18 +73,34 @@ interface AddTradeViewProps {
 export const AddTradeView: React.FC<AddTradeViewProps> = ({
   account,
   accounts = [],
+  allTrades = [],
   plan,
   setups,
   isLoggedIn = false,
   isPrivacyMode = false,
+  isPro = false,
   calculatorPrefill = null,
   onConsumeCalculatorPrefill,
   onSaveTrade,
   onNavigateOverview,
+  onNavigateCheckout,
   onSignInWithGoogle,
   onCreateTradingAccount,
   onSelectAccount,
 }) => {
+  const maxTradesPerDay = isPro
+    ? PLAN_LIMITS.pro.maxTradesPerDay
+    : PLAN_LIMITS.free.maxTradesPerDay;
+  const maxScreenshots = isPro
+    ? PLAN_LIMITS.pro.maxScreenshotsPerTrade
+    : PLAN_LIMITS.free.maxScreenshotsPerTrade;
+  const tradesLoggedToday = useMemo(
+    () => countTradesLoggedToday(allTrades),
+    [allTrades]
+  );
+  const atDailyTradeLimit = !isPro && tradesLoggedToday >= maxTradesPerDay;
+  const [showTradeLimitPrompt, setShowTradeLimitPrompt] = useState(false);
+
   const getCurrentDateStr = () => getTodayLocalDateStr();
   const getCurrentTimeStr = () =>
     new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
@@ -602,6 +623,12 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
+    if (atDailyTradeLimit) {
+      setShowTradeLimitPrompt(true);
+      setFormError(`Free plan daily limit reached (${tradesLoggedToday}/${maxTradesPerDay} trades today). Upgrade to Pro for unlimited trades.`);
+      return;
+    }
+
     // Verification 1: Trading account presence & writable lock check
     if (accounts.length === 0 || (!selectedAccountId && !account?.id)) {
       setIsAccountModalOpen(true);
@@ -831,7 +858,7 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
             whileTap={{ scale: 0.97 }}
             type="button"
             onClick={() => setIsAccountModalOpen(true)}
-            className="pv-glass-btn pv-glass-btn-primary px-4 py-2 rounded-xl bg-[#e5e5e5] hover:bg-[#f0f0f0] text-[#0a0a0b] text-xs font-bold shadow-sm flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer"
+            className="pv-glass-btn pv-glass-btn-primary px-4 py-2 rounded-xl bg-[#e5e5e5] hover:bg-[#f0f0f0] text-[#0a0a0b] text-xs font-bold shadow-sm flex items-center gap-1.5 transition-[transform,opacity,background-color,border-color,color] whitespace-nowrap cursor-pointer"
           >
             <LogIn className="w-3.5 h-3.5" />
             <span>{!isLoggedIn ? 'Sign In / Create Account' : 'Create Trading Account'}</span>
@@ -901,17 +928,30 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
             >
               Cancel
             </motion.button>
+            {!isPro && (
+              <span className="text-xs font-mono text-slate-600 dark:text-[#94a3b8] px-2.5 py-1.5 rounded-lg bg-slate-900/[0.04] dark:bg-white/[0.04] border border-slate-900/[0.08] dark:border-white/[0.06]">
+                {tradesLoggedToday} / {maxTradesPerDay} trades today
+              </span>
+            )}
             <motion.button
               whileHover={{ scale: isSelectedAccountReadOnly ? 1 : 1.02 }}
               whileTap={{ scale: isSelectedAccountReadOnly ? 1 : 0.97 }}
               type="submit"
               disabled={isSelectedAccountReadOnly}
-              className="pv-glass-btn pv-glass-btn-primary px-6 py-2 rounded-xl bg-[#e5e5e5] hover:bg-[#f0f0f0] text-[#0a0a0b] text-xs font-bold shadow-sm transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+              className="pv-glass-btn pv-glass-btn-primary px-6 py-2 rounded-xl bg-[#e5e5e5] hover:bg-[#f0f0f0] text-[#0a0a0b] text-xs font-bold shadow-sm transition-[transform,opacity,background-color,border-color,color] cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
             >
               Save Trade
             </motion.button>
           </div>
         </motion.div>
+
+        {!isPro && (atDailyTradeLimit || showTradeLimitPrompt) && (
+          <ProUpgradeInlineBanner
+            title={`Daily free limit reached (${tradesLoggedToday} / ${maxTradesPerDay} trades today)`}
+            description="Existing trades stay editable and viewable. Upgrade to PipVault Pro ($6.99/mo) for unlimited daily logging."
+            onUpgrade={onNavigateCheckout}
+          />
+        )}
 
         {/* Expandable Inline Risk & Position Size Calculator Drawer */}
         <AnimatePresence initial={false}>
@@ -1062,7 +1102,7 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setDirection('BUY')}
-                      className={`flex-1 py-1 rounded-lg text-xs font-bold transition-all duration-150 ${
+                      className={`flex-1 py-1 rounded-lg text-xs font-bold transition-[transform,opacity,background-color,border-color,color] duration-150 ${
                         direction === 'BUY' ? 'bg-[#22c55e] text-white' : 'text-[#9ca3af] hover:text-white'
                       }`}
                     >
@@ -1071,7 +1111,7 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setDirection('SELL')}
-                      className={`flex-1 py-1 rounded-lg text-xs font-bold transition-all duration-150 ${
+                      className={`flex-1 py-1 rounded-lg text-xs font-bold transition-[transform,opacity,background-color,border-color,color] duration-150 ${
                         direction === 'SELL' ? 'bg-[#ef4444] text-white' : 'text-[#9ca3af] hover:text-white'
                       }`}
                     >
@@ -1609,6 +1649,9 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
               <UnifiedScreenshotUploader
                 screenshots={screenshots}
                 onChange={setScreenshots}
+                maxScreenshots={maxScreenshots}
+                isPro={isPro}
+                onUpgrade={onNavigateCheckout}
               />
             </motion.div>
 
@@ -1658,7 +1701,7 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
                               : [...prev, acc.id]
                           );
                         }}
-                        className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
+                        className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-[transform,opacity,background-color,border-color,color] cursor-pointer ${
                           checked
                             ? 'pv-grade-soft-active bg-emerald-500/[0.12] border-emerald-500/45 text-[#F8FAFC]'
                             : 'bg-white/[0.025] border-white/[0.06] text-[#8B989E] hover:text-[#F8FAFC] hover:bg-white/[0.045]'

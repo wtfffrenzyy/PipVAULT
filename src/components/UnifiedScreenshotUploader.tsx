@@ -14,18 +14,34 @@ import { isLazyScreenshotRef, loadMediaOnDemand } from '../utils/mediaCache';
 import { repository } from '../services/repository';
 import { ScreenshotCropperModal } from './ScreenshotCropperModal';
 import { OnDemandScreenshot } from './OnDemandScreenshot';
+import { ProUpgradeInlineBanner } from './ProLockOverlay';
 
 interface UnifiedScreenshotUploaderProps {
   screenshots: string[];
   onChange: (nextScreenshots: string[]) => void;
   compact?: boolean;
+  maxScreenshots?: number;
+  isPro?: boolean;
+  onUpgrade?: () => void;
 }
 
 export const UnifiedScreenshotUploader: React.FC<UnifiedScreenshotUploaderProps> = ({
   screenshots,
   onChange,
   compact = false,
+  maxScreenshots,
+  isPro = true,
+  onUpgrade,
 }) => {
+  const effectiveMax =
+    typeof maxScreenshots === 'number' && Number.isFinite(maxScreenshots) && maxScreenshots > 0
+      ? Math.floor(maxScreenshots)
+      : isPro
+        ? 5
+        : 1;
+  const remainingSlots = Math.max(0, effectiveMax - screenshots.length);
+  const atLimit = screenshots.length >= effectiveMax;
+  const [limitHit, setLimitHit] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [isCompressing, setIsCompressing] = useState(false);
@@ -79,10 +95,32 @@ export const UnifiedScreenshotUploader: React.FC<UnifiedScreenshotUploaderProps>
 
     setUploadError(null);
 
+    if (remainingSlots <= 0) {
+      setLimitHit(true);
+      setUploadError(
+        isPro
+          ? `Maximum of ${effectiveMax} screenshots per trade reached.`
+          : `Free plan allows ${effectiveMax} screenshot per trade. Upgrade to Pro for up to 5.`
+      );
+      return;
+    }
+
+    const filesToProcess = imageFiles.slice(0, remainingSlots);
+    if (imageFiles.length > remainingSlots) {
+      setLimitHit(true);
+      setUploadError(
+        isPro
+          ? `Only ${remainingSlots} more screenshot${remainingSlots === 1 ? '' : 's'} allowed (max ${effectiveMax}).`
+          : `Free plan allows ${effectiveMax} screenshot per trade. Upgrade to Pro for up to 5.`
+      );
+    } else {
+      setLimitHit(false);
+    }
+
     // Single file -> open the viewport-locked cropper directly (both Crop & Save and Use Full Image compress to <= 60 KB)
-    if (imageFiles.length === 1) {
+    if (filesToProcess.length === 1) {
       try {
-        const rawUrl = await readFileAsDataUrl(imageFiles[0]);
+        const rawUrl = await readFileAsDataUrl(filesToProcess[0]);
         setCropperTargetIndex(null);
         setCropperImageUrl(rawUrl);
       } catch {
@@ -95,7 +133,7 @@ export const UnifiedScreenshotUploader: React.FC<UnifiedScreenshotUploaderProps>
     setIsCompressing(true);
     try {
       const compressedUrls: string[] = [];
-      for (const file of imageFiles) {
+      for (const file of filesToProcess) {
         const result = await compressScreenshot(file);
         compressedUrls.push(result.dataUrl);
       }
@@ -186,59 +224,90 @@ export const UnifiedScreenshotUploader: React.FC<UnifiedScreenshotUploaderProps>
       <div
         role="button"
         tabIndex={0}
-        onClick={() => !isCompressing && fileInputRef.current?.click()}
+        onClick={() => {
+          if (isCompressing) return;
+          if (atLimit) {
+            setLimitHit(true);
+            setUploadError(
+              isPro
+                ? `Maximum of ${effectiveMax} screenshots per trade reached.`
+                : `Free plan allows ${effectiveMax} screenshot per trade. Upgrade to Pro for up to 5.`
+            );
+            return;
+          }
+          fileInputRef.current?.click();
+        }}
         onKeyDown={(e) => {
           if ((e.key === 'Enter' || e.key === ' ') && !isCompressing) {
             e.preventDefault();
+            if (atLimit) {
+              setLimitHit(true);
+              setUploadError(
+                isPro
+                  ? `Maximum of ${effectiveMax} screenshots per trade reached.`
+                  : `Free plan allows ${effectiveMax} screenshot per trade. Upgrade to Pro for up to 5.`
+              );
+              return;
+            }
             fileInputRef.current?.click();
           }
         }}
         onDragOver={(e) => {
           e.preventDefault();
-          setIsDragging(true);
+          if (!atLimit) setIsDragging(true);
         }}
         onDragLeave={() => setIsDragging(false)}
         onDrop={handleDrop}
-        className={`rounded-2xl border border-dashed transition-colors cursor-pointer flex items-center justify-center text-center ${
+        className={`rounded-2xl border border-dashed transition-colors ${
+          atLimit ? 'opacity-70 cursor-not-allowed' : 'cursor-pointer'
+        } flex items-center justify-center text-center ${
           compact ? 'px-3.5 py-3 gap-2.5' : 'px-5 py-6 flex-col gap-1.5'
         } ${
           isDragging
             ? 'border-emerald-400 bg-emerald-500/10'
-            : 'border-white/[0.12] hover:border-emerald-500/40 bg-white/[0.02] hover:bg-white/[0.04]'
+            : 'border-slate-900/15 dark:border-white/[0.12] hover:border-emerald-500/40 bg-slate-900/[0.02] dark:bg-white/[0.02] hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.04]'
         }`}
       >
         {isCompressing ? (
-          <div className="flex items-center gap-2 text-xs font-semibold text-emerald-400">
+          <div className="flex items-center gap-2 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
             <Loader2 className="w-4 h-4 animate-spin" />
             <span>Compressing screenshots…</span>
           </div>
         ) : compact ? (
           <>
-            <Upload className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span className="text-xs font-semibold text-[#F8FAFC]">
-              Upload Screenshots
+            <Upload className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <span className="text-xs font-semibold text-slate-900 dark:text-[#F8FAFC]">
+              {atLimit ? 'Screenshot limit reached' : 'Upload Screenshots'}
             </span>
-            <span className="text-[11px] text-[#8B989E] ml-auto font-mono">
-              {screenshots.length > 0 ? `${screenshots.length} added` : 'Auto ≤ 60 KB'}
+            <span className="text-[11px] text-slate-500 dark:text-[#8B989E] ml-auto font-mono">
+              {screenshots.length} / {effectiveMax}
             </span>
           </>
         ) : (
           <>
             <div className="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-center mb-1">
-              <Upload className="w-4 h-4 text-emerald-400" />
+              <Upload className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
             </div>
-            <span className="text-xs sm:text-sm font-semibold text-[#F8FAFC]">
-              Upload Screenshots
+            <span className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-[#F8FAFC]">
+              {atLimit ? 'Screenshot limit reached' : 'Upload Screenshots'}
             </span>
-            <span className="text-[11px] text-[#8B989E]">
-              Drop or click to attach one or multiple charts · Auto-compressed WebP ≤ 60 KB
+            <span className="text-[11px] text-slate-500 dark:text-[#8B989E]">
+              {screenshots.length} / {effectiveMax} attached · Auto-compressed WebP ≤ 60 KB
             </span>
           </>
         )}
       </div>
 
       {uploadError && (
-        <p className="text-[11px] text-red-400 font-medium">{uploadError}</p>
+        <p className="text-[11px] text-rose-600 dark:text-red-400 font-medium">{uploadError}</p>
+      )}
+
+      {!isPro && (atLimit || limitHit) && (
+        <ProUpgradeInlineBanner
+          title="Unlock up to 5 screenshots per trade"
+          description="Free accounts include 1 chart screenshot per trade. Upgrade to PipVault Pro for multi-timeframe confluence galleries."
+          onUpgrade={onUpgrade}
+        />
       )}
 
       {/* Responsive Thumbnail Grid */}
@@ -269,6 +338,8 @@ export const UnifiedScreenshotUploader: React.FC<UnifiedScreenshotUploaderProps>
                   <img
                     src={url}
                     alt={`Screenshot ${idx + 1}`}
+                    loading="lazy"
+                    decoding="async"
                     className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
                   />
                 ) : (
@@ -285,7 +356,7 @@ export const UnifiedScreenshotUploader: React.FC<UnifiedScreenshotUploaderProps>
 
                 {/* Subtle Compressed Size Badge */}
                 {sizeLabel && (
-                  <div className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-md bg-black/75 text-white preserve-white font-mono text-[10px] font-semibold backdrop-blur-sm border border-white/10 pointer-events-none">
+                  <div className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-md bg-black/82 text-white preserve-white font-mono text-[10px] font-semibold border border-white/10 pointer-events-none">
                     {sizeLabel}
                   </div>
                 )}

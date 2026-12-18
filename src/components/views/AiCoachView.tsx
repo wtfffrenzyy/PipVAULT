@@ -29,6 +29,7 @@ import { repository } from '../../services/repository';
 import { OnDemandScreenshot } from '../OnDemandScreenshot';
 import { PipSurgeonIntro } from '../PipSurgeonIntro';
 import { PipSurgeonMascot } from '../PipSurgeonMascot';
+import { ProLockOverlay } from '../ProLockOverlay';
 
 export interface AiCoachViewProps {
   trades: Trade[];
@@ -38,12 +39,14 @@ export interface AiCoachViewProps {
   isGuest?: boolean;
   isPrivacyMode?: boolean;
   isZenMode?: boolean;
+  isPro?: boolean;
   launchNonce?: number;
   theme?: 'dark' | 'light';
   initialPrompt?: { text: string; id: number } | null;
   onConsumeInitialPrompt?: () => void;
   onQuotaChange?: (remaining: number, limit: number) => void;
   onOpenAuthModal?: () => void;
+  onNavigateCheckout?: () => void;
 }
 
 interface CoachChatMessage {
@@ -69,7 +72,7 @@ interface CoachLightboxState {
 }
 
 const MAX_STORED_MESSAGES = 20;
-const DEFAULT_DAILY_LIMIT = 10;
+const DEFAULT_DAILY_LIMIT = 20;
 const EASE_SURGICAL = [0.22, 1, 0.36, 1] as const;
 
 const QUICK_PROMPTS = [
@@ -186,12 +189,14 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
   isGuest = false,
   isPrivacyMode = false,
   isZenMode = false,
+  isPro = false,
   launchNonce = 0,
   theme = 'dark',
   initialPrompt = null,
   onConsumeInitialPrompt,
   onQuotaChange,
   onOpenAuthModal,
+  onNavigateCheckout,
 }) => {
   const accountContext = useMemo(
     () => buildCoachContext(trades, activeAccount),
@@ -297,8 +302,8 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
   }, []);
 
   const syncDailyQuota = useCallback(async () => {
-    if (isGuest) {
-      setRemaining(null);
+    if (!isPro || isGuest) {
+      setRemaining(isPro ? null : 0);
       return;
     }
     const token = await getFreshIdToken();
@@ -337,17 +342,19 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
     } finally {
       setIsLoadingQuota(false);
     }
-  }, [getFreshIdToken, isGuest]);
+  }, [getFreshIdToken, isGuest, isPro]);
 
   useEffect(() => {
+    if (!isPro) return;
     void syncDailyQuota();
-  }, [syncDailyQuota, userUid]);
+  }, [syncDailyQuota, userUid, isPro]);
 
   const isLimitReached = remaining !== null && remaining <= 0;
   const isUnauthenticated = isGuest || !userUid;
 
   const sendPrompt = useCallback(
     async (rawText: string) => {
+      if (!isPro) return;
       const text = rawText.trim();
       if (!text || isSending || isLimitReached) return;
 
@@ -412,7 +419,7 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
         if (response.status === 429) {
           setRemaining(0);
           setErrorMessage(
-            data.error || 'Daily limit reached (10/10). Resets at 00:00 UTC.'
+            data.error || `Daily limit reached (${DEFAULT_DAILY_LIMIT}/${DEFAULT_DAILY_LIMIT}). Resets at 00:00 UTC.`
           );
           return;
         }
@@ -604,6 +611,48 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
       ? 'Checking quota…'
       : `${remaining ?? limit} / ${limit} left today`;
 
+  if (!isPro) {
+    return (
+      <div className="min-h-[calc(100dvh-120px)] w-full p-4 sm:p-6 flex items-center justify-center">
+        <div className="w-full max-w-4xl">
+          <ProLockOverlay
+            locked
+            title="Unlock PipSurgeon AI Coach"
+            description="Get ruthless trade audits, tilt & revenge-size detection, and 20 daily institutional coaching prompts with PipVault Pro ($6.99/mo)."
+            minHeightClass="min-h-[420px]"
+            onUpgrade={onNavigateCheckout}
+          >
+            <div className="p-6 sm:p-10 space-y-6 rounded-2xl border border-slate-900/10 dark:border-white/10 bg-white/80 dark:bg-[#0b1310]/80">
+              <div className="flex flex-col items-center text-center gap-3">
+                <PipSurgeonMascot expression="normal" size={72} />
+                <h2 className="text-xl font-bold text-slate-900 dark:text-[#eef6f1]">
+                  PipSurgeon AI Coach
+                </h2>
+                <p className="text-sm text-slate-600 dark:text-[#9cb3a5] max-w-md">
+                  Audit your last 20 trades, spot R-leaks, and diagnose weak sessions instantly.
+                </p>
+              </div>
+              <div className="grid grid-cols-2 gap-3 max-w-lg mx-auto">
+                {QUICK_PROMPTS.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <div
+                      key={item.label}
+                      className="flex items-center gap-2 rounded-xl border border-slate-900/10 dark:border-white/10 bg-slate-900/[0.03] dark:bg-white/[0.03] px-3.5 py-3 text-xs font-semibold text-slate-700 dark:text-zinc-300"
+                    >
+                      <Icon className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                      <span>{item.label}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </ProLockOverlay>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <>
       <PipSurgeonIntro
@@ -634,7 +683,7 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
         {/* Desktop Left-Side PipSurgeon Rail (lg+ ONLY) */}
         <aside
           aria-label="PipSurgeon Sidebar"
-          className="hidden lg:flex lg:flex-col w-64 shrink-0 h-full bg-white/80 dark:bg-[#0c1011]/55 backdrop-blur-md pv-glass-card pv-sidebar border-r border-slate-900/[0.08] dark:border-white/[0.08] px-4 py-5 justify-between gap-5"
+          className="hidden lg:flex lg:flex-col w-64 shrink-0 h-full bg-white/88 dark:bg-[#0c1011]/82 pv-glass-card pv-sidebar border-r border-slate-900/[0.08] dark:border-white/[0.08] px-4 py-5 justify-between gap-5"
         >
           <div className="flex flex-col gap-4 min-h-0 overflow-y-auto no-scrollbar">
             {/* PipSurgeon Wordmark + Animated Mascot */}
@@ -823,7 +872,7 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
                             aria-hidden="true"
                             className="pipsurgeon-fab-rim pointer-events-none absolute inset-0 rounded-full opacity-0 group-hover:opacity-90 group-active:opacity-100 transition-opacity duration-300"
                           />
-                          <span className="relative inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-[13px] font-medium whitespace-nowrap backdrop-blur-xl bg-white/85 dark:bg-[#0D1219]/85 group-hover:bg-white/95 dark:group-hover:bg-[#111822]/95 text-slate-700 dark:text-zinc-200 group-hover:text-slate-950 dark:group-hover:text-white border border-slate-900/[0.08] dark:border-white/[0.09] group-hover:border-transparent shadow-[0_4px_16px_-6px_rgba(15,23,42,0.1)] dark:shadow-[0_6px_20px_-8px_rgba(0,0,0,0.55)] transition-colors">
+                          <span className="relative inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-[13px] font-medium whitespace-nowrap bg-white/92 dark:bg-[#0D1219]/92 group-hover:bg-white dark:group-hover:bg-[#111822] text-slate-700 dark:text-zinc-200 group-hover:text-slate-950 dark:group-hover:text-white border border-slate-900/[0.08] dark:border-white/[0.09] group-hover:border-transparent shadow-[0_2px_10px_-4px_rgba(15,23,42,0.1)] dark:shadow-[0_4px_12px_-6px_rgba(0,0,0,0.45)] transition-colors">
                             <ChipIcon className="w-3.5 h-3.5 text-[var(--acc)] transition-colors shrink-0" />
                             <span>{label}</span>
                           </span>

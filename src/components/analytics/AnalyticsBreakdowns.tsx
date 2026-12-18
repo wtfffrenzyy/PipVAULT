@@ -136,7 +136,7 @@ function getRBucketColors(tone: RBucket['tone'], isDark: boolean): string {
   }
 }
 
-export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
+export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = React.memo(({
   summary,
   isDark,
   isPrivacyMode,
@@ -2001,4 +2001,4 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = ({
       </section>
     </div>
   );
-};
+});
