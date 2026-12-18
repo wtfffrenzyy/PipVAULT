@@ -38,7 +38,21 @@
           "type": "string",
           "format": "date-time",
           "description": "Firestore TTL timestamp (7 days after request) for automatic permanent deletion"
-        }
+        },
+        "plan": {
+          "type": "string",
+          "enum": ["free", "pro", "elite"],
+          "description": "Current subscription tier managed exclusively by server-side billing webhooks"
+        },
+        "subscriptionStatus": {
+          "type": "string",
+          "description": "Current Dodo Payments subscription status"
+        },
+        "dodoCustomerId": { "type": "string" },
+        "dodoSubscriptionId": { "type": "string" },
+        "nextBillingDate": { "type": "string" },
+        "cancelAtNextBillingDate": { "type": "boolean" },
+        "billingUpdatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "email"]
     },
@@ -132,6 +146,19 @@
         "count": { "type": "number", "description": "Daily request count (max 10)" }
       },
       "required": ["date", "count"]
+    },
+    "DodoWebhookEvent": {
+      "title": "DodoWebhookEvent",
+      "description": "Server-only idempotency log for verified Dodo Payments webhook events",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string" },
+        "eventType": { "type": "string" },
+        "firebaseUid": { "type": "string" },
+        "status": { "type": "string" },
+        "processedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventId", "eventType", "status"]
     }
   },
   "firestore": {
@@ -182,6 +209,10 @@
     "/leaderboards/{docId}": {
       "schema": "LeaderboardSnapshot",
       "description": "1-read global leaderboard snapshot; authenticated users can read global_v1 and safely upsert/remove only their own entries[uid] key"
+    },
+    "/dodo_webhook_events/{eventId}": {
+      "schema": "DodoWebhookEvent",
+      "description": "Server-only webhook idempotency ledger written exclusively by Firebase Admin SDK"
     }
   }
 }

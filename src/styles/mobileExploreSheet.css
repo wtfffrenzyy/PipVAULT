@@ -1,0 +1,458 @@
+/* Mobile-Only PipVault Explore v2 Bottom Sheet — Scoped under .pv-me-sheet */
+
+.pv-me-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 20, 17, 0.34);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  transition: opacity 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+  will-change: opacity;
+}
+
+html.dark .pv-me-backdrop,
+html[data-theme='dark'] .pv-me-backdrop {
+  background: rgba(0, 0, 0, 0.62);
+}
+
+.pv-me-sheet {
+  --me-sheet: #ffffff;
+  --me-surf: #ffffff;
+  --me-soft: #f5f6f5;
+  --me-line: #e5e8e6;
+  --me-tx: #0f1411;
+  --me-mut: #6b7570;
+  --me-ac: #2f8f5b;
+  --me-red: #cf4a42;
+  --me-sans: 'Inter', var(--font-sans);
+  --me-mono: 'JetBrains Mono', var(--font-mono);
+
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  max-height: calc(100dvh - 54px - env(safe-area-inset-top, 0px));
+  background: var(--me-sheet);
+  color: var(--me-tx);
+  border: 1px solid var(--me-line);
+  border-bottom: 0;
+  border-radius: 26px 26px 0 0;
+  box-shadow: 0 -16px 48px rgba(15, 20, 17, 0.14);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  font: 400 15px/1.4 var(--me-sans);
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  will-change: transform;
+}
+
+html.dark .pv-me-sheet,
+html[data-theme='dark'] .pv-me-sheet {
+  --me-sheet: #0e100f;
+  --me-surf: #141716;
+  --me-soft: #1a1e1c;
+  --me-line: #232826;
+  --me-tx: #eef1ef;
+  --me-mut: #8a948f;
+  --me-ac: #3ccb83;
+  --me-red: #ff6b61;
+  box-shadow: 0 -18px 56px rgba(0, 0, 0, 0.65);
+}
+
+.pv-me-sheet *,
+.pv-me-sheet *::before,
+.pv-me-sheet *::after {
+  box-sizing: border-box;
+}
+
+.pv-me-sheet button:focus-visible,
+.pv-me-sheet input:focus-visible {
+  outline: 2px solid var(--me-ac);
+  outline-offset: 2px;
+}
+
+/* Top Drag Handle + Header */
+.pv-me-top {
+  flex-shrink: 0;
+  touch-action: none;
+  cursor: grab;
+}
+
+.pv-me-top:active {
+  cursor: grabbing;
+}
+
+.pv-me-grab {
+  width: 38px;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--me-line);
+  margin: 10px auto 0;
+}
+
+.pv-me-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 18px 12px;
+}
+
+.pv-me-head-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.pv-me-head-title h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  color: var(--me-tx);
+}
+
+.pv-me-head-title p {
+  margin: 2px 0 0;
+  color: var(--me-mut);
+  font-size: 13.5px;
+  line-height: 1.3;
+}
+
+.pv-me-ib {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  border: 1px solid var(--me-line);
+  background: var(--me-surf);
+  color: var(--me-mut);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 0.18s, transform 0.15s;
+}
+
+.pv-me-ib:hover {
+  color: var(--me-tx);
+}
+
+.pv-me-ib:active {
+  transform: scale(0.94);
+}
+
+/* Scrollable Container */
+.pv-me-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px 16px calc(28px + env(safe-area-inset-bottom, 0px));
+  scrollbar-width: none;
+}
+
+.pv-me-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+/* Live Status Card */
+.pv-me-status {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  border: 1px solid var(--me-line);
+  border-radius: 16px;
+  padding: 12px 14px;
+  background: var(--me-surf);
+}
+
+.pv-me-status-pnl {
+  flex-shrink: 0;
+}
+
+.pv-me-status small {
+  display: block;
+  color: var(--me-mut);
+  font-size: 11.5px;
+  line-height: 1.25;
+}
+
+.pv-me-status b {
+  display: block;
+  margin-top: 2px;
+  font: 600 15px var(--me-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.pv-me-bar {
+  flex: 1;
+  min-width: 0;
+}
+
+.pv-me-bar-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--me-mut);
+}
+
+.pv-me-bar-row em {
+  font: 500 11.5px var(--me-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pv-me-bar-track {
+  height: 4px;
+  border-radius: 4px;
+  background: var(--me-line);
+  margin-top: 7px;
+  overflow: hidden;
+}
+
+.pv-me-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  transition: width 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.25s;
+}
+
+/* Search Input */
+.pv-me-search {
+  margin: 12px 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--me-line);
+  background: var(--me-soft);
+  border-radius: 14px;
+  padding: 0 14px;
+  color: var(--me-mut);
+  transition: border-color 0.2s;
+}
+
+.pv-me-search:focus-within {
+  border-color: var(--me-ac);
+}
+
+.pv-me-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  outline: 0;
+  color: var(--me-tx);
+  font: 400 15px var(--me-sans);
+  padding: 12px 0;
+}
+
+.pv-me-search input::placeholder {
+  color: var(--me-mut);
+}
+
+/* Featured Section: 2-Column Duo + Wide Card */
+.pv-me-duo {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.pv-me-tile,
+.pv-me-wide {
+  background: var(--me-surf);
+  border: 1px solid var(--me-line);
+  border-radius: 18px;
+  color: var(--me-tx);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.18s ease, background-color 0.18s ease;
+}
+
+.pv-me-tile {
+  padding: 14px;
+  min-height: 122px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pv-me-wide {
+  margin-top: 10px;
+  width: 100%;
+  padding: 14px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.pv-me-tile:active,
+.pv-me-wide:active,
+.pv-me-row:active {
+  transform: scale(0.985);
+}
+
+.pv-me-tile:hover,
+.pv-me-wide:hover {
+  border-color: var(--me-mut);
+}
+
+.pv-me-tile.active,
+.pv-me-wide.active {
+  border-color: var(--me-ac);
+}
+
+.pv-me-chip {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: var(--me-soft);
+  color: var(--me-tx);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.pv-me-tile.hot .pv-me-chip,
+.pv-me-tile.active .pv-me-chip,
+.pv-me-wide.active .pv-me-chip,
+.pv-me-row.active .pv-me-chip {
+  color: var(--me-ac);
+}
+
+.pv-me-sheet h3 {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  color: var(--me-tx);
+}
+
+.pv-me-sub {
+  margin: 2px 0 0;
+  color: var(--me-mut);
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+
+/* Live 7-Day Week Strip on Calendar Tile */
+.pv-me-week {
+  display: flex;
+  gap: 5px;
+  margin-top: auto;
+  width: 100%;
+}
+
+.pv-me-week i {
+  flex: 1;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--me-line);
+}
+
+.pv-me-week i.g {
+  background: var(--me-ac);
+}
+
+.pv-me-week i.r {
+  background: var(--me-red);
+}
+
+.pv-me-week i.t {
+  outline: 1.5px solid var(--me-tx);
+  outline-offset: 1px;
+}
+
+/* PipSurgeon Quick Action Cue */
+.pv-me-ask {
+  margin-top: auto;
+  align-self: flex-start;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--me-ac);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.pv-me-wide-text,
+.pv-me-row-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.pv-me-go {
+  color: var(--me-mut);
+  margin-left: auto;
+  opacity: 0.7;
+  flex-shrink: 0;
+  transition: color 0.18s, opacity 0.18s;
+}
+
+/* Grouped Section Headings & Rounded List Cards */
+.pv-me-grp {
+  margin: 22px 4px 8px;
+  color: var(--me-mut);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.pv-me-list {
+  border: 1px solid var(--me-line);
+  border-radius: 18px;
+  overflow: hidden;
+  background: var(--me-surf);
+}
+
+.pv-me-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 13px 14px;
+  background: none;
+  border: 0;
+  border-top: 1px solid var(--me-line);
+  font: inherit;
+  color: var(--me-tx);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.14s ease, background-color 0.15s ease;
+}
+
+.pv-me-row:first-child {
+  border-top: 0;
+}
+
+.pv-me-row.active {
+  background: color-mix(in srgb, var(--me-ac) 8%, transparent);
+}
+
+.pv-me-row:hover .pv-me-go,
+.pv-me-row:focus-visible .pv-me-go,
+.pv-me-row.active .pv-me-go,
+.pv-me-wide.active .pv-me-go {
+  color: var(--me-ac);
+  opacity: 1;
+}
+
+.pv-me-none {
+  text-align: center;
+  color: var(--me-mut);
+  font-size: 14px;
+  padding: 32px 16px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pv-me-backdrop,
+  .pv-me-sheet,
+  .pv-me-bar-fill,
+  .pv-me-tile,
+  .pv-me-wide,
+  .pv-me-row {
+    transition: none !important;
+  }
+}

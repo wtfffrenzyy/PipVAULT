@@ -11,6 +11,9 @@ import leaderboardSyncHandler from './api/leaderboard-sync';
 import sendWelcomeEmailHandler from './api/send-welcome-email';
 import sendVerificationEmailHandler from './api/send-verification-email';
 import sendResetEmailHandler from './api/send-reset-email';
+import dodoCreateCheckoutHandler from './api/dodo/create-checkout.js';
+import dodoWebhookHandler from './api/dodo/webhook.js';
+import dodoCustomerPortalHandler from './api/dodo/customer-portal.js';
 
 dotenv.config();
 
@@ -31,6 +34,11 @@ process.on('unhandledRejection', (reason) => {
 async function startServer() {
   const app = express();
   const PORT = Number(process.env.PORT) || 3000;
+
+  // Dodo webhook requires the exact unparsed raw request body for cryptographic verification
+  app.post('/api/dodo/webhook', express.raw({ type: '*/*' }), async (req: Request, res: Response) => {
+    await dodoWebhookHandler(req, res);
+  });
 
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ extended: true, limit: '10mb' }));
@@ -103,6 +111,16 @@ async function startServer() {
   });
   app.post('/api/send-reset-email', async (req: Request, res: Response) => {
     await sendResetEmailHandler(req, res);
+  });
+
+  // Dodo Payments Checkout Session Creation (Authenticated)
+  app.post('/api/dodo/create-checkout', async (req: Request, res: Response) => {
+    await dodoCreateCheckoutHandler(req, res);
+  });
+
+  // Dodo Payments Customer Billing Portal Session (Authenticated)
+  app.post('/api/dodo/customer-portal', async (req: Request, res: Response) => {
+    await dodoCustomerPortalHandler(req, res);
   });
 
   // Standard JSON error handling middleware

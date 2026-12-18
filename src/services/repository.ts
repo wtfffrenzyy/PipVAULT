@@ -1262,6 +1262,13 @@ export class LocalRepository {
             : cachedProfile?.leaderboardOptIn !== undefined
               ? Boolean(cachedProfile.leaderboardOptIn)
               : true,
+        plan:
+          localUserData?.metadata?.plan ||
+          cachedProfile?.plan ||
+          'free',
+        subscriptionStatus:
+          localUserData?.metadata?.subscriptionStatus ||
+          cachedProfile?.subscriptionStatus,
       };
       this.syncState = isFirebaseConfigured ? 'synced' : 'offline';
     } catch {
@@ -1808,6 +1815,13 @@ export class LocalRepository {
               : cachedProfile?.leaderboardOptIn !== undefined
                 ? Boolean(cachedProfile.leaderboardOptIn)
                 : true,
+          plan:
+            localUserData?.metadata?.plan ||
+            cachedProfile?.plan ||
+            'free',
+          subscriptionStatus:
+            localUserData?.metadata?.subscriptionStatus ||
+            cachedProfile?.subscriptionStatus,
         };
         // Strictly in-memory on cache-fresh fast path; run targeted cleanup sweep if needed
         const hadUnpurgedDemoCheck = !isDemoPurgedFlagSet(uid);
@@ -1900,6 +1914,20 @@ export class LocalRepository {
               : cachedProfileFallback?.leaderboardOptIn !== undefined
                 ? Boolean(cachedProfileFallback.leaderboardOptIn)
                 : true,
+        plan:
+          existingCloudProfile?.plan ||
+          localUserData?.metadata?.plan ||
+          cachedProfileFallback?.plan ||
+          'free',
+        subscriptionStatus:
+          existingCloudProfile?.subscriptionStatus ||
+          localUserData?.metadata?.subscriptionStatus ||
+          cachedProfileFallback?.subscriptionStatus,
+        dodoCustomerId: existingCloudProfile?.dodoCustomerId,
+        dodoSubscriptionId: existingCloudProfile?.dodoSubscriptionId,
+        nextBillingDate: existingCloudProfile?.nextBillingDate,
+        cancelAtNextBillingDate: existingCloudProfile?.cancelAtNextBillingDate,
+        billingUpdatedAt: existingCloudProfile?.billingUpdatedAt,
       };
       this.hasHydratedFromAuth = true;
 
@@ -2153,9 +2181,52 @@ export class LocalRepository {
       userAvatar: '',
       privacyMode: false,
       leaderboardOptIn: false,
+      plan: 'free',
     };
     this.syncState = 'offline';
     this.notify();
+  }
+
+  public async getAuthIdToken(forceRefresh = false): Promise<string | null> {
+    if (!isFirebaseConfigured || !auth?.currentUser || this.metadata.isGuest) return null;
+    try {
+      return await auth.currentUser.getIdToken(forceRefresh);
+    } catch {
+      return null;
+    }
+  }
+
+  public async refreshUserProfile(): Promise<{
+    plan: 'free' | 'pro' | 'elite';
+    subscriptionStatus?: string;
+  } | null> {
+    const uid = this.currentUid || auth?.currentUser?.uid;
+    if (!uid || !isFirebaseConfigured || this.metadata.isGuest) return null;
+    try {
+      const { profile, offline } = await loadUserProfileWithStatus(uid);
+      if (offline || !profile) return null;
+      syncTraderProfileCacheFromCloud(uid, profile);
+      const nextPlan: 'free' | 'pro' | 'elite' =
+        profile.plan === 'pro' || profile.plan === 'elite' ? profile.plan : 'free';
+      this.metadata = {
+        ...this.metadata,
+        plan: nextPlan,
+        subscriptionStatus: profile.subscriptionStatus,
+        dodoCustomerId: profile.dodoCustomerId,
+        dodoSubscriptionId: profile.dodoSubscriptionId,
+        nextBillingDate: profile.nextBillingDate,
+        cancelAtNextBillingDate: profile.cancelAtNextBillingDate,
+        billingUpdatedAt: profile.billingUpdatedAt,
+      };
+      this.saveToLocalOnly({ markSyncedNow: false });
+      this.notify();
+      return {
+        plan: nextPlan,
+        subscriptionStatus: profile.subscriptionStatus,
+      };
+    } catch {
+      return null;
+    }
   }
 
   private saveToLocalOnly(options?: { markSyncedNow?: boolean }) {

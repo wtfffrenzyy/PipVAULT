@@ -35,9 +35,12 @@ import {
   Camera as CameraIcon,
   Smartphone,
   Compass,
+  CreditCard,
+  Sparkles,
 } from 'lucide-react';
 import { AppMetadata, Trade, Account, Setup, TradingPlan } from '../../types';
 import { repository } from '../../services/repository';
+import { startProCheckout, openCustomerBillingPortal } from '../../services/dodoBilling';
 import { exportAnalyticsExcel } from '../../utils/exportAnalyticsExcel';
 import { DeleteAccountModal } from '../DeleteAccountModal';
 import {
@@ -69,6 +72,7 @@ import { capitalizeTraderName } from '../../utils/dateTimeFormat';
 
 export type SettingsSectionId =
   | 'hub'
+  | 'billing'
   | 'profile'
   | 'notifications'
   | 'appearance'
@@ -111,7 +115,7 @@ export interface SettingsViewProps {
   onRewatchTour?: () => void;
   onLogoutGoogle?: () => Promise<void> | void;
   onScheduleAccountDeletion?: () => Promise<{ success: boolean; message?: string }>;
-  onNavigateLegal?: (path: '/privacy' | '/terms') => void;
+  onNavigateLegal?: (path: '/privacy' | '/terms' | '/refund-policy' | '/contact') => void;
   theme: 'dark' | 'light';
   setTheme: (theme: 'dark' | 'light') => void;
   themePreference?: ThemePreference;
@@ -301,6 +305,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [isCsvExporting, setIsCsvExporting] = useState(false);
   const [isDeleteAccountModalOpen, setIsDeleteAccountModalOpen] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
+  const [isStartingCheckout, setIsStartingCheckout] = useState(false);
+  const [isOpeningPortal, setIsOpeningPortal] = useState(false);
+  const [billingFeedback, setBillingFeedback] = useState<{
+    type: 'success' | 'info' | 'error';
+    message: string;
+  } | null>(null);
 
   const bgFileInputRef = useRef<HTMLInputElement | null>(null);
   const bgVideoInputRef = useRef<HTMLInputElement | null>(null);
@@ -845,6 +855,122 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
   };
 
+  const isProPlan = metadata.plan === 'pro' || metadata.plan === 'elite';
+  const planTierLabel = metadata.plan === 'elite' ? 'Elite' : isProPlan ? 'Pro' : 'Free';
+
+  const subscriptionStatusLabel = useMemo(() => {
+    const raw = (metadata.subscriptionStatus || '').trim().toLowerCase();
+    switch (raw) {
+      case 'active':
+        return 'Active';
+      case 'cancelled':
+        return 'Cancelled';
+      case 'past_due':
+        return 'Past due';
+      case 'on_hold':
+        return 'On hold';
+      case 'expired':
+        return 'Expired';
+      case 'failed':
+        return 'Payment failed';
+      case 'trialing':
+        return 'Trial';
+      default:
+        return isProPlan ? 'Active' : 'Starter';
+    }
+  }, [metadata.subscriptionStatus, isProPlan]);
+
+  const formattedNextBillingDate = useMemo(() => {
+    const raw = metadata.nextBillingDate;
+    if (!raw || typeof raw !== 'string') return null;
+    const parsed = new Date(raw);
+    if (Number.isNaN(parsed.getTime())) return null;
+    return parsed.toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    });
+  }, [metadata.nextBillingDate]);
+
+  const handleUpgradeToProClick = async () => {
+    if (isStartingCheckout || isOpeningPortal) return;
+
+    if (!isCloudSignedIn) {
+      setBillingFeedback({
+        type: 'info',
+        message: 'Sign in with your PipVault account to upgrade to Pro ($6.99/mo).',
+      });
+      onOpenAuthModal?.();
+      return;
+    }
+
+    setIsStartingCheckout(true);
+    setBillingFeedback(null);
+
+    try {
+      const result = await startProCheckout({
+        onStatusToast: (toast) => {
+          setBillingFeedback({ type: toast.type, message: toast.message });
+          showToast(toast.message);
+        },
+        onSuccess: () => {
+          setBillingFeedback({
+            type: 'success',
+            message: 'PipVault Pro is now active on your account.',
+          });
+          showToast('Welcome to PipVault Pro!');
+        },
+        onError: (msg) => {
+          setBillingFeedback({ type: 'error', message: msg });
+          showToast(msg);
+        },
+      });
+
+      if (result.needsAuth) {
+        setBillingFeedback({
+          type: 'info',
+          message: 'Please sign in to upgrade to PipVault Pro.',
+        });
+        onOpenAuthModal?.();
+      } else if (!result.started && result.error) {
+        setBillingFeedback({ type: 'error', message: result.error });
+        showToast(result.error);
+      }
+    } finally {
+      setIsStartingCheckout(false);
+    }
+  };
+
+  const handleManageSubscriptionClick = async () => {
+    if (isOpeningPortal || isStartingCheckout) return;
+
+    if (!isCloudSignedIn) {
+      onOpenAuthModal?.();
+      return;
+    }
+
+    setIsOpeningPortal(true);
+    setBillingFeedback(null);
+
+    try {
+      const result = await openCustomerBillingPortal();
+      if (result.needsAuth) {
+        setBillingFeedback({
+          type: 'info',
+          message: 'Please sign in again to open your billing portal.',
+        });
+        onOpenAuthModal?.();
+      } else if (!result.ok) {
+        const msg =
+          result.error || 'Unable to open billing portal right now. Please try again.';
+        setBillingFeedback({ type: 'error', message: msg });
+        showToast(msg);
+      }
+    } finally {
+      setIsOpeningPortal(false);
+    }
+  };
+
   const formattedDisplayName = capitalizeTraderName(displayName) || displayName;
 
   const hubItems: Array<{
@@ -854,6 +980,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     badge?: string;
     icon: React.ReactNode;
   }> = [
+    {
+      id: 'billing',
+      title: 'Billing & Plan',
+      subtitle: isProPlan
+        ? `${planTierLabel} Plan · ${subscriptionStatusLabel}${formattedNextBillingDate ? ` · ${metadata.cancelAtNextBillingDate ? 'Ends' : 'Renews'} ${formattedNextBillingDate}` : ''}`
+        : 'Free Plan · Upgrade to Pro ($6.99/mo) or manage billing',
+      badge: planTierLabel,
+      icon: <CreditCard className="w-[19px] h-[19px]" />,
+    },
     {
       id: 'profile',
       title: 'Profile',
@@ -893,7 +1028,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     {
       id: 'account',
       title: 'Account & Security',
-      subtitle: 'Sign out, session info, support & delete account',
+      subtitle: 'Sign out, session info, billing, support & delete account',
       icon: <Shield className="w-[19px] h-[19px]" />,
     },
   ];
@@ -1111,6 +1246,218 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           key={activeSection}
           className="pv-settings-fullscreen-view max-w-2xl mx-auto px-1 sm:px-3"
         >
+          {/* 0. BILLING & PLAN */}
+          {activeSection === 'billing' && (
+            <div className="pv-pref-stack">
+              {renderInlineSubViewNav()}
+              <header className="px-0.5 pb-1">
+                <h1 className="text-[28px] sm:text-[32px] font-extrabold tracking-tight text-[#0b1310] dark:text-white leading-tight">
+                  Billing &amp; Plan
+                </h1>
+                <p className="text-[14px] text-[#475569] dark:text-slate-400 mt-1">
+                  Manage your PipVault subscription, billing cycle, payment method, and invoices.
+                </p>
+              </header>
+
+              {/* Billing & Plan Card */}
+              <section className="pv-glass-card pv-roundable-card pv-pref-card space-y-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="pv-pref-kicker flex items-center gap-1.5">
+                      <CreditCard className="w-3.5 h-3.5 text-emerald-500" />
+                      <span>Subscription</span>
+                    </div>
+                    <h2 className="pv-pref-card-title">
+                      {isProPlan ? `PipVault ${planTierLabel}` : 'PipVault Starter (Free)'}
+                    </h2>
+                  </div>
+                  <span
+                    className={`inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-mono font-semibold border shrink-0 ${
+                      isProPlan
+                        ? metadata.cancelAtNextBillingDate
+                          ? 'bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/25'
+                          : 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/25'
+                        : 'bg-slate-500/10 text-slate-600 dark:text-slate-300 border-slate-500/20'
+                    }`}
+                  >
+                    {planTierLabel} · {subscriptionStatusLabel}
+                  </span>
+                </div>
+
+                <div
+                  className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-xl"
+                  style={{
+                    background: 'var(--field)',
+                    border: '1px solid var(--line)',
+                  }}
+                >
+                  <div>
+                    <div className="text-[11px] uppercase tracking-wider font-medium text-[#475569] dark:text-slate-400">
+                      Current Plan
+                    </div>
+                    <div className="mt-1 text-[15px] font-bold text-[#0b1310] dark:text-white tabular-nums">
+                      {isProPlan ? `${planTierLabel} · $6.99/mo` : 'Free · $0/forever'}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[11px] uppercase tracking-wider font-medium text-[#475569] dark:text-slate-400">
+                      {isProPlan
+                        ? metadata.cancelAtNextBillingDate
+                          ? 'Access Ends'
+                          : 'Next Billing Date'
+                        : 'Billing Status'}
+                    </div>
+                    <div className="mt-1 text-[15px] font-semibold text-[#0b1310] dark:text-white tabular-nums">
+                      {isProPlan
+                        ? formattedNextBillingDate ||
+                          (metadata.cancelAtNextBillingDate ? 'End of billing period' : 'Active monthly')
+                        : subscriptionStatusLabel}
+                    </div>
+                  </div>
+                </div>
+
+                {billingFeedback && (
+                  <div
+                    className="p-3 rounded-xl text-[12px] font-medium flex items-start gap-2"
+                    style={{
+                      background:
+                        billingFeedback.type === 'success'
+                          ? 'color-mix(in srgb, var(--acc) 14%, transparent)'
+                          : billingFeedback.type === 'error'
+                            ? 'rgba(217, 71, 63, 0.14)'
+                            : 'var(--field)',
+                      color:
+                        billingFeedback.type === 'success'
+                          ? 'var(--acc)'
+                          : billingFeedback.type === 'error'
+                            ? '#f87171'
+                            : 'var(--text)',
+                      border: '1px solid var(--line)',
+                    }}
+                  >
+                    {billingFeedback.type === 'success' ? (
+                      <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                    ) : (
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    )}
+                    <span>{billingFeedback.message}</span>
+                  </div>
+                )}
+
+                <div className="flex flex-col gap-2.5">
+                  {!isProPlan ? (
+                    <button
+                      type="button"
+                      disabled={isStartingCheckout}
+                      onClick={() => void handleUpgradeToProClick()}
+                      className="pv-grade-cta-btn w-full min-h-[46px] px-4 rounded-xl text-[13.5px] font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-55"
+                      style={{ background: 'var(--acc)', color: accentBtnFg }}
+                    >
+                      {isStartingCheckout ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Sparkles className="w-4 h-4" />
+                      )}
+                      <span>
+                        {isStartingCheckout
+                          ? 'Opening Checkout…'
+                          : 'Upgrade to Pro ($6.99/mo)'}
+                      </span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={isOpeningPortal}
+                      onClick={() => void handleManageSubscriptionClick()}
+                      className="pv-grade-cta-btn w-full min-h-[46px] px-4 rounded-xl text-[13.5px] font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-55"
+                      style={{ background: 'var(--acc)', color: accentBtnFg }}
+                    >
+                      {isOpeningPortal ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <ExternalLink className="w-4 h-4" />
+                      )}
+                      <span>
+                        {isOpeningPortal ? 'Opening Billing Portal…' : 'Manage Subscription'}
+                      </span>
+                    </button>
+                  )}
+
+                  {!isProPlan && metadata.dodoCustomerId && (
+                    <button
+                      type="button"
+                      disabled={isOpeningPortal}
+                      onClick={() => void handleManageSubscriptionClick()}
+                      className="w-full min-h-[42px] px-4 rounded-xl text-[12.5px] font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                      style={{
+                        background: 'var(--field)',
+                        border: '1px solid var(--line)',
+                        color: 'var(--text)',
+                      }}
+                    >
+                      {isOpeningPortal ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      )}
+                      <span>View Invoices &amp; Billing Portal</span>
+                    </button>
+                  )}
+                </div>
+
+                <div
+                  className="flex flex-wrap items-center justify-between gap-2 pt-2 text-[12px]"
+                  style={{ color: 'var(--muted)', borderTop: '1px solid var(--line)' }}
+                >
+                  <span>Secured by Dodo Payments · Instant overlay checkout</span>
+                  <a
+                    href="/refund-policy"
+                    onClick={(e) => {
+                      if (
+                        !onNavigateLegal ||
+                        e.metaKey ||
+                        e.ctrlKey ||
+                        e.shiftKey ||
+                        e.altKey ||
+                        e.button !== 0
+                      ) {
+                        return;
+                      }
+                      e.preventDefault();
+                      onNavigateLegal('/refund-policy');
+                    }}
+                    className="font-medium hover:underline"
+                    style={{ color: 'var(--text)' }}
+                  >
+                    Refund Policy
+                  </a>
+                </div>
+              </section>
+
+              {/* Pro Plan Benefits Summary */}
+              <section className="pv-glass-card pv-roundable-card pv-pref-card space-y-3">
+                <div>
+                  <div className="pv-pref-kicker">What&apos;s Included</div>
+                  <h2 className="pv-pref-card-title">PipVault Pro Workspace</h2>
+                </div>
+                <ul className="space-y-2 text-[13px] text-[#334155] dark:text-slate-300">
+                  <li className="flex items-center gap-2.5">
+                    <Check className="w-4 h-4 text-emerald-500 shrink-0" />
+                    <span>Unlimited trading accounts &amp; 2-step prop challenge tracking</span>
+                  </li>
+                  <li className="flex items-center gap-2.5">
+                    <Check className="w-4 h-4 text-emerald-500 shrink-0" />
+                    <span>Backtest lab, PipSurgeon AI coach &amp; MT5 screenshot sync</span>
+                  </li>
+                  <li className="flex items-center gap-2.5">
+                    <Check className="w-4 h-4 text-emerald-500 shrink-0" />
+                    <span>Full analytics exports, VaultRoom goals &amp; cloud backup</span>
+                  </li>
+                </ul>
+              </section>
+            </div>
+          )}
+
           {/* 1. PROFILE (All Prompt 5 Profile & Preferences consolidated here) */}
           {activeSection === 'profile' && (
             <div className="pv-pref-stack">
@@ -2779,9 +3126,128 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   Account &amp; Security
                 </h1>
                 <p className="text-[14px] text-[#475569] dark:text-slate-400 mt-1">
-                  Sign out, session info, community support &amp; account deletion.
+                  Billing plan, active session, community support &amp; account deletion.
                 </p>
               </header>
+
+                {/* Billing & Plan Card */}
+                <section className="pv-glass-card pv-roundable-card pv-pref-card space-y-3.5">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <div className="pv-pref-kicker flex items-center gap-1.5">
+                        <CreditCard className="w-3.5 h-3.5 text-emerald-500" />
+                        <span>Billing &amp; Plan</span>
+                      </div>
+                      <h2 className="pv-pref-card-title">
+                        {isProPlan ? `PipVault ${planTierLabel}` : 'PipVault Free'}
+                      </h2>
+                    </div>
+                    <span
+                      className={`inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-mono font-semibold border shrink-0 ${
+                        isProPlan
+                          ? metadata.cancelAtNextBillingDate
+                            ? 'bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/25'
+                            : 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/25'
+                          : 'bg-slate-500/10 text-slate-600 dark:text-slate-300 border-slate-500/20'
+                      }`}
+                    >
+                      {planTierLabel} · {subscriptionStatusLabel}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-[#475569] dark:text-slate-400">
+                    <span>{isProPlan ? 'Billing cycle' : 'Current tier'}</span>
+                    <span className="font-mono tabular-nums text-[#0b1310] dark:text-slate-200">
+                      {isProPlan
+                        ? formattedNextBillingDate
+                          ? `${metadata.cancelAtNextBillingDate ? 'Ends' : 'Renews'} ${formattedNextBillingDate}`
+                          : '$6.99/mo · Active'
+                        : 'Starter · $0/forever'}
+                    </span>
+                  </div>
+
+                  {billingFeedback && (
+                    <div
+                      className="p-3 rounded-xl text-[12px] font-medium flex items-start gap-2"
+                      style={{
+                        background:
+                          billingFeedback.type === 'success'
+                            ? 'color-mix(in srgb, var(--acc) 14%, transparent)'
+                            : billingFeedback.type === 'error'
+                              ? 'rgba(217, 71, 63, 0.14)'
+                              : 'var(--field)',
+                        color:
+                          billingFeedback.type === 'success'
+                            ? 'var(--acc)'
+                            : billingFeedback.type === 'error'
+                              ? '#f87171'
+                              : 'var(--text)',
+                        border: '1px solid var(--line)',
+                      }}
+                    >
+                      {billingFeedback.type === 'success' ? (
+                        <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                      ) : (
+                        <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                      )}
+                      <span>{billingFeedback.message}</span>
+                    </div>
+                  )}
+
+                  <div className="flex flex-col sm:flex-row gap-2.5">
+                    {!isProPlan ? (
+                      <button
+                        type="button"
+                        disabled={isStartingCheckout}
+                        onClick={() => void handleUpgradeToProClick()}
+                        className="pv-grade-cta-btn flex-1 min-h-[44px] px-4 rounded-xl text-[13px] font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-55"
+                        style={{ background: 'var(--acc)', color: accentBtnFg }}
+                      >
+                        {isStartingCheckout ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <Sparkles className="w-4 h-4" />
+                        )}
+                        <span>
+                          {isStartingCheckout
+                            ? 'Opening Checkout…'
+                            : 'Upgrade to Pro ($6.99/mo)'}
+                        </span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={isOpeningPortal}
+                        onClick={() => void handleManageSubscriptionClick()}
+                        className="pv-grade-cta-btn flex-1 min-h-[44px] px-4 rounded-xl text-[13px] font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-55"
+                        style={{ background: 'var(--acc)', color: accentBtnFg }}
+                      >
+                        {isOpeningPortal ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <ExternalLink className="w-4 h-4" />
+                        )}
+                        <span>
+                          {isOpeningPortal ? 'Opening Portal…' : 'Manage Subscription'}
+                        </span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => openFullScreenSection('billing')}
+                      className="min-h-[44px] px-4 rounded-xl text-[13px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                      style={{
+                        background: 'var(--field)',
+                        border: '1px solid var(--line)',
+                        color: 'var(--text)',
+                      }}
+                    >
+                      <span>Plan Details</span>
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                </section>
 
                 {/* Session Info & Sign Out */}
                 <section className="pv-glass-card pv-roundable-card pv-pref-card space-y-4">

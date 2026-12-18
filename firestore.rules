@@ -109,11 +109,35 @@ service cloud.firestore {
       allow read: if true;
     }
 
+    function isBillingFieldsUntouchedOnCreate() {
+      return !incoming().keys().hasAny([
+        'plan',
+        'subscriptionStatus',
+        'dodoCustomerId',
+        'dodoSubscriptionId',
+        'nextBillingDate',
+        'cancelAtNextBillingDate',
+        'billingUpdatedAt'
+      ]);
+    }
+
+    function isBillingFieldsUntouchedOnUpdate() {
+      return !incoming().diff(existing()).affectedKeys().hasAny([
+        'plan',
+        'subscriptionStatus',
+        'dodoCustomerId',
+        'dodoSubscriptionId',
+        'nextBillingDate',
+        'cancelAtNextBillingDate',
+        'billingUpdatedAt'
+      ]);
+    }
+
     // User profile documents - strictly isolated per Firebase UID
     match /users/{userId} {
       allow get: if isOwner(userId) && isValidId(userId);
-      allow create: if isOwner(userId) && isValidId(userId);
-      allow update: if isOwner(userId) && isValidId(userId);
+      allow create: if isOwner(userId) && isValidId(userId) && isBillingFieldsUntouchedOnCreate();
+      allow update: if isOwner(userId) && isValidId(userId) && isBillingFieldsUntouchedOnUpdate();
       allow delete: if isOwner(userId) && isValidId(userId);
 
       // User-isolated subcollections (workspace data, trades, accounts, playbooks, notes, mindsetLogs, goals, settings)
@@ -137,6 +161,11 @@ service cloud.firestore {
 
     // Deny all other documents in /leaderboards
     match /leaderboards/{docId} {
+      allow read, write: if false;
+    }
+
+    // Server-only Dodo Payments webhook idempotency ledger (Admin SDK bypasses rules)
+    match /dodo_webhook_events/{eventId} {
       allow read, write: if false;
     }
   }

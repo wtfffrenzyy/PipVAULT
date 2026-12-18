@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PipVault Explore</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f1f3f2;--sheet:#ffffff;--surf:#ffffff;--soft:#f5f6f5;--line:#e5e8e6;--tx:#0f1411;--mut:#6b7570;--ac:#2f8f5b;--red:#cf4a42;--sans:Inter,-apple-system,'Segoe UI',system-ui,sans-serif;--mono:'JetBrains Mono',ui-monospace,Menlo,monospace;color-scheme:light}
+:root[data-theme="dark"]{--bg:#050606;--sheet:#0e100f;--surf:#141716;--soft:#1a1e1c;--line:#232826;--tx:#eef1ef;--mut:#8a948f;--ac:#3ccb83;--red:#ff6b61;color-scheme:dark}
+html,body{height:100%;margin:0}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{background:var(--bg);color:var(--tx);font:400 15px/1.4 var(--sans);overflow:hidden;padding-top:env(safe-area-inset-top,0px)}
+.phone{position:relative;max-width:460px;height:100%;margin:0 auto;overflow:hidden}
+.back{padding:18px 18px;display:flex;justify-content:space-between;align-items:center;opacity:.5}
+.logo{font-weight:700;font-size:22px;letter-spacing:-.03em}.logo i{color:var(--ac);font-style:normal}
+.pill{border:1px solid var(--line);background:var(--surf);border-radius:12px;padding:7px 14px;font-size:14px}
+.sheet{position:absolute;left:0;right:0;bottom:0;top:80px;background:var(--sheet);border:1px solid var(--line);border-bottom:0;border-radius:26px 26px 0 0;display:flex;flex-direction:column;transition:transform .35s cubic-bezier(.2,.8,.2,1)}
+.sheet.shut{transform:translateY(105%)}
+.grab{width:38px;height:4px;border-radius:4px;background:var(--line);margin:10px auto 0}
+.head{display:flex;align-items:center;gap:8px;padding:14px 18px 12px}
+.head div{flex:1}
+.head h1{margin:0;font-size:22px;font-weight:700;letter-spacing:-.02em}
+.head p{margin:2px 0 0;color:var(--mut);font-size:13.5px}
+.ib{width:38px;height:38px;border-radius:12px;border:1px solid var(--line);background:var(--surf);color:var(--mut);display:grid;place-items:center;cursor:pointer}
+.ib:hover{color:var(--tx)}
+svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#sun{display:none}:root[data-theme="dark"] #sun{display:block}:root[data-theme="dark"] #moon{display:none}
+.scroll{flex:1;overflow-y:auto;padding:2px 16px calc(28px + env(safe-area-inset-bottom,0px));scrollbar-width:none}.scroll::-webkit-scrollbar{display:none}
+.status{display:flex;align-items:center;gap:16px;border:1px solid var(--line);border-radius:16px;padding:12px 14px;background:var(--surf)}
+.status small{display:block;color:var(--mut);font-size:11.5px}
+.status b{font:500 15px var(--mono)}
+.bar{flex:1}.bar span{display:flex;justify-content:space-between;font-size:11.5px;color:var(--mut)}.bar em{font:normal 11.5px var(--mono);color:var(--ac)}
+.bar div{height:4px;border-radius:4px;background:var(--line);margin-top:7px}.bar i{display:block;width:3%;height:100%;border-radius:4px;background:var(--ac)}
+.search{margin:12px 0;display:flex;align-items:center;gap:10px;border:1px solid var(--line);background:var(--soft);border-radius:14px;padding:0 14px;color:var(--mut)}
+.search:focus-within{border-color:var(--ac)}
+.search input{flex:1;border:0;background:none;outline:0;color:var(--tx);font:inherit;padding:12px 0}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tile,.wide{background:var(--surf);border:1px solid var(--line);border-radius:18px;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.tile{padding:14px;min-height:122px;display:flex;flex-direction:column;gap:12px}
+.wide{margin-top:10px;width:100%;padding:14px;display:flex;align-items:center;gap:14px}
+.tile:active,.wide:active,.row:active{transform:scale(.985)}
+.tile:hover,.wide:hover{border-color:var(--mut)}
+.chip{width:38px;height:38px;border-radius:12px;background:var(--soft);display:grid;place-items:center;flex:none}
+.hot .chip{color:var(--ac)}
+h3{margin:0;font-size:15.5px;font-weight:600;letter-spacing:-.01em}
+p.s{margin:2px 0 0;color:var(--mut);font-size:12.5px;line-height:1.35}
+.week{display:flex;gap:5px;margin-top:auto}.week i{flex:1;height:6px;border-radius:3px;background:var(--line)}
+.week .g{background:var(--ac)}.week .r{background:var(--red)}.week .t{outline:1.5px solid var(--tx);outline-offset:1px}
+.ask{margin-top:auto;align-self:flex-start;font-size:12px;font-weight:600;color:var(--ac);display:flex;align-items:center;gap:2px}
+.ask svg{width:14px;height:14px}
+.wide .t{flex:1}.go{color:var(--mut);margin-left:auto;opacity:.7}
+.grp{margin:22px 4px 8px;color:var(--mut);font-size:13px;font-weight:500}
+.list{border:1px solid var(--line);border-radius:18px;overflow:hidden;background:var(--surf)}
+.row{display:flex;align-items:center;gap:14px;width:100%;padding:13px 14px;background:none;border:0;border-top:1px solid var(--line);font:inherit;color:inherit;text-align:left;cursor:pointer}
+.row:first-child{border-top:0}.row .t{flex:1}
+.row:hover .go,.row:focus-visible .go{color:var(--ac);opacity:1}
+.none{display:none;text-align:center;color:var(--mut);padding:30px 0}
+.reopen{position:absolute;bottom:calc(20px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);display:none;border:1px solid var(--line);background:var(--tx);color:var(--sheet);border-radius:30px;padding:12px 22px;font:600 14px var(--sans);cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.sheet{transition:none}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="cal" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M8 3v4M16 3v4M3.5 10h17"/></symbol>
+<symbol id="bot" viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="11" rx="4"/><path d="M12 4v4M9 13v1.5M15 13v1.5"/></symbol>
+<symbol id="vault" viewBox="0 0 24 24"><path d="M4 20v-8a8 8 0 0 1 16 0v8M2.5 20h19M9 20v-5a3 3 0 0 1 6 0v5"/></symbol>
+<symbol id="calc" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="3"/><path d="M8.5 7.5h7M9 12h.01M12 12h.01M15 12h.01M9 16h.01M12 16h.01M15 16h.01"/></symbol>
+<symbol id="layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5ZM3 12.5l9 5 9-5M3 16.5l9 5 9-5"/></symbol>
+<symbol id="heart" viewBox="0 0 24 24"><path d="M12 20s-8-4.6-8-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 8 2.2C20 15.4 12 20 12 20Z"/><path d="M8 12h2l1.5-2 2 4 1-2h1.5"/></symbol>
+<symbol id="back" viewBox="0 0 24 24"><path d="m12 6-7 6 7 6M20 6l-7 6 7 6"/></symbol>
+<symbol id="wallet" viewBox="0 0 24 24"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3"/><rect x="3.5" y="8" width="17" height="12" rx="3"/><path d="M16 14h.01"/></symbol>
+<symbol id="shield" viewBox="0 0 24 24"><path d="M12 3 5 6v5.5c0 4.5 3 8 7 9.5 4-1.5 7-5 7-9.5V6l-7-3Z"/><path d="m9 12 2.2 2.2L15.5 10"/></symbol>
+<symbol id="trophy" viewBox="0 0 24 24"><path d="M8 4h8v6a4 4 0 0 1-8 0V4ZM8 6H4.5A3 3 0 0 0 8 10M16 6h3.5A3 3 0 0 1 16 10M12 14v3.500M8.500 20.500h7M9.500 17.500h5"/></symbol>
+<symbol id="gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/></symbol>
+<symbol id="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+<symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+<symbol id="find" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></symbol>
+<symbol id="moon" viewBox="0 0 24 24"><path d="M20 14.500A8 8 0 0 1 9.500 4 8 8 0 1 0 20 14.500Z"/></symbol>
+<symbol id="sunic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600 7 7M17 17l1.400 1.400M5.600 18.400 7 17M17 7l1.400-1.400"/></symbol>
+</defs></svg>
+
+<div class="phone">
+<div class="back"><span class="logo">PipVault<i>.</i></span><span class="pill">Demo ⌄</span></div>
+
+<main class="sheet" id="sheet" aria-label="Explore">
+  <div class="grab"></div>
+  <div class="head">
+    <div><h1>Explore</h1><p>Desk tools, playbooks &amp; workspace</p></div>
+    <button class="ib" id="theme" aria-label="Switch theme"><svg class="i" id="moon"><use href="#moon"/></svg><svg class="i" id="sun"><use href="#sunic"/></svg></button>
+    <button class="ib" id="close" aria-label="Close"><svg class="i"><use href="#x"/></svg></button>
+  </div>
+  <div class="scroll">
+    <div class="status">
+      <div><small>Today’s P&amp;L</small><b>$0.00</b></div>
+      <div class="bar"><span>Daily loss guardrail <em>0% used</em></span><div><i></i></div></div>
+    </div>
+
+    <label class="search"><svg class="i"><use href="#find"/></svg><input id="q" type="search" placeholder="Search tools" autocomplete="off"></label>
+
+    <div id="feat">
+      <div class="duo">
+        <button class="tile"><span class="chip"><svg class="i"><use href="#cal"/></svg></span>
+          <span><h3>Calendar</h3><p class="s">Daily P&amp;L grid</p></span>
+          <span class="week"><i class="r"></i><i></i><i></i><i class="g"></i><i></i><i class="r"></i><i class="t"></i></span></button>
+        <button class="tile hot"><span class="chip"><svg class="i"><use href="#bot"/></svg></span>
+          <span><h3>PipSurgeon</h3><p class="s">AI desk coach</p></span>
+          <span class="ask">Ask a question <svg class="i"><use href="#chev"/></svg></span></button>
+      </div>
+      <button class="wide"><span class="chip"><svg class="i"><use href="#vault"/></svg></span>
+        <span class="t"><h3>VaultRoom</h3><p class="s">Notes, stillness, discipline &amp; goals</p></span>
+        <svg class="i go"><use href="#chev"/></svg></button>
+    </div>
+
+    <div class="grp">Edge &amp; discipline</div>
+    <div class="list" data-g>
+      <button class="row"><span class="chip"><svg class="i"><use href="#calc"/></svg></span><span class="t"><h3>Risk Calculator</h3><p class="s">Forex lots, futures contracts &amp; crypto qty</p></span><svg class="i go"><use href="#chev"/></svg></button>
+      <button class="row"><span class="chip"><svg class="i"><use href="#layers"/></svg></span><span class="t"><h3>Playbook</h3><p class="s">High-conviction A+ patterns</p></span><svg class="i go"><use href="#chev"/></svg></button>
+      <button class="row"><span class="chip"><svg class="i"><use href="#heart"/></svg></span><span class="t"><h3>Daily Mindset</h3><p class="s">Psychology &amp; discipline logs</p></span><svg class="i go"><use href="#chev"/></svg></button>
+      <button class="row"><span class="chip"><svg class="i"><use href="#back"/></svg></span><span class="t"><h3>Backtest</h3><p class="s">Replay &amp; strategy lab</p></span><svg class="i go"><use href="#chev"/></svg></button>
+    </div>
+
+    <div class="grp">Workspace</div>
+    <div class="list" data-g>
+      <button class="row"><span class="chip"><svg class="i"><use href="#wallet"/></svg></span><span class="t"><h3>Accounts</h3><p class="s">Funded, demo &amp; challenge balances</p></span><svg class="i go"><use href="#chev"/></svg></button>
+      <button class="row"><span class="chip"><svg class="i"><use href="#shield"/></svg></span><span class="t"><h3>Risk Guardrails</h3><p class="s">Daily loss &amp; drawdown limits</p></span><svg class="i go"><use href="#chev"/></svg></button>
+      <button class="row"><span class="chip"><svg class="i"><use href="#trophy"/></svg></span><span class="t"><h3>Achievements</h3><p class="s">Streaks, milestones &amp; badges</p></span><svg class="i go"><use href="#chev"/></svg></button>
+      <button class="row"><span class="chip"><svg class="i"><use href="#gear"/></svg></span><span class="t"><h3>Settings</h3><p class="s">Theme, sync &amp; preferences</p></span><svg class="i go"><use href="#chev"/></svg></button>
+    </div>
+    <div class="none" id="none">No tools match that search.</div>
+  </div>
+</main>
+<button class="reopen" id="open">Open Explore</button>
+</div>
+
+<script>
+(function(){
+  var root=document.documentElement,KEY='pipvault-theme',t=null;
+  try{t=localStorage.getItem(KEY)}catch(e){}
+  if(t!=='dark'&&t!=='light')t=(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';
+  root.setAttribute('data-theme',t);
+  document.getElementById('theme').onclick=function(){
+    t=root.getAttribute('data-theme')==='dark'?'light':'dark';
+    root.setAttribute('data-theme',t);
+    try{localStorage.setItem(KEY,t)}catch(e){}
+  };
+  var sheet=document.getElementById('sheet'),open=document.getElementById('open'),q=document.getElementById('q');
+  document.getElementById('close').onclick=function(){sheet.classList.add('shut');open.style.display='block'};
+  open.onclick=function(){sheet.classList.remove('shut');open.style.display='none'};
+  q.oninput=function(){
+    var v=q.value.trim().toLowerCase(),any=false;
+    document.getElementById('feat').style.display=v?'none':'';
+    document.querySelectorAll('[data-g]').forEach(function(g){
+      var n=0;
+      g.querySelectorAll('.row').forEach(function(r){
+        var m=!v||r.textContent.toLowerCase().indexOf(v)>-1;
+        r.style.display=m?'':'none';if(m)n++;
+      });
+      g.style.display=n?'':'none';g.previousElementSibling.style.display=n?'':'none';
+      if(n)any=true;
+    });
+    document.getElementById('none').style.display=any?'none':'block';
+  };
+})();
+</script>
+</body>
+</html>

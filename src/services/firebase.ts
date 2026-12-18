@@ -508,6 +508,13 @@ export interface UserProfile {
   accountStatus?: AccountLifecycleStatus;
   deletionRequestedAt?: unknown;
   permanentDeleteAt?: Timestamp | { seconds: number; nanoseconds?: number } | string | number | null;
+  plan?: 'free' | 'pro' | 'elite';
+  subscriptionStatus?: string;
+  dodoCustomerId?: string;
+  dodoSubscriptionId?: string;
+  nextBillingDate?: string;
+  cancelAtNextBillingDate?: boolean;
+  billingUpdatedAt?: string;
 }
 
 export interface UserWorkspaceData {
@@ -1798,6 +1805,15 @@ export function getActionCodeSettings(path: '/app' | '/auth/action' = '/app'): A
 }
 
 export const PIPVAULT_ACTION_CODE_SETTINGS: ActionCodeSettings = getActionCodeSettings('/app');
+
+export async function getCurrentUserIdToken(forceRefresh = false): Promise<string | null> {
+  if (!isFirebaseConfigured || !auth?.currentUser) return null;
+  try {
+    return await auth.currentUser.getIdToken(forceRefresh);
+  } catch {
+    return null;
+  }
+}
 
 export {
   setPersistence,

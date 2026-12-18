@@ -7,6 +7,7 @@ import { HeroSection } from './components/HeroSection';
 import { CommandCenterShowcase } from './components/CommandCenterShowcase';
 import { PrecisionShowcaseSection } from './components/PrecisionShowcaseSection';
 import { AboutCommunitySection } from './components/AboutCommunitySection';
+import { PricingSection } from './components/PricingSection';
 import { PhilosophyAndCta, type ComplianceRoutePath } from './components/PhilosophyAndCta';
 import type { PrismWarmupState } from './components/three/HeroVaultCanvas';
 import {
@@ -16,8 +17,10 @@ import {
   type WorkspaceStateSnapshot,
   type WorkspaceTrade,
 } from './utils/tradingEngine';
+import { AlertCircle, CheckCircle2, Loader2, X } from 'lucide-react';
 import { auth, isFirebaseConfigured, onAuthStateChanged } from '../services/firebase';
 import { repository } from '../services/repository';
+import { startProOverlayCheckout } from '../services/dodoBilling';
 
 const INTRO_SESSION_KEY = 'pipvault_landing_intro_seen_v1';
 
@@ -43,21 +46,33 @@ function getInitialIntroDone(skipIntro: boolean): boolean {
 }
 
 export interface LandingPageProps {
-  onOpenApp: () => void;
+  onOpenApp: (options?: { upgradePro?: boolean }) => void;
   onNavigateLegal: (path: ComplianceRoutePath) => void;
+  onNavigatePricing?: () => void;
+  initialScrollSectionId?: string | null;
   skipIntro?: boolean;
 }
 
 export function LandingPage({
   onOpenApp,
   onNavigateLegal,
+  onNavigatePricing,
+  initialScrollSectionId = null,
   skipIntro = false,
 }: LandingPageProps) {
   const [introDone, setIntroDone] = useState<boolean>(() => getInitialIntroDone(skipIntro));
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
     if (isFirebaseConfigured && auth?.currentUser) return true;
-    return Boolean(repository.getMetadata().isLoggedIn);
+    const meta = repository.getMetadata();
+    return Boolean(meta.isLoggedIn && !meta.isGuest);
   });
+  const [isProActive, setIsProActive] = useState<boolean>(
+    () => repository.getMetadata().plan === 'pro'
+  );
+  const [isStartingCheckout, setIsStartingCheckout] = useState(false);
+  const [toast, setToast] = useState<{ type: 'success' | 'info' | 'error'; message: string } | null>(
+    null
+  );
 
   const introActiveRef = useRef<boolean>(!introDone);
   const prismWarmupRef = useRef<PrismWarmupState>({
@@ -82,24 +97,55 @@ export function LandingPage({
     equitySeries: INITIAL_EQUITY_SERIES,
   });
 
-  // Subscribe to Firebase Auth listener so the landing navbar & CTAs reflect signed-in status
-  // immediately with zero Firestore reads.
   useEffect(() => {
-    if (!isFirebaseConfigured || !auth) return;
-    const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
-      if (firebaseUser) {
-        setIsAuthenticated(true);
-      } else {
-        setIsAuthenticated(Boolean(repository.getMetadata().isLoggedIn));
-      }
-    });
-    return () => unsubscribe();
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), 5500);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  // Subscribe to Firebase Auth + repository metadata so landing CTAs reflect signed-in & Pro status
+  useEffect(() => {
+    const syncState = () => {
+      const meta = repository.getMetadata();
+      const signedIn = Boolean(
+        (isFirebaseConfigured && auth?.currentUser) || (meta.isLoggedIn && !meta.isGuest)
+      );
+      setIsAuthenticated(signedIn);
+      setIsProActive(meta.plan === 'pro');
+    };
+    syncState();
+    const unsubRepo = repository.subscribe(syncState);
+    let unsubAuth: (() => void) | undefined;
+    if (isFirebaseConfigured && auth) {
+      unsubAuth = onAuthStateChanged(auth, (firebaseUser) => {
+        if (firebaseUser) {
+          setIsAuthenticated(true);
+          void repository.refreshUserProfile();
+        } else {
+          syncState();
+        }
+      });
+    }
+    return () => {
+      unsubRepo();
+      unsubAuth?.();
+    };
   }, []);
 
-  // Ensure smooth top-of-page position when arriving on landing route
+  // Ensure smooth top-of-page or requested target section position when arriving on landing route
   useEffect(() => {
+    if (initialScrollSectionId) {
+      const timer = window.setTimeout(() => {
+        const el = document.getElementById(initialScrollSectionId);
+        if (el) {
+          setActiveSection(initialScrollSectionId);
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      }, 60);
+      return () => window.clearTimeout(timer);
+    }
     window.scrollTo({ top: 0, behavior: 'auto' });
-  }, []);
+  }, [initialScrollSectionId]);
 
   const handleIntroComplete = useCallback(() => {
     introActiveRef.current = false;
@@ -126,10 +172,55 @@ export function LandingPage({
     []
   );
 
+  const handleGetPro = useCallback(async () => {
+    if (isProActive) {
+      onOpenApp();
+      return;
+    }
+    if (!isAuthenticated) {
+      onOpenApp({ upgradePro: true });
+      return;
+    }
+
+    setIsStartingCheckout(true);
+    const result = await startProOverlayCheckout({
+      onStatusToast: (nextToast) => setToast(nextToast),
+      onSuccess: () => {
+        setIsStartingCheckout(false);
+        setToast({
+          type: 'success',
+          message: 'Welcome to PipVault Pro! Opening your workspace...',
+        });
+        window.setTimeout(() => {
+          onOpenApp();
+        }, 700);
+      },
+      onError: (msg) => {
+        setIsStartingCheckout(false);
+        setToast({ type: 'error', message: msg });
+      },
+      onClose: () => {
+        setIsStartingCheckout(false);
+      },
+    });
+
+    if (!result.started) {
+      setIsStartingCheckout(false);
+      if (result.needsAuth) {
+        onOpenApp({ upgradePro: true });
+      } else {
+        setToast({
+          type: 'error',
+          message: result.error || 'Unable to start checkout right now. Please try again.',
+        });
+      }
+    }
+  }, [isAuthenticated, isProActive, onOpenApp]);
+
   // Track visible section, auto-pause offscreen section animations, run one-shot scroll reveals,
   // and toggle binary 24px scrolled navbar class + active-scroll aurora pause with ZERO setState on scroll
   useEffect(() => {
-    const ids = ['workspace', 'precision', 'about', 'philosophy'];
+    const ids = ['workspace', 'precision', 'about', 'pricing', 'philosophy'];
     const elements = ids
       .map((id) => document.getElementById(id))
       .filter((el): el is HTMLElement => Boolean(el));
@@ -242,11 +333,43 @@ export function LandingPage({
       <FloatingNavbar
         activeSection={activeSection}
         onSelectSection={scrollToSection}
-        onOpenApp={onOpenApp}
+        onSelectPricing={onNavigatePricing}
+        onOpenApp={() => onOpenApp()}
         isAuthenticated={isAuthenticated}
         navbarRef={navbarRef}
         introDone={introDone}
       />
+
+      {toast && (
+        <div className="fixed top-20 right-4 sm:right-6 z-50 max-w-sm">
+          <div
+            className={`flex items-center gap-2.5 px-4 py-3 rounded-xl border text-[13px] font-medium backdrop-blur-xl shadow-2xl ${
+              toast.type === 'success'
+                ? 'bg-[#071810]/95 border-emerald-400/40 text-emerald-200'
+                : toast.type === 'error'
+                  ? 'bg-[#1a0a0d]/95 border-rose-400/40 text-rose-200'
+                  : 'bg-[#0a1410]/95 border-white/15 text-slate-100'
+            }`}
+          >
+            {toast.type === 'success' ? (
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            ) : toast.type === 'error' ? (
+              <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+            ) : (
+              <Loader2 className="w-4 h-4 text-emerald-400 animate-spin shrink-0" />
+            )}
+            <span className="flex-1">{toast.message}</span>
+            <button
+              type="button"
+              aria-label="Dismiss notification"
+              onClick={() => setToast(null)}
+              className="p-1 rounded-lg text-slate-400 hover:text-white transition-colors cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
 
       <main className="relative z-10">
         <HeroSection
@@ -257,7 +380,7 @@ export function LandingPage({
           heroPrismFlightRef={heroPrismFlightRef}
           heroCopyRef={heroCopyRef}
           heroCtaRef={heroCtaRef}
-          onOpenApp={onOpenApp}
+          onOpenApp={() => onOpenApp()}
           onExploreWorkspace={() => scrollToSection('workspace')}
         />
 
@@ -272,12 +395,21 @@ export function LandingPage({
           onLogTradeToWorkspace={handleLogTradeToWorkspace}
         />
 
-        <AboutCommunitySection onOpenApp={onOpenApp} />
+        <AboutCommunitySection onOpenApp={() => onOpenApp()} />
+
+        <PricingSection
+          id="pricing"
+          isAuthenticated={isAuthenticated}
+          isProActive={isProActive}
+          isStartingCheckout={isStartingCheckout}
+          onStartFree={() => onOpenApp()}
+          onGetPro={() => void handleGetPro()}
+        />
 
         <PhilosophyAndCta
           introActiveRef={introActiveRef}
           isAuthenticated={isAuthenticated}
-          onOpenApp={onOpenApp}
+          onOpenApp={() => onOpenApp()}
           onNavigateLegal={onNavigateLegal}
         />
       </main>

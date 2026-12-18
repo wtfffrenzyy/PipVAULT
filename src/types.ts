@@ -192,19 +192,28 @@ export interface JournalEntry {
 
 export type GoalCategory = 'PnL' | 'WinRate' | 'Discipline' | 'Account' | 'Risk' | 'Custom';
 
+export type GoalDurationUnit = 'days' | 'months' | 'years';
+
 export interface Goal {
   id: string;
   title: string;
+  note?: string;
   targetValue: number;
   currentValue: number;
   unit: string;
   category: GoalCategory;
   goalMode?: 'profit' | 'discipline';
+  startDate?: string;
   deadline?: string;
+  durationValue?: number;
+  durationUnit?: GoalDurationUnit;
+  accountId?: string;
   completed: boolean;
   updatedAt?: string;
   updatedAtMs?: number;
 }
+
+export type SubscriptionPlan = 'free' | 'pro' | 'elite';
 
 export interface AppMetadata {
   uid?: string;
@@ -220,6 +229,13 @@ export interface AppMetadata {
   privacyMode?: boolean;
   onboardingCompleted?: boolean;
   leaderboardOptIn?: boolean;
+  plan?: SubscriptionPlan;
+  subscriptionStatus?: string;
+  dodoCustomerId?: string;
+  dodoSubscriptionId?: string;
+  nextBillingDate?: string;
+  cancelAtNextBillingDate?: boolean;
+  billingUpdatedAt?: string;
 }
 
 export type ActiveView =

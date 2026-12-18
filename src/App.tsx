@@ -25,6 +25,8 @@ import {
 import { AuthActionPage } from './components/AuthActionPage';
 import { AccountRequiredModal } from './components/AccountRequiredModal';
 import { LandingPage } from './landing/LandingPage';
+import { PricingPage } from './landing/PricingPage';
+import { pollForProPlanActivation, startProOverlayCheckout } from './services/dodoBilling';
 import { WelcomeSplash } from './components/WelcomeSplash';
 import { ConfirmationModal } from './components/ConfirmationModal';
 import { QuickLogTradeModal } from './components/QuickLogTradeModal';
@@ -126,6 +128,7 @@ function normalizeRouteView(raw: string | undefined | null): ActiveView | null {
 type RootRoute =
   | { kind: 'auth-action' }
   | { kind: 'landing' }
+  | { kind: 'pricing' }
   | { kind: 'legal'; page: LegalPageType }
   | { kind: 'app' };
 
@@ -143,6 +146,10 @@ function getPublicLegalRoute(pathname: string): LegalPageType | null {
   return null;
 }
 
+function isPricingRoutePath(pathname: string): boolean {
+  return pathname.replace(/\/+$/, '').toLowerCase() === '/pricing';
+}
+
 function isAppRoutePath(pathname: string): boolean {
   const normalized = pathname.replace(/\/+$/, '').toLowerCase();
   return (
@@ -158,6 +165,10 @@ function isAppRoutePath(pathname: string): boolean {
 function resolveRootRoute(pathname: string, hash: string): RootRoute {
   if (isAuthActionPath(pathname)) {
     return { kind: 'auth-action' };
+  }
+
+  if (isPricingRoutePath(pathname)) {
+    return { kind: 'pricing' };
   }
 
   const legal = getPublicLegalRoute(pathname);
@@ -909,6 +920,115 @@ function PipVaultWorkspace({
       });
     }
   }, [metadata, showWelcomeSplash]);
+
+  // Persist ?upgrade=pro intent across pre-auth onboarding/login and auto-open Pro checkout once signed in
+  const pendingProCheckoutFiredRef = useRef(false);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('upgrade') === 'pro') {
+      try {
+        window.sessionStorage.setItem('pv_pending_upgrade', 'pro');
+      } catch {
+        // Ignore storage errors
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const hasUpgradeParam = params.get('upgrade') === 'pro';
+    let hasStoredUpgrade = false;
+    try {
+      hasStoredUpgrade = window.sessionStorage.getItem('pv_pending_upgrade') === 'pro';
+    } catch {
+      hasStoredUpgrade = false;
+    }
+
+    if (!hasUpgradeParam && !hasStoredUpgrade) return;
+    if (
+      !metadata.isLoggedIn ||
+      metadata.isGuest ||
+      accountPurgeState ||
+      onboardingWelcomeData ||
+      showWelcomeSplash ||
+      pendingProCheckoutFiredRef.current
+    ) {
+      return;
+    }
+
+    pendingProCheckoutFiredRef.current = true;
+    try {
+      window.sessionStorage.removeItem('pv_pending_upgrade');
+    } catch {
+      // Ignore storage errors
+    }
+    if (hasUpgradeParam) {
+      params.delete('upgrade');
+      const nextSearch = params.toString();
+      window.history.replaceState(
+        window.history.state,
+        '',
+        `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`
+      );
+    }
+
+    if (metadata.plan === 'pro') {
+      setToast({
+        type: 'success',
+        message: 'You are already on PipVault Pro!',
+      });
+      return;
+    }
+
+    void startProOverlayCheckout({
+      onStatusToast: (nextToast) => setToast(nextToast),
+      onSuccess: () => {
+        setToast({
+          type: 'success',
+          message: 'Welcome to PipVault Pro! Your Pro plan is now active.',
+        });
+      },
+      onError: (msg) => {
+        setToast({
+          type: 'error',
+          message: msg,
+        });
+      },
+    });
+  }, [
+    metadata.isLoggedIn,
+    metadata.isGuest,
+    metadata.plan,
+    accountPurgeState,
+    onboardingWelcomeData,
+    showWelcomeSplash,
+  ]);
+
+  // Handle ?billing=success return URL fallback cleanly by polling Firestore until Pro plan settles
+  const billingReturnHandledRef = useRef(false);
+  useEffect(() => {
+    if (typeof window === 'undefined' || billingReturnHandledRef.current) return;
+    if (!metadata.isLoggedIn || metadata.isGuest) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('billing') !== 'success') return;
+
+    billingReturnHandledRef.current = true;
+    params.delete('billing');
+    const nextSearch = params.toString();
+    window.history.replaceState(
+      window.history.state,
+      '',
+      `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`
+    );
+
+    setToast({
+      type: 'success',
+      message: 'Welcome to PipVault Pro! Syncing your subscription...',
+    });
+    void pollForProPlanActivation();
+  }, [metadata.isLoggedIn, metadata.isGuest]);
 
   // Ensure document title always stays cleanly branded as PipVault.
   useEffect(() => {
@@ -2137,6 +2257,10 @@ function PipVaultWorkspace({
         isOpen={isMobileMoreOpen}
         activeView={activeView}
         theme={theme}
+        onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+        activeAccount={activeAccount}
+        activeAccountTrades={activeAccountTrades}
+        isPrivacyMode={isPrivacyMode}
         onClose={() => setIsMobileMoreOpen(false)}
         onNavigate={handleNavigateView}
       />
@@ -2396,6 +2520,7 @@ export default function App() {
   );
   const skipWelcomeOnReturnRef = useRef(false);
   const skipLandingIntroRef = useRef(false);
+  const pendingLandingSectionRef = useRef<string | null>(null);
 
   useEffect(() => {
     const syncRouteFromLocation = () => {
@@ -2409,6 +2534,8 @@ export default function App() {
   useEffect(() => {
     if (route.kind === 'auth-action') {
       document.title = 'Security Action — PipVault.';
+    } else if (route.kind === 'pricing') {
+      document.title = 'Pricing — PipVault.';
     } else if (route.kind === 'legal') {
       const titles: Record<LegalPageType, string> = {
         privacy: 'Privacy Policy — PipVault.',
@@ -2422,11 +2549,16 @@ export default function App() {
     }
   }, [route]);
 
-  // Lock landing (/), legal/policy routes, and /auth/action to deep obsidian dark mode + default background
+  // Lock landing (/), /pricing, legal/policy routes, and /auth/action to deep obsidian dark mode + default background
   // regardless of any saved light-mode or custom-background preference for the /app workspace.
   useLayoutEffect(() => {
     const html = document.documentElement;
-    if (route.kind === 'landing' || route.kind === 'legal' || route.kind === 'auth-action') {
+    if (
+      route.kind === 'landing' ||
+      route.kind === 'pricing' ||
+      route.kind === 'legal' ||
+      route.kind === 'auth-action'
+    ) {
       html.setAttribute('data-pv-surface', 'landing');
       html.classList.add('dark');
       html.classList.remove('light');
@@ -2443,10 +2575,21 @@ export default function App() {
   const handleNavigatePath = useCallback((path: AppNavigationPath) => {
     if (path === '/') {
       skipLandingIntroRef.current = true;
+      pendingLandingSectionRef.current = null;
       if (window.location.pathname !== '/' || window.location.hash) {
         window.history.pushState({ rootRoute: 'landing' }, '', '/');
       }
       setRoute({ kind: 'landing' });
+      return;
+    }
+
+    if (path === '/pricing') {
+      skipLandingIntroRef.current = true;
+      pendingLandingSectionRef.current = null;
+      if (window.location.pathname !== '/pricing' || window.location.hash) {
+        window.history.pushState({ rootRoute: 'pricing' }, '', '/pricing');
+      }
+      setRoute({ kind: 'pricing' });
       return;
     }
 
@@ -2475,19 +2618,44 @@ export default function App() {
     [handleNavigatePath]
   );
 
-  const handleOpenApp = useCallback(() => {
-    handleNavigatePath('/app');
-  }, [handleNavigatePath]);
+  const handleOpenApp = useCallback(
+    (options?: { upgradePro?: boolean }) => {
+      if (options?.upgradePro) {
+        try {
+          window.sessionStorage.setItem('pv_pending_upgrade', 'pro');
+        } catch {
+          // Ignore storage errors
+        }
+        window.history.pushState({ rootRoute: 'app' }, '', '/app?upgrade=pro');
+        setRoute({ kind: 'app' });
+        return;
+      }
+      handleNavigatePath('/app');
+    },
+    [handleNavigatePath]
+  );
 
-  const handleNavigateHome = useCallback(() => {
-    handleNavigatePath('/');
+  const handleNavigateHome = useCallback(
+    (scrollToSectionId?: string) => {
+      skipLandingIntroRef.current = true;
+      pendingLandingSectionRef.current = scrollToSectionId || null;
+      if (window.location.pathname !== '/' || window.location.hash) {
+        window.history.pushState({ rootRoute: 'landing' }, '', '/');
+      }
+      setRoute({ kind: 'landing' });
+    },
+    []
+  );
+
+  const handleNavigatePricing = useCallback(() => {
+    handleNavigatePath('/pricing');
   }, [handleNavigatePath]);
 
   if (route.kind === 'auth-action') {
     return (
       <AuthActionPage
-        onOpenApp={handleOpenApp}
-        onNavigateHome={handleNavigateHome}
+        onOpenApp={() => handleOpenApp()}
+        onNavigateHome={() => handleNavigateHome()}
       />
     );
   }
@@ -2496,11 +2664,23 @@ export default function App() {
     return <LegalDocumentPage page={route.page} onNavigate={handleNavigatePath} />;
   }
 
+  if (route.kind === 'pricing') {
+    return (
+      <PricingPage
+        onOpenApp={handleOpenApp}
+        onNavigateHome={handleNavigateHome}
+        onNavigateLegal={handleNavigateLegal}
+      />
+    );
+  }
+
   if (route.kind === 'landing') {
     return (
       <LandingPage
         onOpenApp={handleOpenApp}
         onNavigateLegal={handleNavigateLegal}
+        onNavigatePricing={handleNavigatePricing}
+        initialScrollSectionId={pendingLandingSectionRef.current}
         skipIntro={skipLandingIntroRef.current}
       />
     );
@@ -2509,7 +2689,7 @@ export default function App() {
   return (
     <PipVaultWorkspace
       onNavigateLegal={handleNavigateLegal}
-      onNavigateHome={handleNavigateHome}
+      onNavigateHome={() => handleNavigateHome()}
       skipWelcomeSplash={skipWelcomeOnReturnRef.current}
     />
   );
