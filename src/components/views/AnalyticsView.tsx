@@ -16,6 +16,7 @@ import {
   FloatingTooltipState,
 } from '../analytics/AnalyticsPrimitives';
 import { AnalyticsHeroRow } from '../analytics/AnalyticsHeroRow';
+import { AnalyticsKpiStrip } from '../analytics/AnalyticsKpiStrip';
 import { AnalyticsEdgeRows } from '../analytics/AnalyticsEdgeRows';
 import { AnalyticsBreakdowns } from '../analytics/AnalyticsBreakdowns';
 import { useLanguage } from '../../contexts/LanguageContext';
@@ -190,7 +191,9 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
     [filteredTrades, effectiveAccount, effectiveStartingBalance]
   );
 
-  const replayKey = `${analyticsScope}-${effectiveAccount.id}-${timeframe}-${filteredTrades.length}-${Math.round(summary.netPnL * 100)}`;
+  // Keep a stable replayKey so switching filters/accounts updates charts immediately
+  // without re-triggering slow repeated entrance animations.
+  const replayKey = 'pv-analytics-stable';
 
   const tfPill = useSlidingPill<AnalyticsTimeframe>(timeframe);
   const scopePill = useSlidingPill<'active' | 'combined'>(analyticsScope);
@@ -263,7 +266,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   const hasNoAccount = !account || account.id === 'no_account' || accounts.length === 0;
   if (hasNoAccount) {
     return (
-      <div className="pv-analytics-root w-full space-y-6 pb-8">
+      <div className="pv-analytics-root w-full space-y-4 pb-8">
         <NoAccountEmptyState
           title="No Account Selected for Analytics"
           description="Create your first trading portfolio or load a Preloaded Prop Firm preset to unlock live equity curves, drawdown guardrails, and combined analytics."
@@ -274,17 +277,17 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   }
 
   return (
-    <div className="pv-analytics-root w-full space-y-6 pb-8">
-      {/* ==================== HEADER & CONTROLS ==================== */}
+    <div className="pv-analytics-root w-full space-y-4 pb-8">
+      {/* ==================== HEADER & CONTROLS CARD ==================== */}
       <header
         data-tour-id="analytics-flow"
-        className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between"
+        className="pv-analytics-surface rounded-2xl p-4 sm:p-5 flex flex-col gap-3.5 md:flex-row md:items-center md:justify-between min-w-0"
       >
-        <div>
-          <h1 className="text-2xl sm:text-[26px] font-bold tracking-tight text-[#0b1310] dark:text-[#f8fafc]">
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#0F172A] dark:text-[#eef6f1]">
             Analytics
           </h1>
-          <p className="text-xs sm:text-[13px] font-mono text-[#475569] dark:text-[#94a3b8] mt-1">
+          <p className="text-xs sm:text-[13px] font-mono text-[#475569] dark:text-[#8aa095] mt-0.5 truncate">
             {effectiveAccount.name} · {summary.totalTrades} trade
             {summary.totalTrades === 1 ? '' : 's'} ({timeframe})
           </p>
@@ -420,6 +423,9 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
         </div>
       </header>
 
+      {/* ==================== PRIMARY KPI STRIP (FREE + PRO, INCLUDES TOTAL RR) ==================== */}
+      <AnalyticsKpiStrip summary={summary} isPrivacyMode={isPrivacyMode} />
+
       {/* ==================== ROW 1: HERO EQUITY & DRAWDOWN + WIN RATE DONUT ==================== */}
       <AnalyticsHeroRow
         summary={summary}
@@ -432,14 +438,15 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
       />
 
       {/* ==================== ROWS 2–8: ADVANCED ANALYTICS (PRO) ==================== */}
-      <ProLockOverlay
-        locked={!isPro}
-        title="Unlock Full Institutional Analytics"
-        description="Core P&L, equity curve, and win rate stay free. Upgrade to PipVault Pro ($6.99/mo) for edge radar, session breakdowns, heatmaps, and 12-week performance matrix."
-        onUpgrade={onNavigateCheckout}
-        className="space-y-4"
-        minHeightClass="min-h-[380px]"
-      >
+      <div className="pv-analytics-lock-shell">
+        <ProLockOverlay
+          locked={!isPro}
+          title="Unlock Full Institutional Analytics"
+          description="Core P&L, Total RR, equity curve, and win rate stay free. Upgrade to PipVault Pro ($6.99/mo) for edge radar, session breakdowns, heatmaps, and 12-week performance matrix."
+          onUpgrade={onNavigateCheckout}
+          className="space-y-4"
+          minHeightClass="min-h-[380px]"
+        >
         <div className="space-y-4">
           {/* ==================== ROWS 2–3: WIN QUALITY, EDGE MATHS & 6-POINT EDGE RADAR ==================== */}
           <AnalyticsEdgeRows
@@ -460,6 +467,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
           />
         </div>
       </ProLockOverlay>
+      </div>
 
       {/* Single Portal Floating Tooltip */}
       <FloatingAnalyticsTooltip tooltip={tooltip} />

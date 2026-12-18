@@ -179,6 +179,12 @@ export interface AnalyticsSummary {
   expectancyDollar: number;
   expectancyR: number;
   avgRR: number;
+  /** Net signed sum of valid per-trade R-multiples across filtered closed trades (null when none have valid R). */
+  totalRR: number | null;
+  /** Average signed R-multiple across trades with valid R data (null when none). */
+  avgValidRR: number | null;
+  /** Count of filtered closed trades that resolved a valid finite signed R-multiple. */
+  validRCount: number;
   breakEvenWinRate: number;
   bestTrade: Trade | null;
   worstTrade: Trade | null;
@@ -253,16 +259,104 @@ function getTradeDayKey(trade: Trade): string {
   return 'Unknown';
 }
 
+const EXCLUDED_TRADE_STATUSES = new Set([
+  'open',
+  'pending',
+  'draft',
+  'cancelled',
+  'canceled',
+  'working',
+  'queued',
+]);
+
+/**
+ * Mirrors Analytics Net P&L closed-trade filtering: excludes deleted trades and,
+ * if a legacy/imported record carries a non-closed status, excludes it as well.
+ */
+export function isClosedCompletedTrade(trade: Trade): boolean {
+  if (!trade || trade.deleted) return false;
+  const rawStatus = (trade as unknown as Record<string, unknown>).status;
+  if (typeof rawStatus === 'string') {
+    const norm = rawStatus.trim().toLowerCase();
+    if (norm && EXCLUDED_TRADE_STATUSES.has(norm)) return false;
+  }
+  return true;
+}
+
+function readFiniteAlias(rec: Record<string, unknown>, keys: string[]): number | null {
+  for (const k of keys) {
+    const v = rec[k];
+    if (typeof v === 'number' && Number.isFinite(v)) return v;
+  }
+  return null;
+}
+
+/**
+ * Resolves a trade's signed R-multiple in strict safe order:
+ * 1. Existing stored signed R field (`rMultiple`, `netR`, `resultR`, `rr`, `r`) when finite.
+ *    A literal `0` on a genuinely flat/breakeven trade (`pnl === 0` or `result === 'BE'`) is preserved as `0`.
+ *    On a non-zero P&L trade, `0` is treated as an unset default sentinel so fallback #2 can run.
+ * 2. Fallback only when no valid explicit signed R exists:
+ *    - `pnl / initialRisk` when `initialRisk > 0` and finite, OR
+ *    - `(exit - entry) / abs(entry - stop)` (sign flipped for shorts) when stop distance is non-zero and valid.
+ * 3. Otherwise returns `null` (trade is skipped from the R sum — never NaN, Infinity, or assumed 1R).
+ */
+export function resolveSignedTradeR(trade: Trade): number | null {
+  if (!trade) return null;
+  const rec = trade as unknown as Record<string, unknown>;
+
+  const pnlRaw = readFiniteAlias(rec, ['netPnL', 'netPnl', 'pnl']);
+  const pnl = pnlRaw !== null ? pnlRaw : 0;
+  const isBreakevenResult = trade.result === 'BE' || Math.abs(pnl) <= 0.0001;
+
+  // 1. Existing stored signed R field
+  const explicitR = readFiniteAlias(rec, ['rMultiple', 'netR', 'resultR', 'rr', 'r']);
+  if (explicitR !== null) {
+    if (Math.abs(explicitR) > 0 || isBreakevenResult) {
+      return explicitR;
+    }
+  }
+
+  // 2a. Fallback: pnl / initialRisk
+  const rawRisk = readFiniteAlias(rec, ['initialRisk', 'riskAmount', 'risk', 'riskDollar']);
+  if (rawRisk !== null && rawRisk > 0.0001 && pnlRaw !== null) {
+    const computed = pnlRaw / rawRisk;
+    if (Number.isFinite(computed)) {
+      return Number(computed.toFixed(4));
+    }
+  }
+
+  // 2b. Fallback: (exit - entry) / |entry - stop| (sign flipped for shorts)
+  const entry = readFiniteAlias(rec, ['entry', 'entryPrice']);
+  const exit = readFiniteAlias(rec, ['exit', 'exitPrice']);
+  const stop = readFiniteAlias(rec, ['sl', 'stopLoss', 'stop']);
+  if (
+    entry !== null &&
+    exit !== null &&
+    stop !== null &&
+    entry > 0 &&
+    exit > 0 &&
+    stop > 0
+  ) {
+    const riskDist = Math.abs(entry - stop);
+    if (riskDist > 0) {
+      const side = String(rec.direction ?? rec.side ?? 'BUY').trim().toUpperCase();
+      const isShort = side === 'SELL' || side === 'SHORT';
+      const move = isShort ? entry - exit : exit - entry;
+      const computed = move / riskDist;
+      if (Number.isFinite(computed)) {
+        return Number(computed.toFixed(4));
+      }
+    }
+  }
+
+  // 3. Missing/invalid R — skip from sum
+  return null;
+}
+
 function getTradeR(trade: Trade): number {
-  if (typeof trade.rMultiple === 'number' && Number.isFinite(trade.rMultiple) && trade.rMultiple !== 0) {
-    return trade.rMultiple;
-  }
-  const pnl = safeNum(trade.netPnL, 0);
-  const risk = Math.abs(safeNum(trade.riskAmount, 0));
-  if (risk > 0.0001) {
-    return Number((pnl / risk).toFixed(2));
-  }
-  return safeNum(trade.rMultiple, 0);
+  const resolved = resolveSignedTradeR(trade);
+  return resolved !== null ? resolved : 0;
 }
 
 function isTradeWin(trade: Trade): boolean {
@@ -321,7 +415,7 @@ export function filterTradesByAnalyticsTimeframe(
   trades: Trade[],
   timeframe: AnalyticsTimeframe | string
 ): Trade[] {
-  const valid = trades.filter((t) => !t.deleted);
+  const valid = trades.filter(isClosedCompletedTrade);
   const normalizedTf = String(timeframe || 'ALL').trim().toUpperCase();
   if (normalizedTf === 'ALL') return valid;
 
@@ -363,13 +457,17 @@ function computeRadarProfile(subset: Trade[], startBalance: number): RadarProfil
   let grossWin = 0;
   let grossLoss = 0;
   let totalR = 0;
+  let validRCount = 0;
   let followed = 0;
   const dailyMap = new Map<string, number>();
 
   for (const t of subset) {
     const pnl = safeNum(t.netPnL, 0);
-    const r = getTradeR(t);
-    totalR += r;
+    const resolvedR = resolveSignedTradeR(t);
+    if (resolvedR !== null) {
+      totalR += resolvedR;
+      validRCount += 1;
+    }
     if (isTradeWin(t)) {
       wins += 1;
       grossWin += Math.max(0, pnl);
@@ -389,7 +487,7 @@ function computeRadarProfile(subset: Trade[], startBalance: number): RadarProfil
   const avgLoss = losses > 0 ? grossLoss / losses : 0;
   const payoff = avgLoss > 0.0001 ? avgWin / avgLoss : avgWin > 0 ? 2.5 : 0;
   const discipline = (followed / n) * 100;
-  const expectancyR = totalR / n;
+  const expectancyR = validRCount > 0 ? totalR / validRCount : 0;
 
   // Consistency: blend of green-day ratio & drawdown containment
   const dayValues = Array.from(dailyMap.values());
@@ -477,7 +575,7 @@ export function buildAnalyticsSummary(
   startBalanceOverride?: number
 ): AnalyticsSummary {
   const sorted = [...trades]
-    .filter((t) => !t.deleted)
+    .filter(isClosedCompletedTrade)
     .sort((a, b) => {
       const diff = getTradeTimestamp(a) - getTradeTimestamp(b);
       if (diff !== 0) return diff;
@@ -499,6 +597,7 @@ export function buildAnalyticsSummary(
   let grossLoss = 0;
   let netPnL = 0;
   let totalR = 0;
+  let validRCount = 0;
   let ruleFollowedCount = 0;
   let bestTrade: Trade | null = null;
   let worstTrade: Trade | null = null;
@@ -538,9 +637,13 @@ export function buildAnalyticsSummary(
   for (let i = 0; i < sorted.length; i++) {
     const t = sorted[i];
     const pnl = safeNum(t.netPnL, 0);
-    const r = getTradeR(t);
+    const resolvedR = resolveSignedTradeR(t);
+    const r = resolvedR !== null ? resolvedR : 0;
     netPnL += pnl;
-    totalR += r;
+    if (resolvedR !== null) {
+      totalR += resolvedR;
+      validRCount += 1;
+    }
 
     const win = isTradeWin(t);
     const loss = isTradeLoss(t);
@@ -634,7 +737,9 @@ export function buildAnalyticsSummary(
   const avgLoss = losses > 0 ? grossLoss / losses : 0;
   const payoffRatio = avgLoss > 0.0001 ? avgWin / avgLoss : avgWin > 0 ? 2.5 : 0;
   const expectancyDollar = totalTrades > 0 ? netPnL / totalTrades : 0;
-  const expectancyR = totalTrades > 0 ? totalR / totalTrades : 0;
+  const totalRR = validRCount > 0 ? totalR : null;
+  const avgValidRR = validRCount > 0 ? totalR / validRCount : null;
+  const expectancyR = avgValidRR !== null ? avgValidRR : 0;
   const avgRR = payoffRatio;
   const breakEvenWinRate = payoffRatio > 0 ? 100 / (1 + payoffRatio) : 50;
   const ruleFollowedPct = totalTrades > 0 ? (ruleFollowedCount / totalTrades) * 100 : 0;
@@ -841,14 +946,17 @@ export function buildAnalyticsSummary(
   ];
 
   const rBuckets: RBucket[] = rDefs.map((def) => {
-    const matching = sorted.filter((t) => def.match(getTradeR(t)));
+    const matching = sorted.filter((t) => {
+      const r = resolveSignedTradeR(t);
+      return r !== null && def.match(r);
+    });
     const count = matching.length;
     const avgPnL = count > 0 ? matching.reduce((s, t) => s + safeNum(t.netPnL, 0), 0) / count : 0;
     return {
       key: def.key,
       label: def.label,
       count,
-      sharePct: totalTrades > 0 ? (count / totalTrades) * 100 : 0,
+      sharePct: validRCount > 0 ? (count / validRCount) * 100 : 0,
       avgPnL,
       tone: def.tone,
     };
@@ -1148,6 +1256,9 @@ export function buildAnalyticsSummary(
     expectancyDollar,
     expectancyR,
     avgRR,
+    totalRR,
+    avgValidRR,
+    validRCount,
     breakEvenWinRate,
     bestTrade,
     worstTrade,

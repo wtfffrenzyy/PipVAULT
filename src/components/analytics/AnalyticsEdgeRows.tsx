@@ -170,13 +170,13 @@ export const AnalyticsEdgeRows: React.FC<AnalyticsEdgeRowsProps> = React.memo(({
   const isAboveBreakEven = summary.winRate >= summary.breakEvenWinRate;
 
   return (
-    <div className="space-y-5 min-w-0">
-      {/* ROW 2 — WIN QUALITY & EDGE MATHS (Full-Width 12-Col Showcase Card, ALWAYS OPEN) */}
+    <div className="space-y-4 min-w-0">
+      {/* ROW 2 — WIN QUALITY & EDGE MATHS (Full-Width 12-Col Showcase Card) */}
       <section
         ref={qualityRef}
         data-pv-reveal=""
         data-pv-reveal-stagger="0"
-        className="pv-glass-card pv-roundable-card pv-analytics-card rounded-2xl p-5 sm:p-6 min-w-0"
+        className="pv-analytics-surface rounded-2xl p-4 sm:p-5 min-w-0 overflow-hidden"
       >
         <div className="flex flex-wrap items-baseline justify-between gap-2 pb-4 border-b border-slate-900/10 dark:border-white/[0.08]">
           <div>
@@ -367,12 +367,17 @@ export const AnalyticsEdgeRows: React.FC<AnalyticsEdgeRowsProps> = React.memo(({
                         format={(v) => fmtMoney(v, isPrivacyMode, true)}
                       />
                       {' · '}
-                      <AnalyticsCountUp
-                        value={summary.expectancyR}
-                        revealed={qualityRevealed}
-                        replayKey={replayKey}
-                        format={(v) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}R`}
-                      />
+                      {summary.validRCount === 0 ? (
+                        '—'
+                      ) : (
+                        <AnalyticsCountUp
+                          value={summary.expectancyR}
+                          revealed={qualityRevealed}
+                          replayKey={replayKey}
+                          duration={0}
+                          format={(v) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}R`}
+                        />
+                      )}
                     </>
                   )}
                 </span>
@@ -479,12 +484,12 @@ export const AnalyticsEdgeRows: React.FC<AnalyticsEdgeRowsProps> = React.memo(({
         </div>
       </section>
 
-      {/* ROW 3 — 6-POINT EDGE RADAR & SCORE (Full-Width 12-Col Showcase Card, ALWAYS OPEN) */}
+      {/* ROW 3 — 6-POINT EDGE RADAR & SCORE (Full-Width 12-Col Showcase Card) */}
       <section
         ref={radarRef}
         data-pv-reveal=""
         data-pv-reveal-stagger="0"
-        className="pv-glass-card pv-roundable-card pv-analytics-card rounded-2xl p-5 sm:p-6 min-w-0"
+        className="pv-analytics-surface rounded-2xl p-4 sm:p-5 min-w-0 overflow-hidden"
       >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-900/10 dark:border-white/[0.08]">
           <div>

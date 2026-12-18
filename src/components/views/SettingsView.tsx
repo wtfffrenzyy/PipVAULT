@@ -1629,8 +1629,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         void clearCustomVideo();
                         showToast('Video removed');
                       }}
-                      className="text-[11.5px] font-medium cursor-pointer disabled:opacity-45"
-                      style={{ color: '#f87171', background: 'none', border: 0, padding: 0 }}
+                      className="pv-inline-danger-btn text-[11.5px] font-medium cursor-pointer disabled:opacity-45"
                     >
                       Remove Video
                     </button>
@@ -1643,8 +1642,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         void clearCustomBackground();
                         showToast('Custom photo removed');
                       }}
-                      className="text-[11.5px] font-medium cursor-pointer disabled:opacity-45"
-                      style={{ color: '#f87171', background: 'none', border: 0, padding: 0 }}
+                      className="pv-inline-danger-btn text-[11.5px] font-medium cursor-pointer disabled:opacity-45"
                     >
                       Remove Photo
                     </button>
@@ -1657,8 +1655,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         void clearCustomVideo();
                         showToast('Video removed');
                       }}
-                      className="text-[11.5px] font-medium cursor-pointer disabled:opacity-45"
-                      style={{ color: '#f87171', background: 'none', border: 0, padding: 0 }}
+                      className="pv-inline-danger-btn text-[11.5px] font-medium cursor-pointer disabled:opacity-45"
                     >
                       Remove Video
                     </button>
@@ -1671,8 +1668,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         void clearCustomBackground();
                         showToast('Custom photo removed');
                       }}
-                      className="text-[11.5px] font-medium cursor-pointer disabled:opacity-45"
-                      style={{ color: '#f87171', background: 'none', border: 0, padding: 0 }}
+                      className="pv-inline-danger-btn text-[11.5px] font-medium cursor-pointer disabled:opacity-45"
                     >
                       Remove Photo
                     </button>

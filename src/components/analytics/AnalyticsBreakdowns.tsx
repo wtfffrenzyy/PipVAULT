@@ -264,14 +264,14 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = React.mem
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* ==================== ROW 4: CANDLESTICKS (7) + SESSIONS & TIMEFRAMES (5) ==================== */}
-      <section ref={row4Ref} className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <section ref={row4Ref} className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* Strategy Win Rate Candlesticks */}
         <div
           data-pv-reveal=""
           data-pv-reveal-stagger="0"
-          className="lg:col-span-7 pv-glass-card pv-roundable-card pv-analytics-card rounded-2xl p-5 sm:p-6"
+          className="lg:col-span-7 pv-analytics-surface rounded-2xl p-4 sm:p-5 min-w-0 overflow-hidden"
         >
           <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3.5">
             <h2 className="text-sm font-semibold tracking-tight text-[#0b1310] dark:text-[#f8fafc]">
@@ -467,14 +467,14 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = React.mem
           )}
         </div>
 
-        {/* Open-Flow Right Column: Most Traded Sessions + Entry Timeframes */}
+        {/* Right Column: Most Traded Sessions Card + Entry Timeframes Card */}
         <div
           data-pv-reveal=""
           data-pv-reveal-stagger="1"
-          className="lg:col-span-5 pv-analytics-open space-y-6"
+          className="lg:col-span-5 space-y-4 min-w-0"
         >
           {/* Most Traded Sessions */}
-          <div>
+          <div className="pv-analytics-surface rounded-2xl p-4 sm:p-5 min-w-0 overflow-hidden">
             <div className="flex items-center justify-between gap-2 mb-3.5">
               <h2 className="text-[11px] font-mono uppercase tracking-[0.14em] text-[#475569] dark:text-[#94a3b8]">
                 Most Traded Sessions
@@ -598,7 +598,7 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = React.mem
           </div>
 
           {/* Entry Timeframes */}
-          <div className="pt-5 border-t border-slate-900/10 dark:border-white/[0.08]">
+          <div className="pv-analytics-surface rounded-2xl p-4 sm:p-5 min-w-0 overflow-hidden">
             <div className="flex items-center justify-between gap-2 mb-3.5">
               <h2 className="text-[11px] font-mono uppercase tracking-[0.14em] text-[#475569] dark:text-[#94a3b8]">
                 Entry Timeframes
@@ -732,12 +732,12 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = React.mem
       </section>
 
       {/* ==================== ROW 5: SETUP LEADERBOARD (7) + R-MULTIPLE DISTRIBUTION (5) ==================== */}
-      <section ref={row5Ref} className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+      <section ref={row5Ref} className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
         {/* Playbook Setup Leaderboard */}
         <div
           data-pv-reveal=""
           data-pv-reveal-stagger="0"
-          className="lg:col-span-7 pv-glass-card pv-roundable-card pv-analytics-card rounded-2xl p-5 sm:p-6 flex flex-col justify-between"
+          className="lg:col-span-7 pv-analytics-surface rounded-2xl p-4 sm:p-5 flex flex-col justify-between min-w-0 overflow-hidden"
         >
           <div>
             <div className="flex items-center justify-between gap-2 mb-4">
@@ -889,7 +889,7 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = React.mem
         <div
           data-pv-reveal=""
           data-pv-reveal-stagger="1"
-          className="lg:col-span-5 pv-glass-card pv-roundable-card pv-analytics-card rounded-2xl p-5 sm:p-6 flex flex-col justify-between"
+          className="lg:col-span-5 pv-analytics-surface rounded-2xl p-4 sm:p-5 flex flex-col justify-between min-w-0 overflow-hidden"
         >
           <div>
             <div className="flex items-center justify-between gap-2 mb-4">
@@ -898,22 +898,23 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = React.mem
                   R-Multiple Distribution
                 </h2>
                 <p className="text-xs text-[#64748b] dark:text-[#94a3b8] mt-1">
-                  Payoff tail shape across all closed trades
+                  Payoff tail shape across closed trades with valid R
                 </p>
               </div>
               <span
-                className={`text-xs font-mono font-semibold tabular-nums ${
-                  summary.expectancyR >= 0
-                    ? 'text-emerald-700 dark:text-[#2ee6a6]'
-                    : 'text-rose-600 dark:text-rose-400'
+                className={`text-xs font-mono font-semibold tabular-nums shrink-0 ${
+                  isPrivacyMode || summary.validRCount === 0
+                    ? 'text-[#475569] dark:text-[#8aa095]'
+                    : summary.expectancyR >= 0
+                      ? 'text-[#15803D] dark:text-[#4fd37e]'
+                      : 'text-[#DC2626] dark:text-[#f87171]'
                 }`}
               >
-                <AnalyticsCountUp
-                  value={summary.expectancyR}
-                  revealed={row5Revealed}
-                  replayKey={replayKey}
-                  format={(v) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}R avg`}
-                />
+                {isPrivacyMode
+                  ? '••••'
+                  : summary.validRCount === 0 || summary.avgValidRR === null
+                    ? '—'
+                    : `${summary.avgValidRR >= 0 ? '+' : ''}${summary.avgValidRR.toFixed(2)}R avg`}
               </span>
             </div>
 
@@ -1000,34 +1001,35 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = React.mem
             </div>
           </div>
 
-          <div className="mt-4 pt-3 border-t border-slate-900/10 dark:border-white/[0.08] flex items-center justify-between gap-2 text-[11px] font-mono">
+          <div className="mt-4 pt-3 border-t border-slate-900/10 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono">
             <span className="text-[#475569] dark:text-[#94a3b8]">
               Positive R:{' '}
-              <span className="text-[#0b1310] dark:text-[#f8fafc] font-semibold">
-                <AnalyticsCountUp
-                  value={positiveRCount}
-                  revealed={row5Revealed}
-                  replayKey={replayKey}
-                  format={(v) => `${Math.round(v)}/${summary.totalTrades}`}
-                />
+              <span className="text-[#0F172A] dark:text-[#eef6f1] font-semibold">
+                {summary.validRCount === 0
+                  ? '—'
+                  : `${positiveRCount}/${summary.validRCount}`}
               </span>
             </span>
             <span className="text-[#475569] dark:text-[#94a3b8]">
-              Expectancy:{' '}
+              Total RR:{' '}
               <span
                 className={`font-semibold ${
-                  summary.expectancyDollar >= 0
-                    ? 'text-emerald-700 dark:text-[#2ee6a6]'
-                    : 'text-rose-600 dark:text-rose-400'
+                  isPrivacyMode || summary.totalRR === null
+                    ? 'text-[#475569] dark:text-[#8aa095]'
+                    : summary.totalRR > 0.004
+                      ? 'text-[#15803D] dark:text-[#4fd37e]'
+                      : summary.totalRR < -0.004
+                        ? 'text-[#DC2626] dark:text-[#f87171]'
+                        : 'text-[#475569] dark:text-[#8aa095]'
                 }`}
               >
-                <AnalyticsCountUp
-                  value={summary.expectancyDollar}
-                  revealed={row5Revealed}
-                  replayKey={replayKey}
-                  isPrivacyMode={isPrivacyMode}
-                  format={(v) => fmtMoney(v, isPrivacyMode, true)}
-                />
+                {isPrivacyMode
+                  ? '••••'
+                  : summary.totalRR === null
+                    ? '—'
+                    : Math.abs(summary.totalRR) < 0.005
+                      ? '0.00R'
+                      : `${summary.totalRR > 0 ? '+' : ''}${summary.totalRR.toFixed(2)}R`}
               </span>
             </span>
           </div>
@@ -1035,12 +1037,12 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = React.mem
       </section>
 
       {/* ==================== ROW 6: SESSION × WEEKDAY HEATMAP (8) + PROP GUARDRAILS (4) ==================== */}
-      <section ref={row6Ref} className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+      <section ref={row6Ref} className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
         {/* Session x Weekday Edge Heatmap */}
         <div
           data-pv-reveal=""
           data-pv-reveal-stagger="0"
-          className="lg:col-span-8 pv-glass-card pv-roundable-card pv-analytics-card rounded-2xl p-5 sm:p-6 flex flex-col justify-between"
+          className="lg:col-span-8 pv-analytics-surface rounded-2xl p-4 sm:p-5 flex flex-col justify-between min-w-0 overflow-hidden"
         >
           <div>
             <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
@@ -1223,7 +1225,7 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = React.mem
         <div
           data-pv-reveal=""
           data-pv-reveal-stagger="1"
-          className="lg:col-span-4 pv-glass-card pv-roundable-card pv-analytics-card rounded-2xl p-5 sm:p-6 flex flex-col justify-between"
+          className="lg:col-span-4 pv-analytics-surface rounded-2xl p-4 sm:p-5 flex flex-col justify-between min-w-0 overflow-hidden"
         >
           <div>
             <div className="flex items-center justify-between gap-2 mb-4">
@@ -1369,12 +1371,12 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = React.mem
       </section>
 
       {/* ==================== ROW 7: DISCIPLINE & MISTAKE COST (6) + DIRECTION/PAIRS/STREAKS (6) ==================== */}
-      <section ref={row7Ref} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Discipline & Mistake Cost (Open-Flow) */}
+      <section ref={row7Ref} className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        {/* Discipline & Mistake Cost Card */}
         <div
           data-pv-reveal=""
           data-pv-reveal-stagger="0"
-          className="lg:col-span-6 pv-analytics-open space-y-4"
+          className="lg:col-span-6 pv-analytics-surface rounded-2xl p-4 sm:p-5 space-y-4 min-w-0 overflow-hidden"
         >
           <div className="flex items-center justify-between gap-2">
             <div>
@@ -1565,14 +1567,14 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = React.mem
           </div>
         </div>
 
-        {/* Long/Short + Top Instruments + Win/Loss Streaks (Open-Flow) */}
+        {/* Right Column: Long/Short Card + Top Instruments Card + Win/Loss Streaks Card */}
         <div
           data-pv-reveal=""
           data-pv-reveal-stagger="1"
-          className="lg:col-span-6 pv-analytics-open space-y-5"
+          className="lg:col-span-6 space-y-4 min-w-0"
         >
           {/* Long vs Short */}
-          <div>
+          <div className="pv-analytics-surface rounded-2xl p-4 sm:p-5 min-w-0 overflow-hidden">
             <div className="flex items-center justify-between gap-2 mb-2.5">
               <h2 className="text-[11px] font-mono uppercase tracking-[0.14em] text-[#475569] dark:text-[#94a3b8]">
                 Long vs. Short
@@ -1671,7 +1673,7 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = React.mem
           </div>
 
           {/* Top Instruments */}
-          <div className="pt-4 border-t border-slate-900/10 dark:border-white/[0.08]">
+          <div className="pv-analytics-surface rounded-2xl p-4 sm:p-5 min-w-0 overflow-hidden">
             <div className="flex items-center justify-between gap-2 mb-2.5">
               <h3 className="text-[11px] font-mono uppercase tracking-[0.14em] text-[#475569] dark:text-[#94a3b8]">
                 Top Instruments
@@ -1734,7 +1736,7 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = React.mem
           </div>
 
           {/* Win vs Loss Streaks */}
-          <div className="pt-4 border-t border-slate-900/10 dark:border-white/[0.08]">
+          <div className="pv-analytics-surface rounded-2xl p-4 sm:p-5 min-w-0 overflow-hidden">
             <div className="flex items-center justify-between gap-2 mb-3">
               <h3 className="text-[11px] font-mono uppercase tracking-[0.14em] text-[#475569] dark:text-[#94a3b8]">
                 Win vs. Loss Streaks
@@ -1839,7 +1841,7 @@ export const AnalyticsBreakdowns: React.FC<AnalyticsBreakdownsProps> = React.mem
         ref={row8Ref}
         data-pv-reveal=""
         data-pv-reveal-stagger="0"
-        className="pv-glass-card pv-roundable-card pv-analytics-card rounded-2xl p-5 sm:p-6"
+        className="pv-analytics-surface rounded-2xl p-4 sm:p-5 min-w-0 overflow-hidden"
       >
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div>

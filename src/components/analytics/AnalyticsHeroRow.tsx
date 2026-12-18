@@ -264,153 +264,92 @@ export const AnalyticsHeroRow: React.FC<AnalyticsHeroRowProps> = React.memo(({
   const kpis: Array<{
     label: string;
     tone: string;
-    renderValue: (delay: number) => React.ReactNode;
+    renderValue: () => React.ReactNode;
   }> = [
     {
-      label: 'Net P&L',
+      label: 'Expectancy (R)',
       tone:
-        summary.netPnL > 0
-          ? 'text-emerald-700 dark:text-[#2ee6a6]'
-          : summary.netPnL < 0
-            ? 'text-rose-600 dark:text-rose-400'
-            : 'text-[#0b1310] dark:text-[#f8fafc]',
-      renderValue: (delay) => (
-        <AnalyticsCountUp
-          value={summary.netPnL}
-          revealed={heroRevealed}
-          replayKey={replayKey}
-          delay={delay}
-          isPrivacyMode={isPrivacyMode}
-          format={(v) => fmtMoney(v, isPrivacyMode, true)}
-        />
-      ),
-    },
-    {
-      label: 'Profit Factor',
-      tone: 'text-[#0b1310] dark:text-[#f8fafc]',
-      renderValue: (delay) =>
-        summary.totalTrades === 0 ? (
-          '—'
-        ) : summary.profitFactorInfinite ? (
-          '∞'
-        ) : (
-          <AnalyticsCountUp
-            value={summary.profitFactor}
-            revealed={heroRevealed}
-            replayKey={replayKey}
-            delay={delay}
-            format={(v) => v.toFixed(2)}
-          />
-        ),
-    },
-    {
-      label: 'Expectancy',
-      tone:
-        summary.expectancyR >= 0
-          ? 'text-emerald-700 dark:text-[#2ee6a6]'
-          : 'text-rose-600 dark:text-rose-400',
-      renderValue: (delay) =>
-        summary.totalTrades === 0 ? (
-          '—'
-        ) : (
-          <AnalyticsCountUp
-            value={summary.expectancyR}
-            revealed={heroRevealed}
-            replayKey={replayKey}
-            delay={delay}
-            format={(v) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}R`}
-          />
-        ),
+        summary.validRCount === 0 || isPrivacyMode
+          ? 'text-[#475569] dark:text-[#8aa095]'
+          : summary.expectancyR > 0.004
+            ? 'text-[#15803D] dark:text-[#4fd37e]'
+            : summary.expectancyR < -0.004
+              ? 'text-[#DC2626] dark:text-[#f87171]'
+              : 'text-[#475569] dark:text-[#8aa095]',
+      renderValue: () =>
+        isPrivacyMode
+          ? '••••'
+          : summary.validRCount === 0 || summary.avgValidRR === null
+            ? '—'
+            : Math.abs(summary.avgValidRR) < 0.005
+              ? '0.00R'
+              : `${summary.avgValidRR > 0 ? '+' : ''}${summary.avgValidRR.toFixed(2)}R`,
     },
     {
       label: 'Average R:R',
-      tone: 'text-[#0b1310] dark:text-[#f8fafc]',
-      renderValue: (delay) =>
-        summary.totalTrades === 0 ? (
-          '—'
-        ) : (
-          <AnalyticsCountUp
-            value={summary.avgRR}
-            revealed={heroRevealed}
-            replayKey={replayKey}
-            delay={delay}
-            format={(v) => `1:${v.toFixed(2)}`}
-          />
-        ),
-    },
-    {
-      label: 'Win Streak',
-      tone: 'text-[#0b1310] dark:text-[#f8fafc]',
-      renderValue: (delay) =>
-        summary.totalTrades === 0 ? (
-          '0'
-        ) : (
-          <AnalyticsCountUp
-            value={summary.longestWinStreak}
-            revealed={heroRevealed}
-            replayKey={replayKey}
-            delay={delay}
-            format={(v) => `${Math.round(v)}W`}
-          />
-        ),
+      tone: 'text-[#0F172A] dark:text-[#eef6f1]',
+      renderValue: () =>
+        summary.totalTrades === 0 ? '—' : `1:${summary.avgRR.toFixed(2)}`,
     },
     {
       label: 'Avg Win',
-      tone: 'text-emerald-700 dark:text-[#2ee6a6]',
-      renderValue: (delay) =>
-        summary.wins === 0 ? (
-          '—'
-        ) : (
-          <AnalyticsCountUp
-            value={summary.avgWin}
-            revealed={heroRevealed}
-            replayKey={replayKey}
-            delay={delay}
-            isPrivacyMode={isPrivacyMode}
-            format={(v) => fmtMoney(v, isPrivacyMode, true)}
-          />
-        ),
+      tone: isPrivacyMode
+        ? 'text-[#0F172A] dark:text-[#eef6f1]'
+        : 'text-[#15803D] dark:text-[#4fd37e]',
+      renderValue: () =>
+        summary.wins === 0 ? '—' : fmtMoney(summary.avgWin, isPrivacyMode, true),
     },
     {
       label: 'Avg Loss',
-      tone: 'text-rose-600 dark:text-rose-400',
-      renderValue: (delay) =>
-        summary.losses === 0 ? (
-          '—'
-        ) : (
-          <AnalyticsCountUp
-            value={-summary.avgLoss}
-            revealed={heroRevealed}
-            replayKey={replayKey}
-            delay={delay}
-            isPrivacyMode={isPrivacyMode}
-            format={(v) => fmtMoney(v, isPrivacyMode, true)}
-          />
-        ),
+      tone: isPrivacyMode
+        ? 'text-[#0F172A] dark:text-[#eef6f1]'
+        : 'text-[#DC2626] dark:text-[#f87171]',
+      renderValue: () =>
+        summary.losses === 0 ? '—' : fmtMoney(-summary.avgLoss, isPrivacyMode, true),
     },
     {
-      label: 'Trades',
-      tone: 'text-[#0b1310] dark:text-[#f8fafc]',
-      renderValue: (delay) => (
-        <AnalyticsCountUp
-          value={summary.totalTrades}
-          revealed={heroRevealed}
-          replayKey={replayKey}
-          delay={delay}
-          format={(v) => String(Math.round(v))}
-        />
-      ),
+      label: 'Max Drawdown',
+      tone:
+        summary.maxDrawdownPct > 0.05
+          ? 'text-[#DC2626] dark:text-[#f87171]'
+          : 'text-[#0F172A] dark:text-[#eef6f1]',
+      renderValue: () =>
+        summary.totalTrades === 0 ? '—' : `${summary.maxDrawdownPct.toFixed(1)}%`,
+    },
+    {
+      label: 'Longest Streak',
+      tone: 'text-[#0F172A] dark:text-[#eef6f1]',
+      renderValue: () =>
+        summary.totalTrades === 0
+          ? '0W / 0L'
+          : `${summary.longestWinStreak}W / ${summary.longestLossStreak}L`,
+    },
+    {
+      label: 'Best Trade',
+      tone: isPrivacyMode
+        ? 'text-[#0F172A] dark:text-[#eef6f1]'
+        : 'text-[#15803D] dark:text-[#4fd37e]',
+      renderValue: () =>
+        !summary.bestTrade ? '—' : fmtMoney(summary.bestTrade.netPnL, isPrivacyMode, true),
+    },
+    {
+      label: 'Worst Trade',
+      tone: isPrivacyMode
+        ? 'text-[#0F172A] dark:text-[#eef6f1]'
+        : 'text-[#DC2626] dark:text-[#f87171]',
+      renderValue: () =>
+        !summary.worstTrade ? '—' : fmtMoney(summary.worstTrade.netPnL, isPrivacyMode, true),
     },
   ];
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch min-w-0">
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch min-w-0">
       {/* 8-Col Hero Cumulative Equity & Drawdown Card */}
       <section
         ref={heroRef}
         data-pv-reveal=""
         data-pv-reveal-stagger="0"
-        className="lg:col-span-8 pv-glass-card pv-roundable-card pv-analytics-card rounded-2xl p-5 sm:p-6 flex flex-col justify-between min-w-0 relative overflow-hidden"
+        className="lg:col-span-8 pv-analytics-surface rounded-2xl p-4 sm:p-5 flex flex-col justify-between min-w-0 overflow-hidden"
       >
         <div className="flex flex-wrap items-start justify-between gap-3 mb-3 relative z-10">
           <div className="min-w-0">
@@ -736,17 +675,17 @@ export const AnalyticsHeroRow: React.FC<AnalyticsHeroRowProps> = React.memo(({
           )}
         </div>
 
-        {/* Built-in 8-Stat KPI Strip Anchored Beneath Chart */}
-        <div className="mt-5 pt-4 border-t border-slate-900/10 dark:border-white/[0.08] grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-3.5 relative z-10">
-          {kpis.map((kpi, idx) => (
+        {/* Built-in 8-Stat Execution Sub-Strip Anchored Beneath Chart */}
+        <div className="mt-4 pt-4 border-t border-slate-900/[0.08] dark:border-white/[0.08] grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-3 relative z-10">
+          {kpis.map((kpi) => (
             <div key={kpi.label} className="min-w-0">
-              <div className="text-[11px] text-[#475569] dark:text-[#94a3b8] truncate">
+              <div className="text-[11px] text-[#475569] dark:text-[#8aa095] truncate">
                 {kpi.label}
               </div>
               <div
                 className={`text-sm sm:text-[15px] font-bold font-mono tabular-nums mt-0.5 truncate ${kpi.tone}`}
               >
-                {kpi.renderValue(idx * 25)}
+                {kpi.renderValue()}
               </div>
             </div>
           ))}
@@ -758,7 +697,7 @@ export const AnalyticsHeroRow: React.FC<AnalyticsHeroRowProps> = React.memo(({
         ref={donutRef}
         data-pv-reveal=""
         data-pv-reveal-stagger="1"
-        className="lg:col-span-4 pv-glass-card pv-roundable-card pv-analytics-card rounded-2xl p-5 sm:p-6 flex flex-col items-center justify-between text-center min-w-0"
+        className="lg:col-span-4 pv-analytics-surface rounded-2xl p-4 sm:p-5 flex flex-col items-center justify-between text-center min-w-0"
       >
         <div className="w-full flex items-center justify-between">
           <h2 className="text-[15px] font-semibold tracking-tight text-[#0b1310] dark:text-[#f8fafc]">
