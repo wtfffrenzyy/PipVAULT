@@ -18,9 +18,7 @@ import {
   type WorkspaceTrade,
 } from './utils/tradingEngine';
 import { AlertCircle, CheckCircle2, Loader2, X } from 'lucide-react';
-import { auth, isFirebaseConfigured, onAuthStateChanged } from '../services/firebase';
-import { repository } from '../services/repository';
-import { startProOverlayCheckout } from '../services/dodoBilling';
+import { usePricingCheckout } from './hooks/usePricingCheckout';
 
 const INTRO_SESSION_KEY = 'pipvault_landing_intro_seen_v1';
 
@@ -61,18 +59,15 @@ export function LandingPage({
   skipIntro = false,
 }: LandingPageProps) {
   const [introDone, setIntroDone] = useState<boolean>(() => getInitialIntroDone(skipIntro));
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
-    if (isFirebaseConfigured && auth?.currentUser) return true;
-    const meta = repository.getMetadata();
-    return Boolean(meta.isLoggedIn && !meta.isGuest);
-  });
-  const [isProActive, setIsProActive] = useState<boolean>(
-    () => repository.getMetadata().plan === 'pro'
-  );
-  const [isStartingCheckout, setIsStartingCheckout] = useState(false);
-  const [toast, setToast] = useState<{ type: 'success' | 'info' | 'error'; message: string } | null>(
-    null
-  );
+  const {
+    authLoading,
+    isAuthenticated,
+    isProActive,
+    isStartingCheckout,
+    toast,
+    dismissToast,
+    handleGetPro,
+  } = usePricingCheckout(onOpenApp);
 
   const introActiveRef = useRef<boolean>(!introDone);
   const prismWarmupRef = useRef<PrismWarmupState>({
@@ -97,40 +92,7 @@ export function LandingPage({
     equitySeries: INITIAL_EQUITY_SERIES,
   });
 
-  useEffect(() => {
-    if (!toast) return;
-    const timer = window.setTimeout(() => setToast(null), 5500);
-    return () => window.clearTimeout(timer);
-  }, [toast]);
 
-  // Subscribe to Firebase Auth + repository metadata so landing CTAs reflect signed-in & Pro status
-  useEffect(() => {
-    const syncState = () => {
-      const meta = repository.getMetadata();
-      const signedIn = Boolean(
-        (isFirebaseConfigured && auth?.currentUser) || (meta.isLoggedIn && !meta.isGuest)
-      );
-      setIsAuthenticated(signedIn);
-      setIsProActive(meta.plan === 'pro');
-    };
-    syncState();
-    const unsubRepo = repository.subscribe(syncState);
-    let unsubAuth: (() => void) | undefined;
-    if (isFirebaseConfigured && auth) {
-      unsubAuth = onAuthStateChanged(auth, (firebaseUser) => {
-        if (firebaseUser) {
-          setIsAuthenticated(true);
-          void repository.refreshUserProfile();
-        } else {
-          syncState();
-        }
-      });
-    }
-    return () => {
-      unsubRepo();
-      unsubAuth?.();
-    };
-  }, []);
 
   // Ensure smooth top-of-page or requested target section position when arriving on landing route
   useEffect(() => {
@@ -172,50 +134,7 @@ export function LandingPage({
     []
   );
 
-  const handleGetPro = useCallback(async () => {
-    if (isProActive) {
-      onOpenApp();
-      return;
-    }
-    if (!isAuthenticated) {
-      onOpenApp({ upgradePro: true });
-      return;
-    }
 
-    setIsStartingCheckout(true);
-    const result = await startProOverlayCheckout({
-      onStatusToast: (nextToast) => setToast(nextToast),
-      onSuccess: () => {
-        setIsStartingCheckout(false);
-        setToast({
-          type: 'success',
-          message: 'Welcome to PipVault Pro! Opening your workspace...',
-        });
-        window.setTimeout(() => {
-          onOpenApp();
-        }, 700);
-      },
-      onError: (msg) => {
-        setIsStartingCheckout(false);
-        setToast({ type: 'error', message: msg });
-      },
-      onClose: () => {
-        setIsStartingCheckout(false);
-      },
-    });
-
-    if (!result.started) {
-      setIsStartingCheckout(false);
-      if (result.needsAuth) {
-        onOpenApp({ upgradePro: true });
-      } else {
-        setToast({
-          type: 'error',
-          message: result.error || 'Unable to start checkout right now. Please try again.',
-        });
-      }
-    }
-  }, [isAuthenticated, isProActive, onOpenApp]);
 
   // Track visible section, auto-pause offscreen section animations, run one-shot scroll reveals,
   // and toggle binary 24px scrolled navbar class + active-scroll aurora pause with ZERO setState on scroll
@@ -362,7 +281,7 @@ export function LandingPage({
             <button
               type="button"
               aria-label="Dismiss notification"
-              onClick={() => setToast(null)}
+              onClick={dismissToast}
               className="p-1 rounded-lg text-slate-400 hover:text-white transition-colors cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
@@ -399,6 +318,7 @@ export function LandingPage({
 
         <PricingSection
           id="pricing"
+          authLoading={authLoading}
           isAuthenticated={isAuthenticated}
           isProActive={isProActive}
           isStartingCheckout={isStartingCheckout}

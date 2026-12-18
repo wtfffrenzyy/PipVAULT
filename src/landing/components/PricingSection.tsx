@@ -11,6 +11,7 @@ interface PricingFeature {
 export interface PricingSectionProps {
   id?: string;
   isStandalonePage?: boolean;
+  authLoading?: boolean;
   isAuthenticated: boolean;
   isProActive: boolean;
   isStartingCheckout: boolean;
@@ -175,6 +176,7 @@ function FeatureRow({ feature, mutedStrike }: { feature: PricingFeature; mutedSt
 export function PricingSection({
   id = 'pricing',
   isStandalonePage = false,
+  authLoading = false,
   isAuthenticated,
   isProActive,
   isStartingCheckout,
@@ -491,9 +493,11 @@ export function PricingSection({
 
               {!isProActive && (
                 <p className="mt-2.5 text-center text-[11.5px] text-slate-400">
-                  {isAuthenticated
-                    ? 'Instant overlay checkout · Cancel anytime'
-                    : 'Sign up or sign in to unlock Pro checkout · Cancel anytime'}
+                  {authLoading
+                    ? 'Checking session · Cancel anytime'
+                    : isAuthenticated
+                      ? 'Instant overlay checkout · Cancel anytime'
+                      : 'Sign up or sign in to unlock Pro checkout · Cancel anytime'}
                 </p>
               )}
             </div>

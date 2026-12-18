@@ -26,7 +26,12 @@ import { AuthActionPage } from './components/AuthActionPage';
 import { AccountRequiredModal } from './components/AccountRequiredModal';
 import { LandingPage } from './landing/LandingPage';
 import { PricingPage } from './landing/PricingPage';
-import { pollForProPlanActivation, startProOverlayCheckout } from './services/dodoBilling';
+import {
+  clearPendingProUpgradeIntent,
+  hasPendingProUpgradeIntent,
+  writePendingProUpgradeIntent,
+} from './landing/hooks/usePricingCheckout';
+import { pollForProPlanActivation, startProCheckout } from './services/dodoBilling';
 import { WelcomeSplash } from './components/WelcomeSplash';
 import { ConfirmationModal } from './components/ConfirmationModal';
 import { QuickLogTradeModal } from './components/QuickLogTradeModal';
@@ -519,10 +524,13 @@ function PipVaultWorkspace({
       ? 'backtest'
       : normalizeRouteView(pathSegment) || normalizeRouteView(rawHash) || 'overview';
     setActiveView(initialView);
+    const preservedSearch = window.location.search || '';
     window.history.replaceState(
       { view: initialView, isRoot: true },
       '',
-      initialView === 'backtest' ? '/app/backtest' : `/app#${initialView}`
+      initialView === 'backtest'
+        ? `/app/backtest${preservedSearch}`
+        : `/app${preservedSearch}#${initialView}`
     );
 
     const handlePopState = (e: PopStateEvent) => {
@@ -927,11 +935,7 @@ function PipVaultWorkspace({
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
     if (params.get('upgrade') === 'pro') {
-      try {
-        window.sessionStorage.setItem('pv_pending_upgrade', 'pro');
-      } catch {
-        // Ignore storage errors
-      }
+      writePendingProUpgradeIntent();
     }
   }, []);
 
@@ -939,12 +943,7 @@ function PipVaultWorkspace({
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
     const hasUpgradeParam = params.get('upgrade') === 'pro';
-    let hasStoredUpgrade = false;
-    try {
-      hasStoredUpgrade = window.sessionStorage.getItem('pv_pending_upgrade') === 'pro';
-    } catch {
-      hasStoredUpgrade = false;
-    }
+    const hasStoredUpgrade = hasPendingProUpgradeIntent();
 
     if (!hasUpgradeParam && !hasStoredUpgrade) return;
     if (
@@ -959,11 +958,7 @@ function PipVaultWorkspace({
     }
 
     pendingProCheckoutFiredRef.current = true;
-    try {
-      window.sessionStorage.removeItem('pv_pending_upgrade');
-    } catch {
-      // Ignore storage errors
-    }
+    clearPendingProUpgradeIntent();
     if (hasUpgradeParam) {
       params.delete('upgrade');
       const nextSearch = params.toString();
@@ -974,7 +969,7 @@ function PipVaultWorkspace({
       );
     }
 
-    if (metadata.plan === 'pro') {
+    if (metadata.plan === 'pro' || metadata.plan === 'elite') {
       setToast({
         type: 'success',
         message: 'You are already on PipVault Pro!',
@@ -982,7 +977,7 @@ function PipVaultWorkspace({
       return;
     }
 
-    void startProOverlayCheckout({
+    void startProCheckout({
       onStatusToast: (nextToast) => setToast(nextToast),
       onSuccess: () => {
         setToast({
@@ -2621,11 +2616,7 @@ export default function App() {
   const handleOpenApp = useCallback(
     (options?: { upgradePro?: boolean }) => {
       if (options?.upgradePro) {
-        try {
-          window.sessionStorage.setItem('pv_pending_upgrade', 'pro');
-        } catch {
-          // Ignore storage errors
-        }
+        writePendingProUpgradeIntent();
         window.history.pushState({ rootRoute: 'app' }, '', '/app?upgrade=pro');
         setRoute({ kind: 'app' });
         return;

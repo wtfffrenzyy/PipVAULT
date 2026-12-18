@@ -1806,10 +1806,46 @@ export function getActionCodeSettings(path: '/app' | '/auth/action' = '/app'): A
 
 export const PIPVAULT_ACTION_CODE_SETTINGS: ActionCodeSettings = getActionCodeSettings('/app');
 
-export async function getCurrentUserIdToken(forceRefresh = false): Promise<string | null> {
-  if (!isFirebaseConfigured || !auth?.currentUser) return null;
+export async function waitForFirebaseAuthReady(timeoutMs = 5000): Promise<User | null> {
+  if (!isFirebaseConfigured || !auth) return null;
+  if (auth.currentUser) return auth.currentUser;
+
   try {
-    return await auth.currentUser.getIdToken(forceRefresh);
+    if (typeof auth.authStateReady === 'function') {
+      await Promise.race([
+        auth.authStateReady(),
+        new Promise<void>((resolve) => setTimeout(resolve, timeoutMs)),
+      ]);
+      return auth.currentUser;
+    }
+  } catch {
+    // Fall back to onAuthStateChanged below if authStateReady rejects
+  }
+
+  return new Promise<User | null>((resolve) => {
+    let settled = false;
+    const finish = (u: User | null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      unsub();
+      resolve(u);
+    };
+    const timer = setTimeout(() => finish(auth.currentUser), timeoutMs);
+    const unsub = onAuthStateChanged(
+      auth,
+      (u) => finish(u),
+      () => finish(null)
+    );
+  });
+}
+
+export async function getCurrentUserIdToken(forceRefresh = false): Promise<string | null> {
+  if (!isFirebaseConfigured || !auth) return null;
+  const currentUser = auth.currentUser || (await waitForFirebaseAuthReady());
+  if (!currentUser) return null;
+  try {
+    return await currentUser.getIdToken(forceRefresh);
   } catch {
     return null;
   }

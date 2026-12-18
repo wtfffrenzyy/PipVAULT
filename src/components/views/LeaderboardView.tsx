@@ -283,7 +283,6 @@ const TraderSparkline: React.FC<{ series: number[] }> = ({ series }) => {
           strokeWidth="1.8"
           strokeLinecap="round"
           strokeLinejoin="round"
-          style={{ filter: `drop-shadow(0 0 4px ${strokeColor})` }}
         />
       </svg>
     </div>
@@ -304,7 +303,7 @@ const LeaderboardProfitChart: React.FC<{
     if (!el) return;
 
     const update = () => {
-      const next = Math.max(300, Math.round(el.clientWidth - 20));
+      const next = Math.max(260, Math.round(el.clientWidth - 20));
       setWidth((prev) => (Math.abs(prev - next) >= 4 ? next : prev));
     };
 
@@ -319,11 +318,12 @@ const LeaderboardProfitChart: React.FC<{
     return () => ro.disconnect();
   }, []);
 
-  const height = width < 600 ? 250 : 320;
-  const L = 52;
-  const Rm = width < 600 ? 80 : 108;
-  const T0 = 16;
-  const B0 = 22;
+  const isMobile = width < 600;
+  const height = isMobile ? 280 : 320;
+  const L = isMobile ? 44 : 52;
+  const Rm = isMobile ? 96 : 114;
+  const T0 = 18;
+  const B0 = 24;
 
   const chartData = useMemo(() => {
     const activeEntries = entries.slice(0, 10);
@@ -347,25 +347,52 @@ const LeaderboardProfitChart: React.FC<{
       return { val, y: Y(val), label: formatCompactUsd(val) };
     });
 
-    const endLabels = items
-      .map((item) => ({
-        item,
-        y: Y(item.series[7]),
-      }))
-      .sort((a, b) => a.y - b.y);
+    const minLabelY = T0;
+    const maxLabelY = height - B0;
+    const usableHeight = Math.max(20, maxLabelY - minLabelY);
+    const minGap =
+      items.length > 1
+        ? Math.min(isMobile ? 15 : 16, usableHeight / (items.length - 1))
+        : 16;
 
-    for (let i = 1; i < endLabels.length; i += 1) {
-      if (endLabels[i].y - endLabels[i - 1].y < 14) {
-        endLabels[i].y = endLabels[i - 1].y + 14;
+    const endLabels = items
+      .map((item) => {
+        const rawY = Y(item.series[7]);
+        return {
+          item,
+          rawY,
+          y: rawY,
+        };
+      })
+      .sort((a, b) => a.rawY - b.rawY || a.item.idx - b.item.idx);
+
+    if (endLabels.length > 0) {
+      endLabels[0].y = Math.max(minLabelY, Math.min(maxLabelY, endLabels[0].rawY));
+      for (let i = 1; i < endLabels.length; i += 1) {
+        endLabels[i].y = Math.max(endLabels[i].rawY, endLabels[i - 1].y + minGap);
+      }
+
+      const last = endLabels.length - 1;
+      endLabels[last].y = Math.min(endLabels[last].y, maxLabelY);
+
+      for (let i = last - 1; i >= 0; i -= 1) {
+        endLabels[i].y = Math.min(endLabels[i].y, endLabels[i + 1].y - minGap);
+      }
+
+      endLabels[0].y = Math.max(minLabelY, endLabels[0].y);
+      for (let i = 1; i < endLabels.length; i += 1) {
+        endLabels[i].y = Math.max(endLabels[i].y, endLabels[i - 1].y + minGap);
       }
     }
 
     const reverseOrder = [...items].reverse();
 
     return { items, gridTicks, endLabels, reverseOrder, X, Y, zeroY: Y(0) };
-  }, [entries, width, height, L, Rm, T0, B0]);
+  }, [entries, width, height, L, Rm, T0, B0, isMobile]);
 
   if (entries.length === 0) return null;
+
+  const maxHandleChars = isMobile ? 8 : 10;
 
   return (
     <div
@@ -387,16 +414,13 @@ const LeaderboardProfitChart: React.FC<{
             x1={L}
             x2={width - Rm}
           >
-            <stop offset="0" stopColor="#38c58f" />
+            <stop offset="0" stopColor="#10b981" />
             <stop offset="1" stopColor="#3b9be0" />
           </linearGradient>
           <linearGradient id="pv-lb-a1" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#38c58f" stopOpacity="0.28" />
-            <stop offset="1" stopColor="#38c58f" stopOpacity="0" />
+            <stop offset="0" stopColor="#10b981" stopOpacity="0.22" />
+            <stop offset="1" stopColor="#10b981" stopOpacity="0" />
           </linearGradient>
-          <filter id="pv-lb-bl" x="-10%" y="-30%" width="120%" height="160%">
-            <feGaussianBlur stdDeviation="5" />
-          </filter>
         </defs>
 
         {chartData.gridTicks.map((tick, idx) => (
@@ -404,7 +428,7 @@ const LeaderboardProfitChart: React.FC<{
             <line
               className="gl"
               x1={L}
-              x2={width - Rm + 8}
+              x2={width - Rm + 6}
               y1={tick.y}
               y2={tick.y}
             />
@@ -417,7 +441,7 @@ const LeaderboardProfitChart: React.FC<{
         <line
           className="zl"
           x1={L}
-          x2={width - Rm + 8}
+          x2={width - Rm + 6}
           y1={chartData.zeroY}
           y2={chartData.zeroY}
         />
@@ -440,24 +464,11 @@ const LeaderboardProfitChart: React.FC<{
               onMouseEnter={() => onHoverHandle(o.entry.handle)}
             >
               {isFirst && (
-                <>
-                  <path
-                    className="ar"
-                    d={`${pathD} L${chartData.X(7).toFixed(1)},${height - B0} L${chartData.X(0).toFixed(1)},${height - B0} Z`}
-                    fill="url(#pv-lb-a1)"
-                  />
-                  <path
-                    className={`dr ln top${isHovered ? ' on' : ''}`}
-                    pathLength={1}
-                    d={pathD}
-                    fill="none"
-                    stroke="#38c58f"
-                    strokeWidth="7"
-                    filter="url(#pv-lb-bl)"
-                    opacity="0.42"
-                    strokeLinecap="round"
-                  />
-                </>
+                <path
+                  className="ar"
+                  d={`${pathD} L${chartData.X(7).toFixed(1)},${height - B0} L${chartData.X(0).toFixed(1)},${height - B0} Z`}
+                  fill="url(#pv-lb-a1)"
+                />
               )}
               <path
                 className={`dr ln${isFirst ? ' top' : ''}${isHovered ? ' on' : ''}`}
@@ -466,23 +477,22 @@ const LeaderboardProfitChart: React.FC<{
                 d={pathD}
                 fill="none"
                 stroke={stroke}
-                strokeWidth={isFirst ? 3.5 : isMe ? 2.6 : 1.75}
+                strokeWidth={isFirst ? 3 : isMe ? 2.4 : 1.75}
                 strokeLinecap="round"
               />
             </g>
           );
         })}
 
-        {chartData.endLabels.map(({ item, y }) => {
+        {chartData.endLabels.map(({ item, rawY, y }) => {
           const isFirst = item.idx === 0;
           const isHovered = hoveredHandle === item.entry.handle;
           const x = chartData.X(7);
-          const endY = chartData.Y(item.series[7]);
           const shortHandle =
-            item.entry.handle.length > 9
-              ? `${item.entry.handle.slice(0, 8)}…`
+            item.entry.handle.length > maxHandleChars
+              ? `${item.entry.handle.slice(0, maxHandleChars - 1)}…`
               : item.entry.handle;
-          const labelColor = isFirst ? '#2f9468' : item.color;
+          const labelColor = isFirst ? 'var(--lb-g)' : item.color;
 
           return (
             <g
@@ -490,20 +500,21 @@ const LeaderboardProfitChart: React.FC<{
               className={`fi ln${isFirst ? ' top' : ''}${isHovered ? ' on' : ''}`}
               onMouseEnter={() => onHoverHandle(item.entry.handle)}
             >
-              {isFirst && (
-                <circle className="pr" cx={x} cy={endY} r="5" fill="#38c58f" />
-              )}
-              <circle cx={x} cy={endY} r={isFirst ? 5 : 3} fill={labelColor} />
+              <line
+                x1={x + 4}
+                y1={rawY}
+                x2={x + 12}
+                y2={y}
+                stroke={labelColor}
+                strokeWidth="1"
+                strokeOpacity="0.35"
+              />
+              <circle cx={x} cy={rawY} r={isFirst ? 4 : 3} fill={labelColor} />
               <text
                 className="lb"
-                x={x + 10}
-                y={y + 4}
+                x={x + 15}
+                y={y + 3.5}
                 fill={labelColor}
-                style={
-                  isFirst
-                    ? { filter: 'drop-shadow(0 0 6px rgba(56,197,143,.7))' }
-                    : undefined
-                }
               >
                 @{shortHandle}
               </text>
@@ -867,7 +878,6 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
 
   return (
     <div className="pv-leaderboard-root">
-      <div className="pv-lb-ambient" aria-hidden="true" />
       <div className="pv-lb-content">
         {/* Hero Header */}
         <section className="pv-lb-hero">
@@ -951,7 +961,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
             </button>
           </section>
         ) : myOverallRank !== null ? (
-          <section className="pv-lb-glass pv-lb-ban shimmer">
+          <section className="pv-lb-glass pv-lb-ban">
             <div className="pv-lb-ban-left">
               <Trophy className="w-5 h-5 text-emerald-500 shrink-0" />
               <span className="pv-lb-ban-text">

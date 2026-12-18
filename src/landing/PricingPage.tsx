@@ -1,12 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect } from 'react';
 import { AlertCircle, CheckCircle2, Loader2, X } from 'lucide-react';
 import './landing.css';
 import { FloatingNavbar } from './components/FloatingNavbar';
 import { PricingSection } from './components/PricingSection';
 import type { ComplianceRoutePath } from './components/PhilosophyAndCta';
-import { auth, isFirebaseConfigured, onAuthStateChanged } from '../services/firebase';
-import { repository } from '../services/repository';
-import { startProOverlayCheckout } from '../services/dodoBilling';
+import { usePricingCheckout } from './hooks/usePricingCheckout';
 
 export interface PricingPageProps {
   onOpenApp: (options?: { upgradePro?: boolean }) => void;
@@ -26,53 +24,18 @@ export function PricingPage({
   onNavigateHome,
   onNavigateLegal,
 }: PricingPageProps) {
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
-    if (isFirebaseConfigured && auth?.currentUser) return true;
-    const meta = repository.getMetadata();
-    return Boolean(meta.isLoggedIn && !meta.isGuest);
-  });
-  const [isProActive, setIsProActive] = useState<boolean>(
-    () => repository.getMetadata().plan === 'pro'
-  );
-  const [isStartingCheckout, setIsStartingCheckout] = useState(false);
-  const [toast, setToast] = useState<{ type: 'success' | 'info' | 'error'; message: string } | null>(
-    null
-  );
+  const {
+    authLoading,
+    isAuthenticated,
+    isProActive,
+    isStartingCheckout,
+    toast,
+    dismissToast,
+    handleGetPro,
+  } = usePricingCheckout(onOpenApp);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });
-  }, []);
-
-  useEffect(() => {
-    if (!toast) return;
-    const timer = window.setTimeout(() => setToast(null), 5500);
-    return () => window.clearTimeout(timer);
-  }, [toast]);
-
-  useEffect(() => {
-    const syncState = () => {
-      const meta = repository.getMetadata();
-      const signedIn = Boolean((isFirebaseConfigured && auth?.currentUser) || (meta.isLoggedIn && !meta.isGuest));
-      setIsAuthenticated(signedIn);
-      setIsProActive(meta.plan === 'pro');
-    };
-    syncState();
-    const unsubRepo = repository.subscribe(syncState);
-    let unsubAuth: (() => void) | undefined;
-    if (isFirebaseConfigured && auth) {
-      unsubAuth = onAuthStateChanged(auth, (firebaseUser) => {
-        if (firebaseUser) {
-          setIsAuthenticated(true);
-          void repository.refreshUserProfile();
-        } else {
-          syncState();
-        }
-      });
-    }
-    return () => {
-      unsubRepo();
-      unsubAuth?.();
-    };
   }, []);
 
   const handleSelectNavSection = useCallback(
@@ -85,51 +48,6 @@ export function PricingPage({
     },
     [onNavigateHome]
   );
-
-  const handleGetPro = useCallback(async () => {
-    if (isProActive) {
-      onOpenApp();
-      return;
-    }
-    if (!isAuthenticated) {
-      onOpenApp({ upgradePro: true });
-      return;
-    }
-
-    setIsStartingCheckout(true);
-    const result = await startProOverlayCheckout({
-      onStatusToast: (nextToast) => setToast(nextToast),
-      onSuccess: () => {
-        setIsStartingCheckout(false);
-        setToast({
-          type: 'success',
-          message: 'Welcome to PipVault Pro! Opening your workspace...',
-        });
-        window.setTimeout(() => {
-          onOpenApp();
-        }, 700);
-      },
-      onError: (msg) => {
-        setIsStartingCheckout(false);
-        setToast({ type: 'error', message: msg });
-      },
-      onClose: () => {
-        setIsStartingCheckout(false);
-      },
-    });
-
-    if (!result.started) {
-      setIsStartingCheckout(false);
-      if (result.needsAuth) {
-        onOpenApp({ upgradePro: true });
-      } else {
-        setToast({
-          type: 'error',
-          message: result.error || 'Unable to start checkout right now. Please try again.',
-        });
-      }
-    }
-  }, [isAuthenticated, isProActive, onOpenApp]);
 
   return (
     <div
@@ -168,7 +86,7 @@ export function PricingPage({
             <button
               type="button"
               aria-label="Dismiss notification"
-              onClick={() => setToast(null)}
+              onClick={dismissToast}
               className="p-1 rounded-lg text-slate-400 hover:text-white transition-colors cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
@@ -180,6 +98,7 @@ export function PricingPage({
       <main className="relative z-10 flex-1">
         <PricingSection
           isStandalonePage={true}
+          authLoading={authLoading}
           isAuthenticated={isAuthenticated}
           isProActive={isProActive}
           isStartingCheckout={isStartingCheckout}

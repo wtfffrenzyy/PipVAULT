@@ -7,6 +7,7 @@ import { AppearanceProvider } from './context/AppearanceContext';
 import { LanguageProvider } from './contexts/LanguageContext';
 import { PreferencesProvider } from './contexts/PreferencesContext';
 import { NotificationProvider } from './contexts/NotificationContext';
+import { AuthProvider } from './contexts/AuthContext';
 import {
   applyAppearanceTuning,
   detectDocumentThemeMode,
@@ -21,7 +22,7 @@ if (typeof document !== 'undefined') {
     path === '/terms' ||
     path === '/refund-policy' ||
     path === '/contact';
-  const isLandingPath = (path === '' || path === '/') && !hashView;
+  const isLandingPath = ((path === '' || path === '/') && !hashView) || path === '/pricing';
   if (isLandingPath || isLegalPath) {
     const html = document.documentElement;
     html.setAttribute('data-pv-surface', 'landing');
@@ -79,14 +80,16 @@ if (typeof window !== 'undefined') {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <LanguageProvider>
-      <PreferencesProvider>
-        <NotificationProvider>
-          <AppearanceProvider>
-            <App />
-          </AppearanceProvider>
-        </NotificationProvider>
-      </PreferencesProvider>
-    </LanguageProvider>
+    <AuthProvider>
+      <LanguageProvider>
+        <PreferencesProvider>
+          <NotificationProvider>
+            <AppearanceProvider>
+              <App />
+            </AppearanceProvider>
+          </NotificationProvider>
+        </PreferencesProvider>
+      </LanguageProvider>
+    </AuthProvider>
   </StrictMode>,
 );

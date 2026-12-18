@@ -59,6 +59,7 @@ import {
   persistWorkspaceAndScreenshotsBatchToFirestore,
   upsertMt5TradesBatchToFirestore,
   syncOwnLeaderboardEntryToFirestore,
+  waitForFirebaseAuthReady,
   UserWorkspaceData,
 } from './firebase';
 import { exportTradesToCSV } from '../utils/csvExport';
@@ -2188,9 +2189,11 @@ export class LocalRepository {
   }
 
   public async getAuthIdToken(forceRefresh = false): Promise<string | null> {
-    if (!isFirebaseConfigured || !auth?.currentUser || this.metadata.isGuest) return null;
+    if (!isFirebaseConfigured || !auth) return null;
+    const currentUser = auth.currentUser || (await waitForFirebaseAuthReady());
+    if (!currentUser) return null;
     try {
-      return await auth.currentUser.getIdToken(forceRefresh);
+      return await currentUser.getIdToken(forceRefresh);
     } catch {
       return null;
     }
