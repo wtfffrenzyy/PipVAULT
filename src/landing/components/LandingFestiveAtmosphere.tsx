@@ -1,21 +1,5 @@
 import type React from 'react';
-
-const LANDING_SNOWFLAKES = [
-  { left: '3%', size: 3, dur: '14s', delay: '-2s', drift: '14px', opacity: 0.5 },
-  { left: '9%', size: 4.5, dur: '17s', delay: '-8s', drift: '-16px', opacity: 0.6 },
-  { left: '16%', size: 3.5, dur: '13s', delay: '-4.5s', drift: '18px', opacity: 0.45 },
-  { left: '23%', size: 2.5, dur: '19s', delay: '-11s', drift: '-12px', opacity: 0.42 },
-  { left: '31%', size: 4.5, dur: '15s', delay: '-6s', drift: '16px', opacity: 0.62 },
-  { left: '39%', size: 3.5, dur: '16s', delay: '-13s', drift: '-20px', opacity: 0.48 },
-  { left: '47%', size: 3, dur: '12.5s', delay: '-3s', drift: '12px', opacity: 0.52 },
-  { left: '55%', size: 4.5, dur: '18s', delay: '-9s', drift: '-14px', opacity: 0.58 },
-  { left: '62%', size: 3.5, dur: '14.5s', delay: '-1.5s', drift: '18px', opacity: 0.46 },
-  { left: '70%', size: 3, dur: '16.5s', delay: '-10s', drift: '-18px', opacity: 0.42 },
-  { left: '78%', size: 4.5, dur: '15.5s', delay: '-5.5s', drift: '14px', opacity: 0.6 },
-  { left: '85%', size: 3.5, dur: '13.5s', delay: '-12s', drift: '-16px', opacity: 0.5 },
-  { left: '92%', size: 3, dur: '17.5s', delay: '-7.5s', drift: '12px', opacity: 0.46 },
-  { left: '97%', size: 4, dur: '14s', delay: '-4s', drift: '-14px', opacity: 0.5 },
-];
+import { GpuSnowfallLayer } from './GpuSnowfallLayer';
 
 const LANDING_STRING_BULBS = [
   { cx: 55, cy: 26, color: '#34D399', glow: 'rgba(52,211,153,0.72)', dur: '2.7s', delay: '0s', ornament: true },
@@ -39,29 +23,8 @@ const LANDING_STRING_BULBS = [
 export function LandingFestiveAtmosphere() {
   return (
     <>
-      {/* Subtle Ambient Snowfall Overlay across Landing Viewport */}
-      <div
-        aria-hidden="true"
-        data-testid="landing-snowfall"
-        className="pointer-events-none select-none fixed inset-0 z-[5] overflow-hidden"
-      >
-        {LANDING_SNOWFLAKES.map((flake, idx) => (
-          <span
-            key={idx}
-            className="pv-landing-flake"
-            style={
-              {
-                '--sf-left': flake.left,
-                '--sf-size': `${flake.size}px`,
-                '--sf-duration': flake.dur,
-                '--sf-delay': flake.delay,
-                '--sf-drift': flake.drift,
-                '--sf-opacity': String(flake.opacity),
-              } as React.CSSProperties
-            }
-          />
-        ))}
-      </div>
+      {/* GPU-Only Fixed Snowfall Layer across Landing Viewport */}
+      <GpuSnowfallLayer testId="landing-snowfall" />
 
       {/* Top Draped Christmas String Lights & Ornaments behind Floating Navbar */}
       <div

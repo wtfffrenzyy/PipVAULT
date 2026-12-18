@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import '../landing/pricing.css';
+import { GpuSnowfallLayer } from '../landing/components/GpuSnowfallLayer';
 import { useAuth } from '../contexts/AuthContext';
 import { repository } from '../services/repository';
 import {
@@ -129,18 +130,6 @@ const PRO_BENEFITS = [
 ];
 
 const PAYMENT_METHOD_BADGES = ['UPI', 'Visa', 'Mastercard', 'RuPay', 'GPay'];
-
-const CHECKOUT_SNOWFLAKES = [
-  { left: '5%', size: 3, dur: '16s', delay: '-3s', drift: '14px', opacity: 0.32 },
-  { left: '14%', size: 4, dur: '19s', delay: '-8s', drift: '-14px', opacity: 0.36 },
-  { left: '24%', size: 3, dur: '15s', delay: '-5s', drift: '18px', opacity: 0.28 },
-  { left: '36%', size: 4, dur: '20s', delay: '-11s', drift: '-12px', opacity: 0.34 },
-  { left: '48%', size: 3, dur: '14s', delay: '-2s', drift: '12px', opacity: 0.3 },
-  { left: '61%', size: 4, dur: '18s', delay: '-9s', drift: '-16px', opacity: 0.34 },
-  { left: '74%', size: 3, dur: '17s', delay: '-4s', drift: '14px', opacity: 0.3 },
-  { left: '86%', size: 4, dur: '16s', delay: '-10s', drift: '-12px', opacity: 0.36 },
-  { left: '94%', size: 3, dur: '19s', delay: '-6s', drift: '10px', opacity: 0.28 },
-];
 
 export interface CheckoutPageProps {
   onOpenApp: () => void;
@@ -733,48 +722,27 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   const successEmailDisplay = paymentSuccessState?.email || '';
 
   return (
-    <div
-      data-pv-surface="landing"
-      data-theme="dark"
-      className="pv-checkout-scope pv-dark-isolated pv-checkout-backdrop-enter dark relative isolate min-h-screen w-full bg-[#040a07] text-[#eef6f1] selection:bg-[#4fd37e]/30 selection:text-white"
-      style={{ colorScheme: 'dark' }}
-    >
-      {/* Dual Emerald Radial Glows + Subtle 22px Dot Grid matching pipvault-pricing-dark-3.html */}
+    <>
+      <GpuSnowfallLayer testId="checkout-snowfall" />
       <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 -z-20"
-        style={{
-          background:
-            'radial-gradient(680px 460px at 10% -6%, rgba(20, 110, 60, 0.55) 0%, transparent 70%), radial-gradient(620px 440px at 92% 104%, rgba(15, 80, 55, 0.4) 0%, transparent 70%)',
-        }}
-      />
-      <div
-        aria-hidden="true"
-        className="pv-checkout-dot-grid pointer-events-none fixed inset-0 -z-20"
-      />
-
-      {/* Subtle Ambient Snow Layer */}
-      <div
-        aria-hidden="true"
-        className="snow pointer-events-none fixed inset-0 -z-10 overflow-hidden opacity-75"
+        data-pv-surface="landing"
+        data-theme="dark"
+        className="pv-checkout-scope pv-dark-isolated pv-checkout-backdrop-enter dark relative isolate min-h-screen w-full bg-[#040a07] text-[#eef6f1] selection:bg-[#4fd37e]/30 selection:text-white"
+        style={{ colorScheme: 'dark' }}
       >
-        {CHECKOUT_SNOWFLAKES.map((flake, idx) => (
-          <span
-            key={idx}
-            className="pv-pricing-flake"
-            style={
-              {
-                '--sf-left': flake.left,
-                '--sf-size': `${flake.size}px`,
-                '--sf-duration': flake.dur,
-                '--sf-delay': flake.delay,
-                '--sf-drift': flake.drift,
-                '--sf-opacity': String(flake.opacity),
-              } as React.CSSProperties
-            }
-          />
-        ))}
-      </div>
+        {/* Dual Emerald Radial Glows + Subtle 22px Dot Grid matching pipvault-pricing-dark-3.html */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 -z-20"
+          style={{
+            background:
+              'radial-gradient(680px 460px at 10% -6%, rgba(20, 110, 60, 0.55) 0%, transparent 70%), radial-gradient(620px 440px at 92% 104%, rgba(15, 80, 55, 0.4) 0%, transparent 70%)',
+          }}
+        />
+        <div
+          aria-hidden="true"
+          className="pv-checkout-dot-grid pointer-events-none fixed inset-0 -z-20"
+        />
 
       {/* Header */}
       <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#040a07]/80 backdrop-blur-xl">
@@ -869,7 +837,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       )}
 
       {/* Main Content */}
-      <main className="max-w-[1120px] mx-auto px-4 sm:px-6 pt-8 sm:pt-11 pb-24">
+      <main className="relative z-10 max-w-[1120px] mx-auto px-4 sm:px-6 pt-8 sm:pt-11 pb-24">
         {paymentSuccessState !== null ? (
           <div
             data-testid="checkout-guest-success"
@@ -1781,6 +1749,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
           </div>
         )}
       </main>
-    </div>
+      </div>
+    </>
   );
 };

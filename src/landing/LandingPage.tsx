@@ -267,6 +267,7 @@ export function LandingPage({
         isAuthenticated={isAuthenticated}
         navbarRef={navbarRef}
         introDone={introDone}
+        showChristmasGarland={true}
       />
 
       {toast && (

@@ -24,34 +24,25 @@
   -webkit-mask-image: radial-gradient(ellipse 85% 75% at 50% 42%, #000 40%, transparent 100%);
 }
 
-/* Falling Snowflakes Animation (GPU compositor-only transforms) */
+/* Falling Snowflakes Animation (GPU compositor-only translate3d) */
 @keyframes pv-pricing-snowfall {
   0% {
-    transform: translate3d(0, -12vh, 0) rotate(0deg);
-    opacity: 0;
-  }
-  12% {
-    opacity: var(--sf-opacity, 0.65);
-  }
-  88% {
-    opacity: var(--sf-opacity, 0.65);
+    transform: translate3d(0, -10vh, 0);
   }
   100% {
-    transform: translate3d(var(--sf-drift, 18px), 108vh, 0) rotate(180deg);
-    opacity: 0;
+    transform: translate3d(var(--sf-drift, 18px), 110vh, 0);
   }
 }
 
 .pv-pricing-flake {
   position: absolute;
-  top: -8vh;
+  top: 0;
   left: var(--sf-left, 50%);
   width: var(--sf-size, 4px);
   height: var(--sf-size, 4px);
-  border-radius: 9999px;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.96) 0%, rgba(209, 250, 229, 0.45) 70%, transparent 100%);
-  box-shadow: 0 0 8px rgba(167, 243, 208, 0.35);
-  will-change: transform, opacity;
+  border-radius: 50%;
+  background: rgba(238, 246, 241, 0.72);
+  will-change: transform;
   animation: pv-pricing-snowfall var(--sf-duration, 14s) linear infinite;
   animation-delay: var(--sf-delay, 0s);
 }

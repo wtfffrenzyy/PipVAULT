@@ -26,6 +26,7 @@ interface FloatingNavbarProps {
   isAuthenticated: boolean;
   navbarRef?: RefObject<HTMLElement | null>;
   introDone?: boolean;
+  showChristmasGarland?: boolean;
 }
 
 /**
@@ -41,6 +42,7 @@ export function FloatingNavbar({
   isAuthenticated,
   navbarRef,
   introDone = true,
+  showChristmasGarland = false,
 }: FloatingNavbarProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -77,7 +79,8 @@ export function FloatingNavbar({
           introDone ? 'pointer-events-auto' : 'pointer-events-none'
         }`}
       >
-        <div className="pv-nav-glass rounded-full px-4 sm:px-6 h-14 flex items-center justify-between gap-3 sm:gap-5 md:gap-6">
+        <div className="pv-nav-glass relative rounded-full px-4 sm:px-6 h-14 flex items-center justify-between gap-3 sm:gap-5 md:gap-6">
+          {showChristmasGarland && <NavbarChristmasGarland />}
           {/* Zone 1: Clean Brand Wordmark */}
           <a
             href="/"
@@ -191,5 +194,100 @@ export function FloatingNavbar({
         )}
       </div>
     </header>
+  );
+}
+
+const GARLAND_SWAG_ANCHORS = [36, 96, 156, 216, 276, 336, 396, 456, 516, 576, 636, 684];
+const GARLAND_BERRY_CLUSTERS = [
+  { x: 90, y: 11.5 },
+  { x: 270, y: 11.5 },
+  { x: 450, y: 11.5 },
+  { x: 630, y: 11.5 },
+];
+const GARLAND_FAIRY_LIGHTS = [
+  { x: 52, y: 9, color: '#FBBF24' },
+  { x: 132, y: 10.5, color: '#4FD37E' },
+  { x: 204, y: 9.5, color: '#FBBF24' },
+  { x: 312, y: 10.5, color: '#34D399' },
+  { x: 392, y: 9, color: '#FBBF24' },
+  { x: 492, y: 10.5, color: '#4FD37E' },
+  { x: 564, y: 9.5, color: '#FBBF24' },
+  { x: 668, y: 9, color: '#34D399' },
+];
+
+function NavbarChristmasGarland() {
+  return (
+    <div
+      aria-hidden="true"
+      data-testid="navbar-christmas-garland"
+      className="pointer-events-none select-none absolute -top-[7px] left-7 right-7 h-[18px] z-20 overflow-hidden"
+    >
+      <svg
+        viewBox="0 0 720 20"
+        preserveAspectRatio="xMidYMin slice"
+        className="w-full h-full"
+        fill="none"
+      >
+        {/* Base dark-emerald pine bough swags */}
+        <path
+          d="M 0 6 Q 90 15, 180 6 T 360 6 T 540 6 T 720 6"
+          stroke="#0f3d26"
+          strokeWidth="6.2"
+          strokeLinecap="round"
+        />
+        <path
+          d="M 0 6 Q 90 14, 180 6 T 360 6 T 540 6 T 720 6"
+          stroke="#1b5e3a"
+          strokeWidth="3.2"
+          strokeLinecap="round"
+        />
+
+        {/* Layered evergreen pine needle tufts */}
+        {GARLAND_SWAG_ANCHORS.map((x, idx) => {
+          const isTrough = idx % 2 === 1;
+          const y = isTrough ? 9.5 : 7.5;
+          return (
+            <g key={x}>
+              <path
+                d={`M ${x - 14} ${y - 2} L ${x - 20} ${y + 3} M ${x - 7} ${y - 1} L ${x - 11} ${y + 5} M ${x} ${y - 1} L ${x} ${y + 6} M ${x + 7} ${y - 1} L ${x + 11} ${y + 5} M ${x + 14} ${y - 2} L ${x + 20} ${y + 3}`}
+                stroke="#0f3d26"
+                strokeWidth="2"
+                strokeLinecap="round"
+              />
+              <path
+                d={`M ${x - 10} ${y - 2} L ${x - 15} ${y + 3.5} M ${x - 3} ${y - 1} L ${x - 5} ${y + 5} M ${x + 4} ${y - 1} L ${x + 6} ${y + 5} M ${x + 11} ${y - 2} L ${x + 16} ${y + 3}`}
+                stroke="#1b5e3a"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+              />
+              <path
+                d={`M ${x - 6} ${y - 1.5} L ${x - 9} ${y + 3} M ${x + 2} ${y - 1.5} L ${x + 4} ${y + 3.5}`}
+                stroke="#2e7d52"
+                strokeWidth="1.2"
+                strokeLinecap="round"
+              />
+            </g>
+          );
+        })}
+
+        {/* Subtle crimson holly berry clusters */}
+        {GARLAND_BERRY_CLUSTERS.map((c, idx) => (
+          <g key={idx}>
+            <circle cx={c.x - 2.3} cy={c.y} r="2.1" fill="#ff5a6e" />
+            <circle cx={c.x + 2.3} cy={c.y + 0.4} r="2.0" fill="#e11d48" />
+            <circle cx={c.x} cy={c.y - 2.1} r="1.9" fill="#ff5a6e" />
+            <circle cx={c.x - 0.6} cy={c.y - 2.7} r="0.6" fill="#ffd6dc" />
+          </g>
+        ))}
+
+        {/* Warm gold & emerald fairy light dots */}
+        {GARLAND_FAIRY_LIGHTS.map((light, idx) => (
+          <g key={idx}>
+            <circle cx={light.x} cy={light.y} r="4.6" fill={light.color} opacity="0.24" />
+            <circle cx={light.x} cy={light.y} r="2.0" fill={light.color} />
+          </g>
+        ))}
+      </svg>
+    </div>
   );
 }

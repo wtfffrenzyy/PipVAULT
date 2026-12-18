@@ -184,20 +184,18 @@
   transform-origin: center center;
 }
 
-/* Freeze background animations, below-the-fold layout/paint, and heavy glass shaders strictly until 8.1s unmount */
+/* Freeze heavy background aurora/candles during intro or active scroll; never pause GPU snowfall */
 body.pv-intro-active .pv-landing-scope .pv-animate-aurora-1,
 body.pv-intro-active .pv-landing-scope .pv-animate-aurora-2,
 body.pv-intro-active .pv-landing-scope .pv-animate-aurora-3,
 body.pv-intro-active .pv-landing-scope .pv-animate-candle-a,
 body.pv-intro-active .pv-landing-scope .pv-animate-candle-b,
-body.pv-intro-active .pv-landing-scope .pv-landing-flake,
 body.pv-intro-active .pv-landing-scope .pv-landing-bulb,
 body.pv-scrolling .pv-landing-scope .pv-animate-aurora-1,
 body.pv-scrolling .pv-landing-scope .pv-animate-aurora-2,
 body.pv-scrolling .pv-landing-scope .pv-animate-aurora-3,
 body.pv-scrolling .pv-landing-scope .pv-animate-candle-a,
 body.pv-scrolling .pv-landing-scope .pv-animate-candle-b,
-body.pv-scrolling .pv-landing-scope .pv-landing-flake,
 body.pv-scrolling .pv-landing-scope .pv-landing-bulb {
   animation-play-state: paused !important;
 }
@@ -693,34 +691,25 @@ body.pv-intro-active .pv-landing-scope .pv-glass-elevated {
   background: rgba(255, 255, 255, 0.08);
 }
 
-/* Landing-page festive snowfall & gentle bulb twinkle (strictly GPU transform + opacity) */
+/* Landing-page gentle bulb twinkle (strictly GPU transform + opacity) */
 @keyframes pv-landing-snowfall {
   0% {
-    transform: translate3d(0, -10vh, 0) rotate(0deg);
-    opacity: 0;
-  }
-  12% {
-    opacity: var(--sf-opacity, 0.55);
-  }
-  88% {
-    opacity: var(--sf-opacity, 0.55);
+    transform: translate3d(0, -10vh, 0);
   }
   100% {
-    transform: translate3d(var(--sf-drift, 16px), 108vh, 0) rotate(180deg);
-    opacity: 0;
+    transform: translate3d(var(--sf-drift, 16px), 110vh, 0);
   }
 }
 
 .pv-landing-scope .pv-landing-flake {
   position: absolute;
-  top: -8vh;
+  top: 0;
   left: var(--sf-left, 50%);
   width: var(--sf-size, 4px);
   height: var(--sf-size, 4px);
-  border-radius: 9999px;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.94) 0%, rgba(209, 250, 229, 0.42) 70%, transparent 100%);
-  box-shadow: 0 0 8px rgba(167, 243, 208, 0.28);
-  will-change: transform, opacity;
+  border-radius: 50%;
+  background: rgba(238, 246, 241, 0.72);
+  will-change: transform;
   animation: pv-landing-snowfall var(--sf-duration, 15s) linear infinite;
   animation-delay: var(--sf-delay, 0s);
 }

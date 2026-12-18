@@ -285,10 +285,22 @@ export function splitE164Phone(
 }
 
 export function combineE164Phone(dialCode: string, localNumber: string): string {
-  const cleanDial = dialCode.trim().startsWith('+')
-    ? `+${dialCode.replace(/\D/g, '')}`
-    : `+${dialCode.replace(/\D/g, '')}`;
-  const digits = localNumber.replace(/\D/g, '');
+  const trimmedLocal = localNumber.trim();
+  if (!trimmedLocal) return '';
+  if (trimmedLocal.startsWith('+')) {
+    const fullDigits = trimmedLocal.replace(/\D/g, '');
+    return fullDigits ? `+${fullDigits}` : '';
+  }
+
+  const dialDigits = dialCode.replace(/\D/g, '');
+  let digits = trimmedLocal.replace(/\D/g, '').replace(/^0+/, '');
   if (!digits) return '';
-  return `${cleanDial}${digits}`;
+
+  if (dialDigits === '91' && digits.length === 12 && digits.startsWith('91')) {
+    digits = digits.slice(2);
+  } else if (dialDigits === '1' && digits.length === 11 && digits.startsWith('1')) {
+    digits = digits.slice(1);
+  }
+
+  return dialDigits ? `+${dialDigits}${digits}` : `+${digits}`;
 }

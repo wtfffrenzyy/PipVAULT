@@ -32,13 +32,49 @@ function cleanString(value, maxLen = 160) {
   return value.trim().replace(/[\r\n\t]+/g, ' ').slice(0, maxLen);
 }
 
-function normalizePhoneE164(raw) {
+function normalizePhoneE164(raw, country = '') {
   if (typeof raw !== 'string') return '';
   const trimmed = raw.trim();
   if (!trimmed) return '';
-  const normalized = trimmed.replace(/[\s\-().]/g, '');
-  const withPlus = normalized.startsWith('+') ? normalized : `+${normalized}`;
-  return E164_PHONE_REGEX.test(withPlus) ? withPlus : '';
+
+  let compact = trimmed.replace(/[\s\-().]/g, '');
+  if (!compact) return '';
+
+  if (compact.startsWith('00')) {
+    compact = `+${compact.slice(2)}`;
+  }
+
+  const upperCountry = String(country || '').trim().toUpperCase();
+  let candidate = compact;
+
+  if (!candidate.startsWith('+')) {
+    const digits = candidate.replace(/\D/g, '');
+    if (!digits) return '';
+
+    if (upperCountry === 'IN') {
+      if (digits.length === 10) {
+        candidate = `+91${digits}`;
+      } else if (digits.length === 11 && digits.startsWith('0')) {
+        candidate = `+91${digits.slice(1)}`;
+      } else if (digits.length === 12 && digits.startsWith('91')) {
+        candidate = `+${digits}`;
+      } else {
+        candidate = `+91${digits.replace(/^0+/, '')}`;
+      }
+    } else {
+      candidate = `+${digits.replace(/^0+/, '')}`;
+    }
+  } else {
+    const digits = candidate.slice(1).replace(/\D/g, '');
+    if (!digits) return '';
+    if (upperCountry === 'IN' && digits.startsWith('910') && digits.length === 13) {
+      candidate = `+91${digits.slice(3)}`;
+    } else {
+      candidate = `+${digits}`;
+    }
+  }
+
+  return E164_PHONE_REGEX.test(candidate) ? candidate : '';
 }
 
 async function parseJsonBody(req) {
@@ -123,7 +159,7 @@ export default async function handler(req, res) {
     return;
   }
 
-  const formattedPhone = phoneInput ? normalizePhoneE164(phoneInput) : '';
+  const formattedPhone = phoneInput ? normalizePhoneE164(phoneInput, country) : '';
   if (phoneInput && !formattedPhone) {
     res.status(400).json({
       error: 'Please enter a valid phone number including country code (e.g. +91 9876543210).',
@@ -195,7 +231,7 @@ export default async function handler(req, res) {
         single_page: true,
         allow_discount_code: false,
         allow_currency_selection: false,
-        allow_phone_number_collection: false,
+        allow_phone_number_collection: true,
       },
       ...(isIndia
         ? {

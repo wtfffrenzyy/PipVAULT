@@ -67,22 +67,6 @@ const ELITE_FEATURES: PricingFeature[] = [
   { label: 'Unlimited playbook setups', included: true },
 ];
 
-const SNOWFLAKES = [
-  { left: '4%', size: 3, dur: '13s', delay: '-2s', drift: '14px', opacity: 0.55 },
-  { left: '11%', size: 5, dur: '16s', delay: '-7s', drift: '-16px', opacity: 0.65 },
-  { left: '18%', size: 4, dur: '12s', delay: '-4s', drift: '20px', opacity: 0.5 },
-  { left: '25%', size: 3, dur: '18s', delay: '-10s', drift: '-12px', opacity: 0.45 },
-  { left: '33%', size: 5, dur: '14s', delay: '-6s', drift: '16px', opacity: 0.7 },
-  { left: '41%', size: 4, dur: '15s', delay: '-12s', drift: '-22px', opacity: 0.55 },
-  { left: '49%', size: 3, dur: '11s', delay: '-3s', drift: '12px', opacity: 0.6 },
-  { left: '57%', size: 5, dur: '17s', delay: '-8s', drift: '-14px', opacity: 0.65 },
-  { left: '64%', size: 4, dur: '13.5s', delay: '-1s', drift: '18px', opacity: 0.5 },
-  { left: '72%', size: 3, dur: '15.5s', delay: '-9s', drift: '-18px', opacity: 0.45 },
-  { left: '80%', size: 5, dur: '14.5s', delay: '-5s', drift: '14px', opacity: 0.68 },
-  { left: '88%', size: 4, dur: '12.5s', delay: '-11s', drift: '-16px', opacity: 0.55 },
-  { left: '95%', size: 3, dur: '16.5s', delay: '-7.5s', drift: '12px', opacity: 0.5 },
-];
-
 const STRING_LIGHT_BULBS = [
   { cx: 70, cy: 30, color: '#34D399', glow: 'rgba(52,211,153,0.7)', dur: '2.6s', delay: '0s', ornament: true },
   { cx: 165, cy: 48, color: '#FBBF24', glow: 'rgba(251,191,36,0.65)', dur: '3.1s', delay: '0.4s', ornament: false },
@@ -226,26 +210,6 @@ export function PricingSection({
             'radial-gradient(ellipse at 50% 42%, rgba(16, 185, 129, 0.22) 0%, rgba(5, 150, 105, 0.08) 44%, transparent 72%)',
         }}
       />
-
-      {/* Falling Snow Particles */}
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden z-0">
-        {SNOWFLAKES.map((flake, idx) => (
-          <span
-            key={idx}
-            className="pv-pricing-flake"
-            style={
-              {
-                '--sf-left': flake.left,
-                '--sf-size': `${flake.size}px`,
-                '--sf-duration': flake.dur,
-                '--sf-delay': flake.delay,
-                '--sf-drift': flake.drift,
-                '--sf-opacity': String(flake.opacity),
-              } as React.CSSProperties
-            }
-          />
-        ))}
-      </div>
 
       {/* Top Christmas String Lights & Ornaments Banner */}
       <div

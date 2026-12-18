@@ -3,6 +3,7 @@ import { AlertCircle, CheckCircle2, Loader2, X } from 'lucide-react';
 import './landing.css';
 import { FloatingNavbar } from './components/FloatingNavbar';
 import { FestiveBrandWordmark } from './components/FestiveBrandWordmark';
+import { GpuSnowfallLayer } from './components/GpuSnowfallLayer';
 import { PricingSection } from './components/PricingSection';
 import type { ComplianceRoutePath } from './components/PhilosophyAndCta';
 import { usePricingCheckout } from './hooks/usePricingCheckout';
@@ -64,6 +65,7 @@ export function PricingPage({
       data-theme="dark"
       className="pv-landing-scope pv-dark-isolated dark relative isolate min-h-screen bg-[#040a07] text-[#F8FAFC] flex flex-col justify-between selection:bg-emerald-500/30 selection:text-emerald-100"
     >
+      <GpuSnowfallLayer testId="pricing-snowfall" />
       <FloatingNavbar
         activeSection="pricing"
         onSelectSection={handleSelectNavSection}

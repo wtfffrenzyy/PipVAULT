@@ -4060,4 +4060,67 @@ textarea:not(.ps-composer-input):not([class*="border-red"]):focus {
   }
 }
 
+/* =========================================================
+   GPU-ONLY FIXED SNOWFALL LAYER (Landing & Checkout)
+   ========================================================= */
+
+@keyframes pvGpuSnowfall {
+  0% {
+    transform: translate3d(0, -10vh, 0);
+  }
+  100% {
+    transform: translate3d(var(--sf-drift, 14px), 110vh, 0);
+  }
+}
+
+.pv-gpu-snow {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  z-index: 1;
+  contain: strict;
+  transform: translateZ(0);
+}
+
+.pv-gpu-flake {
+  position: absolute;
+  top: 0;
+  left: var(--sf-left, 50%);
+  width: var(--sf-size, 3px);
+  height: var(--sf-size, 3px);
+  border-radius: 50%;
+  background: rgba(238, 246, 241, 0.85);
+  box-shadow: none;
+  filter: none;
+  will-change: transform;
+  animation: pvGpuSnowfall var(--sf-duration, 15s) linear infinite;
+  animation-delay: var(--sf-delay, 0s);
+}
+
+@media (max-width: 768px) {
+  .pv-gpu-flake.pv-flake-desktop-only {
+    display: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pv-gpu-flake {
+    animation: none !important;
+    display: none !important;
+  }
+}
+
+#dodo-checkout-outer-div,
+#dodo-checkout-inner-div {
+  overscroll-behavior: contain;
+}
+
+#dodo-checkout-iframe {
+  max-width: 100vw !important;
+  max-height: 100dvh !important;
+}
 
