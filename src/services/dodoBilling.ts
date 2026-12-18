@@ -1,6 +1,7 @@
 import { DodoPayments, type CheckoutEvent } from 'dodopayments-checkout';
 import { repository } from './repository';
 import { getCurrentUserIdToken } from './firebase';
+import type { BillingDetails } from '../types';
 
 export interface ProCheckoutCallbacks {
   onSuccess?: () => void;
@@ -108,7 +109,7 @@ function handleDodoCheckoutEvent(event: CheckoutEvent) {
     const callbacks = activeCallbacks;
     activeCallbacks = null;
     callbacks?.onError?.(
-      'This checkout session expired. Please click Upgrade to Pro to start a fresh session.'
+      'This checkout session expired. Please click Continue to Payment to start a fresh session.'
     );
     return;
   }
@@ -158,6 +159,7 @@ function ensureDodoOverlayInitialized() {
 }
 
 export async function startProOverlayCheckout(
+  billingDetails: BillingDetails,
   callbacks?: ProCheckoutCallbacks
 ): Promise<StartCheckoutResult> {
   const token = (await repository.getAuthIdToken()) || (await getCurrentUserIdToken());
@@ -173,7 +175,17 @@ export async function startProOverlayCheckout(
         Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ plan: 'pro' }),
+      body: JSON.stringify({
+        plan: 'pro',
+        fullName: billingDetails.fullName,
+        email: billingDetails.email,
+        phoneNumber: billingDetails.phoneNumber,
+        street: billingDetails.street,
+        city: billingDetails.city,
+        state: billingDetails.state,
+        country: billingDetails.country.toUpperCase(),
+        zipcode: billingDetails.zipcode,
+      }),
     });
   } catch {
     return {

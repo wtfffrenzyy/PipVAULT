@@ -7,6 +7,10 @@ import {
   verifyCallerToken,
 } from '../_firebaseAdmin.js';
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const ISO_COUNTRY_REGEX = /^[A-Z]{2}$/;
+const E164_PHONE_REGEX = /^\+[1-9]\d{6,14}$/;
+
 function getRequestOrigin(req) {
   const hostHeader = req?.headers?.['x-forwarded-host'] || req?.headers?.host;
   const protoHeader = req?.headers?.['x-forwarded-proto'] || 'https';
@@ -20,6 +24,48 @@ function getRequestOrigin(req) {
     }
   }
   return getSafeAppOrigin();
+}
+
+function cleanString(value, maxLen = 160) {
+  if (typeof value !== 'string') return '';
+  return value.trim().replace(/[\r\n\t]+/g, ' ').slice(0, maxLen);
+}
+
+function normalizePhoneE164(raw) {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  const normalized = trimmed.replace(/[\s\-().]/g, '');
+  const withPlus = normalized.startsWith('+') ? normalized : `+${normalized}`;
+  return E164_PHONE_REGEX.test(withPlus) ? withPlus : '';
+}
+
+async function parseJsonBody(req) {
+  if (req?.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) {
+    return req.body;
+  }
+  if (typeof req?.body === 'string' && req.body.trim()) {
+    try {
+      return JSON.parse(req.body);
+    } catch {
+      return {};
+    }
+  }
+  if (req && typeof req[Symbol.asyncIterator] === 'function') {
+    const chunks = [];
+    for await (const chunk of req) {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    }
+    const raw = Buffer.concat(chunks).toString('utf8').trim();
+    if (raw) {
+      try {
+        return JSON.parse(raw);
+      } catch {
+        return {};
+      }
+    }
+  }
+  return {};
 }
 
 export default async function handler(req, res) {
@@ -50,12 +96,46 @@ export default async function handler(req, res) {
     return;
   }
 
-  const envMode = process.env.DODO_PAYMENTS_ENV?.trim().toLowerCase() === 'live'
-    ? 'live_mode'
-    : 'test_mode';
+  const body = await parseJsonBody(req);
+  const fullNameInput = cleanString(body?.fullName, 120);
+  const emailInput = cleanString(body?.email, 160);
+  const phoneInput = cleanString(body?.phoneNumber, 32);
+  const street = cleanString(body?.street, 200);
+  const city = cleanString(body?.city, 100);
+  const state = cleanString(body?.state, 100);
+  const country = cleanString(body?.country, 4).toUpperCase();
+  const zipcode = cleanString(body?.zipcode, 24);
 
-  let customerEmail = caller.email || '';
-  let customerName = caller.displayName || '';
+  if (!country || !ISO_COUNTRY_REGEX.test(country)) {
+    res.status(400).json({ error: 'Please select a valid 2-letter ISO country code.' });
+    return;
+  }
+
+  if (!fullNameInput || !emailInput || !EMAIL_REGEX.test(emailInput)) {
+    res.status(400).json({ error: 'Please provide a valid full name and email address.' });
+    return;
+  }
+
+  if (!street || !city || !state || !zipcode) {
+    res.status(400).json({ error: 'Please complete all required billing address fields.' });
+    return;
+  }
+
+  const formattedPhone = phoneInput ? normalizePhoneE164(phoneInput) : '';
+  if (phoneInput && !formattedPhone) {
+    res.status(400).json({
+      error: 'Please enter a valid phone number including country code (e.g. +91 9876543210).',
+    });
+    return;
+  }
+
+  const envMode =
+    process.env.DODO_PAYMENTS_ENV?.trim().toLowerCase() === 'live'
+      ? 'live_mode'
+      : 'test_mode';
+
+  let customerEmail = emailInput || caller.email || '';
+  let customerName = fullNameInput || caller.displayName || '';
 
   if (!customerEmail || !customerName) {
     try {
@@ -73,11 +153,12 @@ export default async function handler(req, res) {
         }
       }
     } catch {
-      // Non-fatal; proceed with token claims
+      // Non-fatal; proceed with token/request values
     }
   }
 
   const appOrigin = getRequestOrigin(req) || getSafeAppOrigin();
+  const isIndia = country === 'IN';
 
   try {
     const client = new DodoPayments({
@@ -85,21 +166,37 @@ export default async function handler(req, res) {
       environment: envMode,
     });
 
-    const session = await client.checkoutSessions.create({
+    const sessionPayload = {
       product_cart: [
         {
           product_id: proProductId,
           quantity: 1,
         },
       ],
-      ...(customerEmail
+      customer: {
+        email: customerEmail || caller.email,
+        name: customerName || caller.displayName || customerEmail || caller.email,
+        ...(formattedPhone ? { phone_number: formattedPhone } : {}),
+      },
+      billing_address: {
+        street,
+        city,
+        state,
+        country,
+        zipcode,
+      },
+      feature_flags: {
+        single_page: true,
+        allow_phone_number_collection: true,
+      },
+      ...(isIndia
         ? {
-            customer: {
-              email: customerEmail,
-              ...(customerName ? { name: customerName } : {}),
-            },
+            billing_currency: 'INR',
+            allowed_payment_method_types: ['upi_intent', 'credit', 'debit'],
           }
-        : {}),
+        : {
+            allowed_payment_method_types: ['credit', 'debit', 'apple_pay', 'google_pay'],
+          }),
       metadata: {
         firebaseUid: caller.uid,
         plan: 'pro',
@@ -108,7 +205,9 @@ export default async function handler(req, res) {
       customization: {
         theme: 'dark',
       },
-    });
+    };
+
+    const session = await client.checkoutSessions.create(sessionPayload);
 
     if (!session?.checkout_url) {
       res.status(502).json({ error: 'Unable to start checkout session.' });

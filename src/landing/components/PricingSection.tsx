@@ -477,7 +477,7 @@ export function PricingSection({
                   {isStartingCheckout ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                      <span>Starting checkout...</span>
+                      <span>Checking session...</span>
                     </>
                   ) : (
                     <>
@@ -496,7 +496,7 @@ export function PricingSection({
                   {authLoading
                     ? 'Checking session · Cancel anytime'
                     : isAuthenticated
-                      ? 'Instant overlay checkout · Cancel anytime'
+                      ? 'Proceed to secure checkout · Cancel anytime'
                       : 'Sign up or sign in to unlock Pro checkout · Cancel anytime'}
                 </p>
               )}

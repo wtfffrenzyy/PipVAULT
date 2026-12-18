@@ -44,9 +44,11 @@ function getInitialIntroDone(skipIntro: boolean): boolean {
 }
 
 export interface LandingPageProps {
-  onOpenApp: (options?: { upgradePro?: boolean }) => void;
+  onOpenApp: () => void;
   onNavigateLegal: (path: ComplianceRoutePath) => void;
   onNavigatePricing?: () => void;
+  onNavigateCheckout: () => void;
+  onNavigateLoginForCheckout: () => void;
   initialScrollSectionId?: string | null;
   skipIntro?: boolean;
 }
@@ -55,6 +57,8 @@ export function LandingPage({
   onOpenApp,
   onNavigateLegal,
   onNavigatePricing,
+  onNavigateCheckout,
+  onNavigateLoginForCheckout,
   initialScrollSectionId = null,
   skipIntro = false,
 }: LandingPageProps) {
@@ -67,7 +71,11 @@ export function LandingPage({
     toast,
     dismissToast,
     handleGetPro,
-  } = usePricingCheckout(onOpenApp);
+  } = usePricingCheckout({
+    onOpenApp,
+    onNavigateCheckout,
+    onNavigateLoginForCheckout,
+  });
 
   const introActiveRef = useRef<boolean>(!introDone);
   const prismWarmupRef = useRef<PrismWarmupState>({

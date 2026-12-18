@@ -22,7 +22,10 @@ if (typeof document !== 'undefined') {
     path === '/terms' ||
     path === '/refund-policy' ||
     path === '/contact';
-  const isLandingPath = ((path === '' || path === '/') && !hashView) || path === '/pricing';
+  const isLandingPath =
+    ((path === '' || path === '/') && !hashView) ||
+    path === '/pricing' ||
+    path === '/checkout';
   if (isLandingPath || isLegalPath) {
     const html = document.documentElement;
     html.setAttribute('data-pv-surface', 'landing');

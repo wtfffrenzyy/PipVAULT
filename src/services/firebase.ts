@@ -515,6 +515,18 @@ export interface UserProfile {
   nextBillingDate?: string;
   cancelAtNextBillingDate?: boolean;
   billingUpdatedAt?: string;
+  billingDetails?: {
+    fullName: string;
+    email: string;
+    phoneDialCode?: string;
+    phoneNumber: string;
+    street: string;
+    country: string;
+    state: string;
+    city: string;
+    zipcode: string;
+    updatedAt?: string;
+  };
 }
 
 export interface UserWorkspaceData {

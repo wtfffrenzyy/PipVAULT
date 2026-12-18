@@ -52,7 +52,23 @@
         "dodoSubscriptionId": { "type": "string" },
         "nextBillingDate": { "type": "string" },
         "cancelAtNextBillingDate": { "type": "boolean" },
-        "billingUpdatedAt": { "type": "string", "format": "date-time" }
+        "billingUpdatedAt": { "type": "string", "format": "date-time" },
+        "billingDetails": {
+          "type": "object",
+          "description": "Saved customer billing contact and address fields for pre-filling checkout",
+          "properties": {
+            "fullName": { "type": "string" },
+            "email": { "type": "string" },
+            "phoneDialCode": { "type": "string" },
+            "phoneNumber": { "type": "string" },
+            "street": { "type": "string" },
+            "country": { "type": "string" },
+            "state": { "type": "string" },
+            "city": { "type": "string" },
+            "zipcode": { "type": "string" },
+            "updatedAt": { "type": "string", "format": "date-time" }
+          }
+        }
       },
       "required": ["uid", "email"]
     },

@@ -7,6 +7,7 @@ import {
   JournalEntry,
   PsychologyLog,
   AppMetadata,
+  BillingDetails,
   SyncStatus,
 } from '../types';
 import {
@@ -1929,6 +1930,8 @@ export class LocalRepository {
         nextBillingDate: existingCloudProfile?.nextBillingDate,
         cancelAtNextBillingDate: existingCloudProfile?.cancelAtNextBillingDate,
         billingUpdatedAt: existingCloudProfile?.billingUpdatedAt,
+        billingDetails:
+          existingCloudProfile?.billingDetails ?? localUserData?.metadata?.billingDetails,
       };
       this.hasHydratedFromAuth = true;
 
@@ -2220,6 +2223,7 @@ export class LocalRepository {
         nextBillingDate: profile.nextBillingDate,
         cancelAtNextBillingDate: profile.cancelAtNextBillingDate,
         billingUpdatedAt: profile.billingUpdatedAt,
+        billingDetails: profile.billingDetails ?? this.metadata.billingDetails,
       };
       this.saveToLocalOnly({ markSyncedNow: false });
       this.notify();
@@ -2229,6 +2233,35 @@ export class LocalRepository {
       };
     } catch {
       return null;
+    }
+  }
+
+  public async saveBillingDetails(details: BillingDetails): Promise<void> {
+    const normalized: BillingDetails = {
+      fullName: details.fullName.trim(),
+      email: details.email.trim(),
+      ...(details.phoneDialCode ? { phoneDialCode: details.phoneDialCode.trim() } : {}),
+      phoneNumber: details.phoneNumber.trim(),
+      street: details.street.trim(),
+      country: details.country.trim().toUpperCase(),
+      state: details.state.trim(),
+      city: details.city.trim(),
+      zipcode: details.zipcode.trim(),
+      updatedAt: new Date().toISOString(),
+    };
+
+    this.metadata = {
+      ...this.metadata,
+      billingDetails: normalized,
+    };
+    this.saveToLocalOnly({ markSyncedNow: false });
+    this.notify();
+
+    const uid = this.currentUid || auth?.currentUser?.uid;
+    if (uid && isFirebaseConfigured && !this.metadata.isGuest) {
+      await saveUserProfileToFirestore(uid, {
+        billingDetails: normalized,
+      });
     }
   }
 

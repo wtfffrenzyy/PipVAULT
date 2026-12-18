@@ -215,6 +215,19 @@ export interface Goal {
 
 export type SubscriptionPlan = 'free' | 'pro' | 'elite';
 
+export interface BillingDetails {
+  fullName: string;
+  email: string;
+  phoneDialCode?: string;
+  phoneNumber: string;
+  street: string;
+  country: string;
+  state: string;
+  city: string;
+  zipcode: string;
+  updatedAt?: string;
+}
+
 export interface AppMetadata {
   uid?: string;
   userEmail?: string;
@@ -236,6 +249,7 @@ export interface AppMetadata {
   nextBillingDate?: string;
   cancelAtNextBillingDate?: boolean;
   billingUpdatedAt?: string;
+  billingDetails?: BillingDetails;
 }
 
 export type ActiveView =

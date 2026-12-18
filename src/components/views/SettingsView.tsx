@@ -40,7 +40,8 @@ import {
 } from 'lucide-react';
 import { AppMetadata, Trade, Account, Setup, TradingPlan } from '../../types';
 import { repository } from '../../services/repository';
-import { startProCheckout, openCustomerBillingPortal } from '../../services/dodoBilling';
+import { openCustomerBillingPortal } from '../../services/dodoBilling';
+import { writePendingCheckoutIntent } from '../CheckoutPage';
 import { exportAnalyticsExcel } from '../../utils/exportAnalyticsExcel';
 import { DeleteAccountModal } from '../DeleteAccountModal';
 import {
@@ -116,6 +117,7 @@ export interface SettingsViewProps {
   onLogoutGoogle?: () => Promise<void> | void;
   onScheduleAccountDeletion?: () => Promise<{ success: boolean; message?: string }>;
   onNavigateLegal?: (path: '/privacy' | '/terms' | '/refund-policy' | '/contact') => void;
+  onNavigateCheckout?: () => void;
   theme: 'dark' | 'light';
   setTheme: (theme: 'dark' | 'light') => void;
   themePreference?: ThemePreference;
@@ -272,6 +274,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onLogoutGoogle,
   onScheduleAccountDeletion,
   onNavigateLegal,
+  onNavigateCheckout,
   theme,
   setTheme,
   themePreference,
@@ -305,7 +308,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [isCsvExporting, setIsCsvExporting] = useState(false);
   const [isDeleteAccountModalOpen, setIsDeleteAccountModalOpen] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
-  const [isStartingCheckout, setIsStartingCheckout] = useState(false);
   const [isOpeningPortal, setIsOpeningPortal] = useState(false);
   const [billingFeedback, setBillingFeedback] = useState<{
     type: 'success' | 'info' | 'error';
@@ -892,8 +894,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     });
   }, [metadata.nextBillingDate]);
 
-  const handleUpgradeToProClick = async () => {
-    if (isStartingCheckout || isOpeningPortal) return;
+  const handleUpgradeToProClick = () => {
+    if (isOpeningPortal) return;
+
+    if (!isCloudSignedIn) {
+      writePendingCheckoutIntent();
+    }
+
+    if (onNavigateCheckout) {
+      onNavigateCheckout();
+      return;
+    }
 
     if (!isCloudSignedIn) {
       setBillingFeedback({
@@ -901,48 +912,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         message: 'Sign in with your PipVault account to upgrade to Pro ($6.99/mo).',
       });
       onOpenAuthModal?.();
-      return;
-    }
-
-    setIsStartingCheckout(true);
-    setBillingFeedback(null);
-
-    try {
-      const result = await startProCheckout({
-        onStatusToast: (toast) => {
-          setBillingFeedback({ type: toast.type, message: toast.message });
-          showToast(toast.message);
-        },
-        onSuccess: () => {
-          setBillingFeedback({
-            type: 'success',
-            message: 'PipVault Pro is now active on your account.',
-          });
-          showToast('Welcome to PipVault Pro!');
-        },
-        onError: (msg) => {
-          setBillingFeedback({ type: 'error', message: msg });
-          showToast(msg);
-        },
-      });
-
-      if (result.needsAuth) {
-        setBillingFeedback({
-          type: 'info',
-          message: 'Please sign in to upgrade to PipVault Pro.',
-        });
-        onOpenAuthModal?.();
-      } else if (!result.started && result.error) {
-        setBillingFeedback({ type: 'error', message: result.error });
-        showToast(result.error);
-      }
-    } finally {
-      setIsStartingCheckout(false);
     }
   };
 
   const handleManageSubscriptionClick = async () => {
-    if (isOpeningPortal || isStartingCheckout) return;
+    if (isOpeningPortal) return;
 
     if (!isCloudSignedIn) {
       onOpenAuthModal?.();
@@ -1348,21 +1322,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   {!isProPlan ? (
                     <button
                       type="button"
-                      disabled={isStartingCheckout}
-                      onClick={() => void handleUpgradeToProClick()}
-                      className="pv-grade-cta-btn w-full min-h-[46px] px-4 rounded-xl text-[13.5px] font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-55"
+                      onClick={handleUpgradeToProClick}
+                      className="pv-grade-cta-btn w-full min-h-[46px] px-4 rounded-xl text-[13.5px] font-semibold flex items-center justify-center gap-2 cursor-pointer"
                       style={{ background: 'var(--acc)', color: accentBtnFg }}
                     >
-                      {isStartingCheckout ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      ) : (
-                        <Sparkles className="w-4 h-4" />
-                      )}
-                      <span>
-                        {isStartingCheckout
-                          ? 'Opening Checkout…'
-                          : 'Upgrade to Pro ($6.99/mo)'}
-                      </span>
+                      <Sparkles className="w-4 h-4" />
+                      <span>Upgrade to Pro ($6.99/mo)</span>
                     </button>
                   ) : (
                     <button
@@ -3198,21 +3163,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     {!isProPlan ? (
                       <button
                         type="button"
-                        disabled={isStartingCheckout}
-                        onClick={() => void handleUpgradeToProClick()}
-                        className="pv-grade-cta-btn flex-1 min-h-[44px] px-4 rounded-xl text-[13px] font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-55"
+                        onClick={handleUpgradeToProClick}
+                        className="pv-grade-cta-btn flex-1 min-h-[44px] px-4 rounded-xl text-[13px] font-semibold flex items-center justify-center gap-2 cursor-pointer"
                         style={{ background: 'var(--acc)', color: accentBtnFg }}
                       >
-                        {isStartingCheckout ? (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        ) : (
-                          <Sparkles className="w-4 h-4" />
-                        )}
-                        <span>
-                          {isStartingCheckout
-                            ? 'Opening Checkout…'
-                            : 'Upgrade to Pro ($6.99/mo)'}
-                        </span>
+                        <Sparkles className="w-4 h-4" />
+                        <span>Upgrade to Pro ($6.99/mo)</span>
                       </button>
                     ) : (
                       <button

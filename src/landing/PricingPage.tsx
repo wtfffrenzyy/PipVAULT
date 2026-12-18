@@ -7,9 +7,11 @@ import type { ComplianceRoutePath } from './components/PhilosophyAndCta';
 import { usePricingCheckout } from './hooks/usePricingCheckout';
 
 export interface PricingPageProps {
-  onOpenApp: (options?: { upgradePro?: boolean }) => void;
+  onOpenApp: () => void;
   onNavigateHome: (scrollToSectionId?: string) => void;
   onNavigateLegal: (path: ComplianceRoutePath) => void;
+  onNavigateCheckout: () => void;
+  onNavigateLoginForCheckout: () => void;
 }
 
 const FOOTER_LINKS: { path: ComplianceRoutePath; label: string }[] = [
@@ -23,6 +25,8 @@ export function PricingPage({
   onOpenApp,
   onNavigateHome,
   onNavigateLegal,
+  onNavigateCheckout,
+  onNavigateLoginForCheckout,
 }: PricingPageProps) {
   const {
     authLoading,
@@ -32,7 +36,11 @@ export function PricingPage({
     toast,
     dismissToast,
     handleGetPro,
-  } = usePricingCheckout(onOpenApp);
+  } = usePricingCheckout({
+    onOpenApp,
+    onNavigateCheckout,
+    onNavigateLoginForCheckout,
+  });
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });

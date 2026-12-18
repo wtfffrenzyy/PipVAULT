@@ -20,6 +20,7 @@ export type LegalPageType = 'privacy' | 'terms' | 'refund-policy' | 'contact';
 export type AppNavigationPath =
   | '/'
   | '/pricing'
+  | '/checkout'
   | '/app'
   | '/privacy'
   | '/terms'
