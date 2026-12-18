@@ -89,13 +89,15 @@
     },
     "LeaderboardEntry": {
       "title": "LeaderboardEntry",
-      "description": "Privacy-first skill-normalized leaderboard row containing only handle, market, badge, and normalized R/discipline/consistency metrics",
+      "description": "Privacy-first leaderboard row containing handle, market, badge, USD profit series, discipline, and consistency metrics",
       "type": "object",
       "properties": {
         "uidHash": { "type": "string" },
         "handle": { "type": "string" },
         "primaryMarket": { "type": "string", "enum": ["Forex", "Futures", "Crypto"] },
         "sourceBadge": { "type": "string", "enum": ["Imported", "Self-Logged"] },
+        "netProfit": { "type": "number" },
+        "profitSeries": { "type": "array", "items": { "type": "number" } },
         "netR": { "type": "number" },
         "disciplinePct": { "type": "number" },
         "streakDays": { "type": "number" },

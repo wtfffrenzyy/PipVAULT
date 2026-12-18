@@ -18,8 +18,10 @@ import {
   Eye,
   EyeOff,
   Sparkles,
+  Lock,
 } from 'lucide-react';
 import { Trade, Account, PsychologyLog, TradingPlan } from '../../types';
+import { isAccountReadOnly } from '../../utils/accountHelpers';
 import {
   calculateMetrics,
   buildEquityCurve,
@@ -84,6 +86,7 @@ interface OverviewViewProps {
   onNavigatePipSurgeon?: () => void;
   onNavigatePropPlan?: () => void;
   onOpenAddAccount?: () => void;
+  onSelectAccount?: (accountId: string) => void;
   theme?: 'dark' | 'light';
   isPrivacyMode?: boolean;
   onTogglePrivacyMode?: () => void;
@@ -964,6 +967,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
   onNavigatePipSurgeon,
   onNavigatePropPlan,
   onOpenAddAccount,
+  onSelectAccount,
   theme,
   isPrivacyMode = false,
   onTogglePrivacyMode,
@@ -1185,6 +1189,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
     };
   }, [account.id, guardrailTargetScale]);
 
+  const isReadOnly = isAccountReadOnly(account);
   const recentDisplayTrades = accountTrades.slice(0, 5);
   const timeframeLabel = timeframe === 'ALL' ? 'All-Time Growth' : `${timeframe} Period Growth`;
 
@@ -1207,6 +1212,36 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
       animate="show"
       className="pt-4 sm:pt-6 lg:pt-7 pb-36 md:pb-24 space-y-5 sm:space-y-6 w-full min-w-0 font-sans text-[#f8fafc]"
     >
+      {isReadOnly && (
+        <motion.div
+          variants={itemVariants}
+          className="pv-glass-card rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.08] px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0 text-emerald-400">
+              <Lock className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-[#0F172A] dark:text-white">
+                Phase 1 Passed · Archived (View-Only)
+              </div>
+              <div className="text-[11px] text-[#475569] dark:text-[#94a3b8]">
+                Historical metrics and execution logs are preserved for review. Adding, editing, or deleting trades is locked.
+              </div>
+            </div>
+          </div>
+          {account.promotedToAccountId && onSelectAccount && (
+            <button
+              type="button"
+              onClick={() => onSelectAccount(account.promotedToAccountId!)}
+              className="pv-grade-soft-btn shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <span>Open Phase 2</span>
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </motion.div>
+      )}
       {/* Top Control Ribbon: View Tabs + Timeframe / Filter */}
       <motion.div
         variants={itemVariants}
@@ -1692,16 +1727,18 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                   </div>
                 </div>
 
-                <motion.button
-                  type="button"
-                  whileHover={{ scale: 1.01 }}
-                  whileTap={{ scale: 0.98 }}
-                  onClick={onNavigateAddTrade}
-                  className="relative z-10 w-full mt-5 py-2.5 rounded-xl btn-primary-obsidian text-xs flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Log Today&apos;s Trade</span>
-                </motion.button>
+                {!isReadOnly && (
+                  <motion.button
+                    type="button"
+                    whileHover={{ scale: 1.01 }}
+                    whileTap={{ scale: 0.98 }}
+                    onClick={onNavigateAddTrade}
+                    className="relative z-10 w-full mt-5 py-2.5 rounded-xl btn-primary-obsidian text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Log Today&apos;s Trade</span>
+                  </motion.button>
+                )}
               </SpotlightCard>
 
               {/* Trading Streaks & Milestone Card */}
@@ -1888,14 +1925,16 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
                           <p className="text-xs text-[#94a3b8] mt-1">
                             Log your first execution to generate your equity curve and edge telemetry.
                           </p>
-                          <button
-                            type="button"
-                            onClick={onNavigateAddTrade}
-                            className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl btn-primary-obsidian text-xs cursor-pointer"
-                          >
-                            <Plus className="w-3.5 h-3.5" />
-                            <span>Log First Trade</span>
-                          </button>
+                          {!isReadOnly && (
+                            <button
+                              type="button"
+                              onClick={onNavigateAddTrade}
+                              className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl btn-primary-obsidian text-xs cursor-pointer"
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                              <span>Log First Trade</span>
+                            </button>
+                          )}
                         </td>
                       </tr>
                     )}

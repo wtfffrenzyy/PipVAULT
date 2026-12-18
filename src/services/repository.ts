@@ -64,7 +64,15 @@ import {
 import { exportTradesToCSV } from '../utils/csvExport';
 import { getTradeScreenshots } from '../utils/screenshots';
 import { computeTradeRiskAndR } from '../utils/instruments';
-import { isBacktestAccount, MAX_BACKTEST_ACCOUNTS } from '../utils/accountHelpers';
+import {
+  isBacktestAccount,
+  isAccountReadOnly,
+  MAX_BACKTEST_ACCOUNTS,
+} from '../utils/accountHelpers';
+import {
+  isEligibleTwoStepPhase1PresetAccount,
+  buildPhase2PromotedAccount,
+} from '../config/propFirmPresets';
 import { generateUUID } from '../utils/uuid';
 import { buildUserLeaderboardDocEntry } from '../utils/leaderboardClient';
 import {
@@ -129,6 +137,13 @@ export interface LoginStatusBanner {
   message: string;
 }
 
+export interface PhasePromotionEvent {
+  phase1Account: Account;
+  phase2Account: Account;
+  realizedPnL: number;
+  profitTarget: number;
+}
+
 const GUEST_STORAGE_KEY = 'pipvault_guest_workspace';
 const GUEST_PRIVACY_KEY = 'pipvault_guest_privacy_mode';
 const LAST_ACTIVE_UID_KEY = 'pipvault_active_user_uid';
@@ -164,6 +179,7 @@ export class LocalRepository {
     leaderboardOptIn: false,
   };
   private listeners: Set<() => void> = new Set();
+  private phasePromotionListeners: Set<(event: PhasePromotionEvent) => void> = new Set();
   private syncState: SyncStatus = 'synced';
   private currentUid: string | null = null;
   private isInitializingUser = false;
@@ -1438,6 +1454,109 @@ export class LocalRepository {
   public subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  public onPhasePromotion(listener: (event: PhasePromotionEvent) => void): () => void {
+    this.phasePromotionListeners.add(listener);
+    return () => this.phasePromotionListeners.delete(listener);
+  }
+
+  private emitPhasePromotionEvents(events: PhasePromotionEvent[]): void {
+    if (!events || events.length === 0) return;
+    for (const evt of events) {
+      this.phasePromotionListeners.forEach((fn) => fn(evt));
+    }
+  }
+
+  private findTradeOwnerAccount(trade?: Trade | null): Account | undefined {
+    if (!trade) return undefined;
+    const primaryAccountId = this.accounts[0]?.id;
+    return this.accounts.find(
+      (a) => a.id === trade.accountId || (!trade.accountId && a.id === primaryAccountId)
+    );
+  }
+
+  private evaluateTwoStepPhase1Promotions(candidateAccountIds: string[]): PhasePromotionEvent[] {
+    if (!Array.isArray(candidateAccountIds) || candidateAccountIds.length === 0) return [];
+    const uniqueCandidateIds = Array.from(new Set(candidateAccountIds.filter(Boolean)));
+    const events: PhasePromotionEvent[] = [];
+    const primaryAccountId = this.accounts[0]?.id;
+
+    for (const accountId of uniqueCandidateIds) {
+      const idx = this.accounts.findIndex((a) => a.id === accountId);
+      if (idx === -1) continue;
+      const phase1Acc = this.accounts[idx];
+
+      if (!isEligibleTwoStepPhase1PresetAccount(phase1Acc, this.accounts)) continue;
+      const target = typeof phase1Acc.profitTarget === 'number' ? phase1Acc.profitTarget : 0;
+      if (!Number.isFinite(target) || target <= 0) continue;
+
+      const realizedPnL = this.trades
+        .filter(
+          (t) =>
+            !t.deleted &&
+            (t.accountId === phase1Acc.id || (!t.accountId && phase1Acc.id === primaryAccountId))
+        )
+        .reduce((sum, t) => sum + (typeof t.netPnL === 'number' && !isNaN(t.netPnL) ? t.netPnL : 0), 0);
+
+      if (realizedPnL + 0.005 < target) continue;
+
+      const phase2Acc = buildPhase2PromotedAccount(phase1Acc, this.accounts);
+      if (!phase2Acc) continue;
+
+      const nowIso = phase2Acc.createdAt;
+      const nowMs = phase2Acc.updatedAtMs || Date.now();
+
+      const archivedPhase1: Account = {
+        ...phase1Acc,
+        archived: true,
+        readOnly: true,
+        phaseStatus: 'passed',
+        promotedToAccountId: phase2Acc.id,
+        passedAt: nowIso,
+        active: false,
+        updatedAt: nowIso,
+        updatedAtMs: nowMs,
+      };
+
+      this.accounts = this.accounts.map((acc, accIdx) =>
+        accIdx === idx ? archivedPhase1 : { ...acc, active: false }
+      );
+      this.accounts.push(phase2Acc);
+
+      const normalizedMarket = normalizeMarketType(phase2Acc.marketType);
+      if (normalizedMarket) {
+        setCachedAccountMarketType(phase2Acc.id, normalizedMarket);
+      }
+
+      const sourcePlan = this.plansByAccount[phase1Acc.id];
+      if (sourcePlan) {
+        this.plansByAccount = {
+          ...this.plansByAccount,
+          [phase2Acc.id]: {
+            ...sourcePlan,
+            allowedSessions: Array.isArray(sourcePlan.allowedSessions)
+              ? [...sourcePlan.allowedSessions]
+              : [],
+            allowedSetups: Array.isArray(sourcePlan.allowedSetups)
+              ? [...sourcePlan.allowedSetups]
+              : [],
+            riskRules: Array.isArray(sourcePlan.riskRules) ? [...sourcePlan.riskRules] : [],
+            updatedAt: nowIso,
+            updatedAtMs: nowMs,
+          },
+        };
+      }
+
+      events.push({
+        phase1Account: archivedPhase1,
+        phase2Account: phase2Acc,
+        realizedPnL: Number(realizedPnL.toFixed(2)),
+        profitTarget: target,
+      });
+    }
+
+    return events;
   }
 
   private notify() {
@@ -3177,6 +3296,14 @@ export class LocalRepository {
       return { imported: 0, updated: 0 };
     }
 
+    const writableItems = items.filter((item) => {
+      const targetAcc = this.accounts.find((a) => a.id === item?.fullTrade?.accountId);
+      return !isAccountReadOnly(targetAcc);
+    });
+    if (writableItems.length === 0) {
+      throw new Error('Archived Phase 1 accounts are view-only and cannot import trades.');
+    }
+
     const byId = new Map<string, number>();
     for (let i = 0; i < this.trades.length; i += 1) {
       if (this.trades[i]?.id) byId.set(this.trades[i].id, i);
@@ -3184,9 +3311,13 @@ export class LocalRepository {
 
     let imported = 0;
     let updated = 0;
+    const touchedAccountIds = new Set<string>();
 
-    for (const item of items) {
+    for (const item of writableItems) {
       if (!item || !item.docId || !item.fullTrade) continue;
+      if (item.fullTrade.accountId) {
+        touchedAccountIds.add(item.fullTrade.accountId);
+      }
       const existingIdx = byId.get(item.docId);
 
       if (existingIdx !== undefined) {
@@ -3219,8 +3350,10 @@ export class LocalRepository {
       }
     }
 
+    const promoEvents = this.evaluateTwoStepPhase1Promotions(Array.from(touchedAccountIds));
     this.recalculateAccountBalances();
     this.persistUserData(true);
+    this.emitPhasePromotionEvents(promoEvents);
     this.scheduleLeaderboardSync();
 
     // Also mirror into deterministic `users/{uid}/trades/{docId}` with `{ merge: true }`
@@ -3233,7 +3366,7 @@ export class LocalRepository {
       try {
         await upsertMt5TradesBatchToFirestore(
           this.currentUid,
-          items.map((it) => ({ docId: it.docId, coreFields: it.coreFields }))
+          writableItems.map((it) => ({ docId: it.docId, coreFields: it.coreFields }))
         );
       } catch (err) {
         console.warn('[MT5 Import] Subcollection mirror deferred:', err);
@@ -3358,6 +3491,11 @@ export class LocalRepository {
     if (!resolvedAccountId || resolvedAccountId === 'no_account') {
       return;
     }
+    const targetAccCheck = this.accounts.find((a) => a.id === resolvedAccountId);
+    if (isAccountReadOnly(targetAccCheck)) {
+      return;
+    }
+
     const nowIso = new Date().toISOString();
     const nowMs = Date.now();
     let stampedTrade: Trade = this.normalizeTradeRiskAndR({
@@ -3390,8 +3528,10 @@ export class LocalRepository {
       this.pruneOldBacktestScreenshots(resolvedAccountId, 50);
     }
 
+    const promoEvents = this.evaluateTwoStepPhase1Promotions([resolvedAccountId]);
     this.recalculateAccountBalances();
     this.persistUserData(true);
+    this.emitPhasePromotionEvents(promoEvents);
     this.scheduleLeaderboardSync();
   }
 
@@ -3635,11 +3775,23 @@ export class LocalRepository {
       };
     }
 
+    const sourceAccountCheck = this.accounts.find((a) => a.id === resolvedAccountId);
+    if (isAccountReadOnly(sourceAccountCheck)) {
+      return {
+        success: false,
+        copiedCount: 0,
+        targetCount: 0,
+        error: 'Archived Phase 1 accounts are view-only and cannot log new trades.',
+      };
+    }
+
     const validTargetIds = Array.from(
       new Set(
-        targetAccountIds.filter(
-          (id) => id && id !== resolvedAccountId && this.accounts.some((a) => a.id === id)
-        )
+        targetAccountIds.filter((id) => {
+          if (!id || id === resolvedAccountId) return false;
+          const acc = this.accounts.find((a) => a.id === id);
+          return Boolean(acc && !isAccountReadOnly(acc));
+        })
       )
     );
 
@@ -3692,6 +3844,7 @@ export class LocalRepository {
 
     const affectedAccountIds = new Set<string>([resolvedAccountId, ...validTargetIds]);
     this.trades = [stampedPrimary, ...copiedTrades, ...this.trades];
+    const promoEvents = this.evaluateTwoStepPhase1Promotions(Array.from(affectedAccountIds));
     this.recalculateAccountBalances();
     this.accounts = this.accounts.map((acc) =>
       affectedAccountIds.has(acc.id)
@@ -3745,6 +3898,7 @@ export class LocalRepository {
       }
     }
 
+    this.emitPhasePromotionEvents(promoEvents);
     this.scheduleLeaderboardSync();
 
     return {
@@ -3767,16 +3921,21 @@ export class LocalRepository {
       return { success: false, copiedCount: 0, targetCount: 0, error: 'No trades selected to copy.' };
     }
 
-    const validTargetAccounts = Array.from(new Set(targetAccountIds))
+    const selectedTargetAccounts = Array.from(new Set(targetAccountIds))
       .map((id) => this.accounts.find((a) => a.id === id))
       .filter((a): a is Account => Boolean(a));
+
+    const validTargetAccounts = selectedTargetAccounts.filter((a) => !isAccountReadOnly(a));
 
     if (validTargetAccounts.length === 0) {
       return {
         success: false,
         copiedCount: 0,
         targetCount: 0,
-        error: 'Select at least one target trading account.',
+        error:
+          selectedTargetAccounts.length > 0
+            ? 'Archived Phase 1 accounts are view-only and cannot receive copied trades.'
+            : 'Select at least one target trading account.',
       };
     }
 
@@ -3850,8 +4009,10 @@ export class LocalRepository {
 
     const prevTrades = [...this.trades];
     const prevAccounts = [...this.accounts];
+    const prevPlansByAccount = { ...this.plansByAccount };
 
     this.trades = [...copiedTrades, ...this.trades];
+    const promoEvents = this.evaluateTwoStepPhase1Promotions(Array.from(affectedAccountIds));
     this.recalculateAccountBalances();
     this.accounts = this.accounts.map((acc) =>
       affectedAccountIds.has(acc.id)
@@ -3902,6 +4063,7 @@ export class LocalRepository {
         console.error('[Firestore] Copy trades batch failed:', err);
         this.trades = prevTrades;
         this.accounts = prevAccounts;
+        this.plansByAccount = prevPlansByAccount;
         this.recalculateAccountBalances();
         this.saveToLocalOnly();
         this.syncState = isFirestoreOfflineError(err) ? 'offline' : 'error';
@@ -3917,6 +4079,7 @@ export class LocalRepository {
       }
     }
 
+    this.emitPhasePromotionEvents(promoEvents);
     this.scheduleLeaderboardSync();
 
     return {
@@ -3936,6 +4099,14 @@ export class LocalRepository {
     if (index === -1) return { success: true };
 
     const existing = this.trades[index];
+    const ownerAccount = this.findTradeOwnerAccount(existing);
+    if (isAccountReadOnly(ownerAccount)) {
+      return {
+        success: false,
+        error: 'Archived Phase 1 accounts are view-only and trades cannot be edited.',
+      };
+    }
+
     const oldScreenshots = getTradeScreenshots(existing);
     const nextScreenshots = Array.isArray(updated.screenshots)
       ? getTradeScreenshots(updated)
@@ -3948,6 +4119,14 @@ export class LocalRepository {
       updated.accountId ||
       existing.accountId ||
       (activeAcc.id !== 'no_account' ? activeAcc.id : this.accounts[0]?.id || '');
+
+    const targetAccountCheck = this.accounts.find((a) => a.id === preservedAccountId);
+    if (isAccountReadOnly(targetAccountCheck)) {
+      return {
+        success: false,
+        error: 'Archived Phase 1 accounts are view-only and cannot receive trades.',
+      };
+    }
 
     const {
       beforeScreenshot: _b,
@@ -3996,11 +4175,14 @@ export class LocalRepository {
     const { unreferencedUrls: safeRemovedUrls, unreferencedIds: safeRemovedShotIds } =
       this.filterUnreferencedScreenshots(removedScreenshots, tradesAfterEdit);
 
+    let pendingPromoEvents: PhasePromotionEvent[] = [];
+
     const res = await this.commitHardMutation(
       () => {
         const currentIdx = this.trades.findIndex((t) => t.id === updated.id);
         if (currentIdx !== -1) {
           this.trades[currentIdx] = cleanedTrade;
+          pendingPromoEvents = this.evaluateTwoStepPhase1Promotions([preservedAccountId]);
         }
       },
       async (uid) => {
@@ -4021,6 +4203,7 @@ export class LocalRepository {
       }
     );
     if (res.success) {
+      this.emitPhasePromotionEvents(pendingPromoEvents);
       this.scheduleLeaderboardSync();
     }
     return res;
@@ -4034,6 +4217,13 @@ export class LocalRepository {
         recordDeletedIds(scopeId, [id]);
       }
       return { success: true };
+    }
+    const ownerAccount = this.findTradeOwnerAccount(existing);
+    if (isAccountReadOnly(ownerAccount)) {
+      return {
+        success: false,
+        error: 'Archived Phase 1 accounts are view-only and trades cannot be deleted.',
+      };
     }
     const deletedIds = Array.from(
       new Set([id, ...extractEntityIds(existing as Trade & { _docId?: string; docId?: string })])
@@ -4069,16 +4259,26 @@ export class LocalRepository {
     if (!Array.isArray(ids) || ids.length === 0) return { success: true };
     const idSet = new Set(ids);
     const matchedTrades = this.trades.filter((t) => idSet.has(t.id));
+    const deletableTrades = matchedTrades.filter(
+      (t) => !isAccountReadOnly(this.findTradeOwnerAccount(t))
+    );
+    if (matchedTrades.length > 0 && deletableTrades.length === 0) {
+      return {
+        success: false,
+        error: 'Archived Phase 1 accounts are view-only and trades cannot be deleted.',
+      };
+    }
+    const deletableIdSet = new Set(deletableTrades.map((t) => t.id));
     const deletedIds = Array.from(
       new Set([
-        ...ids,
-        ...matchedTrades.flatMap((t) =>
+        ...Array.from(deletableIdSet),
+        ...deletableTrades.flatMap((t) =>
           extractEntityIds(t as Trade & { _docId?: string; docId?: string })
         ),
       ])
     );
-    const candidateUrls = matchedTrades.flatMap((t) => getTradeScreenshots(t));
-    const remainingTrades = this.trades.filter((t) => !idSet.has(t.id));
+    const candidateUrls = deletableTrades.flatMap((t) => getTradeScreenshots(t));
+    const remainingTrades = this.trades.filter((t) => !deletableIdSet.has(t.id));
     const { unreferencedUrls, unreferencedIds } = this.filterUnreferencedScreenshots(
       candidateUrls,
       remainingTrades
@@ -4086,7 +4286,7 @@ export class LocalRepository {
 
     const res = await this.commitHardMutation(
       () => {
-        this.trades = this.trades.filter((t) => !idSet.has(t.id));
+        this.trades = this.trades.filter((t) => !deletableIdSet.has(t.id));
       },
       async (uid) => {
         await Promise.all([
@@ -4386,11 +4586,11 @@ export class LocalRepository {
     accountId: string
   ): Promise<{ success: boolean; deletedTradesCount: number; error?: string }> {
     const targetAccount = this.accounts.find((a) => a.id === accountId);
-    if (!targetAccount || !isBacktestAccount(targetAccount)) {
+    if (!targetAccount || !isBacktestAccount(targetAccount) || isAccountReadOnly(targetAccount)) {
       return {
         success: false,
         deletedTradesCount: 0,
-        error: 'Only Backtest accounts can be reset.',
+        error: 'Only writable Backtest accounts can be reset.',
       };
     }
 
@@ -4452,6 +4652,9 @@ export class LocalRepository {
     if (index === -1) return;
 
     const existing = this.accounts[index];
+    if (isAccountReadOnly(existing)) {
+      return;
+    }
     const parsedInitial = Number.isFinite(Number(updated.initialBalance))
       ? Number(updated.initialBalance)
       : existing.initialBalance || 0;
@@ -4556,6 +4759,13 @@ export class LocalRepository {
   ): Promise<{ success: boolean; error?: string }> {
     const resolvedId = accountId || this.getActiveAccount()?.id || this.accounts[0]?.id;
     const primaryId = this.accounts[0]?.id;
+    const targetAccount = resolvedId ? this.accounts.find((a) => a.id === resolvedId) : undefined;
+    if (isAccountReadOnly(targetAccount)) {
+      return {
+        success: false,
+        error: 'Archived Phase 1 accounts are view-only and plans cannot be edited.',
+      };
+    }
     const res = await this.commitHardMutation(() => {
       const normalized = this.normalizeTradingPlan({
         ...plan,

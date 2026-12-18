@@ -69,6 +69,7 @@ import {
 } from './contexts/NotificationContext';
 
 import { repository, AccountPurgeState, LoginStatusBanner } from './services/repository';
+import { isAccountReadOnly } from './utils/accountHelpers';
 import { exportAnalyticsExcel } from './utils/exportAnalyticsExcel';
 import { filterTradesForAccount } from './utils/calculations';
 import { getTodayLocalDateStr, isSameLocalDay } from './utils/localDate';
@@ -210,6 +211,9 @@ function PipVaultWorkspace({
   const [isZenMode, setIsZenMode] = useState(false);
   const [isPrivacyMode, setIsPrivacyMode] = useState<boolean>(() => repository.getPrivacyMode());
   const [toast, setToast] = useState<{ type: 'info' | 'success' | 'error'; message: string } | null>(null);
+  const lastPromotionToastTsRef = useRef<number>(0);
+  const pushNotificationRef = useRef(pushNotification);
+  pushNotificationRef.current = pushNotification;
   const [tradePendingDelete, setTradePendingDelete] = useState<Trade | null>(null);
   const [editingTrade, setEditingTrade] = useState<Trade | null>(null);
   const [certificateTrade, setCertificateTrade] = useState<Trade | null>(null);
@@ -305,6 +309,13 @@ function PipVaultWorkspace({
     const currentActive = repository.getActiveAccount();
     if (currentAccounts.length === 0 || !currentActive || currentActive.id === 'no_account') {
       handleOpenAddAccount('trade');
+      return;
+    }
+    if (isAccountReadOnly(currentActive)) {
+      setToast({
+        type: 'info',
+        message: 'Archived Phase 1 accounts are view-only. Switch to an active account to log trades.',
+      });
       return;
     }
     setIsQuickLogOpen((prev) => !prev);
@@ -738,8 +749,24 @@ function PipVaultWorkspace({
       setLoginStatusBanner(repository.getLoginStatusBanner());
     });
 
+    const unsubscribePromo = repository.onPhasePromotion((evt) => {
+      lastPromotionToastTsRef.current = Date.now();
+      setToast({
+        type: 'success',
+        message: `Phase 1 passed on "${evt.phase1Account.name}"! Archived (View-Only) & switched to "${evt.phase2Account.name}" ($0 P&L).`,
+      });
+      pushNotificationRef.current({
+        category: 'trade',
+        title: 'Phase 1 Passed · Promoted to Phase 2',
+        message: `${evt.phase1Account.name} hit its Phase 1 profit target and is now archived as view-only. Active workspace switched to ${evt.phase2Account.name} starting fresh at $0 P&L.`,
+        sourceLabel: evt.phase2Account.name,
+        bookmarkable: true,
+      });
+    });
+
     return () => {
       unsubscribe();
+      unsubscribePromo();
     };
   }, []);
 
@@ -974,6 +1001,7 @@ function PipVaultWorkspace({
 
   // Strictly isolate trades to the currently active account (legacy untagged trades map ONLY to primary account)
   const primaryAccountId = accounts[0]?.id;
+  const isActiveAccountReadOnly = useMemo(() => isAccountReadOnly(activeAccount), [activeAccount]);
   const activeAccountTrades = useMemo(
     () => filterTradesForAccount(trades, activeAccount?.id, primaryAccountId),
     [trades, activeAccount?.id, primaryAccountId]
@@ -1017,14 +1045,24 @@ function PipVaultWorkspace({
       return;
     }
     const resolvedAccountId = candidateAccountId;
+    const resolvedAccountObj = accounts.find((a) => a.id === resolvedAccountId);
+    if (isAccountReadOnly(resolvedAccountObj)) {
+      setToast({
+        type: 'error',
+        message: 'Archived Phase 1 accounts are view-only and cannot receive new trades.',
+      });
+      return;
+    }
     const stampedTrade: Trade = {
       ...trade,
       accountId: resolvedAccountId,
     };
 
-    const copyIds = (copyOptions?.copyToAccountIds || []).filter(
-      (id) => id !== resolvedAccountId && accounts.some((a) => a.id === id)
-    );
+    const copyIds = (copyOptions?.copyToAccountIds || []).filter((id) => {
+      if (id === resolvedAccountId) return false;
+      const target = accounts.find((a) => a.id === id);
+      return Boolean(target) && !isAccountReadOnly(target);
+    });
 
     if (copyIds.length > 0) {
       const res = await repository.addTradeWithCopies(
@@ -1051,13 +1089,15 @@ function PipVaultWorkspace({
       if (copySmartAlert) {
         pushNotification(copySmartAlert);
       }
-      setToast({
-        type: 'success',
-        message:
-          res.targetCount > 0
-            ? `Trade for ${stampedTrade.instrument} saved & copied to ${res.targetCount} account${res.targetCount === 1 ? '' : 's'}!`
-            : `Trade for ${stampedTrade.instrument} saved successfully!`,
-      });
+      if (Date.now() - lastPromotionToastTsRef.current > 350) {
+        setToast({
+          type: 'success',
+          message:
+            res.targetCount > 0
+              ? `Trade for ${stampedTrade.instrument} saved & copied to ${res.targetCount} account${res.targetCount === 1 ? '' : 's'}!`
+              : `Trade for ${stampedTrade.instrument} saved successfully!`,
+        });
+      }
       return;
     }
 
@@ -1074,22 +1114,38 @@ function PipVaultWorkspace({
     if (smartAlert) {
       pushNotification(smartAlert);
     }
-    setToast({
-      type: 'success',
-      message: `Trade for ${stampedTrade.instrument} saved successfully!`,
-    });
+    if (Date.now() - lastPromotionToastTsRef.current > 350) {
+      setToast({
+        type: 'success',
+        message: `Trade for ${stampedTrade.instrument} saved successfully!`,
+      });
+    }
   };
 
   const handleUpdateTrade = async (updatedTrade: Trade) => {
     const existing = trades.find((t) => t.id === updatedTrade.id);
+    const targetAccountId =
+      updatedTrade.accountId ||
+      existing?.accountId ||
+      (activeAccount?.id !== 'no_account' ? activeAccount?.id : undefined) ||
+      accounts[0]?.id ||
+      '';
+    const originAccount = existing?.accountId
+      ? accounts.find((a) => a.id === existing.accountId)
+      : targetAccountId
+        ? accounts.find((a) => a.id === targetAccountId)
+        : activeAccount;
+    const targetAccount = accounts.find((a) => a.id === targetAccountId);
+    if (isAccountReadOnly(originAccount) || isAccountReadOnly(targetAccount)) {
+      setToast({
+        type: 'error',
+        message: 'Archived Phase 1 accounts are view-only and cannot be edited.',
+      });
+      return;
+    }
     const preservedTrade: Trade = {
       ...updatedTrade,
-      accountId:
-        updatedTrade.accountId ||
-        existing?.accountId ||
-        (activeAccount?.id !== 'no_account' ? activeAccount?.id : undefined) ||
-        accounts[0]?.id ||
-        '',
+      accountId: targetAccountId,
     };
     const res = await repository.updateTrade(preservedTrade);
     if (!res.success) {
@@ -1104,14 +1160,26 @@ function PipVaultWorkspace({
       setSelectedTrade(normalized);
     }
     setEditingTrade(null);
-    setToast({
-      type: 'success',
-      message: `Trade for ${preservedTrade.instrument} updated!`,
-    });
+    if (Date.now() - lastPromotionToastTsRef.current > 350) {
+      setToast({
+        type: 'success',
+        message: `Trade for ${preservedTrade.instrument} updated!`,
+      });
+    }
   };
 
   const handleDeleteTrade = (id: string) => {
     const trade = trades.find((t) => t.id === id);
+    const ownerAccount = trade?.accountId
+      ? accounts.find((a) => a.id === trade.accountId)
+      : activeAccount;
+    if (isAccountReadOnly(ownerAccount)) {
+      setToast({
+        type: 'error',
+        message: 'Archived Phase 1 accounts are view-only and trades cannot be deleted.',
+      });
+      return;
+    }
     if (trade) {
       setTradePendingDelete(trade);
     } else {
@@ -1441,6 +1509,13 @@ function PipVaultWorkspace({
             handleOpenAddAccount('trade');
             return;
           }
+          if (isAccountReadOnly(activeAccount)) {
+            setToast({
+              type: 'info',
+              message: 'Archived Phase 1 accounts are view-only. Switch to an active account to log trades.',
+            });
+            return;
+          }
           setIsQuickLogOpen(true);
         }}
       />
@@ -1535,6 +1610,13 @@ function PipVaultWorkspace({
             handleOpenAddAccount('trade');
             return;
           }
+          if (isAccountReadOnly(activeAccount)) {
+            setToast({
+              type: 'info',
+              message: 'Archived Phase 1 accounts are view-only. Switch to an active account to log trades.',
+            });
+            return;
+          }
           setIsQuickLogOpen(true);
         }}
         onOpenCommandPalette={handleOpenCommandPalette}
@@ -1587,6 +1669,7 @@ function PipVaultWorkspace({
                   onNavigatePipSurgeon={() => handleNavigateView('ai-coach')}
                   onNavigatePropPlan={() => handleNavigateView('prop-firm')}
                   onOpenAddAccount={() => handleOpenAddAccount('first')}
+                  onSelectAccount={handleSelectAccount}
                   onOverviewRoboContextChange={setOverviewRoboCtx}
                   wrappedTrigger={wrappedTrigger}
                   resetTabSignal={overviewResetTick}
@@ -1604,7 +1687,10 @@ function PipVaultWorkspace({
                   theme={theme}
                   isPrivacyMode={isPrivacyMode}
                   onSelectTrade={handleSelectTrade}
-                  onEditTrade={(t) => setEditingTrade(t)}
+                  onEditTrade={(t) => {
+                    if (isAccountReadOnly(activeAccount)) return;
+                    setEditingTrade(t);
+                  }}
                   onOpenCertificate={(t) => setCertificateTrade(t)}
                   onCopyTradesToAccounts={(tradesToCopy, targetIds, scale) =>
                     repository.copyTradesToAccounts(tradesToCopy, targetIds, scale)
@@ -1628,9 +1714,17 @@ function PipVaultWorkspace({
                       message: `Deleted ${ids.length} trade${ids.length === 1 ? '' : 's'}.`,
                     });
                   }}
-                  onOpenMt5Sync={() => setIsMt5SyncModalOpen(true)}
+                  onOpenMt5Sync={() => {
+                    if (isAccountReadOnly(activeAccount)) return;
+                    setIsMt5SyncModalOpen(true);
+                  }}
                   onOpenAddAccount={() => handleOpenAddAccount('first')}
-                  onNotify={(message, type) => setToast({ type, message })}
+                  onSelectAccount={handleSelectAccount}
+                  onNotify={(message, type) => {
+                    if (Date.now() - lastPromotionToastTsRef.current > 350) {
+                      setToast({ type, message });
+                    }
+                  }}
                 />
               )}
 
@@ -1743,6 +1837,7 @@ function PipVaultWorkspace({
                   onUpdateAccount={(acc) => repository.updateAccount(acc)}
                   onSavePlan={(updated) => repository.updateTradingPlan(updated, activeAccount.id)}
                   onOpenAddAccount={() => handleOpenAddAccount('first')}
+                  onSelectAccount={handleSelectAccount}
                 />
               )}
 
@@ -1964,9 +2059,15 @@ function PipVaultWorkspace({
           type="button"
           data-tour-id="nav-add-trade"
           onClick={handleToggleQuickLogMobile}
+          disabled={isActiveAccountReadOnly}
+          aria-disabled={isActiveAccountReadOnly}
           aria-label={isQuickLogOpen ? `Close ${t('nav.addTrade')}` : t('nav.addTrade')}
           aria-expanded={isQuickLogOpen}
-          className="pv-glass-btn pv-glass-btn-primary pv-glass-icon relative z-10 flex items-center justify-center w-11 h-11 rounded-2xl btn-primary-obsidian shadow-xl -mt-3 transition-transform duration-150 active:scale-[0.91] cursor-pointer"
+          className={`pv-glass-btn pv-glass-btn-primary pv-glass-icon relative z-10 flex items-center justify-center w-11 h-11 rounded-2xl btn-primary-obsidian shadow-xl -mt-3 transition-transform duration-150 ${
+            isActiveAccountReadOnly
+              ? 'opacity-40 cursor-not-allowed'
+              : 'active:scale-[0.91] cursor-pointer'
+          }`}
         >
           <Plus
             className={`w-5 h-5 transition-transform duration-[250ms] ease-[cubic-bezier(0.34,1.35,0.64,1)] ${
@@ -2076,6 +2177,13 @@ function PipVaultWorkspace({
                 handleOpenAddAccount('trade');
                 return;
               }
+              if (isAccountReadOnly(activeAccount)) {
+                setToast({
+                  type: 'info',
+                  message: 'Archived Phase 1 accounts are view-only. Switch to an active account to log trades.',
+                });
+                return;
+              }
               setIsQuickLogOpen(true);
             }}
             onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
@@ -2085,27 +2193,39 @@ function PipVaultWorkspace({
 
       {/* Trade Detail Modal */}
       <AnimatePresence>
-        {selectedTrade && (
-          <TradeDetailModal
-            key={selectedTrade.id}
-            trade={selectedTrade}
-            onClose={() => setSelectedTrade(null)}
-            onDelete={handleDeleteTrade}
-            onOpenEditModal={(t) => setEditingTrade(t)}
-            onOpenCertificate={(t) => setCertificateTrade(t)}
-            onEdit={async (t) => {
-              const res = await repository.updateTrade(t);
-              if (!res.success) {
-                setToast({
-                  type: 'error',
-                  message: res.error || 'Failed to update trade in Firestore.',
-                });
-                return;
-              }
-              setSelectedTrade(t);
-            }}
-          />
-        )}
+        {selectedTrade && (() => {
+          const tradeOwnerAccount =
+            accounts.find((a) => a.id === selectedTrade.accountId) ||
+            (!selectedTrade.accountId ? accounts[0] : undefined) ||
+            activeAccount;
+          const isSelectedTradeReadOnly = isAccountReadOnly(tradeOwnerAccount);
+          return (
+            <TradeDetailModal
+              key={selectedTrade.id}
+              trade={selectedTrade}
+              isReadOnly={isSelectedTradeReadOnly}
+              onClose={() => setSelectedTrade(null)}
+              onDelete={handleDeleteTrade}
+              onOpenEditModal={(t) => {
+                if (isSelectedTradeReadOnly) return;
+                setEditingTrade(t);
+              }}
+              onOpenCertificate={(t) => setCertificateTrade(t)}
+              onEdit={async (t) => {
+                if (isSelectedTradeReadOnly) return;
+                const res = await repository.updateTrade(t);
+                if (!res.success) {
+                  setToast({
+                    type: 'error',
+                    message: res.error || 'Failed to update trade in Firestore.',
+                  });
+                  return;
+                }
+                setSelectedTrade(t);
+              }}
+            />
+          );
+        })()}
       </AnimatePresence>
 
       {/* Edit Logged Trade Modal */}

@@ -1,10 +1,12 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   ArrowUpRight,
-  Award,
+  Crosshair,
+  Flame,
   Lock,
   RefreshCw,
+  Search,
   ShieldCheck,
   Trophy,
 } from 'lucide-react';
@@ -13,13 +15,18 @@ import type {
   LeaderboardEntry,
   LeaderboardMarketFilter,
   LeaderboardMetricTab,
+  LeaderboardPeriodMetrics,
   LeaderboardSnapshot,
   LeaderboardTimeframe,
   Trade,
 } from '../../types';
-import { fetchLeaderboardSnapshot } from '../../utils/leaderboardClient';
+import {
+  buildUserLeaderboardDocEntry,
+  fetchLeaderboardSnapshot,
+} from '../../utils/leaderboardClient';
 import { resolveLeaderboardHandle } from '../../utils/onboardingAutoFill';
 import { repository } from '../../services/repository';
+import '../../styles/leaderboard.css';
 
 interface LeaderboardViewProps {
   allTrades?: Trade[];
@@ -32,27 +39,12 @@ interface LeaderboardViewProps {
 const METRIC_TABS: readonly {
   id: LeaderboardMetricTab;
   label: string;
-  shortDesc: string;
+  colLabel: string;
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
-  {
-    id: 'netR',
-    label: 'Top R-Multiple',
-    shortDesc: 'Ranked by cumulative net R',
-    icon: Trophy,
-  },
-  {
-    id: 'discipline',
-    label: 'Discipline',
-    shortDesc: 'Ranked by rule adherence & clean execution',
-    icon: ShieldCheck,
-  },
-  {
-    id: 'consistency',
-    label: 'Consistency',
-    shortDesc: 'Ranked by R profit factor & win rate',
-    icon: Activity,
-  },
+  { id: 'netProfit', label: 'Top Profit', colLabel: 'Profit', icon: Trophy },
+  { id: 'discipline', label: 'Discipline', colLabel: 'Discipline', icon: ShieldCheck },
+  { id: 'consistency', label: 'Consistency', colLabel: 'Consistency', icon: Activity },
 ] as const;
 
 const TIMEFRAME_PILLS: readonly { id: LeaderboardTimeframe; label: string }[] = [
@@ -68,39 +60,57 @@ const MARKET_CHIPS: readonly LeaderboardMarketFilter[] = [
   'Crypto',
 ] as const;
 
-function formatSignedR(val: number): string {
-  const fixed = Math.abs(val).toFixed(1);
-  if (val > 0) return `+${fixed}R`;
-  if (val < 0) return `-${fixed}R`;
-  return '0.0R';
+const TRADER_PALETTE = [
+  '#14a37f',
+  '#3b9be0',
+  '#7a6ad8',
+  '#d9772f',
+  '#c2477a',
+  '#2fb985',
+  '#8a8f2f',
+  '#5b6fd6',
+  '#4a9d9c',
+  '#c2873a',
+  '#b04fd0',
+  '#6c8f3c',
+] as const;
+
+function fnvHash(str: string): number {
+  let n = 2166136261;
+  for (let i = 0; i < str.length; i += 1) {
+    n = Math.imul(n ^ str.charCodeAt(i), 16777619) >>> 0;
+  }
+  return n;
+}
+
+function getTraderColor(handle: string): string {
+  return TRADER_PALETTE[fnvHash(handle) % TRADER_PALETTE.length];
+}
+
+function formatUsd(val: number): string {
+  const rounded = Math.round(val);
+  const abs = Math.abs(rounded).toLocaleString('en-US');
+  return `${rounded < 0 ? '-' : ''}$${abs}`;
+}
+
+function formatCompactUsd(val: number): string {
+  if (Math.abs(val) >= 1000) {
+    const k = (Math.abs(val) / 1000).toFixed(1);
+    return `${val < 0 ? '-' : ''}$${k}k`;
+  }
+  return formatUsd(val);
+}
+
+function getMetricNumericValue(entry: LeaderboardEntry, tab: LeaderboardMetricTab): number {
+  if (tab === 'netProfit') return entry.netProfit;
+  if (tab === 'discipline') return entry.disciplinePct;
+  return entry.profitFactor;
 }
 
 function formatPrimaryMetric(entry: LeaderboardEntry, tab: LeaderboardMetricTab): string {
-  if (tab === 'netR') return formatSignedR(entry.netR);
+  if (tab === 'netProfit') return formatUsd(entry.netProfit);
   if (tab === 'discipline') return `${Math.round(entry.disciplinePct)}%`;
-  if (entry.tradesCount === 0) return '0.00 PF';
-  return `${entry.profitFactor.toFixed(2)} PF`;
-}
-
-function formatRowSubtext(
-  entry: LeaderboardEntry,
-  tab: LeaderboardMetricTab,
-  compact: boolean
-): string {
-  if (tab === 'discipline') {
-    if (entry.activeDays === 0 && entry.streakDays === 0 && entry.disciplinePct === 0) {
-      return '0% · 0 days';
-    }
-    return compact
-      ? `${entry.streakDays}d streak · ${entry.activeDays}d`
-      : `${entry.streakDays}d streak · ${entry.activeDays} ${entry.activeDays === 1 ? 'day' : 'days'}`;
-  }
-  if (entry.tradesCount === 0) {
-    return '0.0R · 0 trades';
-  }
-  return compact
-    ? `${entry.winRate.toFixed(0)}% WR · ${entry.tradesCount}t`
-    : `${entry.winRate.toFixed(1)}% WR · ${entry.tradesCount} ${entry.tradesCount === 1 ? 'trade' : 'trades'}`;
+  return entry.tradesCount === 0 ? '0.00 PF' : `${entry.profitFactor.toFixed(2)} PF`;
 }
 
 function hasActivityForMetric(entry: LeaderboardEntry, tab: LeaderboardMetricTab): boolean {
@@ -122,7 +132,391 @@ function formatUpdatedRelative(iso: string | null): string {
   return `Updated ${new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
 }
 
+function getNormalizedSeries(entry: LeaderboardEntry): number[] {
+  if (Array.isArray(entry.profitSeries) && entry.profitSeries.length === 8) {
+    return entry.profitSeries;
+  }
+  if (!entry.netProfit) return [0, 0, 0, 0, 0, 0, 0, 0];
+  return [0, 0.14, 0.28, 0.43, 0.57, 0.71, 0.86, 1].map(
+    (m) => Math.round(entry.netProfit * m * 100) / 100
+  );
+}
+
+function buildSmoothPath(pts: [number, number][]): string {
+  if (pts.length === 0) return '';
+  let d = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
+  for (let i = 1; i < pts.length; i += 1) {
+    const [a, b] = pts[i - 1];
+    const [c, e] = pts[i];
+    const midX = ((a + c) / 2).toFixed(1);
+    d += ` C${midX},${b.toFixed(1)} ${midX},${e.toFixed(1)} ${c.toFixed(1)},${e.toFixed(1)}`;
+  }
+  return d;
+}
+
+function usePrefersReducedMotion(): boolean {
+  const [reduced, setReduced] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : false
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = () => setReduced(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  return reduced;
+}
+
+const AnimatedMetricValue: React.FC<{
+  value: number;
+  metric: LeaderboardMetricTab;
+  hasTrades: boolean;
+  reducedMotion: boolean;
+  animTrigger: string;
+}> = ({ value, metric, hasTrades, reducedMotion, animTrigger }) => {
+  const [displayValue, setDisplayValue] = useState<number>(value);
+
+  useEffect(() => {
+    if (reducedMotion) {
+      setDisplayValue(value);
+      return;
+    }
+
+    let rafId = 0;
+    const duration = 950;
+    const startDelay = 160;
+    const start = performance.now() + startDelay;
+
+    const tick = (now: number) => {
+      const elapsed = now - start;
+      if (elapsed <= 0) {
+        setDisplayValue(0);
+        rafId = requestAnimationFrame(tick);
+        return;
+      }
+      const p = Math.min(1, elapsed / duration);
+      const eased = 1 - Math.pow(1 - p, 3);
+      setDisplayValue(value * eased);
+      if (p < 1) {
+        rafId = requestAnimationFrame(tick);
+      } else {
+        setDisplayValue(value);
+      }
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [value, reducedMotion, animTrigger]);
+
+  if (metric === 'netProfit') return <>{formatUsd(displayValue)}</>;
+  if (metric === 'discipline') return <>{Math.round(displayValue)}%</>;
+  if (!hasTrades && value === 0) return <>0.00 PF</>;
+  return <>{displayValue.toFixed(2)} PF</>;
+};
+
+const TraderAvatar: React.FC<{
+  handle: string;
+  color: string;
+  isFirst: boolean;
+  avatarUrl?: string;
+}> = ({ handle, color, isFirst, avatarUrl }) => {
+  const rects = useMemo(() => {
+    const n = fnvHash(handle);
+    const items: { x: number; y: number }[] = [];
+    for (let y = 0; y < 5; y += 1) {
+      for (let x = 0; x < 3; x += 1) {
+        if ((n >>> (y * 3 + x)) & 1) {
+          items.push({ x, y });
+          if (x < 2) items.push({ x: 4 - x, y });
+        }
+      }
+    }
+    if (items.length === 0) items.push({ x: 2, y: 2 });
+    return items;
+  }, [handle]);
+
+  return (
+    <div className="pv-lb-avc" style={{ '--c': color } as React.CSSProperties}>
+      {isFirst && (
+        <svg className="pv-lb-crown" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z" />
+        </svg>
+      )}
+      <div className="pv-lb-avw">
+        <div className="pv-lb-av">
+          {avatarUrl ? (
+            <img src={avatarUrl} alt="" />
+          ) : (
+            <svg viewBox="-0.6 -0.6 6.2 6.2" fill="#ffffff" fillOpacity="0.93" aria-hidden="true">
+              {rects.map((r, i) => (
+                <rect key={`${r.x}-${r.y}-${i}`} x={r.x} y={r.y} width="1" height="1" rx="0.2" />
+              ))}
+            </svg>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const TraderSparkline: React.FC<{ series: number[] }> = ({ series }) => {
+  const mn = Math.min(...series);
+  const mx = Math.max(...series);
+  const span = mx - mn || 1;
+  const strokeColor = series[series.length - 1] >= 0 ? '#38c58f' : '#d9455f';
+  const points = series
+    .map((v, i) => `${i * 10},${(20 - ((v - mn) / span) * 18 - 1).toFixed(1)}`)
+    .join(' ');
+
+  return (
+    <div className="pv-lb-sk" aria-hidden="true">
+      <svg viewBox="0 0 70 22" preserveAspectRatio="none">
+        <polyline
+          points={points}
+          fill="none"
+          stroke={strokeColor}
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          style={{ filter: `drop-shadow(0 0 4px ${strokeColor})` }}
+        />
+      </svg>
+    </div>
+  );
+};
+
+const LeaderboardProfitChart: React.FC<{
+  entries: LeaderboardEntry[];
+  resolvedHandle: string;
+  hoveredHandle: string | null;
+  onHoverHandle: (h: string | null) => void;
+}> = ({ entries, resolvedHandle, hoveredHandle, onHoverHandle }) => {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(760);
+
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+
+    const update = () => {
+      const next = Math.max(300, Math.round(el.clientWidth - 20));
+      setWidth((prev) => (Math.abs(prev - next) >= 4 ? next : prev));
+    };
+
+    update();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', update);
+      return () => window.removeEventListener('resize', update);
+    }
+
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const height = width < 600 ? 250 : 320;
+  const L = 52;
+  const Rm = width < 600 ? 80 : 108;
+  const T0 = 16;
+  const B0 = 22;
+
+  const chartData = useMemo(() => {
+    const activeEntries = entries.slice(0, 10);
+    const items = activeEntries.map((entry, idx) => ({
+      entry,
+      idx,
+      color: getTraderColor(entry.handle),
+      series: getNormalizedSeries(entry),
+    }));
+
+    const allVals = items.flatMap((o) => o.series).concat(0);
+    const minVal = Math.min(...allVals);
+    const maxVal = Math.max(...allVals, 100);
+    const range = maxVal - minVal || 1;
+
+    const X = (i: number) => L + (i / 7) * (width - L - Rm);
+    const Y = (v: number) => height - B0 - ((v - minVal) / range) * (height - T0 - B0);
+
+    const gridTicks = Array.from({ length: 5 }, (_, k) => {
+      const val = minVal + (range * k) / 4;
+      return { val, y: Y(val), label: formatCompactUsd(val) };
+    });
+
+    const endLabels = items
+      .map((item) => ({
+        item,
+        y: Y(item.series[7]),
+      }))
+      .sort((a, b) => a.y - b.y);
+
+    for (let i = 1; i < endLabels.length; i += 1) {
+      if (endLabels[i].y - endLabels[i - 1].y < 14) {
+        endLabels[i].y = endLabels[i - 1].y + 14;
+      }
+    }
+
+    const reverseOrder = [...items].reverse();
+
+    return { items, gridTicks, endLabels, reverseOrder, X, Y, zeroY: Y(0) };
+  }, [entries, width, height, L, Rm, T0, B0]);
+
+  if (entries.length === 0) return null;
+
+  return (
+    <div
+      ref={wrapRef}
+      className={`pv-lb-glass pv-lb-chart${hoveredHandle ? ' hl' : ''}`}
+      onMouseLeave={() => onHoverHandle(null)}
+    >
+      <svg
+        width={width}
+        height={height}
+        viewBox={`0 0 ${width} ${height}`}
+        role="img"
+        aria-label="Top 10 traders cumulative profit curves"
+      >
+        <defs>
+          <linearGradient
+            id="pv-lb-g1"
+            gradientUnits="userSpaceOnUse"
+            x1={L}
+            x2={width - Rm}
+          >
+            <stop offset="0" stopColor="#38c58f" />
+            <stop offset="1" stopColor="#3b9be0" />
+          </linearGradient>
+          <linearGradient id="pv-lb-a1" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#38c58f" stopOpacity="0.28" />
+            <stop offset="1" stopColor="#38c58f" stopOpacity="0" />
+          </linearGradient>
+          <filter id="pv-lb-bl" x="-10%" y="-30%" width="120%" height="160%">
+            <feGaussianBlur stdDeviation="5" />
+          </filter>
+        </defs>
+
+        {chartData.gridTicks.map((tick, idx) => (
+          <g key={idx}>
+            <line
+              className="gl"
+              x1={L}
+              x2={width - Rm + 8}
+              y1={tick.y}
+              y2={tick.y}
+            />
+            <text className="tick" x={L - 8} y={tick.y + 3} textAnchor="end">
+              {tick.label}
+            </text>
+          </g>
+        ))}
+
+        <line
+          className="zl"
+          x1={L}
+          x2={width - Rm + 8}
+          y1={chartData.zeroY}
+          y2={chartData.zeroY}
+        />
+
+        {chartData.reverseOrder.map((o) => {
+          const isFirst = o.idx === 0;
+          const isMe = Boolean(resolvedHandle && o.entry.handle === resolvedHandle);
+          const isHovered = hoveredHandle === o.entry.handle;
+          const pts: [number, number][] = o.series.map((v, i) => [
+            chartData.X(i),
+            chartData.Y(v),
+          ]);
+          const pathD = buildSmoothPath(pts);
+          const stroke = isFirst ? 'url(#pv-lb-g1)' : o.color;
+          const delay = isFirst ? 0 : 0.08 * o.idx;
+
+          return (
+            <g
+              key={o.entry.handle}
+              onMouseEnter={() => onHoverHandle(o.entry.handle)}
+            >
+              {isFirst && (
+                <>
+                  <path
+                    className="ar"
+                    d={`${pathD} L${chartData.X(7).toFixed(1)},${height - B0} L${chartData.X(0).toFixed(1)},${height - B0} Z`}
+                    fill="url(#pv-lb-a1)"
+                  />
+                  <path
+                    className={`dr ln top${isHovered ? ' on' : ''}`}
+                    pathLength={1}
+                    d={pathD}
+                    fill="none"
+                    stroke="#38c58f"
+                    strokeWidth="7"
+                    filter="url(#pv-lb-bl)"
+                    opacity="0.42"
+                    strokeLinecap="round"
+                  />
+                </>
+              )}
+              <path
+                className={`dr ln${isFirst ? ' top' : ''}${isHovered ? ' on' : ''}`}
+                style={{ '--d': `${delay}s` } as React.CSSProperties}
+                pathLength={1}
+                d={pathD}
+                fill="none"
+                stroke={stroke}
+                strokeWidth={isFirst ? 3.5 : isMe ? 2.6 : 1.75}
+                strokeLinecap="round"
+              />
+            </g>
+          );
+        })}
+
+        {chartData.endLabels.map(({ item, y }) => {
+          const isFirst = item.idx === 0;
+          const isHovered = hoveredHandle === item.entry.handle;
+          const x = chartData.X(7);
+          const endY = chartData.Y(item.series[7]);
+          const shortHandle =
+            item.entry.handle.length > 9
+              ? `${item.entry.handle.slice(0, 8)}…`
+              : item.entry.handle;
+          const labelColor = isFirst ? '#2f9468' : item.color;
+
+          return (
+            <g
+              key={`end-${item.entry.handle}`}
+              className={`fi ln${isFirst ? ' top' : ''}${isHovered ? ' on' : ''}`}
+              onMouseEnter={() => onHoverHandle(item.entry.handle)}
+            >
+              {isFirst && (
+                <circle className="pr" cx={x} cy={endY} r="5" fill="#38c58f" />
+              )}
+              <circle cx={x} cy={endY} r={isFirst ? 5 : 3} fill={labelColor} />
+              <text
+                className="lb"
+                x={x + 10}
+                y={y + 4}
+                fill={labelColor}
+                style={
+                  isFirst
+                    ? { filter: 'drop-shadow(0 0 6px rgba(56,197,143,.7))' }
+                    : undefined
+                }
+              >
+                @{shortHandle}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+};
+
 export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
+  allTrades,
   metadata,
   onOpenSettingsProfile,
   onOpenAuthModal,
@@ -135,9 +529,15 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
   });
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [activeMetric, setActiveMetric] = useState<LeaderboardMetricTab>('netR');
+  const [activeMetric, setActiveMetric] = useState<LeaderboardMetricTab>('netProfit');
   const [activeTimeframe, setActiveTimeframe] = useState<LeaderboardTimeframe>('monthly');
   const [activeMarket, setActiveMarket] = useState<LeaderboardMarketFilter>('All');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [hoveredHandle, setHoveredHandle] = useState<string | null>(null);
+  const [pingHandle, setPingHandle] = useState<string | null>(null);
+
+  const reducedMotion = usePrefersReducedMotion();
+  const rowRefs = useRef<Record<string, HTMLElement | null>>({});
 
   const isSignedIn = Boolean(metadata.isLoggedIn && !metadata.isGuest);
   const isOptedIn = Boolean(isSignedIn && metadata.leaderboardOptIn !== false);
@@ -162,7 +562,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
         if (manual && isSignedIn && metadata.leaderboardOptIn !== false) {
           await repository.syncLeaderboardNow();
         }
-        const data = await fetchLeaderboardSnapshot();
+        const data = await fetchLeaderboardSnapshot(manual);
         setSnapshot(data);
       } finally {
         setIsLoading(false);
@@ -177,9 +577,65 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
     void loadSnapshot(false);
   }, [loadSnapshot]);
 
-  const rankedRows = useMemo(() => {
-    const rawList = snapshot[activeTimeframe] || [];
+  // Overlay live current-user metrics from workspace trades when signed in & opted in
+  const liveMergedSnapshot = useMemo(() => {
+    if (!isOptedIn || !resolvedHandle || !Array.isArray(allTrades)) {
+      return snapshot;
+    }
 
+    const liveDoc = buildUserLeaderboardDocEntry({
+      handle: resolvedHandle,
+      primaryMarket: 'Forex',
+      trades: allTrades,
+    });
+
+    const mergePeriod = (
+      rows: LeaderboardEntry[],
+      livePeriod: LeaderboardPeriodMetrics
+    ): LeaderboardEntry[] => {
+      const idx = rows.findIndex((r) => r.handle === resolvedHandle);
+      if (idx >= 0) {
+        const existing = rows[idx];
+        const merged: LeaderboardEntry = {
+          ...existing,
+          netProfit: livePeriod.netProfit,
+          profitSeries: livePeriod.profitSeries,
+          netR: livePeriod.netR,
+          profitFactor: livePeriod.profitFactor,
+          winRate: livePeriod.winRate,
+          tradesCount: livePeriod.tradesCount,
+          activeDays: Math.max(existing.activeDays, livePeriod.activeDays),
+          disciplinePct:
+            existing.disciplinePct > 0 ? existing.disciplinePct : livePeriod.disciplinePct,
+          streakDays: Math.max(existing.streakDays, livePeriod.streakDays),
+          sourceBadge: liveDoc.sourceBadge,
+        };
+        const copy = [...rows];
+        copy[idx] = merged;
+        return copy;
+      }
+
+      return [
+        ...rows,
+        {
+          handle: resolvedHandle,
+          primaryMarket: liveDoc.primaryMarket,
+          sourceBadge: liveDoc.sourceBadge,
+          ...livePeriod,
+        },
+      ];
+    };
+
+    return {
+      ...snapshot,
+      weekly: mergePeriod(snapshot.weekly, liveDoc.weekly),
+      monthly: mergePeriod(snapshot.monthly, liveDoc.monthly),
+      allTime: mergePeriod(snapshot.allTime, liveDoc.allTime),
+    };
+  }, [snapshot, isOptedIn, resolvedHandle, allTrades]);
+
+  const sortedFilteredAll = useMemo(() => {
+    const rawList = liveMergedSnapshot[activeTimeframe] || [];
     const filtered = rawList.filter((entry) => {
       if (activeMarket !== 'All' && entry.primaryMarket !== activeMarket) {
         return false;
@@ -192,9 +648,9 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
       const bActive = hasActivityForMetric(b, activeMetric) ? 1 : 0;
       if (bActive !== aActive) return bActive - aActive;
 
-      if (activeMetric === 'netR') {
+      if (activeMetric === 'netProfit') {
         return (
-          b.netR - a.netR ||
+          b.netProfit - a.netProfit ||
           b.profitFactor - a.profitFactor ||
           b.tradesCount - a.tradesCount ||
           a.handle.localeCompare(b.handle)
@@ -211,187 +667,329 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
       return (
         b.profitFactor - a.profitFactor ||
         b.winRate - a.winRate ||
+        b.netProfit - a.netProfit ||
         b.tradesCount - a.tradesCount ||
         a.handle.localeCompare(b.handle)
       );
     });
-  }, [snapshot, activeTimeframe, activeMetric, activeMarket]);
+  }, [liveMergedSnapshot, activeTimeframe, activeMetric, activeMarket]);
 
-  const myRank = useMemo(() => {
+  // Strict Top 10 cap
+  const top10Pool = useMemo(() => sortedFilteredAll.slice(0, 10), [sortedFilteredAll]);
+
+  const myOverallRank = useMemo(() => {
     if (!resolvedHandle || !isOptedIn) return null;
-    const idx = rankedRows.findIndex((r) => r.handle === resolvedHandle);
+    const idx = sortedFilteredAll.findIndex((r) => r.handle === resolvedHandle);
     return idx >= 0 ? idx + 1 : null;
-  }, [rankedRows, resolvedHandle, isOptedIn]);
+  }, [sortedFilteredAll, resolvedHandle, isOptedIn]);
 
-  const podiumRows = rankedRows.slice(0, 3);
-  const listRows = rankedRows.slice(3);
+  const myTop10Index = useMemo(() => {
+    if (!resolvedHandle || !isOptedIn) return -1;
+    return top10Pool.findIndex((r) => r.handle === resolvedHandle);
+  }, [top10Pool, resolvedHandle, isOptedIn]);
+
+  const normalizedQuery = searchQuery.trim().toLowerCase().replace(/^@+/, '');
+
+  const visibleEntries = useMemo(() => {
+    const withRanks = top10Pool.map((entry, idx) => ({ entry, rank: idx + 1 }));
+    if (!normalizedQuery) return withRanks;
+    return withRanks.filter((item) => item.entry.handle.includes(normalizedQuery));
+  }, [top10Pool, normalizedQuery]);
+
+  const isPodiumMode = !normalizedQuery;
+  const topRows = isPodiumMode ? visibleEntries.slice(0, 3) : [];
+  const restRows = isPodiumMode ? visibleEntries.slice(3) : visibleEntries;
+
+  const summaryStats = useMemo(() => {
+    const totalEarned = top10Pool.reduce((sum, entry) => sum + Math.max(0, entry.netProfit), 0);
+    const activeTraders = top10Pool.filter((entry) => entry.tradesCount > 0);
+    const avgWinRate = activeTraders.length
+      ? activeTraders.reduce((sum, entry) => sum + entry.winRate, 0) / activeTraders.length
+      : 0;
+    const topEarner =
+      top10Pool.length > 0
+        ? [...top10Pool].sort((a, b) => b.netProfit - a.netProfit)[0]
+        : null;
+    return { totalEarned, avgWinRate, topEarner };
+  }, [top10Pool]);
 
   const activeMetricMeta =
     METRIC_TABS.find((t) => t.id === activeMetric) || METRIC_TABS[0];
   const activeTimeframeLabel =
     TIMEFRAME_PILLS.find((t) => t.id === activeTimeframe)?.label || 'Monthly';
 
-  return (
-    <div className="pv-leaderboard-root space-y-5 pb-10">
-      {/* Header */}
-      <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-[0.18em] text-emerald-600 dark:text-emerald-400">
-            <Trophy className="w-3.5 h-3.5" />
-            <span>Skill-Normalized Rankings</span>
-          </div>
-          <h1 className="mt-1 text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
-            Leaderboard
-          </h1>
-          <p className="mt-1 text-xs sm:text-sm text-slate-600 dark:text-slate-400 max-w-2xl">
-            Ranked strictly by R-multiple, rule discipline, and consistency. Real names, balances,
-            and dollar P&amp;L are never shared.
-          </p>
-        </div>
+  const handleFindMe = () => {
+    if (myTop10Index < 0 || !resolvedHandle) return;
+    setSearchQuery('');
+    requestAnimationFrame(() => {
+      const targetEl = rowRefs.current[resolvedHandle];
+      if (targetEl) {
+        targetEl.scrollIntoView({
+          behavior: reducedMotion ? 'auto' : 'smooth',
+          block: 'center',
+        });
+        setPingHandle(resolvedHandle);
+        setTimeout(() => {
+          setPingHandle((curr) => (curr === resolvedHandle ? null : curr));
+        }, 2600);
+      }
+    });
+  };
 
-        <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
-          <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
-            {formatUpdatedRelative(snapshot.updatedAt)}
+  const getRankGapTitle = (entry: LeaderboardEntry, rank: number): string => {
+    if (!entry.tradesCount) return '';
+    const compare = rank > 1 ? top10Pool[rank - 2] : top10Pool[1];
+    if (!compare) return '';
+    const diff = Math.abs(
+      getMetricNumericValue(compare, activeMetric) - getMetricNumericValue(entry, activeMetric)
+    );
+    const formatted =
+      activeMetric === 'netProfit'
+        ? formatUsd(diff)
+        : activeMetric === 'discipline'
+          ? `${Math.round(diff)} pts`
+          : `${diff.toFixed(2)} PF`;
+    return rank > 1 ? `${formatted} to #${rank - 1}` : `Leads by ${formatted}`;
+  };
+
+  const bannerProgressPct = useMemo(() => {
+    if (myOverallRank === null || sortedFilteredAll.length === 0) return 0;
+    const me = sortedFilteredAll[myOverallRank - 1];
+    const top = sortedFilteredAll[0];
+    const topVal = getMetricNumericValue(top, activeMetric);
+    const meVal = getMetricNumericValue(me, activeMetric);
+    if (topVal <= 0) return 100;
+    return Math.max(6, Math.min(100, Math.round((meVal / topVal) * 100)));
+  }, [myOverallRank, sortedFilteredAll, activeMetric]);
+
+  const animTrigger = `${activeMetric}-${activeTimeframe}-${activeMarket}-${top10Pool.length}`;
+
+  const renderRow = (entry: LeaderboardEntry, rank: number, tier: 1 | 2 | 3 | 4, idx: number) => {
+    const isMe = Boolean(resolvedHandle && entry.handle === resolvedHandle);
+    const isFirst = tier === 1;
+    const color = getTraderColor(entry.handle);
+    const val = getMetricNumericValue(entry, activeMetric);
+    const series = getNormalizedSeries(entry);
+    const secondaryMeta =
+      activeMetric === 'netProfit'
+        ? entry.tradesCount > 0
+          ? `${entry.profitFactor.toFixed(2)} PF`
+          : '0.00 PF'
+        : formatUsd(entry.netProfit);
+
+    return (
+      <article
+        key={entry.handle}
+        ref={(node) => {
+          rowRefs.current[entry.handle] = node;
+        }}
+        data-handle={entry.handle}
+        tabIndex={0}
+        title={getRankGapTitle(entry, rank)}
+        onMouseEnter={() => setHoveredHandle(entry.handle)}
+        onMouseLeave={() => setHoveredHandle(null)}
+        onFocus={() => setHoveredHandle(entry.handle)}
+        onBlur={() => setHoveredHandle(null)}
+        style={
+          {
+            '--c': color,
+            '--i': idx,
+          } as React.CSSProperties
+        }
+        className={`pv-lb-glass pv-lb-it s${tier}${isMe ? ' me' : ''}${
+          pingHandle === entry.handle ? ' ping' : ''
+        }`}
+      >
+        <span className={`pv-lb-rp p${Math.min(rank, 4)}`}>
+          <span className="pv-lb-rn">
+            <small>#</small>
+            {String(rank).padStart(2, '0')}
           </span>
-          <button
-            type="button"
-            onClick={() => void loadSnapshot(true)}
-            disabled={isRefreshing}
-            className="pv-glass-btn inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 border border-slate-900/12 dark:border-white/12 hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.06] transition-colors cursor-pointer disabled:opacity-50"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
-            <span>Refresh</span>
-          </button>
-          <button
-            type="button"
-            onClick={onOpenSettingsProfile}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/18 transition-colors cursor-pointer"
-          >
-            <span>{isOptedIn && resolvedHandle ? `@${resolvedHandle}` : 'Opted Out · Settings'}</span>
-            <ArrowUpRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      </header>
+          <span className="pv-lb-mv">–</span>
+        </span>
 
-      {/* Status Banner */}
-      {!isSignedIn ? (
-        <section
-          data-pv-reveal=""
-          className="pv-glass-card pv-roundable-card rounded-2xl border border-slate-900/10 dark:border-white/[0.09] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-        >
-          <div className="flex items-start gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-emerald-500/12 border border-emerald-500/25 flex items-center justify-center shrink-0 text-emerald-600 dark:text-emerald-400">
-              <Lock className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
-                Sign in to join the global Leaderboard
-              </h2>
-              <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-                You are browsing in Guest mode. Sign in to compete privately by R-multiple and
-                discipline with your @handle.
-              </p>
-            </div>
+        <TraderAvatar
+          handle={entry.handle}
+          color={color}
+          isFirst={isFirst}
+          avatarUrl={isMe ? metadata.userAvatar : undefined}
+        />
+
+        <div className="pv-lb-id">
+          <div className="pv-lb-nm">
+            <span className="pv-lb-hn">@{entry.handle}</span>
+            {isMe && <span className="pv-lb-yt">YOU</span>}
           </div>
-          {onOpenAuthModal && (
+        </div>
+
+        <div className="pv-lb-mt">
+          <span>{entry.primaryMarket}</span>
+          <i>·</i>
+          <span>{entry.tradesCount > 0 ? `${entry.winRate.toFixed(1)}% WR` : 'No trades'}</span>
+          <i>·</i>
+          <span>
+            {entry.tradesCount} {entry.tradesCount === 1 ? 'trade' : 'trades'}
+          </span>
+          <i>·</i>
+          <span>{secondaryMeta}</span>
+          {entry.tradesCount > 0 && (
+            <>
+              <i>·</i>
+              <span className="pv-lb-fl2">
+                <Flame />
+                {Math.max(1, entry.streakDays)}d
+              </span>
+            </>
+          )}
+        </div>
+
+        <div className="pv-lb-ds">
+          <span>{Math.round(entry.disciplinePct)}%</span>
+          <div className="pv-lb-bar">
+            <i style={{ width: `${Math.max(0, Math.min(100, entry.disciplinePct))}%` }} />
+          </div>
+        </div>
+
+        <TraderSparkline series={series} />
+
+        <div className={`pv-lb-num${val < 0 ? ' ng' : ''}`}>
+          <AnimatedMetricValue
+            value={val}
+            metric={activeMetric}
+            hasTrades={entry.tradesCount > 0}
+            reducedMotion={reducedMotion}
+            animTrigger={animTrigger}
+          />
+        </div>
+      </article>
+    );
+  };
+
+  return (
+    <div className="pv-leaderboard-root">
+      <div className="pv-lb-ambient" aria-hidden="true" />
+      <div className="pv-lb-content">
+        {/* Hero Header */}
+        <section className="pv-lb-hero">
+          <div className="min-w-0">
+            <div className="pv-lb-eb">
+              <Trophy className="w-3.5 h-3.5" />
+              <span>Skill-Normalized Rankings</span>
+            </div>
+            <h1 className="pv-lb-title">Leaderboard</h1>
+            <p className="pv-lb-sub">
+              Ranked by profit, rule discipline, and consistency. Real names and account balances
+              are never shared.
+            </p>
+          </div>
+
+          <div className="pv-lb-hr">
+            <span className="pv-lb-up">
+              <i className="pv-lb-live" aria-hidden="true" />
+              <span>{formatUpdatedRelative(liveMergedSnapshot.updatedAt)}</span>
+            </span>
             <button
               type="button"
-              onClick={onOpenAuthModal}
-              className="shrink-0 px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition-colors cursor-pointer"
+              onClick={() => void loadSnapshot(true)}
+              disabled={isRefreshing}
+              className={`pv-lb-btn${isRefreshing ? ' pv-lb-spin' : ''}`}
             >
-              Sign In
+              <RefreshCw className="w-4 h-4" />
+              <span>Refresh</span>
             </button>
-          )}
-        </section>
-      ) : !isOptedIn ? (
-        <section
-          data-pv-reveal=""
-          className="pv-glass-card pv-roundable-card rounded-2xl border border-slate-900/10 dark:border-white/[0.09] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-        >
-          <div className="flex items-start gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-emerald-500/12 border border-emerald-500/25 flex items-center justify-center shrink-0 text-emerald-600 dark:text-emerald-400">
-              <ShieldCheck className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
-                Opt in to appear as @{resolvedHandle}
-              </h2>
-              <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-                Only your @handle, primary market, source badge, and R-based metrics are visible —
-                never dollar balances or real names.
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onOpenSettingsProfile}
-            className="shrink-0 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition-colors cursor-pointer"
-          >
-            <span>Open Settings → Profile</span>
-            <ArrowUpRight className="w-3.5 h-3.5" />
-          </button>
-        </section>
-      ) : myRank !== null ? (
-        <section
-          data-pv-reveal=""
-          className="pv-glass-card pv-roundable-card rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.06] px-4 py-3 flex items-center justify-between gap-3 flex-wrap"
-        >
-          <div className="flex items-center gap-2.5 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">
-            <Award className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-            <span>
-              You are ranked{' '}
-              <span className="font-mono font-bold text-emerald-700 dark:text-emerald-300">
-                #{myRank}
-              </span>{' '}
-              in {activeTimeframeLabel} {activeMetricMeta.label} as{' '}
-              <span className="font-mono">@{resolvedHandle}</span>
-            </span>
-          </div>
-          <span className="font-mono text-xs font-bold tabular-nums text-emerald-700 dark:text-emerald-300">
-            {formatPrimaryMetric(rankedRows[myRank - 1], activeMetric)}
-          </span>
-        </section>
-      ) : null}
-
-      {/* Controls: 3 Metric Tabs + Timeframe Pills + Market Filter Chips */}
-      <section className="pv-glass-card pv-roundable-card rounded-2xl border border-slate-900/10 dark:border-white/[0.08] p-3.5 sm:p-4 space-y-3.5">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          {/* 3 Metric Tabs */}
-          <div
-            role="tablist"
-            aria-label="Leaderboard metric"
-            className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-900/[0.05] dark:bg-white/[0.04] border border-slate-900/[0.06] dark:border-white/[0.06]"
-          >
-            {METRIC_TABS.map((tab) => {
-              const Icon = tab.icon;
-              const isActive = activeMetric === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={isActive}
-                  onClick={() => setActiveMetric(tab.id)}
-                  className={`flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                    isActive
-                      ? 'bg-emerald-600 text-white shadow-sm'
-                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">{tab.label}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Timeframe Pills */}
-          <div className="flex items-center justify-between sm:justify-end gap-2 flex-wrap">
-            <div
-              role="radiogroup"
-              aria-label="Timeframe"
-              className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-900/[0.05] dark:bg-white/[0.04] border border-slate-900/[0.06] dark:border-white/[0.06]"
+            <button
+              type="button"
+              onClick={onOpenSettingsProfile}
+              className="pv-lb-btn mint"
             >
+              <span>
+                {!isSignedIn
+                  ? 'Guest Mode'
+                  : isOptedIn && resolvedHandle
+                    ? `@${resolvedHandle}`
+                    : 'Opted Out · Settings'}
+              </span>
+              <ArrowUpRight className="w-4 h-4" />
+            </button>
+          </div>
+        </section>
+
+        {/* Auth / Opt-in / Current-User Rank Highlight Banner */}
+        {!isSignedIn ? (
+          <section className="pv-lb-glass pv-lb-ban">
+            <div className="pv-lb-ban-left">
+              <Lock className="w-5 h-5 text-emerald-500 shrink-0" />
+              <div className="pv-lb-ban-text">
+                <strong>Sign in to join the global Leaderboard</strong>
+                <div className="text-xs opacity-75 mt-0.5">
+                  You are browsing in Guest mode. Sign in to compete with your @handle and live
+                  performance stats.
+                </div>
+              </div>
+            </div>
+            {onOpenAuthModal && (
+              <button type="button" onClick={onOpenAuthModal} className="pv-lb-btn primary">
+                Sign In
+              </button>
+            )}
+          </section>
+        ) : !isOptedIn ? (
+          <section className="pv-lb-glass pv-lb-ban">
+            <div className="pv-lb-ban-left">
+              <ShieldCheck className="w-5 h-5 text-emerald-500 shrink-0" />
+              <div className="pv-lb-ban-text">
+                <strong>Opt in to appear as @{resolvedHandle}</strong>
+                <div className="text-xs opacity-75 mt-0.5">
+                  Only your @handle, primary market, source badge, and ranked performance metrics
+                  are visible — never account balances or real names.
+                </div>
+              </div>
+            </div>
+            <button type="button" onClick={onOpenSettingsProfile} className="pv-lb-btn primary">
+              <span>Open Settings → Profile</span>
+              <ArrowUpRight className="w-4 h-4" />
+            </button>
+          </section>
+        ) : myOverallRank !== null ? (
+          <section className="pv-lb-glass pv-lb-ban shimmer">
+            <div className="pv-lb-ban-left">
+              <Trophy className="w-5 h-5 text-emerald-500 shrink-0" />
+              <span className="pv-lb-ban-text">
+                You are ranked <b>#{myOverallRank}</b> in {activeTimeframeLabel}{' '}
+                {activeMetricMeta.label} as <span className="font-mono">@{resolvedHandle}</span>
+              </span>
+            </div>
+            <span className="pv-lb-ban-val">
+              {formatPrimaryMetric(sortedFilteredAll[myOverallRank - 1], activeMetric)}
+            </span>
+            <div className="pv-lb-bt" style={{ width: `${bannerProgressPct}%` }} />
+          </section>
+        ) : null}
+
+        {/* Unified Controls Card */}
+        <section className="pv-lb-glass pv-lb-ctl">
+          <div className="pv-lb-row1">
+            <div className="pv-lb-seg" role="tablist" aria-label="Leaderboard metric">
+              {METRIC_TABS.map((tab) => {
+                const Icon = tab.icon;
+                const isActive = activeMetric === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    onClick={() => setActiveMetric(tab.id)}
+                    className={isActive ? 'on' : undefined}
+                  >
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span>{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="pv-lb-seg" role="radiogroup" aria-label="Timeframe">
               {TIMEFRAME_PILLS.map((tf) => {
                 const isActive = activeTimeframe === tf.id;
                 return (
@@ -401,11 +999,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                     role="radio"
                     aria-checked={isActive}
                     onClick={() => setActiveTimeframe(tf.id)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                      isActive
-                        ? 'bg-emerald-500/18 text-emerald-700 dark:text-emerald-300 border border-emerald-500/35'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white border border-transparent'
-                    }`}
+                    className={isActive ? 'on' : undefined}
                   >
                     {tf.label}
                   </button>
@@ -413,209 +1007,138 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
               })}
             </div>
           </div>
-        </div>
 
-        {/* Market Filter Chips + Live Count */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-1 border-t border-slate-900/[0.06] dark:border-white/[0.06]">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            {MARKET_CHIPS.map((market) => {
-              const isActive = activeMarket === market;
-              return (
+          <div className="pv-lb-row2">
+            <div className="pv-lb-chips">
+              {MARKET_CHIPS.map((market) => (
                 <button
                   key={market}
                   type="button"
                   onClick={() => setActiveMarket(market)}
-                  className={`px-3 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
-                    isActive
-                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
-                      : 'bg-transparent border-slate-900/10 dark:border-white/10 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
+                  className={activeMarket === market ? 'on' : undefined}
                 >
                   {market}
                 </button>
-              );
-            })}
+              ))}
+            </div>
+            <div className="pv-lb-cn">
+              {top10Pool.length} {top10Pool.length === 1 ? 'trader' : 'traders'} · Real users only
+            </div>
           </div>
-
-          <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-            {rankedRows.length} {rankedRows.length === 1 ? 'trader' : 'traders'} · Real users only ·
-            ±25R outlier guard
-          </span>
-        </div>
-      </section>
-
-      {/* Main Content */}
-      {isLoading ? (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
-          {[0, 1, 2].map((skeleton) => (
-            <div
-              key={skeleton}
-              className="pv-glass-card pv-roundable-card rounded-2xl border border-slate-900/10 dark:border-white/[0.08] p-5 h-36 animate-pulse"
-            />
-          ))}
-        </div>
-      ) : rankedRows.length === 0 ? (
-        <section
-          data-pv-reveal=""
-          className="pv-glass-card pv-roundable-card rounded-2xl border border-dashed border-slate-900/15 dark:border-white/12 p-8 sm:p-10 text-center space-y-3"
-        >
-          <div className="w-11 h-11 rounded-2xl mx-auto bg-emerald-500/12 border border-emerald-500/25 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
-            <Trophy className="w-5 h-5" />
-          </div>
-          <h2 className="text-base font-semibold text-slate-900 dark:text-white">
-            {activeMarket !== 'All'
-              ? `No ${activeMarket} traders on the board yet`
-              : 'No traders on the board yet'}
-          </h2>
-          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 max-w-md mx-auto">
-            Signed-in PipVault traders appear here automatically unless opted out in Settings →
-            Profile.
-          </p>
         </section>
-      ) : (
-        <>
-          {/* Top 3 Podium Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
-            {podiumRows.map((entry, idx) => {
-              const rank = idx + 1;
-              const isMe = Boolean(resolvedHandle && entry.handle === resolvedHandle);
-              const rankBadgeClass =
-                rank === 1
-                  ? 'bg-emerald-500/18 text-emerald-700 dark:text-emerald-300 border-emerald-500/40'
-                  : rank === 2
-                    ? 'bg-slate-900/10 dark:bg-white/10 text-slate-700 dark:text-slate-200 border-slate-900/15 dark:border-white/15'
-                    : 'bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/30';
 
-              return (
-                <article
-                  key={entry.handle}
-                  data-pv-reveal=""
-                  className={`pv-glass-card pv-roundable-card rounded-2xl border p-5 flex flex-col justify-between gap-4 ${
-                    isMe
-                      ? 'border-emerald-500/45 bg-emerald-500/[0.06]'
-                      : 'border-slate-900/10 dark:border-white/[0.08]'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`inline-flex items-center justify-center px-2 py-0.5 rounded-lg border font-mono text-xs font-bold tabular-nums ${rankBadgeClass}`}
-                        >
-                          #{rank}
-                        </span>
-                        <span className="font-mono text-sm font-bold text-slate-900 dark:text-white truncate">
-                          @{entry.handle}
-                        </span>
-                        {isMe && (
-                          <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
-                            YOU
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="mt-2 flex items-center gap-1.5 flex-wrap">
-                        <span className="px-2 py-0.5 rounded-md text-[10.5px] font-medium bg-slate-900/[0.06] dark:bg-white/[0.06] text-slate-700 dark:text-slate-300">
-                          {entry.primaryMarket}
-                        </span>
-                        <span className="px-2 py-0.5 rounded-md text-[10.5px] font-mono border border-slate-900/10 dark:border-white/10 text-slate-600 dark:text-slate-400">
-                          {entry.sourceBadge}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div>
-                    <div
-                      className={`text-2xl sm:text-3xl font-bold tracking-tight font-mono tabular-nums ${
-                        activeMetric === 'netR'
-                          ? entry.netR >= 0
-                            ? 'text-emerald-600 dark:text-emerald-400'
-                            : 'text-rose-500'
-                          : 'text-slate-900 dark:text-white'
-                      }`}
-                    >
-                      {formatPrimaryMetric(entry, activeMetric)}
-                    </div>
-                    <div className="mt-1.5 flex items-center justify-between gap-2 font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                      <span>{formatRowSubtext(entry, activeMetric, false)}</span>
-                      <span>
-                        {activeMetric === 'netR'
-                          ? `${Math.round(entry.disciplinePct)}% disc`
-                          : formatSignedR(entry.netR)}
-                      </span>
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
+        {/* Loading / Empty / Main Chart + Top 10 List */}
+        {isLoading ? (
+          <div className="space-y-4">
+            <div className="pv-lb-glass h-72 animate-pulse" />
+            <div className="pv-lb-stats">
+              {[0, 1, 2].map((sk) => (
+                <div key={sk} className="pv-lb-glass pv-lb-st h-24 animate-pulse" />
+              ))}
+            </div>
           </div>
+        ) : top10Pool.length === 0 ? (
+          <section className="pv-lb-glass pv-lb-empty space-y-3">
+            <div className="w-11 h-11 rounded-2xl mx-auto bg-emerald-500/12 border border-emerald-500/25 flex items-center justify-center text-emerald-500">
+              <Trophy className="w-5 h-5" />
+            </div>
+            <h2 className="text-base font-semibold" style={{ color: 'var(--lb-ink)' }}>
+              {activeMarket !== 'All'
+                ? `No ${activeMarket} traders on the board yet`
+                : 'No traders on the board yet'}
+            </h2>
+            <p className="text-xs sm:text-sm max-w-md mx-auto">
+              Signed-in PipVault traders appear here automatically unless opted out in Settings →
+              Profile.
+            </p>
+          </section>
+        ) : (
+          <>
+            {/* Interactive Multi-Line Profit Chart */}
+            <LeaderboardProfitChart
+              entries={top10Pool}
+              resolvedHandle={resolvedHandle}
+              hoveredHandle={hoveredHandle}
+              onHoverHandle={setHoveredHandle}
+            />
 
-          {/* All Remaining Ranked Rows (#4+) */}
-          {listRows.length > 0 && (
-            <section
-              data-pv-reveal=""
-              className="pv-glass-card pv-roundable-card rounded-2xl border border-slate-900/10 dark:border-white/[0.08] overflow-hidden"
-            >
-              <div className="divide-y divide-slate-900/[0.07] dark:divide-white/[0.06]">
-                {listRows.map((entry, idx) => {
-                  const rank = idx + 4;
-                  const isMe = Boolean(resolvedHandle && entry.handle === resolvedHandle);
-                  return (
-                    <div
-                      key={entry.handle}
-                      data-pv-reveal=""
-                      className={`px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 ${
-                        isMe ? 'bg-emerald-500/[0.07]' : ''
-                      }`}
-                    >
-                      <div className="flex items-center gap-3 sm:gap-4 min-w-0">
-                        <span className="w-8 font-mono text-xs font-bold text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
-                          #{rank}
-                        </span>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono text-sm font-semibold text-slate-900 dark:text-white truncate">
-                              @{entry.handle}
-                            </span>
-                            {isMe && (
-                              <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
-                                YOU
-                              </span>
-                            )}
-                          </div>
-                          <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                            <span>{entry.primaryMarket}</span>
-                            <span>·</span>
-                            <span className="font-mono">{entry.sourceBadge}</span>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="text-right shrink-0">
-                        <div
-                          className={`font-mono text-sm sm:text-base font-bold tabular-nums ${
-                            activeMetric === 'netR'
-                              ? entry.netR >= 0
-                                ? 'text-emerald-600 dark:text-emerald-400'
-                                : 'text-rose-500'
-                              : 'text-slate-900 dark:text-white'
-                          }`}
-                        >
-                          {formatPrimaryMetric(entry, activeMetric)}
-                        </div>
-                        <div className="font-mono text-[10.5px] text-slate-500 dark:text-slate-400 tabular-nums">
-                          {formatRowSubtext(entry, activeMetric, true)}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
+            {/* Toolbar: Search + Find me (Top 10 only — no row size selector, no pagination) */}
+            <div className="pv-lb-tb">
+              <label className="pv-lb-glass pv-lb-sr">
+                <Search className="w-4 h-4 shrink-0" />
+                <input
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search trader"
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+              </label>
+              <div className="pv-lb-tr">
+                <button
+                  type="button"
+                  onClick={handleFindMe}
+                  disabled={myTop10Index < 0}
+                  className="pv-lb-btn"
+                >
+                  <Crosshair className="w-4 h-4" />
+                  <span>Find me</span>
+                </button>
               </div>
-            </section>
-          )}
-        </>
-      )}
+            </div>
+
+            {/* 3 Glass Summary Stat Cards */}
+            <div className="pv-lb-stats">
+              <div className="pv-lb-glass pv-lb-st">
+                <span>Total Earned</span>
+                <b>{formatUsd(summaryStats.totalEarned)}</b>
+                <em>
+                  {top10Pool.length} {top10Pool.length === 1 ? 'trader' : 'traders'}
+                </em>
+              </div>
+              <div className="pv-lb-glass pv-lb-st">
+                <span>Avg Win Rate</span>
+                <b>{summaryStats.avgWinRate.toFixed(1)}%</b>
+                <em>active traders</em>
+              </div>
+              <div className="pv-lb-glass pv-lb-st">
+                <span>Top Earner</span>
+                <b>{summaryStats.topEarner ? formatUsd(summaryStats.topEarner.netProfit) : '$0'}</b>
+                <em>{summaryStats.topEarner ? `@${summaryStats.topEarner.handle}` : '—'}</em>
+              </div>
+            </div>
+
+            {/* Column Headers */}
+            <div className="pv-lb-lh">
+              <span>Rank</span>
+              <span />
+              <span>Trader</span>
+              <span>Record</span>
+              <span>Discipline</span>
+              <span>Trend</span>
+              <span>{activeMetricMeta.colLabel}</span>
+            </div>
+
+            {/* Top 3 Podium Rows */}
+            {topRows.length > 0 && (
+              <div className="pv-lb-top">
+                {topRows.map((item, idx) =>
+                  renderRow(item.entry, item.rank, (idx + 1) as 1 | 2 | 3, idx)
+                )}
+              </div>
+            )}
+
+            {/* Remaining Top 10 Rows (#4-#10) */}
+            <div className="pv-lb-lst">
+              {restRows.length > 0
+                ? restRows.map((item, idx) => renderRow(item.entry, item.rank, 4, idx))
+                : visibleEntries.length === 0 && (
+                    <div className="pv-lb-glass pv-lb-empty">No trader matches</div>
+                  )}
+            </div>
+          </>
+        )}
+      </div>
     </div>
   );
 };

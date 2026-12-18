@@ -120,6 +120,12 @@ export interface Account {
   consistencyRulePercent?: number;
   phaseTargets?: Partial<Record<PropPhase, number>>;
   backtestConfig?: BacktestBrokerConfig;
+  archived?: boolean;
+  readOnly?: boolean;
+  phaseStatus?: 'active' | 'passed' | 'breached';
+  promotedToAccountId?: string;
+  promotedFromAccountId?: string;
+  passedAt?: string;
   active: boolean;
   createdAt: string;
   updatedAt?: string;
@@ -237,12 +243,14 @@ export type ActiveView =
   | 'risk-calculator';
 
 export type LeaderboardTimeframe = 'weekly' | 'monthly' | 'allTime';
-export type LeaderboardMetricTab = 'netR' | 'discipline' | 'consistency';
+export type LeaderboardMetricTab = 'netProfit' | 'discipline' | 'consistency';
 export type LeaderboardMarket = 'Forex' | 'Futures' | 'Crypto';
 export type LeaderboardMarketFilter = 'All' | LeaderboardMarket;
 export type LeaderboardSourceBadge = 'Imported' | 'Self-Logged';
 
 export interface LeaderboardPeriodMetrics {
+  netProfit: number;
+  profitSeries?: number[];
   netR: number;
   disciplinePct: number;
   streakDays: number;

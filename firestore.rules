@@ -42,7 +42,9 @@ service cloud.firestore {
     function isValidLeaderboardPeriodMetrics(m) {
       return m is map
         && m.keys().hasAll(['netR', 'disciplinePct', 'streakDays', 'profitFactor', 'winRate', 'tradesCount', 'activeDays'])
-        && m.keys().hasOnly(['netR', 'disciplinePct', 'streakDays', 'profitFactor', 'winRate', 'tradesCount', 'activeDays'])
+        && m.keys().hasOnly(['netR', 'disciplinePct', 'streakDays', 'profitFactor', 'winRate', 'tradesCount', 'activeDays', 'netProfit', 'profitSeries'])
+        && (!('netProfit' in m) || (m.netProfit is number && m.netProfit >= -50000000 && m.netProfit <= 50000000))
+        && (!('profitSeries' in m) || (m.profitSeries is list && m.profitSeries.size() == 8))
         && m.netR is number && m.netR >= -50000 && m.netR <= 50000
         && m.disciplinePct is number && m.disciplinePct >= 0 && m.disciplinePct <= 100
         && m.streakDays is number && m.streakDays >= 0 && m.streakDays <= 10000

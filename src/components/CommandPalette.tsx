@@ -19,6 +19,7 @@ import {
 import { Trade, ActiveView, Setup, JournalEntry, Account } from '../types';
 import { modalBackdropVariants, modalPanelVariants } from '../utils/motionVariants';
 import { getAccountMarketType, MARKET_META } from '../utils/marketEngine';
+import { isAccountArchived, isAccountReadOnly } from '../utils/accountHelpers';
 
 interface CommandPaletteProps {
   isOpen: boolean;
@@ -85,9 +86,11 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     const q = query.trim().toLowerCase();
     const list: PaletteEntry[] = [];
 
+    const activeReadOnly = isAccountReadOnly(activeAccount);
+
     // 1. Quick Actions
     const quickActions: PaletteEntry[] = [
-      ...(onOpenQuickLog
+      ...(onOpenQuickLog && !activeReadOnly
         ? [
             {
               id: 'action-quick-log',
@@ -194,11 +197,14 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         )
         .forEach((acc) => {
           const isCurrent = acc.id === activeAccount?.id;
+          const archived = isAccountArchived(acc);
           list.push({
             id: `acc-${acc.id}`,
             section: 'Switch Account',
-            label: acc.name,
-            meta: `${MARKET_META[getAccountMarketType(acc)].shortLabel} · ${acc.type} · ${acc.currency} ${acc.initialBalance.toLocaleString()}`,
+            label: archived ? `${acc.name} (Archived)` : acc.name,
+            meta: `${MARKET_META[getAccountMarketType(acc)].shortLabel} · ${
+              archived ? 'Passed · View-Only' : acc.type
+            } · ${acc.currency} ${acc.initialBalance.toLocaleString()}`,
             icon: isCurrent ? (
               <Check className="w-3.5 h-3.5 text-emerald-400" />
             ) : (
@@ -217,7 +223,9 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     const pages: { id: ActiveView; label: string; category: string; keywords?: string }[] = [
       { id: 'overview', label: 'Overview Dashboard', category: 'Primary' },
       { id: 'trades', label: 'Trades Log', category: 'Primary' },
-      { id: 'add-trade', label: 'Add Trade (Full Form)', category: 'Primary' },
+      ...(!activeReadOnly
+        ? [{ id: 'add-trade' as ActiveView, label: 'Add Trade (Full Form)', category: 'Primary' }]
+        : []),
       { id: 'analytics', label: 'Performance Analytics', category: 'Primary' },
       { id: 'calendar', label: 'Trading Calendar', category: 'Primary' },
       { id: 'ai-coach', label: 'PipSurgeon', category: 'Primary' },

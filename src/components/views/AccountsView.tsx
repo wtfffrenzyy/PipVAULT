@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
-import { Plus, Trash2, AlertTriangle, CheckCircle2, Radio, Pencil, X, Sparkles } from 'lucide-react';
+import { Plus, Trash2, AlertTriangle, CheckCircle2, Radio, Pencil, X, Sparkles, Lock, ArrowUpRight } from 'lucide-react';
 import { Account, AccountType } from '../../types';
 import { generateUUID } from '../../utils/uuid';
 import { formatCurrency } from '../../utils/calculations';
-import { mapAccountTypeToCategory } from '../../utils/accountHelpers';
+import { mapAccountTypeToCategory, isAccountArchived, isAccountReadOnly } from '../../utils/accountHelpers';
 import { ConfirmDeleteModal } from '../ConfirmDeleteModal';
 import { AnimatedGlassNumber } from '../AnimatedGlassNumber';
 import { SpotlightCard } from '../SpotlightCard';
@@ -70,6 +70,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
   }, [editingAccount]);
 
   const openEditModal = (acc: Account) => {
+    if (isAccountReadOnly(acc)) return;
     setEditingAccount(acc);
     setEditName(acc.name);
     setEditType(acc.type);
@@ -80,7 +81,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
 
   const handleSaveEdit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingAccount) return;
+    if (!editingAccount || isAccountReadOnly(editingAccount)) return;
     const cleanedName = editName.trim();
     if (!cleanedName) {
       setEditError('Please enter an account name.');
@@ -198,51 +199,67 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
       </SpotlightCard>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 sm:gap-6">
-        <div className="lg:col-span-2 space-y-4">
-          {accounts.length === 0 ? (
-            <SpotlightCard variants={itemVariants} className="rounded-2xl p-10 text-center space-y-2.5">
-              <h3 className="relative z-10 font-display text-base font-semibold text-[#0F172A] dark:text-white">
-                No Trading Accounts Configured
-              </h3>
-              <p className="relative z-10 text-xs text-[#475569] dark:text-[#94a3b8] max-w-md mx-auto">
-                Use the form on the right to create your first funded, evaluation, or personal trading account.
-              </p>
-            </SpotlightCard>
-          ) : (
-            <motion.div
-              variants={containerVariants}
-              className="grid grid-cols-1 md:grid-cols-2 gap-4"
-            >
-              {accounts.map((acc) => {
-                const isActive = acc.id === activeAccount.id;
-                const accMarket = getAccountMarketType(acc);
-                return (
-                  <SpotlightCard
-                    key={acc.id}
-                    variants={gridItemVariants}
-                    interactive
-                    onClick={() => onSelectAccount(acc.id)}
-                    className={`p-5 rounded-2xl cursor-pointer relative group min-w-0 ${
-                      isActive ? 'border-[var(--acc-border)]' : ''
-                    }`}
-                  >
-                    {isActive && (
-                      <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-[var(--acc)] to-transparent" />
-                    )}
+        <div className="lg:col-span-2 space-y-5">
+          {(() => {
+            const activeWritableAccounts = accounts.filter((a) => !isAccountArchived(a));
+            const archivedAccounts = accounts.filter((a) => isAccountArchived(a));
 
-                    <div className="relative z-10 flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="text-xs font-mono text-[#475569] dark:text-[#94a3b8] truncate">
-                          {acc.type}
+            if (accounts.length === 0) {
+              return (
+                <SpotlightCard variants={itemVariants} className="rounded-2xl p-10 text-center space-y-2.5">
+                  <h3 className="relative z-10 font-display text-base font-semibold text-[#0F172A] dark:text-white">
+                    No Trading Accounts Configured
+                  </h3>
+                  <p className="relative z-10 text-xs text-[#475569] dark:text-[#94a3b8] max-w-md mx-auto">
+                    Use the form on the right to create your first funded, evaluation, or personal trading account.
+                  </p>
+                </SpotlightCard>
+              );
+            }
+
+            const renderAccountCard = (acc: Account) => {
+              const isActive = acc.id === activeAccount.id;
+              const isReadOnly = isAccountReadOnly(acc);
+              const accMarket = getAccountMarketType(acc);
+              const promotedTarget =
+                acc.promotedToAccountId && accounts.some((a) => a.id === acc.promotedToAccountId)
+                  ? acc.promotedToAccountId
+                  : null;
+
+              return (
+                <SpotlightCard
+                  key={acc.id}
+                  variants={gridItemVariants}
+                  interactive
+                  onClick={() => onSelectAccount(acc.id)}
+                  className={`p-5 rounded-2xl cursor-pointer relative group min-w-0 ${
+                    isActive ? 'border-[var(--acc-border)]' : ''
+                  } ${isReadOnly ? 'opacity-90' : ''}`}
+                >
+                  {isActive && (
+                    <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-[var(--acc)] to-transparent" />
+                  )}
+
+                  <div className="relative z-10 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                      <span className="text-xs font-mono text-[#475569] dark:text-[#94a3b8] truncate">
+                        {acc.type}
+                      </span>
+                      <MarketBadge marketType={accMarket} />
+                      {isReadOnly && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/12 border border-emerald-500/30 text-[10px] font-mono font-semibold text-emerald-700 dark:text-emerald-300">
+                          <Lock className="w-2.5 h-2.5" />
+                          <span>Passed · View-Only</span>
                         </span>
-                        <MarketBadge marketType={accMarket} />
-                      </div>
-                      <div className="flex items-center gap-1 shrink-0">
-                        {isActive && (
-                          <span className="text-[11px] font-mono font-semibold text-[var(--acc)] inline-flex items-center gap-1 mr-1">
-                            <CheckCircle2 className="w-3.5 h-3.5" /> Active
-                          </span>
-                        )}
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      {isActive && (
+                        <span className="text-[11px] font-mono font-semibold text-[var(--acc)] inline-flex items-center gap-1 mr-1">
+                          <CheckCircle2 className="w-3.5 h-3.5" /> Active
+                        </span>
+                      )}
+                      {!isReadOnly && (
                         <button
                           type="button"
                           onClick={(e) => {
@@ -255,45 +272,97 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
                         >
                           <Pencil className="w-3.5 h-3.5" />
                         </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setAccountToDelete(acc);
-                          }}
-                          title="Delete account"
-                          aria-label={`Delete ${acc.name}`}
-                          className="pv-glass-icon p-1.5 text-[#475569] dark:text-[#94a3b8] hover:text-red-500 dark:hover:text-red-400 rounded-lg hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-
-                    <h3 className="relative z-10 font-display text-base font-semibold text-[#0F172A] dark:text-white mt-2.5 truncate" title={acc.name}>
-                      {acc.name}
-                    </h3>
-                    <div className="relative z-10 text-xl sm:text-2xl font-bold font-mono tabular-nums text-[#0F172A] dark:text-white mt-1.5 truncate">
-                      <AnimatedGlassNumber
-                        value={acc.currentBalance}
-                        formatOptions={{ minimumFractionDigits: 2, maximumFractionDigits: 2 }}
-                        prefix="$"
-                        glow={isActive ? 'green' : 'neutral'}
-                      />
-                    </div>
-                    <div className="relative z-10 text-xs text-[#475569] dark:text-[#94a3b8] mt-2 font-mono tabular-nums truncate">
-                      Initial: {formatCurrency(acc.initialBalance)}
-                      {(acc.propFirmName || acc.propPhase) && (
-                        <span className="ml-2 text-emerald-700 dark:text-emerald-400 pv-grade-accent-text">
-                          · {[acc.propFirmName, acc.propPhase, acc.drawdownType].filter(Boolean).join(' · ')}
-                        </span>
                       )}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setAccountToDelete(acc);
+                        }}
+                        title="Delete account"
+                        aria-label={`Delete ${acc.name}`}
+                        className="pv-glass-icon p-1.5 text-[#475569] dark:text-[#94a3b8] hover:text-red-500 dark:hover:text-red-400 rounded-lg hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </div>
-                  </SpotlightCard>
-                );
-              })}
-            </motion.div>
-          )}
+                  </div>
+
+                  <h3 className="relative z-10 font-display text-base font-semibold text-[#0F172A] dark:text-white mt-2.5 truncate" title={acc.name}>
+                    {acc.name}
+                  </h3>
+                  <div className="relative z-10 text-xl sm:text-2xl font-bold font-mono tabular-nums text-[#0F172A] dark:text-white mt-1.5 truncate">
+                    <AnimatedGlassNumber
+                      value={acc.currentBalance}
+                      formatOptions={{ minimumFractionDigits: 2, maximumFractionDigits: 2 }}
+                      prefix="$"
+                      glow={isActive ? 'green' : 'neutral'}
+                    />
+                  </div>
+                  <div className="relative z-10 text-xs text-[#475569] dark:text-[#94a3b8] mt-2 font-mono tabular-nums truncate">
+                    Initial: {formatCurrency(acc.initialBalance)}
+                    {(acc.propFirmName || acc.propPhase) && (
+                      <span className="ml-2 text-emerald-700 dark:text-emerald-400 pv-grade-accent-text">
+                        · {[acc.propFirmName, acc.propPhase, acc.drawdownType].filter(Boolean).join(' · ')}
+                      </span>
+                    )}
+                  </div>
+
+                  {promotedTarget && (
+                    <div className="relative z-10 mt-3 pt-2.5 border-t border-slate-900/[0.06] dark:border-white/[0.06] flex items-center justify-between gap-2">
+                      <span className="text-[11px] text-[#475569] dark:text-[#94a3b8]">
+                        Promoted to Phase 2
+                      </span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSelectAccount(promotedTarget);
+                        }}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                      >
+                        <span>Open Phase 2</span>
+                        <ArrowUpRight className="w-3 h-3" />
+                      </button>
+                    </div>
+                  )}
+                </SpotlightCard>
+              );
+            };
+
+            return (
+              <>
+                {activeWritableAccounts.length > 0 && (
+                  <motion.div
+                    variants={containerVariants}
+                    className="grid grid-cols-1 md:grid-cols-2 gap-4"
+                  >
+                    {activeWritableAccounts.map(renderAccountCard)}
+                  </motion.div>
+                )}
+
+                {archivedAccounts.length > 0 && (
+                  <div className="space-y-3 pt-1">
+                    <div className="flex items-center justify-between gap-2 px-1">
+                      <div className="flex items-center gap-1.5 text-[11px] font-mono font-bold uppercase tracking-[0.14em] text-[#475569] dark:text-[#94a3b8]">
+                        <Lock className="w-3.5 h-3.5 text-emerald-500" />
+                        <span>Archived · View-Only ({archivedAccounts.length})</span>
+                      </div>
+                      <span className="text-[11px] text-[#64748b] dark:text-[#64748b]">
+                        Completed challenges locked from new edits
+                      </span>
+                    </div>
+                    <motion.div
+                      variants={containerVariants}
+                      className="grid grid-cols-1 md:grid-cols-2 gap-4"
+                    >
+                      {archivedAccounts.map(renderAccountCard)}
+                    </motion.div>
+                  </div>
+                )}
+              </>
+            );
+          })()}
         </div>
 
         {/* Add Account Form */}

@@ -28,6 +28,7 @@ import {
 } from '../utils/marketEngine';
 import { sanitizeDecimalInput, parseDecimalOrNull } from '../utils/decimalInput';
 import { getTodayLocalDateStr } from '../utils/localDate';
+import { isAccountReadOnly } from '../utils/accountHelpers';
 
 interface EditTradeModalProps {
   trade: Trade | null;
@@ -131,6 +132,11 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
     [instrument, marketType, direction, parsedEntry, parsedExit, parsedSL, parsedLot, parsedFees]
   );
 
+  const writableAccounts = useMemo(
+    () => accounts.filter((a) => !isAccountReadOnly(a)),
+    [accounts]
+  );
+
   const targetAccount = useMemo(
     () => accounts.find((a) => a.id === (accountId || trade?.accountId)) || accounts[0],
     [accounts, accountId, trade?.accountId]
@@ -207,6 +213,12 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!trade) return;
+
+    const originAcc = accounts.find((a) => a.id === trade.accountId);
+    if (isAccountReadOnly(originAcc) || isAccountReadOnly(targetAccount)) {
+      setError('Archived Phase 1 accounts are view-only and trades cannot be edited.');
+      return;
+    }
 
     const sym = instrument.trim().toUpperCase();
     if (!sym) {
@@ -550,7 +562,7 @@ export const EditTradeModal: React.FC<EditTradeModalProps> = ({
                     onChange={(e) => setAccountId(e.target.value)}
                     className="w-full rounded-xl bg-white/[0.025] border border-white/[0.05] px-3 py-2 text-xs font-medium text-[#F8FAFC] focus:outline-none focus:border-emerald-500/40"
                   >
-                    {accounts.map((acc) => (
+                    {writableAccounts.map((acc) => (
                       <option key={acc.id} value={acc.id}>
                         {acc.name}
                       </option>

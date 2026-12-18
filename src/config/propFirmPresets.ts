@@ -747,3 +747,115 @@ export const buildAdvancedPhaseAccount = (account: Account): Account | null => {
     updatedAtMs: Date.now(),
   };
 };
+
+/**
+ * Strictly returns true ONLY when (firmId, planId) resolves to a non-custom
+ * 2-step prop firm preset whose phase sequence begins with Phase 1 -> Phase 2 -> Funded.
+ * Excludes 1-step, 3-step, Instant, Personal/Live, Backtest, and Custom presets.
+ */
+export const isTwoStepPropPresetPlan = (
+  propFirmId?: string | null,
+  propPlanId?: string | null
+): boolean => {
+  const resolved = resolvePropPlanPreset(propFirmId, propPlanId);
+  if (!resolved) return false;
+  if (resolved.firm.isCustom) return false;
+  const { phases } = resolved.plan;
+  return (
+    Array.isArray(phases) &&
+    phases.length === 3 &&
+    phases[0] === 'Phase 1' &&
+    phases[1] === 'Phase 2' &&
+    phases[2] === 'Funded'
+  );
+};
+
+export const isEligibleTwoStepPhase1PresetAccount = (
+  account?: Account | null,
+  allAccounts: Account[] = []
+): boolean => {
+  if (!account || account.id === 'no_account') return false;
+  if (account.readOnly || account.archived || account.phaseStatus === 'passed') return false;
+  if (account.promotedToAccountId) return false;
+  if (account.type === 'Backtest' || account.accountType === 'backtest') return false;
+  if (account.propPhase !== 'Phase 1') return false;
+  if (!isTwoStepPropPresetPlan(account.propFirmId, account.propPlanId)) return false;
+  if (allAccounts.some((a) => a.promotedFromAccountId === account.id)) return false;
+  return true;
+};
+
+const formatPhase2AccountName = (phase1Name: string): string => {
+  const trimmed = (phase1Name || '').trim();
+  if (!trimmed) return 'Prop Challenge · Phase 2';
+  if (/phase\s*1\b/i.test(trimmed)) {
+    return trimmed.replace(/phase\s*1\b/gi, 'Phase 2');
+  }
+  return `${trimmed} · Phase 2`;
+};
+
+export const buildPhase2PromotedAccount = (
+  phase1Account: Account,
+  existingAccounts: Account[] = []
+): Account | null => {
+  const resolved = resolvePropPlanPreset(phase1Account.propFirmId, phase1Account.propPlanId);
+  if (!resolved || resolved.firm.isCustom) return null;
+
+  const startingBalance =
+    typeof phase1Account.initialBalance === 'number' && phase1Account.initialBalance > 0
+      ? phase1Account.initialBalance
+      : resolved.plan.sizes[2] || resolved.plan.sizes[0] || 50000;
+
+  const presetValues = buildPropPresetValues(
+    resolved.firm.id,
+    resolved.plan.id,
+    'Phase 2',
+    startingBalance
+  );
+  if (!presetValues) return null;
+
+  const existingIds = new Set(existingAccounts.map((a) => a.id));
+  let newId = `acc_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  while (existingIds.has(newId)) {
+    newId = `acc_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  }
+
+  const nowIso = new Date().toISOString();
+  const nowMs = Date.now();
+
+  return {
+    id: newId,
+    name: formatPhase2AccountName(phase1Account.name),
+    type: 'Evaluation',
+    accountType: 'prop',
+    marketType: presetValues.marketType || phase1Account.marketType,
+    currency: phase1Account.currency || 'USD',
+    initialBalance: startingBalance,
+    currentBalance: startingBalance,
+    balanceAdjustment: 0,
+    profitTarget: presetValues.profitTargetDollar,
+    dailyDrawdownLimit: presetValues.dailyDrawdownDollar,
+    overallDrawdownLimit: presetValues.overallDrawdownDollar,
+    minTradingDays: presetValues.minTradingDays,
+    riskLimitPerTradePercent:
+      typeof phase1Account.riskLimitPerTradePercent === 'number' &&
+      phase1Account.riskLimitPerTradePercent > 0
+        ? phase1Account.riskLimitPerTradePercent
+        : 1.0,
+    propFirmId: presetValues.firmId,
+    propFirmName: presetValues.firmName,
+    propPlanId: presetValues.planId,
+    propPlanName: presetValues.planName,
+    propPhase: 'Phase 2',
+    drawdownType: presetValues.drawdownType,
+    consistencyRulePercent: presetValues.consistencyRulePercent,
+    phaseTargets: { ...presetValues.phaseTargets },
+    archived: false,
+    readOnly: false,
+    phaseStatus: 'active',
+    promotedFromAccountId: phase1Account.id,
+    active: true,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+    updatedAtMs: nowMs,
+  };
+};

@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Copy, X, Check, Scale, Building2, Loader2 } from 'lucide-react';
 import { Account, Trade } from '../types';
 import { EASE_OBSIDIAN } from '../utils/motionVariants';
+import { isAccountReadOnly } from '../utils/accountHelpers';
 
 interface CopyTradeModalProps {
   isOpen: boolean;
@@ -45,7 +46,7 @@ export const CopyTradeModal: React.FC<CopyTradeModalProps> = ({
       uniqueSourceIds.length === 1
         ? uniqueSourceIds[0]
         : sourceAccountId || null;
-    return accounts.filter((a) => a.id !== excludedId);
+    return accounts.filter((a) => a.id !== excludedId && !isAccountReadOnly(a));
   }, [accounts, tradesToCopy, sourceAccountId]);
 
   useEffect(() => {
@@ -160,7 +161,9 @@ export const CopyTradeModal: React.FC<CopyTradeModalProps> = ({
                 <div className="p-4 rounded-xl bg-white/[0.025] border border-white/[0.06] text-center space-y-2">
                   <Building2 className="w-5 h-5 text-[#8B989E] mx-auto" />
                   <p className="text-xs font-medium text-[#F8FAFC]">
-                    Add another trading account to copy trades across accounts.
+                    {accounts.length > 1
+                      ? 'No writable destination accounts available (archived Phase 1 accounts are view-only).'
+                      : 'Add another trading account to copy trades across accounts.'}
                   </p>
                 </div>
               ) : (

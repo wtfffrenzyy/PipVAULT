@@ -26,6 +26,21 @@ export function isBacktestAccount(account?: Partial<Account> | null): boolean {
   return getAccountCategory(account) === 'backtest';
 }
 
+export function isAccountArchived(account?: Partial<Account> | null): boolean {
+  if (!account) return false;
+  return Boolean(account.archived || account.phaseStatus === 'passed');
+}
+
+export function isAccountReadOnly(account?: Partial<Account> | null): boolean {
+  if (!account) return false;
+  return Boolean(account.readOnly || account.archived || account.phaseStatus === 'passed');
+}
+
+export function isAccountWritable(account?: Partial<Account> | null): boolean {
+  if (!account || account.id === 'no_account') return false;
+  return !isAccountReadOnly(account);
+}
+
 export function mapAccountTypeToCategory(type: AccountType): AccountCategory {
   if (type === 'Backtest') return 'backtest';
   if (type === 'Funded' || type === 'Evaluation') return 'prop';

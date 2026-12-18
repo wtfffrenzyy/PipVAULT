@@ -13,13 +13,14 @@ import {
   Minimize2,
   RefreshCw,
   RotateCcw,
+  Lock,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ActiveView, Account, SyncStatus, AppMetadata } from '../types';
 import { PipVaultLogo } from './PipVaultLogo';
 import { PRIMARY_TOP_NAV, NAV_ITEM_LABEL_KEYS } from './CommandRails';
 import { EASE_OBSIDIAN, SPRING_SNAPPY } from '../utils/motionVariants';
-import { isBacktestAccount } from '../utils/accountHelpers';
+import { isBacktestAccount, isAccountArchived, isAccountReadOnly } from '../utils/accountHelpers';
 import { useDockOnlyMode } from '../hooks/useDockOnlyMode';
 import { useLanguage } from '../contexts/LanguageContext';
 import { MarketBadge } from './MarketSegmentedControl';
@@ -197,6 +198,14 @@ export const TopBar: React.FC<TopBarProps> = ({
               <span className="truncate max-w-[160px] flex-1 text-left font-semibold">
                 {activeAccount?.name || 'Primary Account'}
               </span>
+              {isAccountReadOnly(activeAccount) && (
+                <span
+                  title="Archived · View-Only"
+                  className="inline-flex items-center text-emerald-600 dark:text-emerald-400 flex-shrink-0"
+                >
+                  <Lock className="w-3 h-3" />
+                </span>
+              )}
               <ChevronDown
                 className={`w-3.5 h-3.5 text-slate-500 dark:text-[#94a3b8] flex-shrink-0 transition-transform duration-200 ease-out ${
                   isAccountMenuOpen ? 'rotate-180' : 'rotate-0'
@@ -217,44 +226,97 @@ export const TopBar: React.FC<TopBarProps> = ({
                   <div className="px-3.5 py-2 text-[11px] font-medium text-slate-600 dark:text-[#94a3b8] border-b border-slate-900/[0.08] dark:border-white/[0.08]">
                     Switch Trading Account
                   </div>
-                  <div className="max-h-60 overflow-y-auto py-1">
-                    {accounts.map((acc) => {
-                      const isSelected = acc.id === activeAccount?.id;
-                      const isBt = isBacktestAccount(acc);
-                      return (
-                        <button
-                          key={acc.id}
-                          type="button"
-                          onClick={() => {
-                            onSelectAccount(acc);
-                            setIsAccountMenuOpen(false);
-                          }}
-                          className={`w-full text-left px-3.5 py-2.5 text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
-                            isSelected
-                              ? 'bg-slate-900/[0.06] dark:bg-white/[0.06] text-slate-900 dark:text-white font-semibold'
-                              : 'text-slate-600 dark:text-[#94a3b8] hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.04] hover:text-slate-900 dark:hover:text-white'
-                          }`}
-                        >
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5 min-w-0">
-                              <span className="truncate text-slate-900 dark:text-[#f5f7fa]">{acc.name}</span>
-                              <MarketBadge marketType={getAccountMarketType(acc)} />
-                              {isBt && (
-                                <span className="px-1.5 py-0.5 rounded text-[9px] font-mono uppercase tracking-wider bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-400/25 shrink-0">
-                                  Backtest
-                                </span>
-                              )}
+                  <div className="max-h-72 overflow-y-auto py-1">
+                    {accounts
+                      .filter((a) => !isAccountArchived(a))
+                      .map((acc) => {
+                        const isSelected = acc.id === activeAccount?.id;
+                        const isBt = isBacktestAccount(acc);
+                        return (
+                          <button
+                            key={acc.id}
+                            type="button"
+                            onClick={() => {
+                              onSelectAccount(acc);
+                              setIsAccountMenuOpen(false);
+                            }}
+                            className={`w-full text-left px-3.5 py-2.5 text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                              isSelected
+                                ? 'bg-slate-900/[0.06] dark:bg-white/[0.06] text-slate-900 dark:text-white font-semibold'
+                                : 'text-slate-600 dark:text-[#94a3b8] hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.04] hover:text-slate-900 dark:hover:text-white'
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span className="truncate text-slate-900 dark:text-[#f5f7fa]">{acc.name}</span>
+                                <MarketBadge marketType={getAccountMarketType(acc)} />
+                                {isBt && (
+                                  <span className="px-1.5 py-0.5 rounded text-[9px] font-mono uppercase tracking-wider bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-400/25 shrink-0">
+                                    Backtest
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[11px] text-slate-600 dark:text-[#94a3b8] font-mono tabular-nums mt-0.5">
+                                {acc.propPhase ? `${acc.propPhase} · ` : ''}
+                                {acc.type} · {acc.currency} {acc.initialBalance.toLocaleString()}
+                              </div>
                             </div>
-                            <div className="text-[11px] text-slate-600 dark:text-[#94a3b8] font-mono tabular-nums mt-0.5">
-                              {acc.type} · {acc.currency} {acc.initialBalance.toLocaleString()}
-                            </div>
-                          </div>
-                          {isSelected && (
-                            <CheckCircle2 className="w-4 h-4 text-[var(--acc)] flex-shrink-0" />
-                          )}
-                        </button>
-                      );
-                    })}
+                            {isSelected && (
+                              <CheckCircle2 className="w-4 h-4 text-[var(--acc)] flex-shrink-0" />
+                            )}
+                          </button>
+                        );
+                      })}
+
+                    {accounts.some((a) => isAccountArchived(a)) && (
+                      <>
+                        <div className="px-3.5 pt-2.5 pb-1 mt-1 border-t border-slate-900/[0.08] dark:border-white/[0.08] flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-[#64748b]">
+                          <span>Archived</span>
+                          <span className="inline-flex items-center gap-1 font-medium normal-case">
+                            <Lock className="w-2.5 h-2.5" /> View-Only
+                          </span>
+                        </div>
+                        {accounts
+                          .filter((a) => isAccountArchived(a))
+                          .map((acc) => {
+                            const isSelected = acc.id === activeAccount?.id;
+                            return (
+                              <button
+                                key={acc.id}
+                                type="button"
+                                onClick={() => {
+                                  onSelectAccount(acc);
+                                  setIsAccountMenuOpen(false);
+                                }}
+                                className={`w-full text-left px-3.5 py-2.5 text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer opacity-85 hover:opacity-100 ${
+                                  isSelected
+                                    ? 'bg-slate-900/[0.06] dark:bg-white/[0.06] text-slate-900 dark:text-white font-semibold'
+                                    : 'text-slate-600 dark:text-[#94a3b8] hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.04] hover:text-slate-900 dark:hover:text-white'
+                                }`}
+                              >
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    <Lock className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                    <span className="truncate text-slate-900 dark:text-[#f5f7fa]">
+                                      {acc.name}
+                                    </span>
+                                    <span className="px-1.5 py-0.5 rounded text-[9px] font-mono uppercase tracking-wider bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 shrink-0">
+                                      Passed
+                                    </span>
+                                  </div>
+                                  <div className="text-[11px] text-slate-600 dark:text-[#94a3b8] font-mono tabular-nums mt-0.5">
+                                    {acc.propPhase || acc.type} · View-Only · {acc.currency}{' '}
+                                    {acc.initialBalance.toLocaleString()}
+                                  </div>
+                                </div>
+                                {isSelected && (
+                                  <CheckCircle2 className="w-4 h-4 text-[var(--acc)] flex-shrink-0" />
+                                )}
+                              </button>
+                            );
+                          })}
+                      </>
+                    )}
                   </div>
                 </motion.div>
               )}
@@ -596,8 +658,8 @@ export const TopBar: React.FC<TopBarProps> = ({
           </AnimatePresence>
         </div>
 
-        {/* Quick-Log + Add Trade Trigger (Wide Landscape Desktop — dock-only viewports use bottom dock center + button) */}
-        {!isDockOnly && onOpenQuickLog && (
+        {/* Quick-Log + Add Trade Trigger (Wide Landscape Desktop — hidden on View-Only archived accounts) */}
+        {!isDockOnly && onOpenQuickLog && !isAccountReadOnly(activeAccount) && (
           <motion.button
             whileHover={{ scale: 1.02 }}
             whileTap={{ scale: 0.97 }}

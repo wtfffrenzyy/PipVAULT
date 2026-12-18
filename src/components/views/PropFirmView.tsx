@@ -14,8 +14,10 @@ import {
   Sliders,
   ArrowUpRight,
   Sparkles,
+  Lock,
 } from 'lucide-react';
 import { Account, DrawdownType, PropPhase, SessionName, Trade, TradingPlan } from '../../types';
+import { isAccountReadOnly } from '../../utils/accountHelpers';
 import { calculateMetrics, formatCurrency } from '../../utils/calculations';
 import {
   containerVariants,
@@ -40,6 +42,7 @@ interface PropFirmViewProps {
   onUpdateAccount?: (updatedAccount: Account) => void;
   onSavePlan?: (updatedPlan: TradingPlan) => void | Promise<{ success: boolean; error?: string }>;
   onOpenAddAccount?: () => void;
+  onSelectAccount?: (accountId: string) => void;
 }
 
 const KILLZONE_OPTIONS: SessionName[] = ['Asia', 'London', 'New York', 'Overlap'];
@@ -69,7 +72,9 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({
   onUpdateAccount,
   onSavePlan,
   onOpenAddAccount,
+  onSelectAccount,
 }) => {
+  const isReadOnly = isAccountReadOnly(account);
   const isPrimary = !primaryAccountId || account.id === primaryAccountId;
   const accountTrades = useMemo(
     () =>
@@ -244,6 +249,7 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({
   const nextPropPhase = useMemo(() => getNextPropPhase(account), [account]);
 
   const handleAdvancePhase = () => {
+    if (isReadOnly) return;
     const advanced = buildAdvancedPhaseAccount(account);
     if (!advanced) return;
     onUpdateAccount?.(advanced);
@@ -252,6 +258,7 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({
   };
 
   const handleOpenEdit = () => {
+    if (isReadOnly) return;
     const base = account.initialBalance || 0;
     const funded = account.propPhase === 'Funded' || account.propPhase === 'Instant';
     const pTarget =
@@ -295,6 +302,7 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isReadOnly) return;
     const enteredCurrentRaw = parseDecimalOrNull(currentBalance);
     const enteredCurrent = enteredCurrentRaw !== null ? enteredCurrentRaw : liveCurrentBalance;
 
@@ -334,6 +342,7 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({
 
   // --- Scoped Plan Mutation Helpers ---
   const commitPlanPatch = (patch: Partial<TradingPlan>) => {
+    if (isReadOnly) return;
     const nextPlan: TradingPlan = {
       ...plan,
       ...patch,
@@ -347,6 +356,7 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({
 
   const handleSaveRiskAndNotes = (e?: React.FormEvent) => {
     e?.preventDefault();
+    if (isReadOnly) return;
     const parsedRisk = parseDecimalOrNull(maxRiskInput);
     const parsedMaxTrades = parseDecimalOrNull(maxTradesInput);
     const parsedMaxLosses = parseDecimalOrNull(maxLossesInput);
@@ -375,6 +385,7 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({
   };
 
   const handleToggleKillzone = (session: SessionName) => {
+    if (isReadOnly) return;
     const current = Array.isArray(plan.allowedSessions) ? plan.allowedSessions : [];
     const exists = current.includes(session);
     const nextSessions = exists ? current.filter((s) => s !== session) : [...current, session];
@@ -382,6 +393,7 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({
   };
 
   const handleAddRule = () => {
+    if (isReadOnly) return;
     const trimmed = newRuleText.trim();
     if (!trimmed) return;
     const existing = Array.isArray(plan.riskRules) ? plan.riskRules : [];
@@ -394,6 +406,7 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({
   };
 
   const handleDeleteRule = (idx: number) => {
+    if (isReadOnly) return;
     const existing = Array.isArray(plan.riskRules) ? plan.riskRules : [];
     commitPlanPatch({ riskRules: existing.filter((_, i) => i !== idx) });
     if (editingRuleIdx === idx) {
@@ -403,7 +416,7 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({
   };
 
   const handleCommitRuleEdit = () => {
-    if (editingRuleIdx === null) return;
+    if (isReadOnly || editingRuleIdx === null) return;
     const trimmed = editingRuleText.trim();
     const existing = Array.isArray(plan.riskRules) ? plan.riskRules : [];
     if (!trimmed) {
@@ -446,6 +459,36 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({
       animate="show"
       className="pv-prop-desk-root p-4 sm:p-6 lg:p-7 space-y-5 sm:space-y-6 max-w-7xl mx-auto font-sans text-[#0F172A] dark:text-[#f5f7fa]"
     >
+      {isReadOnly && (
+        <motion.div
+          variants={itemVariants}
+          className="pv-glass-card rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.08] px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0 text-emerald-500">
+              <Lock className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-[#0F172A] dark:text-white">
+                Phase 1 Passed · Archived (View-Only)
+              </div>
+              <div className="text-[11px] text-[#475569] dark:text-[#94a3b8]">
+                Phase parameters, targets, and trading plan rules are locked for historical preservation.
+              </div>
+            </div>
+          </div>
+          {account.promotedToAccountId && onSelectAccount && (
+            <button
+              type="button"
+              onClick={() => onSelectAccount(account.promotedToAccountId!)}
+              className="pv-grade-soft-btn shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <span>Open Phase 2</span>
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </motion.div>
+      )}
       {/* Top Banner — Account Overview & Edit Parameters */}
       <SpotlightCard
         variants={itemVariants}
@@ -495,26 +538,35 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <motion.button
-              type="button"
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.97 }}
-              onClick={() => setIsPresetModalOpen(true)}
-              className="pv-glass-btn pv-grade-soft-btn shrink-0 px-3 py-2 bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
-              title="Apply Market-First Prop Firm Preset"
-            >
-              <Sparkles className="w-3.5 h-3.5 pv-grade-accent-icon" /> Prop Preset
-            </motion.button>
-            <motion.button
-              type="button"
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.97 }}
-              onClick={handleOpenEdit}
-              className="pv-glass-btn pv-grade-soft-btn shrink-0 px-3.5 py-2 bg-slate-900/[0.04] dark:bg-white/[0.03] hover:bg-slate-900/[0.08] dark:hover:bg-white/[0.06] border border-slate-900/[0.08] dark:border-white/[0.08] hover:border-emerald-500/30 text-[#0F172A] dark:text-[#F8FAFC] rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
-              title="Edit Account Parameters"
-            >
-              <Edit3 className="w-3.5 h-3.5 pv-grade-accent-icon" /> Edit Parameters
-            </motion.button>
+            {isReadOnly ? (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/12 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-semibold">
+                <Lock className="w-3.5 h-3.5" />
+                <span>View-Only · Archived</span>
+              </span>
+            ) : (
+              <>
+                <motion.button
+                  type="button"
+                  whileHover={{ scale: 1.02 }}
+                  whileTap={{ scale: 0.97 }}
+                  onClick={() => setIsPresetModalOpen(true)}
+                  className="pv-glass-btn pv-grade-soft-btn shrink-0 px-3 py-2 bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+                  title="Apply Market-First Prop Firm Preset"
+                >
+                  <Sparkles className="w-3.5 h-3.5 pv-grade-accent-icon" /> Prop Preset
+                </motion.button>
+                <motion.button
+                  type="button"
+                  whileHover={{ scale: 1.02 }}
+                  whileTap={{ scale: 0.97 }}
+                  onClick={handleOpenEdit}
+                  className="pv-glass-btn pv-grade-soft-btn shrink-0 px-3.5 py-2 bg-slate-900/[0.04] dark:bg-white/[0.03] hover:bg-slate-900/[0.08] dark:hover:bg-white/[0.06] border border-slate-900/[0.08] dark:border-white/[0.08] hover:border-emerald-500/30 text-[#0F172A] dark:text-[#F8FAFC] rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+                  title="Edit Account Parameters"
+                >
+                  <Edit3 className="w-3.5 h-3.5 pv-grade-accent-icon" /> Edit Parameters
+                </motion.button>
+              </>
+            )}
           </div>
         </div>
       </SpotlightCard>
@@ -578,7 +630,7 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({
                     ? `Funded active · ${account.consistencyRulePercent}% consistency cap.`
                     : 'Funded stage active · guardrails tracked.'}
             </p>
-            {nextPropPhase && (
+            {!isReadOnly && nextPropPhase && (
               <button
                 type="button"
                 onClick={handleAdvancePhase}
@@ -727,10 +779,11 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({
                     type="text"
                     inputMode="decimal"
                     autoComplete="off"
+                    disabled={isReadOnly}
                     value={maxRiskInput}
                     onChange={(e) => setMaxRiskInput(sanitizeDecimalInput(e.target.value))}
                     onBlur={() => handleSaveRiskAndNotes()}
-                    className="w-full h-10 bg-slate-900/[0.04] dark:bg-white/[0.03] border border-slate-900/[0.1] dark:border-white/[0.08] rounded-xl pl-3 pr-7 text-xs font-mono tabular-nums text-[#0F172A] dark:text-[#F8FAFC] focus:outline-none focus:border-emerald-500/50 transition-colors"
+                    className="w-full h-10 bg-slate-900/[0.04] dark:bg-white/[0.03] border border-slate-900/[0.1] dark:border-white/[0.08] rounded-xl pl-3 pr-7 text-xs font-mono tabular-nums text-[#0F172A] dark:text-[#F8FAFC] focus:outline-none focus:border-emerald-500/50 transition-colors disabled:opacity-60"
                   />
                   <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-mono text-slate-500">
                     %
@@ -746,10 +799,11 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({
                   type="text"
                   inputMode="numeric"
                   autoComplete="off"
+                  disabled={isReadOnly}
                   value={maxTradesInput}
                   onChange={(e) => setMaxTradesInput(e.target.value.replace(/[^0-9]/g, ''))}
                   onBlur={() => handleSaveRiskAndNotes()}
-                  className="w-full h-10 bg-slate-900/[0.04] dark:bg-white/[0.03] border border-slate-900/[0.1] dark:border-white/[0.08] rounded-xl px-3 text-xs font-mono tabular-nums text-[#0F172A] dark:text-[#F8FAFC] focus:outline-none focus:border-emerald-500/50 transition-colors"
+                  className="w-full h-10 bg-slate-900/[0.04] dark:bg-white/[0.03] border border-slate-900/[0.1] dark:border-white/[0.08] rounded-xl px-3 text-xs font-mono tabular-nums text-[#0F172A] dark:text-[#F8FAFC] focus:outline-none focus:border-emerald-500/50 transition-colors disabled:opacity-60"
                 />
               </div>
 
@@ -761,10 +815,11 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({
                   type="text"
                   inputMode="numeric"
                   autoComplete="off"
+                  disabled={isReadOnly}
                   value={maxLossesInput}
                   onChange={(e) => setMaxLossesInput(e.target.value.replace(/[^0-9]/g, ''))}
                   onBlur={() => handleSaveRiskAndNotes()}
-                  className="w-full h-10 bg-slate-900/[0.04] dark:bg-white/[0.03] border border-slate-900/[0.1] dark:border-white/[0.08] rounded-xl px-3 text-xs font-mono tabular-nums text-[#0F172A] dark:text-[#F8FAFC] focus:outline-none focus:border-emerald-500/50 transition-colors"
+                  className="w-full h-10 bg-slate-900/[0.04] dark:bg-white/[0.03] border border-slate-900/[0.1] dark:border-white/[0.08] rounded-xl px-3 text-xs font-mono tabular-nums text-[#0F172A] dark:text-[#F8FAFC] focus:outline-none focus:border-emerald-500/50 transition-colors disabled:opacity-60"
                 />
               </div>
             </div>
@@ -782,9 +837,12 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({
                     <button
                       key={session}
                       type="button"
+                      disabled={isReadOnly}
                       onClick={() => handleToggleKillzone(session)}
                       aria-pressed={active}
-                      className={`min-h-[38px] px-3.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+                      className={`min-h-[38px] px-3.5 rounded-xl text-xs font-semibold border transition-colors ${
+                        isReadOnly ? 'cursor-not-allowed opacity-75' : 'cursor-pointer'
+                      } ${
                         active
                           ? 'pv-grade-soft-active bg-emerald-500/14 border-emerald-500/35 text-emerald-700 dark:text-emerald-300'
                           : 'bg-slate-900/[0.03] dark:bg-white/[0.03] border-slate-900/[0.09] dark:border-white/[0.08] text-[#475569] dark:text-[#94a3b8] hover:text-[#0F172A] dark:hover:text-white'
@@ -804,15 +862,18 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({
                   <FileText className="w-3.5 h-3.5 pv-grade-accent-icon" />
                   <span>Strategy &amp; Execution Notes</span>
                 </label>
-                <button
-                  type="submit"
-                  className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 pv-grade-accent-text hover:underline cursor-pointer"
-                >
-                  Save Plan
-                </button>
+                {!isReadOnly && (
+                  <button
+                    type="submit"
+                    className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 pv-grade-accent-text hover:underline cursor-pointer"
+                  >
+                    Save Plan
+                  </button>
+                )}
               </div>
               <textarea
                 rows={4}
+                disabled={isReadOnly}
                 value={planNotes}
                 onChange={(e) => setPlanNotes(e.target.value)}
                 onBlur={() => {
@@ -821,7 +882,7 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({
                   }
                 }}
                 placeholder={`Write specific entry criteria, session focus, and prop guardrails for ${account.name}...`}
-                className="w-full rounded-xl bg-slate-900/[0.03] dark:bg-white/[0.03] border border-slate-900/[0.09] dark:border-white/[0.08] p-3 text-xs leading-relaxed text-[#0F172A] dark:text-[#F8FAFC] placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/50 resize-y transition-colors"
+                className="w-full rounded-xl bg-slate-900/[0.03] dark:bg-white/[0.03] border border-slate-900/[0.09] dark:border-white/[0.08] p-3 text-xs leading-relaxed text-[#0F172A] dark:text-[#F8FAFC] placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/50 resize-y transition-colors disabled:opacity-65"
               />
             </div>
           </form>
@@ -845,30 +906,32 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({
           </div>
 
           {/* Add New Rule Row */}
-          <div className="flex items-center gap-2">
-            <input
-              type="text"
-              value={newRuleText}
-              onChange={(e) => setNewRuleText(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  handleAddRule();
-                }
-              }}
-              placeholder="Add an execution rule (e.g. Wait for 15m candle close)..."
-              className="flex-1 min-w-0 h-10 bg-slate-900/[0.04] dark:bg-white/[0.03] border border-slate-900/[0.1] dark:border-white/[0.08] rounded-xl px-3 text-xs text-[#0F172A] dark:text-[#F8FAFC] placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/50 transition-colors"
-            />
-            <button
-              type="button"
-              onClick={handleAddRule}
-              disabled={!newRuleText.trim()}
-              className="pv-grade-solid-btn min-h-[40px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-45 transition-colors"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Add</span>
-            </button>
-          </div>
+          {!isReadOnly && (
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={newRuleText}
+                onChange={(e) => setNewRuleText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddRule();
+                  }
+                }}
+                placeholder="Add an execution rule (e.g. Wait for 15m candle close)..."
+                className="flex-1 min-w-0 h-10 bg-slate-900/[0.04] dark:bg-white/[0.03] border border-slate-900/[0.1] dark:border-white/[0.08] rounded-xl px-3 text-xs text-[#0F172A] dark:text-[#F8FAFC] placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/50 transition-colors"
+              />
+              <button
+                type="button"
+                onClick={handleAddRule}
+                disabled={!newRuleText.trim()}
+                className="pv-grade-solid-btn min-h-[40px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-45 transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add</span>
+              </button>
+            </div>
+          )}
 
           {/* Rules List */}
           <div className="flex-1 space-y-2">
@@ -932,27 +995,29 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({
                             {rule}
                           </span>
                         </div>
-                        <div className="flex items-center gap-1 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingRuleIdx(idx);
-                              setEditingRuleText(rule);
-                            }}
-                            aria-label={`Edit rule ${idx + 1}`}
-                            className="w-8 h-8 rounded-lg text-slate-500 hover:text-[#0F172A] dark:hover:text-white hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.08] flex items-center justify-center transition-colors cursor-pointer"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteRule(idx)}
-                            aria-label={`Delete rule ${idx + 1}`}
-                            className="w-8 h-8 rounded-lg text-slate-500 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-500/10 flex items-center justify-center transition-colors cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
+                        {!isReadOnly && (
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingRuleIdx(idx);
+                                setEditingRuleText(rule);
+                              }}
+                              aria-label={`Edit rule ${idx + 1}`}
+                              className="w-8 h-8 rounded-lg text-slate-500 hover:text-[#0F172A] dark:hover:text-white hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.08] flex items-center justify-center transition-colors cursor-pointer"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteRule(idx)}
+                              aria-label={`Delete rule ${idx + 1}`}
+                              className="w-8 h-8 rounded-lg text-slate-500 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-500/10 flex items-center justify-center transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        )}
                       </>
                     )}
                   </div>

@@ -19,8 +19,11 @@ import {
   Loader2,
   Copy,
   Radio,
+  Lock,
+  ArrowUpRight,
 } from 'lucide-react';
 import { Trade, Account } from '../../types';
+import { isAccountReadOnly } from '../../utils/accountHelpers';
 import { computeTradeRiskAndR, formatRMultiple, formatRiskDollar } from '../../utils/instruments';
 import { formatTradeSize } from '../../utils/marketEngine';
 import { exportAnalyticsPdf } from '../../utils/analyticsPdfExport';
@@ -58,6 +61,7 @@ interface TradesViewProps {
   onBulkDeleteTrades?: (ids: string[]) => void;
   onOpenMt5Sync?: () => void;
   onOpenAddAccount?: () => void;
+  onSelectAccount?: (accountId: string) => void;
   onNotify?: (message: string, type: 'success' | 'info' | 'error') => void;
 }
 
@@ -74,7 +78,7 @@ interface TradeLogRowProps {
   onEditTrade?: (trade: Trade) => void;
   onOpenCertificate?: (trade: Trade) => void;
   onCopyTrade?: (trade: Trade) => void;
-  onDeleteTrade: (id: string) => void;
+  onDeleteTrade?: (id: string) => void;
 }
 
 const TRADES_GRID_COLS =
@@ -282,15 +286,17 @@ const TradeLogRow = React.memo<TradeLogRowProps>(
                 <Copy className="w-3.5 h-3.5" />
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => onDeleteTrade(trade.id)}
-              className="pv-glass-icon p-1.5 text-[#475569] dark:text-[#94a3b8] hover:text-red-500 dark:hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors cursor-pointer"
-              title="Delete trade"
-              aria-label={`Delete ${trade.instrument}`}
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-            </button>
+            {onDeleteTrade && (
+              <button
+                type="button"
+                onClick={() => onDeleteTrade(trade.id)}
+                className="pv-glass-icon p-1.5 text-[#475569] dark:text-[#94a3b8] hover:text-red-500 dark:hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors cursor-pointer"
+                title="Delete trade"
+                aria-label={`Delete ${trade.instrument}`}
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -314,8 +320,10 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
   onBulkDeleteTrades,
   onOpenMt5Sync,
   onOpenAddAccount,
+  onSelectAccount,
   onNotify,
 }) => {
+  const isReadOnly = isAccountReadOnly(account);
   const { t } = useLanguage();
   const { formatDate, formatTime } = usePreferences();
   const [search, setSearch] = useState('');
@@ -500,6 +508,38 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
       animate="show"
       className="py-4 sm:py-6 lg:py-7 space-y-4 sm:space-y-5 w-full min-w-0 font-sans text-[#f8fafc] relative"
     >
+      {isReadOnly && (
+        <motion.div
+          variants={itemVariants}
+          className="pv-glass-card rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.08] px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0 text-emerald-400">
+              <Lock className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-[#0F172A] dark:text-white">
+                Phase 1 Passed · Archived (View-Only)
+              </div>
+              <div className="text-[11px] text-[#475569] dark:text-[#94a3b8]">
+                Trade logging, MT5 import, edits, and deletions are disabled on archived Phase 1 accounts.
+              </div>
+            </div>
+          </div>
+          {account?.promotedToAccountId &&
+            accounts.some((a) => a.id === account.promotedToAccountId) &&
+            onSelectAccount && (
+              <button
+                type="button"
+                onClick={() => onSelectAccount(account.promotedToAccountId!)}
+                className="pv-grade-soft-btn shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <span>Open Phase 2</span>
+                <ArrowUpRight className="w-3.5 h-3.5" />
+              </button>
+            )}
+        </motion.div>
+      )}
       {/* Unified Filter & Actions Ribbon */}
       <SpotlightCard variants={itemVariants} className="rounded-2xl p-3.5 sm:p-4 space-y-3.5 min-w-0">
         {/* Top Row: Search + Segmented Result Filter + Primary Actions */}
@@ -590,7 +630,7 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
               <span>{isExportingPdf ? 'Preparing PDF...' : 'PDF'}</span>
             </motion.button>
 
-            {onOpenMt5Sync && (
+            {!isReadOnly && onOpenMt5Sync && (
               <motion.button
                 type="button"
                 data-tour-id="mt5-sync-btn"
@@ -604,16 +644,18 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
               </motion.button>
             )}
 
-            <motion.button
-              type="button"
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.97 }}
-              onClick={onNavigateAddTrade}
-              className="pv-glass-btn pv-glass-btn-primary h-9 flex items-center gap-1.5 px-3.5 rounded-xl btn-primary-obsidian text-xs cursor-pointer whitespace-nowrap"
-            >
-              <Plus className="w-4 h-4" />
-              <span>{t('nav.addTrade')}</span>
-            </motion.button>
+            {!isReadOnly && (
+              <motion.button
+                type="button"
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.97 }}
+                onClick={onNavigateAddTrade}
+                className="pv-glass-btn pv-glass-btn-primary h-9 flex items-center gap-1.5 px-3.5 rounded-xl btn-primary-obsidian text-xs cursor-pointer whitespace-nowrap"
+              >
+                <Plus className="w-4 h-4" />
+                <span>{t('nav.addTrade')}</span>
+              </motion.button>
+            )}
           </div>
         </div>
 
@@ -749,10 +791,10 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
                     tagFilter={tagFilter}
                     onSelectTrade={onSelectTrade}
                     onToggleSelect={toggleSelectOne}
-                    onEditTrade={onEditTrade}
+                    onEditTrade={isReadOnly ? undefined : onEditTrade}
                     onOpenCertificate={onOpenCertificate}
                     onCopyTrade={onCopyTradesToAccounts ? handleOpenSingleCopy : undefined}
-                    onDeleteTrade={onDeleteTrade}
+                    onDeleteTrade={isReadOnly ? undefined : onDeleteTrade}
                   />
                 ))
               ) : (
@@ -842,14 +884,16 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
                 <span>Copy to Accounts</span>
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => setIsBulkDeleteModalOpen(true)}
-              className="pv-glass-btn px-3 py-1.5 rounded-xl bg-red-500/15 border border-red-500/30 hover:bg-red-500/25 text-red-600 dark:text-red-400 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Delete</span>
-            </button>
+            {!isReadOnly && (
+              <button
+                type="button"
+                onClick={() => setIsBulkDeleteModalOpen(true)}
+                className="pv-glass-btn px-3 py-1.5 rounded-xl bg-red-500/15 border border-red-500/30 hover:bg-red-500/25 text-red-600 dark:text-red-400 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Delete</span>
+              </button>
+            )}
           </motion.div>
         )}
       </AnimatePresence>

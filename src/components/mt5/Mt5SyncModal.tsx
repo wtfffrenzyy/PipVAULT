@@ -31,6 +31,7 @@ import {
   parseMt5ReportFile,
   type ParsedMt5ReportResult,
 } from '../../utils/mt5ReportParser';
+import { isAccountReadOnly } from '../../utils/accountHelpers';
 
 export interface Mt5SyncModalProps {
   isOpen: boolean;
@@ -134,13 +135,17 @@ export const Mt5SyncModal: React.FC<Mt5SyncModalProps> = ({
   const isSignedInCloud = Boolean(userUid && !isGuest);
 
   const selectableAccounts = useMemo(() => {
-    const nonBacktest = accounts.filter((a) => a.type !== 'Backtest');
-    return nonBacktest.length > 0 ? nonBacktest : accounts;
+    const writable = accounts.filter((a) => !isAccountReadOnly(a));
+    const nonBacktest = writable.filter((a) => a.type !== 'Backtest');
+    return nonBacktest.length > 0 ? nonBacktest : writable;
   }, [accounts]);
 
-  const [targetAccountId, setTargetAccountId] = useState<string>(
-    () => activeAccount?.id || selectableAccounts[0]?.id || ''
-  );
+  const [targetAccountId, setTargetAccountId] = useState<string>(() => {
+    if (activeAccount?.id && !isAccountReadOnly(activeAccount)) {
+      return activeAccount.id;
+    }
+    return selectableAccounts[0]?.id || '';
+  });
   const [activeTab, setActiveTab] = useState<Mt5TabId>(getDefaultMt5Tab);
 
   // Screenshot AI state
@@ -163,10 +168,9 @@ export const Mt5SyncModal: React.FC<Mt5SyncModalProps> = ({
   const selectedAccount = useMemo(
     () =>
       selectableAccounts.find((a) => a.id === targetAccountId) ||
-      activeAccount ||
       selectableAccounts[0] ||
       null,
-    [selectableAccounts, targetAccountId, activeAccount]
+    [selectableAccounts, targetAccountId]
   );
 
   // Sync default tab & target account when modal opens
@@ -177,6 +181,8 @@ export const Mt5SyncModal: React.FC<Mt5SyncModalProps> = ({
       setTargetAccountId(activeAccount.id);
     } else if (selectableAccounts[0]?.id) {
       setTargetAccountId(selectableAccounts[0].id);
+    } else {
+      setTargetAccountId('');
     }
     setScanError(null);
   }, [isOpen, activeAccount?.id, selectableAccounts]);
@@ -330,7 +336,15 @@ export const Mt5SyncModal: React.FC<Mt5SyncModalProps> = ({
   );
 
   const handleImportScreenshotTrades = async () => {
-    if (selectedScreenshotTrades.length === 0 || !targetAccountId) return;
+    if (
+      selectedScreenshotTrades.length === 0 ||
+      !targetAccountId ||
+      !selectedAccount ||
+      isAccountReadOnly(selectedAccount)
+    ) {
+      setScanError('Select an active writable account before importing trades.');
+      return;
+    }
     setIsImportingScreenshots(true);
     try {
       const payloads = selectedScreenshotTrades.map((row) => {
@@ -409,7 +423,15 @@ export const Mt5SyncModal: React.FC<Mt5SyncModalProps> = ({
   );
 
   const handleImportReportTrades = async () => {
-    if (selectedReportTrades.length === 0) return;
+    if (
+      selectedReportTrades.length === 0 ||
+      !targetAccountId ||
+      !selectedAccount ||
+      isAccountReadOnly(selectedAccount)
+    ) {
+      onNotify?.('Select an active writable account before importing trades.', 'error');
+      return;
+    }
     setIsImportingReport(true);
     try {
       // Rebuild with current targetAccountId in case the user changed the dropdown after upload
@@ -531,17 +553,22 @@ export const Mt5SyncModal: React.FC<Mt5SyncModalProps> = ({
                     id="mt5-target-account"
                     value={targetAccountId}
                     onChange={(e) => setTargetAccountId(e.target.value)}
-                    className="flex-1 min-w-0 h-10 px-3 rounded-xl text-xs font-semibold bg-slate-900/[0.04] dark:bg-white/[0.05] border border-slate-900/[0.12] dark:border-white/[0.12] text-[#0b1310] dark:text-white focus:outline-none focus:border-[var(--acc)]"
+                    disabled={selectableAccounts.length === 0}
+                    className="flex-1 min-w-0 h-10 px-3 rounded-xl text-xs font-semibold bg-slate-900/[0.04] dark:bg-white/[0.05] border border-slate-900/[0.12] dark:border-white/[0.12] text-[#0b1310] dark:text-white focus:outline-none focus:border-[var(--acc)] disabled:opacity-50"
                   >
-                    {selectableAccounts.map((acc) => (
-                      <option
-                        key={acc.id}
-                        value={acc.id}
-                        className="bg-white text-[#0b1310] dark:bg-[#0d1216] dark:text-white"
-                      >
-                        {acc.name} ({acc.type})
-                      </option>
-                    ))}
+                    {selectableAccounts.length === 0 ? (
+                      <option value="">No writable account available (archived view-only)</option>
+                    ) : (
+                      selectableAccounts.map((acc) => (
+                        <option
+                          key={acc.id}
+                          value={acc.id}
+                          className="bg-white text-[#0b1310] dark:bg-[#0d1216] dark:text-white"
+                        >
+                          {acc.name} ({acc.type})
+                        </option>
+                      ))
+                    )}
                   </select>
                 </div>
 

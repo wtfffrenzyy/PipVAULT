@@ -1703,17 +1703,52 @@ export async function syncOwnLeaderboardEntryToFirestore(
       return true;
     }
 
-    await setDoc(
-      lbRef,
-      {
-        entries: {
-          [uid]: sanitizeForFirestore(entry),
+    try {
+      await setDoc(
+        lbRef,
+        {
+          entries: {
+            [uid]: sanitizeForFirestore(entry),
+          },
+          updatedAt: serverTimestamp(),
         },
-        updatedAt: serverTimestamp(),
-      },
-      { merge: true }
-    );
-    return true;
+        { merge: true }
+      );
+      return true;
+    } catch (writeErr: any) {
+      if (String(writeErr?.code || '') === 'permission-denied') {
+        const stripOptional = (m: LeaderboardUserDocEntry['weekly']) => ({
+          netR: m.netR,
+          disciplinePct: m.disciplinePct,
+          streakDays: m.streakDays,
+          profitFactor: m.profitFactor,
+          winRate: m.winRate,
+          tradesCount: m.tradesCount,
+          activeDays: m.activeDays,
+        });
+        const legacyEntry = {
+          handle: entry.handle,
+          primaryMarket: entry.primaryMarket,
+          sourceBadge: entry.sourceBadge,
+          weekly: stripOptional(entry.weekly),
+          monthly: stripOptional(entry.monthly),
+          allTime: stripOptional(entry.allTime),
+          updatedAt: entry.updatedAt,
+        };
+        await setDoc(
+          lbRef,
+          {
+            entries: {
+              [uid]: sanitizeForFirestore(legacyEntry),
+            },
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true }
+        );
+        return true;
+      }
+      throw writeErr;
+    }
   } catch (err) {
     if (!isFirestoreOfflineError(err)) {
       console.warn('[Firestore] Client leaderboard entry sync skipped:', err);

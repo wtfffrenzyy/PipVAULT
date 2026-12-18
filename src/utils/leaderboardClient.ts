@@ -21,12 +21,33 @@ function normalizeSourceBadge(raw: unknown): LeaderboardSourceBadge {
   return raw === 'Imported' ? 'Imported' : 'Self-Logged';
 }
 
+function buildFallbackProfitSeries(netProfit: number): number[] {
+  if (!Number.isFinite(netProfit) || netProfit === 0) return [0, 0, 0, 0, 0, 0, 0, 0];
+  return [0, 0.14, 0.28, 0.43, 0.57, 0.71, 0.86, 1].map((m) =>
+    Math.max(-50000000, Math.min(50000000, Math.round(netProfit * m * 100) / 100))
+  );
+}
+
 function sanitizePeriodMetrics(raw: unknown): LeaderboardPeriodMetrics {
   const rec = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
   const num = (v: unknown, fallback = 0): number =>
     typeof v === 'number' && Number.isFinite(v) ? v : fallback;
 
+  const netProfit = Math.max(
+    -50000000,
+    Math.min(50000000, Math.round(num(rec.netProfit) * 100) / 100)
+  );
+  const rawSeries = Array.isArray(rec.profitSeries) ? rec.profitSeries : null;
+  const profitSeries =
+    rawSeries &&
+    rawSeries.length === 8 &&
+    rawSeries.every((v) => typeof v === 'number' && Number.isFinite(v))
+      ? rawSeries.map((v) => Math.max(-50000000, Math.min(50000000, Math.round(v * 100) / 100)))
+      : buildFallbackProfitSeries(netProfit);
+
   return {
+    netProfit,
+    profitSeries,
     netR: Math.max(-50000, Math.min(50000, Math.round(num(rec.netR) * 10) / 10)),
     disciplinePct: Math.max(0, Math.min(100, Math.round(num(rec.disciplinePct)))),
     streakDays: Math.max(0, Math.min(10000, Math.floor(num(rec.streakDays)))),
@@ -107,10 +128,37 @@ export function extractSnapshotFromEntriesMap(
 
 interface NormalizedClientTrade {
   dateStr: string;
+  sortMs: number;
+  idx: number;
+  netPnL: number;
   rMultiple: number;
   result: 'WIN' | 'LOSS' | 'BE';
   mistakeFree: boolean;
   isImported: boolean;
+}
+
+function buildProfitSeries(trades: NormalizedClientTrade[]): number[] {
+  if (!trades.length) return [0, 0, 0, 0, 0, 0, 0, 0];
+  const sorted = [...trades].sort(
+    (a, b) => a.dateStr.localeCompare(b.dateStr) || a.sortMs - b.sortMs || a.idx - b.idx
+  );
+  const cumulative: number[] = [0];
+  let running = 0;
+  for (const t of sorted) {
+    running += t.netPnL;
+    cumulative.push(running);
+  }
+  const n = sorted.length;
+  const series: number[] = [];
+  for (let k = 0; k < 8; k += 1) {
+    const pos = (k / 7) * n;
+    const lo = Math.floor(pos);
+    const hi = Math.min(n, Math.ceil(pos));
+    const frac = pos - lo;
+    const val = cumulative[lo] + (cumulative[hi] - cumulative[lo]) * frac;
+    series.push(Math.max(-50000000, Math.min(50000000, Math.round(val * 100) / 100)));
+  }
+  return series;
 }
 
 function extractTradeDateStr(trade: Trade): string | null {
@@ -138,11 +186,16 @@ function isValidTradeDateStr(dateStr: string): boolean {
 function normalizeClientTradesForLeaderboard(rawTrades: Trade[]): NormalizedClientTrade[] {
   const valid: NormalizedClientTrade[] = [];
 
-  for (const trade of rawTrades || []) {
+  for (let idx = 0; idx < (rawTrades || []).length; idx += 1) {
+    const trade = rawTrades[idx];
     if (!trade || trade.deleted) continue;
 
     const dateStr = extractTradeDateStr(trade);
     if (!dateStr || !isValidTradeDateStr(dateStr)) continue;
+
+    const rawNetPnL =
+      typeof trade.netPnL === 'number' && Number.isFinite(trade.netPnL) ? trade.netPnL : 0;
+    if (Math.abs(rawNetPnL) > 50000000) continue;
 
     let r =
       typeof trade.rMultiple === 'number' && Number.isFinite(trade.rMultiple)
@@ -150,29 +203,33 @@ function normalizeClientTradesForLeaderboard(rawTrades: Trade[]): NormalizedClie
         : NaN;
     if (!Number.isFinite(r)) {
       if (
-        typeof trade.netPnL === 'number' &&
-        Number.isFinite(trade.netPnL) &&
         typeof trade.riskAmount === 'number' &&
         Number.isFinite(trade.riskAmount) &&
         trade.riskAmount > 0
       ) {
-        r = trade.netPnL / trade.riskAmount;
+        r = rawNetPnL / trade.riskAmount;
       } else {
         r = 0;
       }
     }
-
-    // Outlier sanity filter so single fat-finger typos don't distort rankings
-    if (!Number.isFinite(r) || r > 25 || r < -10) continue;
+    const clampedR = Number.isFinite(r) ? Math.max(-10, Math.min(25, r)) : 0;
 
     let result: 'WIN' | 'LOSS' | 'BE' = 'BE';
     if (trade.result === 'WIN' || trade.result === 'LOSS' || trade.result === 'BE') {
       result = trade.result;
-    } else if (r > 0.05) {
+    } else if (rawNetPnL > 0 || (rawNetPnL === 0 && clampedR > 0.05)) {
       result = 'WIN';
-    } else if (r < -0.05) {
+    } else if (rawNetPnL < 0 || (rawNetPnL === 0 && clampedR < -0.05)) {
       result = 'LOSS';
     }
+
+    const closeParsed = typeof trade.closeTime === 'string' ? Date.parse(trade.closeTime) : NaN;
+    const dateParsed = Date.parse(`${dateStr}T12:00:00Z`);
+    const sortMs = Number.isFinite(closeParsed)
+      ? closeParsed
+      : Number.isFinite(dateParsed)
+        ? dateParsed
+        : 0;
 
     const mistakes = Array.isArray(trade.mistakes) ? trade.mistakes : [];
     const mistakeFree = mistakes.length === 0;
@@ -182,7 +239,10 @@ function normalizeClientTradesForLeaderboard(rawTrades: Trade[]): NormalizedClie
 
     valid.push({
       dateStr,
-      rMultiple: r,
+      sortMs,
+      idx,
+      netPnL: Math.round(rawNetPnL * 100) / 100,
+      rMultiple: clampedR,
       result,
       mistakeFree,
       isImported,
@@ -304,6 +364,9 @@ function computeMetricsForTimeframe(params: {
   const tradesCount = trades.length;
   const activeDays = activeDaySet.size;
 
+  let sumPnL = 0;
+  let grossWinPnL = 0;
+  let grossLossPnL = 0;
   let sumR = 0;
   let grossWinR = 0;
   let grossLossR = 0;
@@ -312,16 +375,24 @@ function computeMetricsForTimeframe(params: {
   let importedCount = 0;
 
   for (const t of trades) {
+    sumPnL += t.netPnL;
+    if (t.netPnL > 0) grossWinPnL += t.netPnL;
+    if (t.netPnL < 0) grossLossPnL += Math.abs(t.netPnL);
     sumR += t.rMultiple;
     if (t.rMultiple > 0) grossWinR += t.rMultiple;
     if (t.rMultiple < 0) grossLossR += Math.abs(t.rMultiple);
-    if (t.result === 'WIN' || t.rMultiple > 0) winCount += 1;
+    if (t.result === 'WIN' || t.netPnL > 0 || (t.netPnL === 0 && t.rMultiple > 0)) winCount += 1;
     if (t.mistakeFree) mistakeFreeCount += 1;
     if (t.isImported) importedCount += 1;
   }
 
+  const netProfit = Math.max(-50000000, Math.min(50000000, Math.round(sumPnL * 100) / 100));
+  const profitSeries = buildProfitSeries(trades);
   const netR = Math.max(-50000, Math.min(50000, Math.round(sumR * 10) / 10));
-  const rawPF = grossLossR > 0 ? grossWinR / grossLossR : grossWinR > 0 ? 9.99 : 0;
+  const hasDollarPnL = grossWinPnL > 0 || grossLossPnL > 0;
+  const gWin = hasDollarPnL ? grossWinPnL : grossWinR;
+  const gLoss = hasDollarPnL ? grossLossPnL : grossLossR;
+  const rawPF = gLoss > 0 ? gWin / gLoss : gWin > 0 ? 9.99 : 0;
   const profitFactor = Math.max(0, Math.min(9.99, Math.round(rawPF * 100) / 100));
   const winRate = tradesCount > 0 ? Math.round((winCount / tradesCount) * 1000) / 10 : 0;
 
@@ -340,6 +411,8 @@ function computeMetricsForTimeframe(params: {
 
   return {
     metrics: {
+      netProfit,
+      profitSeries,
       netR,
       disciplinePct,
       streakDays,
@@ -409,9 +482,10 @@ export function buildUserLeaderboardDocEntry(params: {
  * 0 onSnapshot listeners). Prefers Edge-cached `/api/leaderboard`, falling back ONCE to
  * `leaderboards/global_v1` via Firestore client SDK when Admin credentials are not configured.
  */
-export async function fetchLeaderboardSnapshot(): Promise<LeaderboardSnapshot> {
+export async function fetchLeaderboardSnapshot(bustCache = false): Promise<LeaderboardSnapshot> {
   try {
-    const res = await fetch('/api/leaderboard', {
+    const url = bustCache ? `/api/leaderboard?t=${Date.now()}` : '/api/leaderboard';
+    const res = await fetch(url, {
       method: 'GET',
       headers: { Accept: 'application/json' },
     });

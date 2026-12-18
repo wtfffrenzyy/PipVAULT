@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Plus, Calculator, AlertTriangle, LogIn, Tag, Hash, X, RotateCcw, Copy, Check, Scale, ChevronDown, ChevronUp, Trash2 } from 'lucide-react';
+import { Plus, Calculator, AlertTriangle, LogIn, Tag, Hash, X, RotateCcw, Copy, Check, Scale, ChevronDown, ChevronUp, Trash2, Lock } from 'lucide-react';
 import { Trade, AssetClass, TradeDirection, SessionName, TimeFrame, Account, TradingPlan, Setup } from '../../types';
 import { generateUUID } from '../../utils/uuid';
+import { isAccountReadOnly } from '../../utils/accountHelpers';
 import { UnifiedScreenshotUploader } from '../UnifiedScreenshotUploader';
 import { AccountRequiredModal } from '../AccountRequiredModal';
 import { ConfirmTradeModal } from '../ConfirmTradeModal';
@@ -105,12 +106,18 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
   }
   const onboardingDefaults = onboardingDefaultsRef.current;
 
+  const writableAccounts = accounts.filter((a) => !isAccountReadOnly(a));
+
   const [selectedAccountId, setSelectedAccountId] = useState<string>(() => {
     const draftAccId = initialDraft?.selectedAccountId;
-    if (draftAccId && (accounts.length === 0 || accounts.some((a) => a.id === draftAccId))) {
+    if (
+      draftAccId &&
+      (accounts.length === 0 || writableAccounts.some((a) => a.id === draftAccId))
+    ) {
       return draftAccId;
     }
-    return account?.id || (accounts[0]?.id ?? '');
+    if (account && !isAccountReadOnly(account)) return account.id;
+    return writableAccounts[0]?.id || account?.id || (accounts[0]?.id ?? '');
   });
 
   const initialAccountObj = accounts.find((a) => a.id === selectedAccountId) || account;
@@ -239,13 +246,13 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
   const [scaleCopyByAccountSize, setScaleCopyByAccountSize] = useState<boolean>(false);
 
   const primaryAccountId = selectedAccountId || account?.id || '';
-  const otherAccounts = accounts.filter((a) => a.id !== primaryAccountId);
+  const otherAccounts = writableAccounts.filter((a) => a.id !== primaryAccountId);
 
-  // Keep selected copy target IDs valid whenever active primary account or account list changes
+  // Keep selected copy target IDs valid whenever active primary account or writable account list changes
   useEffect(() => {
     setCopyTargetAccountIds((prev) => {
       const next = prev.filter(
-        (id) => id !== primaryAccountId && accounts.some((a) => a.id === id)
+        (id) => id !== primaryAccountId && writableAccounts.some((a) => a.id === id)
       );
       return next.length === prev.length ? prev : next;
     });
@@ -303,14 +310,14 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
     onConsumeCalculatorPrefill?.();
   }, [calculatorPrefill]);
 
-  // Keep selectedAccountId synced without overwriting a valid restored draft account
+  // Keep selectedAccountId synced to writable accounts without overwriting a valid restored draft account
   const prevPropAccountIdRef = useRef<string | undefined>(account?.id);
   useEffect(() => {
     const propAccountChanged =
       Boolean(account?.id) && account.id !== prevPropAccountIdRef.current;
     prevPropAccountIdRef.current = account?.id;
 
-    if (propAccountChanged && account?.id) {
+    if (propAccountChanged && account?.id && !isAccountReadOnly(account)) {
       setSelectedAccountId(account.id);
       const nextMarket = getAccountMarketType(account);
       handleMarketChange(nextMarket);
@@ -319,13 +326,15 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
 
     const currentStillValid =
       Boolean(selectedAccountId) &&
-      (accounts.length === 0 || accounts.some((a) => a.id === selectedAccountId));
+      (accounts.length === 0 || writableAccounts.some((a) => a.id === selectedAccountId));
 
     if (!currentStillValid) {
-      if (account?.id && (accounts.length === 0 || accounts.some((a) => a.id === account.id))) {
+      if (account?.id && !isAccountReadOnly(account) && writableAccounts.some((a) => a.id === account.id)) {
         setSelectedAccountId(account.id);
-      } else if (accounts.length > 0) {
-        setSelectedAccountId(accounts[0].id);
+      } else if (writableAccounts.length > 0) {
+        setSelectedAccountId(writableAccounts[0].id);
+      } else if (account?.id) {
+        setSelectedAccountId(account.id);
       }
     }
   }, [account, accounts, selectedAccountId]);
@@ -493,7 +502,11 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
     setDirection('BUY');
     setDate(freshDate);
     setTime(freshTime);
-    setSelectedAccountId(account?.id || (accounts[0]?.id ?? ''));
+    setSelectedAccountId(
+      account && !isAccountReadOnly(account)
+        ? account.id
+        : writableAccounts[0]?.id || account?.id || (accounts[0]?.id ?? '')
+    );
     setEntryInput('');
     setExitInput('');
     setSlInput('');
@@ -546,7 +559,11 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
     fees: feesNum,
   });
 
-  const currentActiveAccount = accounts.find((a) => a.id === selectedAccountId) || account;
+  const currentActiveAccount =
+    accounts.find((a) => a.id === selectedAccountId) ||
+    (!isAccountReadOnly(account) ? account : writableAccounts[0] || account);
+  const isSelectedAccountReadOnly =
+    accounts.length > 0 && (writableAccounts.length === 0 || isAccountReadOnly(currentActiveAccount));
 
   const hasExitData = autoCalc.hasExitData;
   const hasRewardData = autoCalc.hasRewardData;
@@ -585,16 +602,22 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
-    // Verification 1: Trading account presence check
+    // Verification 1: Trading account presence & writable lock check
     if (accounts.length === 0 || (!selectedAccountId && !account?.id)) {
       setIsAccountModalOpen(true);
       return;
     }
 
-    const targetAccountId = selectedAccountId || currentActiveAccount?.id || accounts[0]?.id;
+    const targetAccountId = selectedAccountId || currentActiveAccount?.id || writableAccounts[0]?.id;
+    const targetAccountObj = accounts.find((a) => a.id === targetAccountId) || currentActiveAccount;
 
     if (!targetAccountId) {
       setIsAccountModalOpen(true);
+      return;
+    }
+
+    if (isAccountReadOnly(targetAccountObj)) {
+      setFormError('Archived Phase 1 accounts are view-only. Select or create an active trading account to log trades.');
       return;
     }
 
@@ -726,7 +749,7 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
       clearAddTradeDraft(draftUidRef.current);
 
       const validCopyIds = copyTargetAccountIds.filter(
-        (id) => id !== pendingTrade.accountId && accounts.some((a) => a.id === id)
+        (id) => id !== pendingTrade.accountId && writableAccounts.some((a) => a.id === id)
       );
 
       onSaveTrade(
@@ -817,6 +840,14 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
       )}
 
       <form onSubmit={handleSubmit} noValidate className="space-y-6">
+        {isSelectedAccountReadOnly && (
+          <div className="p-3.5 rounded-xl bg-emerald-500/[0.08] border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-semibold flex items-center gap-2.5">
+            <Lock className="w-4 h-4 shrink-0" />
+            <span>
+              All current trading accounts are archived (view-only). Create a new active account to log trades.
+            </span>
+          </div>
+        )}
         {formError && (
           <div className="p-3 rounded-xl bg-rose-500/12 border border-rose-500/35 text-rose-700 dark:text-rose-300 text-xs font-semibold flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -871,10 +902,11 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
               Cancel
             </motion.button>
             <motion.button
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.97 }}
+              whileHover={{ scale: isSelectedAccountReadOnly ? 1 : 1.02 }}
+              whileTap={{ scale: isSelectedAccountReadOnly ? 1 : 0.97 }}
               type="submit"
-              className="pv-glass-btn pv-glass-btn-primary px-6 py-2 rounded-xl bg-[#e5e5e5] hover:bg-[#f0f0f0] text-[#0a0a0b] text-xs font-bold shadow-sm transition-all cursor-pointer"
+              disabled={isSelectedAccountReadOnly}
+              className="pv-glass-btn pv-glass-btn-primary px-6 py-2 rounded-xl bg-[#e5e5e5] hover:bg-[#f0f0f0] text-[#0a0a0b] text-xs font-bold shadow-sm transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
             >
               Save Trade
             </motion.button>
@@ -931,8 +963,8 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
                   </div>
                 </div>
 
-                {/* Account Selection */}
-                {accounts.length > 0 && (
+                {/* Account Selection (Writable Accounts Only) */}
+                {writableAccounts.length > 0 && (
                   <div className="flex items-center gap-2">
                     <span className="text-[11px] font-semibold text-[#8B989E]">Account:</span>
                     <select
@@ -940,7 +972,7 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
                       onChange={(e) => {
                         const nextId = e.target.value;
                         setSelectedAccountId(nextId);
-                        const acc = accounts.find((a) => a.id === nextId);
+                        const acc = writableAccounts.find((a) => a.id === nextId);
                         if (acc) {
                           handleMarketChange(getAccountMarketType(acc));
                         }
@@ -948,7 +980,7 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
                       }}
                       className="bg-white/[0.025] border border-white/[0.05] rounded-lg px-2.5 py-1 text-xs font-bold text-[#F8FAFC] focus:outline-none focus:border-emerald-500/40"
                     >
-                      {accounts.map((acc) => (
+                      {writableAccounts.map((acc) => (
                         <option key={acc.id} value={acc.id}>
                           {acc.name} (${acc.currentBalance.toLocaleString()})
                         </option>

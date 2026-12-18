@@ -38,6 +38,7 @@ import {
   calculateTradePnL,
 } from '../utils/marketEngine';
 import { sanitizeDecimalInput, parseDecimalOrNull } from '../utils/decimalInput';
+import { isAccountReadOnly } from '../utils/accountHelpers';
 
 interface QuickLogTradeModalProps {
   isOpen: boolean;
@@ -71,16 +72,24 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
   }
   const initialDraft = initialDraftRef.current;
 
+  const writableAccounts = useMemo(
+    () => accounts.filter((a) => !isAccountReadOnly(a)),
+    [accounts]
+  );
+
   const [accountId, setAccountId] = useState(() => {
     const draftAccId = initialDraft?.accountId;
-    if (draftAccId && (accounts.length === 0 || accounts.some((a) => a.id === draftAccId))) {
+    if (draftAccId && writableAccounts.some((a) => a.id === draftAccId)) {
       return draftAccId;
     }
-    return account?.id || accounts[0]?.id || '';
+    if (account?.id && !isAccountReadOnly(account) && writableAccounts.some((a) => a.id === account.id)) {
+      return account.id;
+    }
+    return writableAccounts[0]?.id || '';
   });
   const selectedAccObj = useMemo(
-    () => accounts.find((a) => a.id === accountId) || account,
-    [accounts, accountId, account]
+    () => writableAccounts.find((a) => a.id === accountId) || writableAccounts[0] || account,
+    [writableAccounts, accountId, account]
   );
   const [marketType, setMarketType] = useState<MarketType>(() =>
     getAccountMarketType(accounts.find((a) => a.id === (initialDraft?.accountId || account?.id)) || account)
@@ -211,23 +220,24 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
       Boolean(account?.id) && account.id !== prevPropAccountIdRef.current;
     prevPropAccountIdRef.current = account?.id;
 
-    if (propAccountChanged && account?.id) {
+    if (propAccountChanged && account?.id && !isAccountReadOnly(account)) {
       setAccountId(account.id);
       return;
     }
 
     const currentStillValid =
-      Boolean(accountId) &&
-      (accounts.length === 0 || accounts.some((a) => a.id === accountId));
+      Boolean(accountId) && writableAccounts.some((a) => a.id === accountId);
 
     if (!currentStillValid) {
-      if (account?.id && (accounts.length === 0 || accounts.some((a) => a.id === account.id))) {
+      if (account?.id && !isAccountReadOnly(account) && writableAccounts.some((a) => a.id === account.id)) {
         setAccountId(account.id);
-      } else if (accounts.length > 0) {
-        setAccountId(accounts[0].id);
+      } else if (writableAccounts.length > 0) {
+        setAccountId(writableAccounts[0].id);
+      } else {
+        setAccountId('');
       }
     }
-  }, [account?.id, accounts, accountId]);
+  }, [account, writableAccounts, accountId]);
 
   useEffect(() => {
     if (setups.length > 0) {
@@ -272,9 +282,11 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
     const nextDraft = readQuickLogDraft(draftUid);
     hadDraftRef.current = Boolean(nextDraft);
     setAccountId(
-      nextDraft?.accountId && (accounts.length === 0 || accounts.some((a) => a.id === nextDraft.accountId))
+      nextDraft?.accountId && writableAccounts.some((a) => a.id === nextDraft.accountId)
         ? nextDraft.accountId
-        : account?.id || accounts[0]?.id || ''
+        : !isAccountReadOnly(account) && account?.id
+          ? account.id
+          : writableAccounts[0]?.id || ''
     );
     setInstrument(nextDraft?.instrument || 'XAUUSD');
     setDirection(nextDraft?.direction || 'BUY');
@@ -286,7 +298,7 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
     setNotes(nextDraft?.notes || '');
     setScreenshots(nextDraft?.screenshots || []);
     setError(null);
-  }, [draftUid, account?.id, accounts, setups]);
+  }, [draftUid, account, writableAccounts, setups]);
 
   useEffect(() => {
     if (isOpen) {
@@ -472,7 +484,11 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
       return;
     }
 
-    const targetAcc = accounts.find((a) => a.id === accountId) || account;
+    const targetAcc = writableAccounts.find((a) => a.id === accountId) || writableAccounts[0];
+    if (!targetAcc || isAccountReadOnly(targetAcc)) {
+      setError('Selected account is archived (view-only). Switch to an active account to log trades.');
+      return;
+    }
     const now = new Date();
     const dateLocal = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(
       2,
@@ -896,7 +912,7 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
                     onChange={(e) => setAccountId(e.target.value)}
                     className="w-full rounded-xl bg-slate-900/[0.03] dark:bg-white/[0.04] border border-slate-900/[0.12] dark:border-white/[0.09] px-3 py-2 text-xs font-medium text-slate-900 dark:text-[#F8FAFC] focus:outline-none focus:border-emerald-500/50"
                   >
-                    {accounts.map((acc) => (
+                    {writableAccounts.map((acc) => (
                       <option key={acc.id} value={acc.id}>
                         {acc.name}
                       </option>

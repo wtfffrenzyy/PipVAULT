@@ -15,6 +15,7 @@ import {
   Tag,
   Hash,
   Plus,
+  Lock,
 } from 'lucide-react';
 import { Trade } from '../types';
 import { TradeScreenshotGallery } from './TradeScreenshotGallery';
@@ -25,6 +26,7 @@ import { formatTradeSize } from '../utils/marketEngine';
 
 interface TradeDetailModalProps {
   trade: Trade;
+  isReadOnly?: boolean;
   onClose: () => void;
   onDelete: (id: string) => void;
   onEdit?: (trade: Trade) => void;
@@ -34,6 +36,7 @@ interface TradeDetailModalProps {
 
 export const TradeDetailModal: React.FC<TradeDetailModalProps> = ({
   trade,
+  isReadOnly = false,
   onClose,
   onDelete,
   onEdit,
@@ -106,6 +109,11 @@ export const TradeDetailModal: React.FC<TradeDetailModalProps> = ({
                 <h2 className="font-display text-lg sm:text-xl font-bold text-[#0F172A] dark:text-white tracking-tight truncate">
                   {trade.instrument}
                 </h2>
+                {isReadOnly && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 shrink-0">
+                    <Lock className="w-2.5 h-2.5" /> View-Only
+                  </span>
+                )}
               </div>
               <div className="text-xs text-[#475569] dark:text-[#94a3b8] font-mono mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
                 <span>
@@ -136,7 +144,7 @@ export const TradeDetailModal: React.FC<TradeDetailModalProps> = ({
                   <Award className="w-4 h-4" />
                 </button>
               )}
-              {onOpenEditModal && (
+              {!isReadOnly && onOpenEditModal && (
                 <button
                   type="button"
                   onClick={() => onOpenEditModal(trade)}
@@ -147,14 +155,16 @@ export const TradeDetailModal: React.FC<TradeDetailModalProps> = ({
                   <Pencil className="w-4 h-4" />
                 </button>
               )}
-              <button
-                type="button"
-                onClick={() => onDelete(trade.id)}
-                className="pv-glass-icon p-1.5 text-[#475569] dark:text-[#94a3b8] hover:text-red-500 dark:hover:text-red-400 rounded-lg transition-colors cursor-pointer"
-                title="Delete Trade"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
+              {!isReadOnly && (
+                <button
+                  type="button"
+                  onClick={() => onDelete(trade.id)}
+                  className="pv-glass-icon p-1.5 text-[#475569] dark:text-[#94a3b8] hover:text-red-500 dark:hover:text-red-400 rounded-lg transition-colors cursor-pointer"
+                  title="Delete Trade"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onClose}
@@ -195,7 +205,7 @@ export const TradeDetailModal: React.FC<TradeDetailModalProps> = ({
                   <Award className="w-4 h-4" />
                 </button>
               )}
-              {onOpenEditModal && (
+              {!isReadOnly && onOpenEditModal && (
                 <button
                   type="button"
                   onClick={() => onOpenEditModal(trade)}
@@ -206,14 +216,16 @@ export const TradeDetailModal: React.FC<TradeDetailModalProps> = ({
                   <Pencil className="w-4 h-4" />
                 </button>
               )}
-              <button
-                type="button"
-                onClick={() => onDelete(trade.id)}
-                className="pv-glass-icon p-2 text-[#475569] dark:text-[#94a3b8] hover:text-red-500 dark:hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors cursor-pointer"
-                title="Delete Trade"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
+              {!isReadOnly && (
+                <button
+                  type="button"
+                  onClick={() => onDelete(trade.id)}
+                  className="pv-glass-icon p-2 text-[#475569] dark:text-[#94a3b8] hover:text-red-500 dark:hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors cursor-pointer"
+                  title="Delete Trade"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onClose}
@@ -394,7 +406,7 @@ export const TradeDetailModal: React.FC<TradeDetailModalProps> = ({
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-500/10 border border-sky-500/25 text-sky-400 text-xs font-mono"
                     >
                       <span>{t}</span>
-                      {onEdit && (
+                      {!isReadOnly && onEdit && (
                         <button
                           type="button"
                           onClick={() => handleRemoveTag(t)}
@@ -409,7 +421,7 @@ export const TradeDetailModal: React.FC<TradeDetailModalProps> = ({
                 )}
               </div>
 
-              {onEdit && (
+              {!isReadOnly && onEdit && (
                 <div className="space-y-2.5 pt-2.5 border-t border-[rgba(255,255,255,0.06)]">
                   <div className="flex items-center gap-2">
                     <div className="relative flex-1">
