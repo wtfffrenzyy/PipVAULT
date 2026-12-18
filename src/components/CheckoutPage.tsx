@@ -8,17 +8,26 @@ import {
   ChevronDown,
   CreditCard,
   ExternalLink,
+  Inbox,
   Loader2,
   Lock,
   Mail,
+  RefreshCw,
   Search,
   ShieldCheck,
+  Sparkles,
+  Tag,
   Wallet,
   X,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { repository } from '../services/repository';
-import { openCustomerBillingPortal, startProOverlayCheckout } from '../services/dodoBilling';
+import {
+  openCustomerBillingPortal,
+  pollForProPlanActivation,
+  resendProMagicLoginEmail,
+  startProOverlayCheckout,
+} from '../services/dodoBilling';
 import type { BillingDetails } from '../types';
 import {
   BILLING_COUNTRIES,
@@ -32,6 +41,11 @@ import { PipVaultLogo } from './PipVaultLogo';
 import { LiquidGlassBackground } from './LiquidGlassBackground';
 
 export const PENDING_CHECKOUT_STORAGE_KEY = 'pendingCheckout';
+export const MAGIC_LOGIN_EMAIL_STORAGE_KEY = 'pv_magic_email';
+
+const BASE_PRO_PRICE = 20;
+const SANTA65_FINAL_PRICE = 6.99;
+const SANTA65_CODE = 'SANTA65';
 
 export function writePendingCheckoutIntent(): void {
   if (typeof window === 'undefined') return;
@@ -57,6 +71,26 @@ export function hasPendingCheckoutIntent(): boolean {
     return window.sessionStorage.getItem(PENDING_CHECKOUT_STORAGE_KEY) === '/checkout';
   } catch {
     return false;
+  }
+}
+
+function saveMagicLoginEmailHint(email: string): void {
+  if (typeof window === 'undefined') return;
+  const clean = email.trim().toLowerCase();
+  if (!clean) return;
+  try {
+    window.localStorage.setItem(MAGIC_LOGIN_EMAIL_STORAGE_KEY, clean);
+  } catch {
+    // Ignore localStorage restrictions
+  }
+}
+
+function readMagicLoginEmailHint(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    return (window.localStorage.getItem(MAGIC_LOGIN_EMAIL_STORAGE_KEY) || '').trim().toLowerCase();
+  } catch {
+    return '';
   }
 }
 
@@ -117,11 +151,44 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   onRedirectToLogin,
 }) => {
   const { user, authLoading, isAuthenticated, isProActive } = useAuth();
-  const redirectTriggeredRef = useRef(false);
+
+  const initialUrlContext = useMemo(() => {
+    if (typeof window === 'undefined') {
+      return { statusSuccess: false, emailFromUrl: '', initialPromo: SANTA65_CODE };
+    }
+    const sp = new URLSearchParams(window.location.search);
+    const statusSuccess = (sp.get('status') || '').trim().toLowerCase() === 'success';
+    const emailFromUrl = (sp.get('email') || '').trim().toLowerCase();
+    const rawPromo = (sp.get('promo') || '').trim().toUpperCase();
+    const initialPromo = rawPromo === 'NONE' ? '' : SANTA65_CODE;
+    return { statusSuccess, emailFromUrl, initialPromo };
+  }, []);
 
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodChoice>('card_upi');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isOpeningPortal, setIsOpeningPortal] = useState(false);
+
+  // Discount code state (pre-applied SANTA65 from Christmas offer)
+  const [appliedDiscountCode, setAppliedDiscountCode] = useState<string>(
+    () => initialUrlContext.initialPromo
+  );
+  const [discountInput, setDiscountInput] = useState<string>(
+    () => initialUrlContext.initialPromo
+  );
+  const [discountError, setDiscountError] = useState<string | null>(null);
+
+  // Guest post-payment confirmation state ("Payment Successful — Check Your Inbox!")
+  const [guestSuccessEmail, setGuestSuccessEmail] = useState<string | null>(() => {
+    if (!initialUrlContext.statusSuccess) return null;
+    return initialUrlContext.emailFromUrl || readMagicLoginEmailHint() || '';
+  });
+  const [isResendingMagic, setIsResendingMagic] = useState(false);
+  const [resendCooldownSec, setResendCooldownSec] = useState(0);
+  const [resendFeedback, setResendFeedback] = useState<{
+    type: 'success' | 'info' | 'error';
+    message: string;
+  } | null>(null);
+
   const [toast, setToast] = useState<{
     type: 'success' | 'info' | 'error';
     message: string;
@@ -161,6 +228,11 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
 
   const [form, setForm] = useState<CheckoutFormState>(() => buildInitialForm());
   const dirtyFieldsRef = useRef<Set<keyof CheckoutFormState>>(new Set());
+
+  // Clear any legacy pendingCheckout flag cleanly since /checkout supports guests directly
+  useEffect(() => {
+    clearPendingCheckoutIntent();
+  }, []);
 
   // Re-hydrate empty fields if Firestore profile or Auth user settles after mount
   useEffect(() => {
@@ -212,19 +284,47 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     return () => unsub();
   }, [user?.displayName, user?.email]);
 
-  // Redirect unauthenticated users to Login/Sign Up and preserve pendingCheckout = '/checkout'
+  // Handle ?status=success redirect return from Dodo Payments (for both signed-in & guest buyers)
+  const returnHandledRef = useRef(false);
   useEffect(() => {
-    if (authLoading) return;
-    if (!isAuthenticated) {
-      writePendingCheckoutIntent();
-      if (!redirectTriggeredRef.current) {
-        redirectTriggeredRef.current = true;
-        onRedirectToLogin();
-      }
-      return;
+    if (!initialUrlContext.statusSuccess || authLoading || returnHandledRef.current) return;
+    returnHandledRef.current = true;
+
+    if (initialUrlContext.emailFromUrl) {
+      saveMagicLoginEmailHint(initialUrlContext.emailFromUrl);
     }
-    clearPendingCheckoutIntent();
-  }, [authLoading, isAuthenticated, onRedirectToLogin]);
+
+    if (isAuthenticated) {
+      setGuestSuccessEmail(null);
+      setToast({
+        type: 'success',
+        message: 'Welcome to PipVault Pro! Activating your Pro workspace...',
+      });
+      void pollForProPlanActivation().then(() => {
+        onOpenApp();
+      });
+    } else {
+      setGuestSuccessEmail(
+        initialUrlContext.emailFromUrl || readMagicLoginEmailHint() || form.email.trim().toLowerCase()
+      );
+    }
+  }, [
+    authLoading,
+    form.email,
+    initialUrlContext.emailFromUrl,
+    initialUrlContext.statusSuccess,
+    isAuthenticated,
+    onOpenApp,
+  ]);
+
+  // Resend cooldown timer
+  useEffect(() => {
+    if (resendCooldownSec <= 0) return;
+    const id = window.setInterval(() => {
+      setResendCooldownSec((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [resendCooldownSec]);
 
   // Close toast automatically
   useEffect(() => {
@@ -296,6 +396,37 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     if (form.country === 'US') return US_STATES;
     return null;
   }, [form.country]);
+
+  const isSantaApplied = appliedDiscountCode === SANTA65_CODE;
+  const finalMonthlyPrice = isSantaApplied ? SANTA65_FINAL_PRICE : BASE_PRO_PRICE;
+  const discountSavings = isSantaApplied ? BASE_PRO_PRICE - SANTA65_FINAL_PRICE : 0;
+
+  const handleApplyDiscountCode = () => {
+    const normalized = discountInput.trim().toUpperCase();
+    if (!normalized) {
+      setDiscountError('Enter a discount code to apply.');
+      return;
+    }
+    if (normalized !== SANTA65_CODE) {
+      setDiscountError('Invalid discount code');
+      return;
+    }
+    setDiscountError(null);
+    setAppliedDiscountCode(SANTA65_CODE);
+    setDiscountInput(SANTA65_CODE);
+  };
+
+  const handleQuickApplySanta = () => {
+    setDiscountError(null);
+    setAppliedDiscountCode(SANTA65_CODE);
+    setDiscountInput(SANTA65_CODE);
+  };
+
+  const handleRemoveDiscountCode = () => {
+    setDiscountError(null);
+    setAppliedDiscountCode('');
+    setDiscountInput('');
+  };
 
   const updateField = <K extends keyof CheckoutFormState>(
     key: K,
@@ -437,45 +568,55 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       return;
     }
 
+    const buyerEmail = validation.payload.email.trim().toLowerCase();
+    saveMagicLoginEmailHint(buyerEmail);
+
     setIsSubmitting(true);
     setToast(null);
 
-    try {
-      await repository.saveBillingDetails(validation.payload);
-    } catch {
-      // Non-blocking: Dodo checkout request still receives full validated billing payload
+    if (isAuthenticated) {
+      try {
+        await repository.saveBillingDetails(validation.payload);
+      } catch {
+        // Non-blocking: Dodo checkout request still receives full validated billing payload
+      }
     }
 
-    const result = await startProOverlayCheckout(validation.payload, {
-      onStatusToast: (nextToast) => {
-        setToast(nextToast);
+    const result = await startProOverlayCheckout(
+      validation.payload,
+      {
+        onStatusToast: (nextToast) => {
+          setToast(nextToast);
+        },
+        onSuccess: () => {
+          setIsSubmitting(false);
+          clearPendingCheckoutIntent();
+          if (isAuthenticated) {
+            setToast({
+              type: 'success',
+              message: 'Welcome to PipVault Pro! Opening your workspace...',
+            });
+            window.setTimeout(() => {
+              onOpenApp();
+            }, 650);
+          } else {
+            setGuestSuccessEmail(buyerEmail);
+            setResendFeedback(null);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }
+        },
+        onError: (msg) => {
+          setIsSubmitting(false);
+          setToast({ type: 'error', message: msg });
+        },
+        onClose: () => {
+          setIsSubmitting(false);
+        },
       },
-      onSuccess: () => {
-        setIsSubmitting(false);
-        clearPendingCheckoutIntent();
-        setToast({
-          type: 'success',
-          message: 'Welcome to PipVault Pro! Opening your workspace...',
-        });
-        window.setTimeout(() => {
-          onOpenApp();
-        }, 700);
-      },
-      onError: (msg) => {
-        setIsSubmitting(false);
-        setToast({ type: 'error', message: msg });
-      },
-      onClose: () => {
-        setIsSubmitting(false);
-      },
-    });
-
-    if (result.needsAuth) {
-      setIsSubmitting(false);
-      writePendingCheckoutIntent();
-      onRedirectToLogin();
-      return;
-    }
+      {
+        discountCode: appliedDiscountCode || '',
+      }
+    );
 
     if (!result.started) {
       setIsSubmitting(false);
@@ -487,6 +628,40 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     }
   };
 
+  const handleResendMagicLink = async () => {
+    if (isResendingMagic || resendCooldownSec > 0) return;
+    const targetEmail = (guestSuccessEmail || form.email || '').trim().toLowerCase();
+    if (!targetEmail || !EMAIL_REGEX.test(targetEmail)) {
+      setResendFeedback({
+        type: 'error',
+        message: 'Missing buyer email address. Please refresh or sign in manually.',
+      });
+      return;
+    }
+
+    setIsResendingMagic(true);
+    setResendFeedback(null);
+    const res = await resendProMagicLoginEmail(targetEmail);
+    setIsResendingMagic(false);
+
+    if (res.ok) {
+      setResendCooldownSec(30);
+      setResendFeedback({
+        type: 'success',
+        message: `Fresh 1-click sign-in link sent to ${targetEmail}. Check your inbox or spam folder.`,
+      });
+      return;
+    }
+
+    if (res.retryAfterSec) {
+      setResendCooldownSec(res.retryAfterSec);
+    }
+    setResendFeedback({
+      type: res.pending ? 'info' : 'error',
+      message: res.error || 'Unable to send login link right now.',
+    });
+  };
+
   const handleManageSubscription = async () => {
     if (isOpeningPortal) return;
     setIsOpeningPortal(true);
@@ -494,7 +669,6 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     try {
       const result = await openCustomerBillingPortal();
       if (result.needsAuth) {
-        writePendingCheckoutIntent();
         onRedirectToLogin();
         return;
       }
@@ -510,10 +684,10 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     const accountEmail = form.email || user?.email || '';
     const subject = encodeURIComponent('Manual USDT Pro Activation — PipVault');
     const body = encodeURIComponent(
-      `Hi PipVault Team,\n\nI would like to activate PipVault Pro ($6.99/mo) via Crypto (USDT).\n\nAccount Email: ${accountEmail}\nName: ${form.fullName || user?.displayName || ''}\n`
+      `Hi PipVault Team,\n\nI would like to activate PipVault Pro ($${finalMonthlyPrice.toFixed(2)}/mo) via Crypto (USDT).\n\nAccount Email: ${accountEmail}\nName: ${form.fullName || user?.displayName || ''}\n`
     );
     return `mailto:support@pipvaultjournal.com?subject=${subject}&body=${body}`;
-  }, [form.email, form.fullName, user?.displayName, user?.email]);
+  }, [finalMonthlyPrice, form.email, form.fullName, user?.displayName, user?.email]);
 
   const inputBaseClass =
     'w-full rounded-xl bg-white/[0.04] px-3.5 py-2.5 text-[14px] text-[#F8FAFC] placeholder:text-[#64748B] border transition-colors focus:outline-none focus:ring-2';
@@ -527,7 +701,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     <div
       data-pv-surface="landing"
       data-theme="dark"
-      className="pv-dark-isolated dark relative isolate min-h-screen w-full overflow-x-clip bg-[#070909] text-[#F8FAFC] font-sans selection:bg-[#4fd37e]/30 selection:text-white"
+      className="pv-dark-isolated pv-checkout-backdrop-enter dark relative isolate min-h-screen w-full overflow-x-clip bg-[#070909] text-[#F8FAFC] font-sans selection:bg-[#4fd37e]/30 selection:text-white"
       style={{ colorScheme: 'dark' }}
     >
       <LiquidGlassBackground theme="dark" className="!-z-10" />
@@ -622,33 +796,103 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
 
       {/* Main Content */}
       <main className="max-w-6xl mx-auto px-4 sm:px-6 pt-8 sm:pt-12 pb-20">
-        {authLoading || !isAuthenticated ? (
-          <div className="max-w-md mx-auto mt-10 rounded-2xl bg-[#0B0E11]/85 backdrop-blur-xl border border-white/[0.08] p-8 text-center shadow-[0_24px_60px_-24px_rgba(0,0,0,0.85)]">
-            <Loader2 className="w-7 h-7 text-[#4fd37e] animate-spin mx-auto" aria-hidden="true" />
-            <h1 className="mt-4 text-lg font-semibold tracking-tight text-white">
-              {authLoading ? 'Checking your PipVault session...' : 'Redirecting to Sign In...'}
+        {guestSuccessEmail !== null ? (
+          <div
+            data-testid="checkout-guest-success"
+            className="pv-checkout-card-enter relative overflow-hidden max-w-xl mx-auto mt-6 rounded-2xl bg-[#0B0E11]/90 backdrop-blur-xl border border-[#4fd37e]/30 p-7 sm:p-10 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_28px_70px_-24px_rgba(16,185,129,0.28)]"
+          >
+            <div
+              aria-hidden="true"
+              className="pv-checkout-sheen pointer-events-none absolute inset-y-0 -left-1/2 w-1/2 bg-gradient-to-r from-transparent via-[#4fd37e]/10 to-transparent skew-x-[-18deg]"
+            />
+
+            <div className="mx-auto w-14 h-14 rounded-2xl bg-[#4fd37e]/15 border border-[#4fd37e]/35 flex items-center justify-center text-[#4fd37e] shadow-[0_0_28px_-6px_rgba(79,211,126,0.55)]">
+              <Inbox className="w-7 h-7" aria-hidden="true" />
+            </div>
+
+            <div className="mt-5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold uppercase tracking-wider bg-[#4fd37e]/14 text-[#4fd37e] border border-[#4fd37e]/30">
+              <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>PipVault Pro Activated</span>
+            </div>
+
+            <h1 className="mt-3.5 text-2xl sm:text-[28px] font-bold tracking-tight text-white">
+              Payment Successful — Check Your Inbox!
             </h1>
-            <p className="mt-2 text-[13.5px] text-[#94A3B8]">
-              {authLoading
-                ? 'One moment while we prepare your Pro checkout.'
-                : 'Sign in or create your PipVault account to complete Pro activation.'}
+
+            <p className="mt-3 text-[14.5px] leading-relaxed text-[#CBD5E1]">
+              Your PipVault Pro workspace is ready. We&apos;ve sent a{' '}
+              <span className="text-white font-semibold">1-click direct login link</span> (no password needed) to:
             </p>
-            {!authLoading && !isAuthenticated && (
+
+            {guestSuccessEmail && (
+              <div className="mt-3.5 inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/[0.05] border border-white/[0.1] font-mono text-[13px] text-[#4fd37e]">
+                <Mail className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>{guestSuccessEmail}</span>
+              </div>
+            )}
+
+            <p className="mt-3.5 text-[12.5px] leading-relaxed text-[#94A3B8]">
+              Open the email on any device and tap{' '}
+              <span className="text-white font-medium">Open PipVault Pro</span> to enter immediately. You can optionally set a password anytime in Settings.
+            </p>
+
+            {resendFeedback && (
+              <div
+                role="status"
+                className={`mt-5 rounded-xl px-4 py-3 text-[13px] border text-left flex items-start gap-2.5 ${
+                  resendFeedback.type === 'success'
+                    ? 'bg-[#081911]/90 border-[#4fd37e]/35 text-emerald-200'
+                    : resendFeedback.type === 'error'
+                      ? 'bg-[#1a0a0d]/90 border-rose-400/35 text-rose-200'
+                      : 'bg-white/[0.04] border-white/[0.12] text-[#CBD5E1]'
+                }`}
+              >
+                {resendFeedback.type === 'success' ? (
+                  <CheckCircle2 className="w-4 h-4 text-[#4fd37e] shrink-0 mt-0.5" />
+                ) : (
+                  <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                )}
+                <span>{resendFeedback.message}</span>
+              </div>
+            )}
+
+            <div className="mt-7 flex flex-col sm:flex-row gap-3">
               <button
                 type="button"
-                onClick={() => {
-                  writePendingCheckoutIntent();
-                  onRedirectToLogin();
-                }}
-                className="mt-5 inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold bg-[#4fd37e] hover:bg-[#5ee08c] text-[#04140a] transition-colors cursor-pointer"
+                disabled={isResendingMagic || resendCooldownSec > 0}
+                onClick={() => void handleResendMagicLink()}
+                data-testid="checkout-resend-magic-btn"
+                className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-[14px] font-semibold bg-gradient-to-r from-[#4fd37e] to-[#34c76a] hover:brightness-105 disabled:opacity-65 disabled:cursor-not-allowed text-[#04140a] transition-all cursor-pointer"
               >
-                <span>Continue to Sign In</span>
-                <ArrowRight className="w-4 h-4" />
+                {isResendingMagic ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                    <span>Sending login link...</span>
+                  </>
+                ) : resendCooldownSec > 0 ? (
+                  <>
+                    <RefreshCw className="w-4 h-4" aria-hidden="true" />
+                    <span>Resend available in {resendCooldownSec}s</span>
+                  </>
+                ) : (
+                  <>
+                    <RefreshCw className="w-4 h-4" aria-hidden="true" />
+                    <span>Resend login link</span>
+                  </>
+                )}
               </button>
-            )}
+
+              <button
+                type="button"
+                onClick={onNavigateHome}
+                className="sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-[14px] font-semibold bg-white/[0.06] hover:bg-white/[0.11] text-white border border-white/[0.12] transition-colors cursor-pointer"
+              >
+                <span>Back to Home</span>
+              </button>
+            </div>
           </div>
-        ) : isProActive ? (
-          <div className="max-w-lg mx-auto mt-8 rounded-2xl bg-[#0B0E11]/85 backdrop-blur-xl border border-white/[0.08] p-7 sm:p-9 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_24px_60px_-24px_rgba(0,0,0,0.85)]">
+        ) : isAuthenticated && isProActive ? (
+          <div className="pv-checkout-card-enter max-w-lg mx-auto mt-8 rounded-2xl bg-[#0B0E11]/85 backdrop-blur-xl border border-white/[0.08] p-7 sm:p-9 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_24px_60px_-24px_rgba(0,0,0,0.85)]">
             <div className="mx-auto w-12 h-12 rounded-2xl bg-[#4fd37e]/15 border border-[#4fd37e]/35 flex items-center justify-center text-[#4fd37e]">
               <CheckCircle2 className="w-6 h-6" aria-hidden="true" />
             </div>
@@ -693,16 +937,37 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         ) : (
           <div>
             {/* Page Intro Header */}
-            <div className="mb-7 sm:mb-9">
-              <p className="text-[11.5px] font-semibold uppercase tracking-[0.14em] text-[#4fd37e]">
-                PipVault Pro Checkout
-              </p>
-              <h1 className="mt-1.5 text-[clamp(1.6rem,3vw,2.15rem)] font-bold tracking-[-0.03em] text-white">
-                Complete your Pro upgrade
-              </h1>
-              <p className="mt-1.5 text-[14px] text-[#94A3B8]">
-                Enter your billing details below and choose your preferred payment method.
-              </p>
+            <div
+              className="pv-checkout-card-enter mb-7 sm:mb-9 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4"
+              style={{ '--pv-stagger-delay': '0ms' } as React.CSSProperties}
+            >
+              <div>
+                <p className="text-[11.5px] font-semibold uppercase tracking-[0.14em] text-[#4fd37e]">
+                  PipVault Pro Checkout
+                </p>
+                <h1 className="mt-1.5 text-[clamp(1.6rem,3vw,2.15rem)] font-bold tracking-[-0.03em] text-white">
+                  Complete your Pro upgrade
+                </h1>
+                <p className="mt-1.5 text-[14px] text-[#94A3B8]">
+                  Enter your billing details below — you&apos;ll land directly on the payment step with zero duplicate forms.
+                </p>
+              </div>
+
+              {!authLoading && (
+                <div className="shrink-0">
+                  {isAuthenticated && user?.email ? (
+                    <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/[0.04] border border-white/[0.09] text-[12px] text-[#CBD5E1]">
+                      <span className="w-2 h-2 rounded-full bg-[#4fd37e]" aria-hidden="true" />
+                      <span>Upgrading {user.email}</span>
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#4fd37e]/[0.08] border border-[#4fd37e]/25 text-[12px] text-emerald-200">
+                      <Sparkles className="w-3.5 h-3.5 text-[#4fd37e] shrink-0" aria-hidden="true" />
+                      <span>Instant Pro setup · 1-click inbox sign-in</span>
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Responsive 2-Column Desktop / Single-Column Mobile Stack */}
@@ -714,17 +979,22 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 className="lg:col-span-7 order-2 lg:order-1 space-y-6"
               >
                 {/* Billing Details Glass Card */}
-                <section className="rounded-2xl bg-[#0B0E11]/85 backdrop-blur-xl border border-white/[0.08] p-5 sm:p-7 shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_20px_50px_-24px_rgba(0,0,0,0.8)]">
+                <section
+                  className="pv-checkout-card-enter rounded-2xl bg-[#0B0E11]/85 backdrop-blur-xl border border-white/[0.08] p-5 sm:p-7 shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_20px_50px_-24px_rgba(0,0,0,0.8)]"
+                  style={{ '--pv-stagger-delay': '110ms' } as React.CSSProperties}
+                >
                   <div className="flex items-center justify-between gap-3 pb-4 mb-5 border-b border-white/[0.08]">
                     <div>
                       <h2 className="text-[17px] font-semibold tracking-tight text-white">
                         Billing Details
                       </h2>
                       <p className="mt-0.5 text-[12.5px] text-[#94A3B8]">
-                        Saved securely to pre-fill receipts and invoices.
+                        {isAuthenticated
+                          ? 'Saved securely to pre-fill receipts and skip extra steps.'
+                          : 'Your Pro account and 1-click login link will be sent to this email.'}
                       </p>
                     </div>
-                    <span className="text-[11px] font-medium text-[#64748B]">
+                    <span className="text-[11px] font-medium text-[#64748B] shrink-0">
                       All fields required
                     </span>
                   </div>
@@ -1040,7 +1310,10 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 </section>
 
                 {/* Payment Method Glass Card */}
-                <section className="rounded-2xl bg-[#0B0E11]/85 backdrop-blur-xl border border-white/[0.08] p-5 sm:p-7 shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_20px_50px_-24px_rgba(0,0,0,0.8)]">
+                <section
+                  className="pv-checkout-card-enter rounded-2xl bg-[#0B0E11]/85 backdrop-blur-xl border border-white/[0.08] p-5 sm:p-7 shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_20px_50px_-24px_rgba(0,0,0,0.8)]"
+                  style={{ '--pv-stagger-delay': '180ms' } as React.CSSProperties}
+                >
                   <div className="pb-4 mb-5 border-b border-white/[0.08]">
                     <h2 className="text-[17px] font-semibold tracking-tight text-white">
                       Payment Method
@@ -1079,7 +1352,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                             </span>
                           </div>
                           <p className="mt-1 text-[12.5px] text-[#94A3B8]">
-                            Instant activation via Dodo Payments
+                            Opens directly to card/UPI payment step via Dodo Payments
                           </p>
                           <div className="mt-3 flex flex-wrap gap-1.5">
                             {PAYMENT_METHOD_BADGES.map((badge) => (
@@ -1156,11 +1429,13 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                         {isSubmitting ? (
                           <>
                             <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                            <span>Preparing checkout...</span>
+                            <span>Preparing payment screen...</span>
                           </>
                         ) : (
                           <>
-                            <span>Continue to Payment — $6.99/mo</span>
+                            <span>
+                              Continue to Payment — ${finalMonthlyPrice.toFixed(2)}/mo
+                            </span>
                             <ArrowRight className="w-4 h-4" aria-hidden="true" />
                           </>
                         )}
@@ -1180,7 +1455,16 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
 
               {/* RIGHT COLUMN (Desktop) / TOP (Mobile): Order Summary Glass Card */}
               <aside className="lg:col-span-5 order-1 lg:order-2 lg:sticky lg:top-24 lg:self-start">
-                <section className="rounded-2xl bg-[#0B0E11]/85 backdrop-blur-xl border border-white/[0.08] p-5 sm:p-7 shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_20px_50px_-24px_rgba(0,0,0,0.8)]">
+                <section
+                  className="pv-checkout-card-enter relative overflow-hidden rounded-2xl bg-[#0B0E11]/85 backdrop-blur-xl border border-white/[0.08] p-5 sm:p-7 shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_20px_50px_-24px_rgba(0,0,0,0.8)]"
+                  style={{ '--pv-stagger-delay': '60ms' } as React.CSSProperties}
+                >
+                  {/* Subtle animated emerald sheen on Order Summary entrance */}
+                  <div
+                    aria-hidden="true"
+                    className="pv-checkout-sheen pointer-events-none absolute inset-y-0 -left-1/2 w-1/2 bg-gradient-to-r from-transparent via-[#4fd37e]/[0.08] to-transparent skew-x-[-18deg]"
+                  />
+
                   <div className="flex items-center justify-between gap-2 pb-4 border-b border-white/[0.08]">
                     <div>
                       <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#4fd37e]">
@@ -1190,29 +1474,135 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                         PipVault Pro
                       </h2>
                     </div>
-                    <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#4fd37e]/15 text-[#4fd37e] border border-[#4fd37e]/30">
-                      65% OFF · Save $13.01/mo
-                    </span>
+                    {isSantaApplied && (
+                      <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#4fd37e]/15 text-[#4fd37e] border border-[#4fd37e]/30">
+                        65% OFF · Save ${discountSavings.toFixed(2)}/mo
+                      </span>
+                    )}
                   </div>
 
                   {/* Price Breakdown */}
                   <div className="py-5 border-b border-white/[0.08]">
                     <div className="flex items-baseline gap-2.5 flex-wrap">
-                      <span className="text-[18px] font-semibold text-[#64748B] line-through tabular-nums">
-                        $20
-                      </span>
+                      {isSantaApplied && (
+                        <span className="text-[18px] font-semibold text-[#64748B] line-through tabular-nums">
+                          ${BASE_PRO_PRICE}
+                        </span>
+                      )}
                       <span className="text-[38px] font-bold tracking-[-0.04em] text-white tabular-nums">
-                        $6.99
+                        ${finalMonthlyPrice.toFixed(2)}
                       </span>
                       <span className="text-[14px] text-[#94A3B8] font-medium">/ month</span>
                     </div>
 
-                    <div className="mt-3 flex items-center justify-between text-[13px] text-[#94A3B8]">
-                      <span>Billed monthly</span>
-                      <span className="font-mono text-white tabular-nums">$6.99 / mo</span>
+                    <div className="mt-3.5 space-y-2 text-[13px]">
+                      <div className="flex items-center justify-between text-[#94A3B8]">
+                        <span>Base Price</span>
+                        <span className="font-mono text-[#CBD5E1] tabular-nums">
+                          ${BASE_PRO_PRICE.toFixed(2)} / mo
+                        </span>
+                      </div>
+
+                      {isSantaApplied && (
+                        <div className="flex items-center justify-between text-[#4fd37e]">
+                          <span>Discount ({SANTA65_CODE} · -65%)</span>
+                          <span className="font-mono tabular-nums">
+                            -${discountSavings.toFixed(2)}
+                          </span>
+                        </div>
+                      )}
+
+                      <div className="pt-2 border-t border-white/[0.06] flex items-center justify-between font-semibold text-white">
+                        <span>Total Due Today</span>
+                        <span className="font-mono text-[14px] tabular-nums">
+                          ${finalMonthlyPrice.toFixed(2)} / mo
+                        </span>
+                      </div>
                     </div>
+
+                    {/* Discount Code Input + Apply + Applied Pill */}
+                    <div className="mt-4 pt-4 border-t border-white/[0.06]">
+                      <div className="flex items-center justify-between gap-2 mb-2">
+                        <label
+                          htmlFor="pv-discount-input"
+                          className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#CBD5E1]"
+                        >
+                          <Tag className="w-3.5 h-3.5 text-[#4fd37e]" aria-hidden="true" />
+                          <span>Discount Code</span>
+                        </label>
+                      </div>
+
+                      {isSantaApplied ? (
+                        <div
+                          data-testid="checkout-discount-applied-pill"
+                          className="flex items-center justify-between gap-2 rounded-xl bg-[#4fd37e]/12 border border-[#4fd37e]/35 px-3 py-2 text-[12.5px] font-semibold text-emerald-200"
+                        >
+                          <span className="inline-flex items-center gap-1.5">
+                            <Check className="w-3.5 h-3.5 text-[#4fd37e]" aria-hidden="true" />
+                            <span>{SANTA65_CODE} applied — 65% OFF</span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={handleRemoveDiscountCode}
+                            aria-label="Remove discount code"
+                            data-testid="checkout-discount-remove"
+                            className="p-1 rounded-lg text-emerald-200/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ) : (
+                        <div>
+                          <div className="flex gap-2">
+                            <input
+                              id="pv-discount-input"
+                              type="text"
+                              value={discountInput}
+                              onChange={(e) => {
+                                setDiscountInput(e.target.value.toUpperCase());
+                                if (discountError) setDiscountError(null);
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  handleApplyDiscountCode();
+                                }
+                              }}
+                              placeholder="SANTA65"
+                              data-testid="checkout-discount-input"
+                              className="flex-1 min-w-0 rounded-xl bg-white/[0.04] px-3 py-2 text-[13px] font-mono uppercase text-[#F8FAFC] placeholder:text-[#64748B] border border-white/[0.1] focus:outline-none focus:border-[#4fd37e]/60 focus:ring-2 focus:ring-[#4fd37e]/20"
+                            />
+                            <button
+                              type="button"
+                              onClick={handleApplyDiscountCode}
+                              data-testid="checkout-discount-apply"
+                              className="px-3.5 py-2 rounded-xl text-[12.5px] font-semibold bg-white/[0.08] hover:bg-white/[0.14] text-white border border-white/[0.12] transition-colors cursor-pointer shrink-0"
+                            >
+                              Apply
+                            </button>
+                          </div>
+
+                          {discountError && (
+                            <p className="mt-1.5 text-[12px] text-rose-400" role="alert">
+                              {discountError}
+                            </p>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={handleQuickApplySanta}
+                            data-testid="checkout-santa-hint"
+                            className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#4fd37e]/[0.08] hover:bg-[#4fd37e]/[0.15] border border-[#4fd37e]/25 text-[11.5px] font-medium text-emerald-200 transition-colors cursor-pointer"
+                          >
+                            <Sparkles className="w-3 h-3 text-[#4fd37e]" aria-hidden="true" />
+                            <span>Christmas offer: tap to apply SANTA65</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
                     {form.country === 'IN' && (
-                      <p className="mt-2 text-[12px] text-[#94A3B8]">
+                      <p className="mt-3 text-[12px] text-[#94A3B8]">
                         INR pricing &amp; UPI payment options enabled automatically for India.
                       </p>
                     )}

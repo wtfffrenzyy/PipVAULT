@@ -10,6 +10,7 @@ import {
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ISO_COUNTRY_REGEX = /^[A-Z]{2}$/;
 const E164_PHONE_REGEX = /^\+[1-9]\d{6,14}$/;
+const ALLOWED_DISCOUNT_CODES = new Set(['SANTA65']);
 
 function getRequestOrigin(req) {
   const hostHeader = req?.headers?.['x-forwarded-host'] || req?.headers?.host;
@@ -38,6 +39,13 @@ function normalizePhoneE164(raw) {
   const normalized = trimmed.replace(/[\s\-().]/g, '');
   const withPlus = normalized.startsWith('+') ? normalized : `+${normalized}`;
   return E164_PHONE_REGEX.test(withPlus) ? withPlus : '';
+}
+
+function isUnprocessableEntityError(err) {
+  if (!err || typeof err !== 'object') return false;
+  if (err.status === 422 || err.statusCode === 422) return true;
+  const msg = String(err.message || '');
+  return msg.includes('422');
 }
 
 async function parseJsonBody(req) {
@@ -76,17 +84,11 @@ export default async function handler(req, res) {
     return;
   }
 
-  const token = extractBearerToken(req.headers);
-  if (!token) {
-    res.status(401).json({ error: 'Please sign in to upgrade to PipVault Pro.' });
-    return;
-  }
-
   const config = loadEmailAdminConfig();
-  const caller = await verifyCallerToken(token, config);
-  if (!caller || !caller.uid) {
-    res.status(401).json({ error: 'Invalid or expired authentication session.' });
-    return;
+  const token = extractBearerToken(req.headers);
+  let caller = null;
+  if (token) {
+    caller = await verifyCallerToken(token, config).catch(() => null);
   }
 
   const apiKey = process.env.DODO_PAYMENTS_API_KEY?.trim();
@@ -98,13 +100,20 @@ export default async function handler(req, res) {
 
   const body = await parseJsonBody(req);
   const fullNameInput = cleanString(body?.fullName, 120);
-  const emailInput = cleanString(body?.email, 160);
+  const emailInput = cleanString(body?.email, 160).toLowerCase();
   const phoneInput = cleanString(body?.phoneNumber, 32);
   const street = cleanString(body?.street, 200);
   const city = cleanString(body?.city, 100);
   const state = cleanString(body?.state, 100);
   const country = cleanString(body?.country, 4).toUpperCase();
   const zipcode = cleanString(body?.zipcode, 24);
+  const rawDiscountCode = cleanString(body?.discountCode, 40).toUpperCase();
+
+  if (rawDiscountCode && !ALLOWED_DISCOUNT_CODES.has(rawDiscountCode)) {
+    res.status(400).json({ error: 'Invalid discount code.' });
+    return;
+  }
+  const appliedDiscountCode = rawDiscountCode || '';
 
   if (!country || !ISO_COUNTRY_REGEX.test(country)) {
     res.status(400).json({ error: 'Please select a valid 2-letter ISO country code.' });
@@ -134,10 +143,10 @@ export default async function handler(req, res) {
       ? 'live_mode'
       : 'test_mode';
 
-  let customerEmail = emailInput || caller.email || '';
-  let customerName = fullNameInput || caller.displayName || '';
+  let customerEmail = emailInput || caller?.email || '';
+  let customerName = fullNameInput || caller?.displayName || '';
 
-  if (!customerEmail || !customerName) {
+  if (caller?.uid && (!customerEmail || !customerName)) {
     try {
       const { db } = getEmailAdminAuthAndDb(config);
       if (db) {
@@ -145,7 +154,7 @@ export default async function handler(req, res) {
         if (snap.exists) {
           const data = snap.data();
           if (!customerEmail && typeof data?.email === 'string') {
-            customerEmail = data.email.trim();
+            customerEmail = data.email.trim().toLowerCase();
           }
           if (!customerName && typeof data?.displayName === 'string') {
             customerName = data.displayName.trim();
@@ -153,12 +162,15 @@ export default async function handler(req, res) {
         }
       }
     } catch {
-      // Non-fatal; proceed with token/request values
+      // Non-fatal; proceed with validated request values
     }
   }
 
+  const finalEmail = (customerEmail || emailInput).trim().toLowerCase();
+  const finalName = (customerName || fullNameInput || finalEmail).trim();
   const appOrigin = getRequestOrigin(req) || getSafeAppOrigin();
   const isIndia = country === 'IN';
+  const isGuestCheckout = !caller?.uid;
 
   try {
     const client = new DodoPayments({
@@ -166,16 +178,17 @@ export default async function handler(req, res) {
       environment: envMode,
     });
 
-    const sessionPayload = {
+    const baseSessionPayload = {
       product_cart: [
         {
           product_id: proProductId,
           quantity: 1,
         },
       ],
+      confirm: true,
       customer: {
-        email: customerEmail || caller.email,
-        name: customerName || caller.displayName || customerEmail || caller.email,
+        email: finalEmail,
+        name: finalName,
         ...(formattedPhone ? { phone_number: formattedPhone } : {}),
       },
       billing_address: {
@@ -185,9 +198,12 @@ export default async function handler(req, res) {
         country,
         zipcode,
       },
+      ...(appliedDiscountCode ? { discount_codes: [appliedDiscountCode] } : {}),
       feature_flags: {
         single_page: true,
-        allow_phone_number_collection: true,
+        allow_discount_code: false,
+        allow_currency_selection: false,
+        allow_phone_number_collection: false,
       },
       ...(isIndia
         ? {
@@ -198,16 +214,35 @@ export default async function handler(req, res) {
             allowed_payment_method_types: ['credit', 'debit', 'apple_pay', 'google_pay'],
           }),
       metadata: {
-        firebaseUid: caller.uid,
+        ...(caller?.uid ? { firebaseUid: caller.uid } : {}),
+        buyerEmail: finalEmail,
+        buyerName: finalName,
+        isGuest: isGuestCheckout ? 'true' : 'false',
+        discountCode: appliedDiscountCode,
         plan: 'pro',
       },
-      return_url: `${appOrigin}/app?billing=success`,
+      return_url: `${appOrigin}/checkout?status=success&email=${encodeURIComponent(finalEmail)}`,
       customization: {
         theme: 'dark',
+        show_order_details: true,
       },
     };
 
-    const session = await client.checkoutSessions.create(sessionPayload);
+    let session;
+    try {
+      session = await client.checkoutSessions.create(baseSessionPayload);
+    } catch (firstErr) {
+      if (isUnprocessableEntityError(firstErr)) {
+        console.warn(
+          '[api/dodo/create-checkout] Dodo rejected confirm: true with 422; retrying without confirm flag.'
+        );
+        const fallbackPayload = { ...baseSessionPayload };
+        delete fallbackPayload.confirm;
+        session = await client.checkoutSessions.create(fallbackPayload);
+      } else {
+        throw firstErr;
+      }
+    }
 
     if (!session?.checkout_url) {
       res.status(502).json({ error: 'Unable to start checkout session.' });

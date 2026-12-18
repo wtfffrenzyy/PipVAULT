@@ -2,8 +2,12 @@ import crypto from 'crypto';
 import DodoPayments from 'dodopayments';
 import {
   getEmailAdminAuthAndDb,
+  getSafeAppOrigin,
   loadEmailAdminConfig,
+  rewriteFirebaseMagicLoginLink,
+  sendViaResend,
 } from '../_firebaseAdmin.js';
+import { buildProMagicLoginEmailHtml } from '../_emailTemplates.js';
 
 export const config = {
   api: {
@@ -58,44 +62,216 @@ function buildSafeEventDocId(rawId, rawBody) {
   return `evt_${crypto.createHash('sha256').update(rawBody).digest('hex').slice(0, 40)}`;
 }
 
-async function resolveTargetUserRef(db, data) {
-  const metadataUid =
-    typeof data?.metadata?.firebaseUid === 'string'
-      ? data.metadata.firebaseUid.trim()
-      : '';
-
-  if (metadataUid) {
-    return { uid: metadataUid, ref: db.collection('users').doc(metadataUid) };
-  }
-
+function extractBuyerIdentity(data) {
+  const metaEmail =
+    typeof data?.metadata?.buyerEmail === 'string' ? data.metadata.buyerEmail.trim() : '';
   const customerEmail =
     typeof data?.customer?.email === 'string' ? data.customer.email.trim() : '';
-  if (!customerEmail) return null;
+  const email = (metaEmail || customerEmail).trim().toLowerCase();
 
-  const exactSnap = await db
-    .collection('users')
-    .where('email', '==', customerEmail)
-    .limit(1)
-    .get();
-  if (!exactSnap.empty) {
-    const docSnap = exactSnap.docs[0];
-    return { uid: docSnap.id, ref: docSnap.ref };
+  const metaName =
+    typeof data?.metadata?.buyerName === 'string' ? data.metadata.buyerName.trim() : '';
+  const customerName =
+    typeof data?.customer?.name === 'string' ? data.customer.name.trim() : '';
+  const displayName = (metaName || customerName || (email ? email.split('@')[0] : '') || 'Trader').trim();
+
+  const metadataUid =
+    typeof data?.metadata?.firebaseUid === 'string' ? data.metadata.firebaseUid.trim() : '';
+  const isGuestMeta = String(data?.metadata?.isGuest || '').toLowerCase() === 'true';
+
+  return { email, displayName, metadataUid, isGuestMeta };
+}
+
+async function resolveOrCreateUserForBilling({
+  adminAuth,
+  db,
+  data,
+  createIfMissing,
+  nowIso,
+}) {
+  const { email, displayName, metadataUid, isGuestMeta } = extractBuyerIdentity(data);
+
+  if (metadataUid) {
+    const ref = db.collection('users').doc(metadataUid);
+    let userEmail = email;
+    let userDisplayName = displayName;
+    if (!userEmail && adminAuth) {
+      try {
+        const record = await adminAuth.getUser(metadataUid);
+        userEmail = (record.email || '').trim().toLowerCase();
+        userDisplayName = record.displayName || userDisplayName;
+      } catch {
+        // Ignore lookup error and continue updating Firestore doc
+      }
+    }
+    return {
+      uid: metadataUid,
+      ref,
+      email: userEmail,
+      displayName: userDisplayName,
+      wasNewAccountCreated: false,
+      isGuestPurchase: isGuestMeta,
+    };
   }
 
-  const lowerEmail = customerEmail.toLowerCase();
-  if (lowerEmail !== customerEmail) {
-    const lowerSnap = await db
-      .collection('users')
-      .where('email', '==', lowerEmail)
-      .limit(1)
-      .get();
-    if (!lowerSnap.empty) {
-      const docSnap = lowerSnap.docs[0];
-      return { uid: docSnap.id, ref: docSnap.ref };
+  // Try resolving by Firebase Auth email first
+  if (email && adminAuth) {
+    try {
+      const existingAuthUser = await adminAuth.getUserByEmail(email);
+      return {
+        uid: existingAuthUser.uid,
+        ref: db.collection('users').doc(existingAuthUser.uid),
+        email: (existingAuthUser.email || email).trim().toLowerCase(),
+        displayName: existingAuthUser.displayName || displayName,
+        wasNewAccountCreated: false,
+        isGuestPurchase: Boolean(isGuestMeta || !metadataUid),
+      };
+    } catch (lookupErr) {
+      const code = String(lookupErr?.code || '');
+      if (code !== 'auth/user-not-found') {
+        console.warn('[api/dodo/webhook] getUserByEmail failed:', lookupErr?.message || lookupErr);
+      }
     }
   }
 
-  return null;
+  // Fallback to Firestore email query (for pre-existing docs if Auth lookup failed)
+  if (email) {
+    const lowerSnap = await db.collection('users').where('email', '==', email).limit(1).get();
+    if (!lowerSnap.empty) {
+      const docSnap = lowerSnap.docs[0];
+      const docData = docSnap.data() || {};
+      return {
+        uid: docSnap.id,
+        ref: docSnap.ref,
+        email,
+        displayName:
+          (typeof docData.displayName === 'string' && docData.displayName.trim()) || displayName,
+        wasNewAccountCreated: false,
+        isGuestPurchase: isGuestMeta,
+      };
+    }
+  }
+
+  if (!createIfMissing || !email || !adminAuth) {
+    return null;
+  }
+
+  // Passwordless account creation on guest checkout payment success
+  try {
+    const createdUser = await adminAuth.createUser({
+      email,
+      displayName,
+      emailVerified: true,
+    });
+    return {
+      uid: createdUser.uid,
+      ref: db.collection('users').doc(createdUser.uid),
+      email,
+      displayName,
+      wasNewAccountCreated: true,
+      isGuestPurchase: true,
+      starterProfile: {
+        uid: createdUser.uid,
+        email,
+        displayName,
+        onboardingCompleted: false,
+        accountStatus: 'active',
+        createdVia: 'checkout',
+        createdAt: nowIso,
+      },
+    };
+  } catch (createErr) {
+    // Handle concurrent webhook race where another delivery created the Auth user milliseconds earlier
+    if (String(createErr?.code || '') === 'auth/email-already-exists') {
+      const existingAuthUser = await adminAuth.getUserByEmail(email);
+      return {
+        uid: existingAuthUser.uid,
+        ref: db.collection('users').doc(existingAuthUser.uid),
+        email,
+        displayName: existingAuthUser.displayName || displayName,
+        wasNewAccountCreated: false,
+        isGuestPurchase: true,
+      };
+    }
+    throw createErr;
+  }
+}
+
+async function sendMagicLoginEmailOnce({
+  adminAuth,
+  db,
+  adminConfig,
+  uid,
+  email,
+  displayName,
+  dedupeSeed,
+  nowIso,
+}) {
+  if (!adminAuth || !db || !email) return;
+
+  const safeKey = `magic_${crypto
+    .createHash('sha256')
+    .update(`${uid}:${dedupeSeed}`)
+    .digest('hex')
+    .slice(0, 40)}`;
+  const dispatchRef = db.collection('dodo_magic_email_dispatches').doc(safeKey);
+
+  try {
+    await dispatchRef.create({
+      uid,
+      email,
+      dedupeSeed,
+      status: 'sending',
+      createdAt: nowIso,
+    });
+  } catch {
+    // Already claimed or dispatched for this purchase/subscription
+    return;
+  }
+
+  try {
+    const origin = getSafeAppOrigin();
+    const firebaseLink = await adminAuth.generateSignInWithEmailLink(email, {
+      url: `${origin}/auth/magic-login?email=${encodeURIComponent(email)}`,
+      handleCodeInApp: true,
+    });
+    const magicLoginUrl = rewriteFirebaseMagicLoginLink(
+      firebaseLink,
+      email,
+      adminConfig.apiKey,
+      origin
+    );
+    const html = buildProMagicLoginEmailHtml({
+      displayName,
+      magicLoginUrl,
+    });
+
+    const sendRes = await sendViaResend({
+      to: email,
+      subject: 'Welcome to PipVault Pro — Your 1-Click Direct Login',
+      html,
+    });
+
+    if (!sendRes.sent) {
+      console.warn('[api/dodo/webhook] Failed sending 1-click magic link email:', sendRes.reason);
+      await dispatchRef.delete().catch(() => null);
+      return;
+    }
+
+    await dispatchRef.set(
+      {
+        status: 'sent',
+        sentAt: new Date().toISOString(),
+      },
+      { merge: true }
+    );
+  } catch (err) {
+    console.warn(
+      '[api/dodo/webhook] Magic login email error:',
+      err instanceof Error ? err.message : String(err)
+    );
+    await dispatchRef.delete().catch(() => null);
+  }
 }
 
 export default async function handler(req, res) {
@@ -119,9 +295,10 @@ export default async function handler(req, res) {
   }
 
   const headers = normalizeHeaders(req.headers);
-  const envMode = process.env.DODO_PAYMENTS_ENV?.trim().toLowerCase() === 'live'
-    ? 'live_mode'
-    : 'test_mode';
+  const envMode =
+    process.env.DODO_PAYMENTS_ENV?.trim().toLowerCase() === 'live'
+      ? 'live_mode'
+      : 'test_mode';
 
   let event;
   try {
@@ -146,7 +323,7 @@ export default async function handler(req, res) {
   }
 
   const adminConfig = loadEmailAdminConfig();
-  const { db } = getEmailAdminAuthAndDb(adminConfig);
+  const { auth: adminAuth, db } = getEmailAdminAuthAndDb(adminConfig);
   if (!db) {
     res.status(503).json({ error: 'Firestore Admin SDK is unavailable.' });
     return;
@@ -172,33 +349,51 @@ export default async function handler(req, res) {
           ? data.customer_id.trim()
           : '';
 
-    let billingUpdate = null;
+    const subIdFromData =
+      Array.isArray(data.subscription_ids) && data.subscription_ids.length > 0
+        ? data.subscription_ids[0]
+        : typeof data.subscription_id === 'string' && data.subscription_id.trim()
+          ? data.subscription_id.trim()
+          : '';
 
-    if (eventType === 'subscription.active' || eventType === 'subscription.renewed') {
+    let billingUpdate = null;
+    let shouldProvisionGuestUser = false;
+    let shouldSendMagicEmailOnActivation = false;
+
+    if (eventType === 'subscription.active') {
+      shouldProvisionGuestUser = true;
+      shouldSendMagicEmailOnActivation = true;
       billingUpdate = {
         plan: 'pro',
         subscriptionStatus: 'active',
         ...(resolvedCustomerId ? { dodoCustomerId: resolvedCustomerId } : {}),
-        ...(data.subscription_id ? { dodoSubscriptionId: data.subscription_id } : {}),
+        ...(subIdFromData ? { dodoSubscriptionId: subIdFromData } : {}),
+        ...(data.next_billing_date ? { nextBillingDate: data.next_billing_date } : {}),
+        cancelAtNextBillingDate: Boolean(data.cancel_at_next_billing_date),
+        billingUpdatedAt: nowIso,
+      };
+    } else if (eventType === 'subscription.renewed') {
+      shouldProvisionGuestUser = true;
+      billingUpdate = {
+        plan: 'pro',
+        subscriptionStatus: 'active',
+        ...(resolvedCustomerId ? { dodoCustomerId: resolvedCustomerId } : {}),
+        ...(subIdFromData ? { dodoSubscriptionId: subIdFromData } : {}),
         ...(data.next_billing_date ? { nextBillingDate: data.next_billing_date } : {}),
         cancelAtNextBillingDate: Boolean(data.cancel_at_next_billing_date),
         billingUpdatedAt: nowIso,
       };
     } else if (eventType === 'payment.succeeded') {
-      const subId = Array.isArray(data.subscription_ids) && data.subscription_ids.length > 0
-        ? data.subscription_ids[0]
-        : typeof data.subscription_id === 'string'
-          ? data.subscription_id
-          : null;
       const isProPurchase =
-        Boolean(subId) ||
-        String(data?.metadata?.plan || '').toLowerCase() === 'pro';
+        Boolean(subIdFromData) || String(data?.metadata?.plan || '').toLowerCase() === 'pro';
       if (isProPurchase) {
+        shouldProvisionGuestUser = true;
+        shouldSendMagicEmailOnActivation = true;
         billingUpdate = {
           plan: 'pro',
           subscriptionStatus: 'active',
           ...(resolvedCustomerId ? { dodoCustomerId: resolvedCustomerId } : {}),
-          ...(subId ? { dodoSubscriptionId: subId } : {}),
+          ...(subIdFromData ? { dodoSubscriptionId: subIdFromData } : {}),
           billingUpdatedAt: nowIso,
         };
       }
@@ -214,7 +409,7 @@ export default async function handler(req, res) {
               ? { subscriptionStatus: status }
               : {}),
         ...(resolvedCustomerId ? { dodoCustomerId: resolvedCustomerId } : {}),
-        ...(data.subscription_id ? { dodoSubscriptionId: data.subscription_id } : {}),
+        ...(subIdFromData ? { dodoSubscriptionId: subIdFromData } : {}),
         ...(data.next_billing_date !== undefined
           ? { nextBillingDate: data.next_billing_date }
           : {}),
@@ -234,7 +429,7 @@ export default async function handler(req, res) {
         plan: 'free',
         subscriptionStatus: normalizedStatus,
         ...(resolvedCustomerId ? { dodoCustomerId: resolvedCustomerId } : {}),
-        ...(data.subscription_id ? { dodoSubscriptionId: data.subscription_id } : {}),
+        ...(subIdFromData ? { dodoSubscriptionId: subIdFromData } : {}),
         ...(typeof data.cancel_at_next_billing_date === 'boolean'
           ? { cancelAtNextBillingDate: data.cancel_at_next_billing_date }
           : {}),
@@ -244,10 +439,42 @@ export default async function handler(req, res) {
 
     let resolvedUid = null;
     if (billingUpdate) {
-      const targetUser = await resolveTargetUserRef(db, data);
+      const targetUser = await resolveOrCreateUserForBilling({
+        adminAuth,
+        db,
+        data,
+        createIfMissing: shouldProvisionGuestUser,
+        nowIso,
+      });
+
       if (targetUser) {
         resolvedUid = targetUser.uid;
-        await targetUser.ref.set(billingUpdate, { merge: true });
+        const payloadToMerge = targetUser.starterProfile
+          ? { ...targetUser.starterProfile, ...billingUpdate }
+          : billingUpdate;
+        await targetUser.ref.set(payloadToMerge, { merge: true });
+
+        if (
+          shouldSendMagicEmailOnActivation &&
+          (targetUser.wasNewAccountCreated || targetUser.isGuestPurchase) &&
+          targetUser.email
+        ) {
+          const dedupeSeed =
+            subIdFromData ||
+            resolvedCustomerId ||
+            (typeof data.payment_id === 'string' && data.payment_id.trim()) ||
+            eventDocId;
+          await sendMagicLoginEmailOnce({
+            adminAuth,
+            db,
+            adminConfig,
+            uid: targetUser.uid,
+            email: targetUser.email,
+            displayName: targetUser.displayName,
+            dedupeSeed,
+            nowIso,
+          });
+        }
       }
     }
 

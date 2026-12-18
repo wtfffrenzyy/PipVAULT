@@ -1,6 +1,6 @@
 import { DodoPayments, type CheckoutEvent } from 'dodopayments-checkout';
 import { repository } from './repository';
-import { getCurrentUserIdToken } from './firebase';
+import { auth, getCurrentUserIdToken } from './firebase';
 import type { BillingDetails } from '../types';
 
 export interface ProCheckoutCallbacks {
@@ -8,6 +8,10 @@ export interface ProCheckoutCallbacks {
   onError?: (message: string) => void;
   onClose?: () => void;
   onStatusToast?: (toast: { type: 'success' | 'info' | 'error'; message: string }) => void;
+}
+
+export interface ProCheckoutOptions {
+  discountCode?: string;
 }
 
 export interface StartCheckoutResult {
@@ -23,9 +27,17 @@ export interface CustomerPortalResult {
   error?: string;
 }
 
+export interface ResendMagicLinkResult {
+  ok: boolean;
+  pending?: boolean;
+  retryAfterSec?: number;
+  error?: string;
+}
+
 let isDodoInitialized = false;
 let activeCallbacks: ProCheckoutCallbacks | null = null;
 let didHandleSuccessForCurrentOpen = false;
+let activeCheckoutIsAuthenticated = false;
 
 function resolveCheckoutMode(): 'test' | 'live' {
   return import.meta.env.VITE_DODO_MODE === 'live' ? 'live' : 'test';
@@ -78,15 +90,20 @@ function handleDodoCheckoutEvent(event: CheckoutEvent) {
       }
 
       const callbacks = activeCallbacks;
+      const wasSignedIn = activeCheckoutIsAuthenticated;
       activeCallbacks = null;
-      callbacks?.onStatusToast?.({
-        type: 'success',
-        message: 'Welcome to PipVault Pro! Activating your Pro workspace...',
-      });
 
-      void pollForProPlanActivation().then(() => {
+      if (wasSignedIn) {
+        callbacks?.onStatusToast?.({
+          type: 'success',
+          message: 'Welcome to PipVault Pro! Activating your Pro workspace...',
+        });
+        void pollForProPlanActivation().then(() => {
+          callbacks?.onSuccess?.();
+        });
+      } else {
         callbacks?.onSuccess?.();
-      });
+      }
       return;
     }
 
@@ -160,21 +177,26 @@ function ensureDodoOverlayInitialized() {
 
 export async function startProOverlayCheckout(
   billingDetails: BillingDetails,
-  callbacks?: ProCheckoutCallbacks
+  callbacks?: ProCheckoutCallbacks,
+  options?: ProCheckoutOptions
 ): Promise<StartCheckoutResult> {
   const token = (await repository.getAuthIdToken()) || (await getCurrentUserIdToken());
-  if (!token) {
-    return { started: false, needsAuth: true };
+  const isSignedIn = Boolean(token && auth?.currentUser);
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
   }
+
+  const normalizedDiscount =
+    typeof options?.discountCode === 'string' ? options.discountCode.trim().toUpperCase() : '';
 
   let response: Response;
   try {
     response = await fetch('/api/dodo/create-checkout', {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-      },
+      headers,
       body: JSON.stringify({
         plan: 'pro',
         fullName: billingDetails.fullName,
@@ -185,6 +207,7 @@ export async function startProOverlayCheckout(
         state: billingDetails.state,
         country: billingDetails.country.toUpperCase(),
         zipcode: billingDetails.zipcode,
+        ...(normalizedDiscount ? { discountCode: normalizedDiscount } : {}),
       }),
     });
   } catch {
@@ -205,10 +228,6 @@ export async function startProOverlayCheckout(
     payload = {};
   }
 
-  if (response.status === 401) {
-    return { started: false, needsAuth: true };
-  }
-
   if (!response.ok || !payload.checkout_url) {
     return {
       started: false,
@@ -218,6 +237,7 @@ export async function startProOverlayCheckout(
 
   ensureDodoOverlayInitialized();
   didHandleSuccessForCurrentOpen = false;
+  activeCheckoutIsAuthenticated = isSignedIn;
   activeCallbacks = callbacks ?? null;
 
   DodoPayments.Checkout.open({
@@ -232,6 +252,50 @@ export async function startProOverlayCheckout(
 }
 
 export const startProCheckout = startProOverlayCheckout;
+
+export async function resendProMagicLoginEmail(email: string): Promise<ResendMagicLinkResult> {
+  const cleanEmail = email.trim().toLowerCase();
+  if (!cleanEmail) {
+    return { ok: false, error: 'Please enter a valid email address.' };
+  }
+
+  let response: Response;
+  try {
+    response = await fetch('/api/auth/send-magic-link', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: cleanEmail }),
+    });
+  } catch {
+    return {
+      ok: false,
+      error: 'Network error sending login link. Please check your connection.',
+    };
+  }
+
+  let payload: {
+    ok?: boolean;
+    pending?: boolean;
+    retryAfterSec?: number;
+    error?: string;
+  } = {};
+  try {
+    payload = (await response.json()) as typeof payload;
+  } catch {
+    payload = {};
+  }
+
+  if (!response.ok || !payload.ok) {
+    return {
+      ok: false,
+      pending: Boolean(payload.pending),
+      retryAfterSec: typeof payload.retryAfterSec === 'number' ? payload.retryAfterSec : undefined,
+      error: payload.error || 'Unable to send login link right now. Please try again shortly.',
+    };
+  }
+
+  return { ok: true };
+}
 
 export async function openCustomerBillingPortal(): Promise<CustomerPortalResult> {
   const token = (await repository.getAuthIdToken()) || (await getCurrentUserIdToken());

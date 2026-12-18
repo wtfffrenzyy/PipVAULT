@@ -53,6 +53,7 @@
         "nextBillingDate": { "type": "string" },
         "cancelAtNextBillingDate": { "type": "boolean" },
         "billingUpdatedAt": { "type": "string", "format": "date-time" },
+        "createdVia": { "type": "string" },
         "billingDetails": {
           "type": "object",
           "description": "Saved customer billing contact and address fields for pre-filling checkout",

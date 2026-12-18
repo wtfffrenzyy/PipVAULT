@@ -165,3 +165,23 @@ export function buildPasswordResetEmailHtml(params: {
     footnote: "If you didn't request a password reset, you can safely ignore this email — your password has not been changed.",
   });
 }
+
+export function buildProMagicLoginEmailHtml(params: {
+  displayName?: string;
+  magicLoginUrl: string;
+}): string {
+  const cleanName = (params.displayName || '').trim() || 'Trader';
+  return renderObsidianEmailLayout({
+    preheader: 'Your PipVault Pro account is active — open your workspace in 1 click without a password.',
+    eyebrow: 'PipVault Pro Active',
+    headline: 'Welcome to PipVault Pro.',
+    greeting: `Hey ${cleanName},`,
+    bodyParagraphs: [
+      'Your PipVault Pro subscription is active and your institutional workspace is unlocked across all multi-account guardrails, AI coaching, and analytics.',
+      'Tap the button below for instant 1-click sign-in — no password required. Once inside, you can also add a password anytime under Settings if you want.',
+    ],
+    ctaLabel: 'Open PipVault Pro (No Password Needed)',
+    ctaUrl: params.magicLoginUrl,
+    footnote: 'For your security, this direct sign-in link works once and expires automatically. Need help? Write to support@pipvaultjournal.com.',
+  });
+}

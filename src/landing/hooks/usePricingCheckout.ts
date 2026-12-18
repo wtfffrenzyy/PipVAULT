@@ -1,9 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
-import {
-  clearPendingCheckoutIntent,
-  writePendingCheckoutIntent,
-} from '../../components/CheckoutPage';
+import { clearPendingCheckoutIntent } from '../../components/CheckoutPage';
 
 export interface PricingCheckoutToast {
   type: 'success' | 'info' | 'error';
@@ -13,13 +10,12 @@ export interface PricingCheckoutToast {
 export interface UsePricingCheckoutNavigation {
   onOpenApp: () => void;
   onNavigateCheckout: () => void;
-  onNavigateLoginForCheckout: () => void;
+  onNavigateLoginForCheckout?: () => void;
 }
 
 export function usePricingCheckout({
   onOpenApp,
   onNavigateCheckout,
-  onNavigateLoginForCheckout,
 }: UsePricingCheckoutNavigation) {
   const { authLoading, isAuthenticated, isProActive, waitForAuthResolution } = useAuth();
   const [isStartingCheckout, setIsStartingCheckout] = useState(false);
@@ -40,12 +36,10 @@ export function usePricingCheckout({
     setIsStartingCheckout(true);
 
     try {
-      let resolvedAuth = isAuthenticated;
       let resolvedPro = isProActive;
 
       if (authLoading) {
         const snapshot = await waitForAuthResolution();
-        resolvedAuth = snapshot.isAuthenticated;
         resolvedPro = snapshot.isProActive;
       }
 
@@ -55,24 +49,17 @@ export function usePricingCheckout({
         return;
       }
 
-      if (resolvedAuth) {
-        clearPendingCheckoutIntent();
-        onNavigateCheckout();
-        return;
-      }
-
-      writePendingCheckoutIntent();
-      onNavigateLoginForCheckout();
+      // Route both logged-in users and new guest visitors straight to /checkout (no login wall)
+      clearPendingCheckoutIntent();
+      onNavigateCheckout();
     } finally {
       setIsStartingCheckout(false);
     }
   }, [
     authLoading,
-    isAuthenticated,
     isProActive,
     isStartingCheckout,
     onNavigateCheckout,
-    onNavigateLoginForCheckout,
     onOpenApp,
     waitForAuthResolution,
   ]);

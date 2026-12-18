@@ -23,6 +23,7 @@ import {
   AppNavigationPath,
 } from './components/LegalDocumentPage';
 import { AuthActionPage } from './components/AuthActionPage';
+import { MagicLoginPage } from './components/MagicLoginPage';
 import { AccountRequiredModal } from './components/AccountRequiredModal';
 import { LandingPage } from './landing/LandingPage';
 import { PricingPage } from './landing/PricingPage';
@@ -133,6 +134,7 @@ function normalizeRouteView(raw: string | undefined | null): ActiveView | null {
 
 type RootRoute =
   | { kind: 'auth-action' }
+  | { kind: 'magic-login' }
   | { kind: 'landing' }
   | { kind: 'pricing' }
   | { kind: 'checkout' }
@@ -142,6 +144,10 @@ type RootRoute =
 function isAuthActionPath(pathname: string): boolean {
   const normalized = pathname.replace(/\/+$/, '').toLowerCase();
   return normalized === '/auth/action' || normalized === '/reset-password';
+}
+
+function isMagicLoginPath(pathname: string): boolean {
+  return pathname.replace(/\/+$/, '').toLowerCase() === '/auth/magic-login';
 }
 
 function getPublicLegalRoute(pathname: string): LegalPageType | null {
@@ -174,6 +180,10 @@ function isAppRoutePath(pathname: string): boolean {
 }
 
 function resolveRootRoute(pathname: string, hash: string): RootRoute {
+  if (isMagicLoginPath(pathname)) {
+    return { kind: 'magic-login' };
+  }
+
   if (isAuthActionPath(pathname)) {
     return { kind: 'auth-action' };
   }
@@ -2543,7 +2553,9 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (route.kind === 'auth-action') {
+    if (route.kind === 'magic-login') {
+      document.title = '1-Click Sign In — PipVault.';
+    } else if (route.kind === 'auth-action') {
       document.title = 'Security Action — PipVault.';
     } else if (route.kind === 'pricing') {
       document.title = 'Pricing — PipVault.';
@@ -2562,7 +2574,7 @@ export default function App() {
     }
   }, [route]);
 
-  // Lock landing (/), /pricing, /checkout, legal/policy routes, and /auth/action to deep obsidian dark mode + default background
+  // Lock landing (/), /pricing, /checkout, legal/policy routes, /auth/action, and /auth/magic-login to deep obsidian dark mode + default background
   // regardless of any saved light-mode or custom-background preference for the /app workspace.
   useLayoutEffect(() => {
     const html = document.documentElement;
@@ -2571,7 +2583,8 @@ export default function App() {
       route.kind === 'pricing' ||
       route.kind === 'checkout' ||
       route.kind === 'legal' ||
-      route.kind === 'auth-action'
+      route.kind === 'auth-action' ||
+      route.kind === 'magic-login'
     ) {
       html.setAttribute('data-pv-surface', 'landing');
       html.classList.add('dark');
@@ -2670,6 +2683,15 @@ export default function App() {
     window.history.pushState({ rootRoute: 'app' }, '', '/login?redirect=/checkout');
     setRoute({ kind: 'app' });
   }, []);
+
+  if (route.kind === 'magic-login') {
+    return (
+      <MagicLoginPage
+        onOpenApp={handleOpenApp}
+        onNavigateHome={() => handleNavigateHome()}
+      />
+    );
+  }
 
   if (route.kind === 'auth-action') {
     return (

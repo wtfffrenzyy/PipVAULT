@@ -14,6 +14,7 @@ import sendResetEmailHandler from './api/send-reset-email';
 import dodoCreateCheckoutHandler from './api/dodo/create-checkout.js';
 import dodoWebhookHandler from './api/dodo/webhook.js';
 import dodoCustomerPortalHandler from './api/dodo/customer-portal.js';
+import sendMagicLinkHandler from './api/auth/send-magic-link.js';
 
 dotenv.config();
 
@@ -121,6 +122,11 @@ async function startServer() {
   // Dodo Payments Customer Billing Portal Session (Authenticated)
   app.post('/api/dodo/customer-portal', async (req: Request, res: Response) => {
     await dodoCustomerPortalHandler(req, res);
+  });
+
+  // Passwordless 1-Click Pro Magic Login Email Resend (Rate-Limited)
+  app.post('/api/auth/send-magic-link', async (req: Request, res: Response) => {
+    await sendMagicLinkHandler(req, res);
   });
 
   // Standard JSON error handling middleware

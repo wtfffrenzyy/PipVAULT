@@ -495,9 +495,7 @@ export function PricingSection({
                 <p className="mt-2.5 text-center text-[11.5px] text-slate-400">
                   {authLoading
                     ? 'Checking session · Cancel anytime'
-                    : isAuthenticated
-                      ? 'Proceed to secure checkout · Cancel anytime'
-                      : 'Sign up or sign in to unlock Pro checkout · Cancel anytime'}
+                    : 'Proceed to secure checkout · Cancel anytime'}
                 </p>
               )}
             </div>

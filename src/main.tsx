@@ -25,7 +25,9 @@ if (typeof document !== 'undefined') {
   const isLandingPath =
     ((path === '' || path === '/') && !hashView) ||
     path === '/pricing' ||
-    path === '/checkout';
+    path === '/checkout' ||
+    path === '/auth/magic-login' ||
+    path === '/auth/action';
   if (isLandingPath || isLegalPath) {
     const html = document.documentElement;
     html.setAttribute('data-pv-surface', 'landing');

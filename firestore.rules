@@ -168,5 +168,14 @@ service cloud.firestore {
     match /dodo_webhook_events/{eventId} {
       allow read, write: if false;
     }
+
+    // Server-only Pro magic-login email dispatch & resend rate-limit ledgers (Admin SDK bypasses rules)
+    match /dodo_magic_email_dispatches/{dispatchId} {
+      allow read, write: if false;
+    }
+
+    match /auth_magic_link_rate_limits/{limitId} {
+      allow read, write: if false;
+    }
   }
 }

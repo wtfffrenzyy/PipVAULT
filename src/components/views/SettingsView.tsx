@@ -41,7 +41,6 @@ import {
 import { AppMetadata, Trade, Account, Setup, TradingPlan } from '../../types';
 import { repository } from '../../services/repository';
 import { openCustomerBillingPortal } from '../../services/dodoBilling';
-import { writePendingCheckoutIntent } from '../CheckoutPage';
 import { exportAnalyticsExcel } from '../../utils/exportAnalyticsExcel';
 import { DeleteAccountModal } from '../DeleteAccountModal';
 import {
@@ -896,10 +895,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const handleUpgradeToProClick = () => {
     if (isOpeningPortal) return;
-
-    if (!isCloudSignedIn) {
-      writePendingCheckoutIntent();
-    }
 
     if (onNavigateCheckout) {
       onNavigateCheckout();

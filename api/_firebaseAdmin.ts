@@ -292,6 +292,40 @@ export function rewriteFirebaseActionLink(firebaseLink: string, safeOrigin?: str
   }
 }
 
+export function rewriteFirebaseMagicLoginLink(
+  firebaseLink: string,
+  email: string,
+  apiKeyFallback?: string,
+  safeOrigin?: string
+): string {
+  const origin = safeOrigin || getSafeAppOrigin();
+  const cleanEmail = email.trim().toLowerCase();
+  const fallbackTarget = new URL(`${origin}/auth/magic-login`);
+  if (cleanEmail) fallbackTarget.searchParams.set('email', cleanEmail);
+
+  try {
+    const parsed = new URL(firebaseLink);
+    const mode = parsed.searchParams.get('mode') || 'signIn';
+    const oobCode = parsed.searchParams.get('oobCode') || '';
+    const apiKey = parsed.searchParams.get('apiKey') || (apiKeyFallback || '').trim();
+    const lang = parsed.searchParams.get('lang') || '';
+
+    if (!oobCode || !apiKey) {
+      return firebaseLink;
+    }
+
+    const target = new URL(`${origin}/auth/magic-login`);
+    target.searchParams.set('mode', mode);
+    target.searchParams.set('oobCode', oobCode);
+    target.searchParams.set('apiKey', apiKey);
+    if (lang) target.searchParams.set('lang', lang);
+    if (cleanEmail) target.searchParams.set('email', cleanEmail);
+    return target.toString();
+  } catch {
+    return fallbackTarget.toString();
+  }
+}
+
 export async function sendViaResend(params: {
   to: string;
   subject: string;
