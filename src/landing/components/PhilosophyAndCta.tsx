@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowRight } from 'lucide-react';
 import { EDITORIAL_PAUSE_QUOTES, getNextQuoteIndex } from '../utils/tradingEngine';
+import { FestiveBrandWordmark } from './FestiveBrandWordmark';
 
 export type ComplianceRoutePath = '/privacy' | '/terms' | '/refund-policy' | '/contact';
 
@@ -138,10 +139,10 @@ export function PhilosophyAndCta({
       </div>
 
       {/* Minimal Footer with Client-Side Compliance Links */}
-      <footer className="max-w-5xl mx-auto px-6 pb-12 pt-5 flex flex-col sm:flex-row items-center justify-between gap-4 border-t border-slate-900/10 dark:border-white/[0.08] transition-colors duration-300">
+      <footer className="relative z-10 max-w-5xl mx-auto px-6 pb-12 pt-5 flex flex-col sm:flex-row items-center justify-between gap-4 border-t border-slate-900/10 dark:border-white/[0.08] transition-colors duration-300">
         <p className="text-[13px] text-[#475569] dark:text-[#94A3B8]">
           <span className="font-display font-bold text-[#0F172A] dark:text-[#F8FAFC]">
-            PipVault<span className="text-[#059669] dark:text-[#10B981]">.</span>
+            <FestiveBrandWordmark />
           </span>
           <span aria-hidden="true" className="mx-2 text-slate-900/25 dark:text-white/25">
             ·
@@ -165,6 +166,28 @@ export function PhilosophyAndCta({
           ))}
         </nav>
       </footer>
+
+      {/* Subtle Dark Icy Snow Drift Accent at Landing Footer Bottom */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none select-none relative -mt-8 h-14 sm:h-16 w-full overflow-hidden"
+      >
+        <svg
+          viewBox="0 0 1440 120"
+          preserveAspectRatio="none"
+          className="w-full h-full"
+          fill="none"
+        >
+          <path
+            d="M0 72 C 210 24, 420 96, 680 56 C 940 18, 1180 88, 1440 44 L 1440 120 L 0 120 Z"
+            fill="rgba(236, 253, 245, 0.045)"
+          />
+          <path
+            d="M0 88 C 280 52, 540 102, 820 74 C 1100 46, 1290 92, 1440 72 L 1440 120 L 0 120 Z"
+            fill="rgba(167, 243, 208, 0.05)"
+          />
+        </svg>
+      </div>
     </section>
   );
 }

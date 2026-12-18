@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { RefObject } from 'react';
 import { ArrowRight, Menu, X } from 'lucide-react';
+import { FestiveBrandWordmark } from './FestiveBrandWordmark';
 
 export interface NavItem {
   id: string;
@@ -89,9 +90,9 @@ export function FloatingNavbar({
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }
             }}
-            className="font-display font-bold text-[18px] tracking-[-0.025em] text-[#0F172A] dark:text-[#F8FAFC] whitespace-nowrap shrink-0 transition-colors duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/70 rounded-full px-1"
+            className="font-display font-bold text-[18px] tracking-[-0.025em] text-[#0F172A] dark:text-[#F8FAFC] whitespace-nowrap shrink-0 transition-colors duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/70 rounded-full pl-2 pr-1 overflow-visible"
           >
-            PipVault<span className="text-[#059669] dark:text-[#10B981]">.</span>
+            <FestiveBrandWordmark />
           </a>
 
           {/* Zone 2: Clean Single-Line Navigation Links */}

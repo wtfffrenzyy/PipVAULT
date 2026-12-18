@@ -5,7 +5,7 @@ import {
   getSafeAppOrigin,
   loadEmailAdminConfig,
   verifyCallerToken,
-} from '../_firebaseAdmin.js';
+} from '../../_firebaseAdmin.js';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ISO_COUNTRY_REGEX = /^[A-Z]{2}$/;

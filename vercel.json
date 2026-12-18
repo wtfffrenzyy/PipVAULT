@@ -2,7 +2,15 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
     {
-      "source": "/((?!api/).*)",
+      "source": "/api/dodo/webhook",
+      "destination": "/api/dodo/webhook"
+    },
+    {
+      "source": "/api/:path*",
+      "destination": "/api/router?__route=:path*"
+    },
+    {
+      "source": "/(.*)",
       "destination": "/index.html"
     }
   ]

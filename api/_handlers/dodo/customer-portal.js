@@ -5,7 +5,7 @@ import {
   getSafeAppOrigin,
   loadEmailAdminConfig,
   verifyCallerToken,
-} from '../_firebaseAdmin.js';
+} from '../../_firebaseAdmin.js';
 
 function getRequestOrigin(req) {
   const hostHeader = req?.headers?.['x-forwarded-host'] || req?.headers?.host;

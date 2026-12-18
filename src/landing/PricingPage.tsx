@@ -2,6 +2,7 @@ import { useCallback, useEffect } from 'react';
 import { AlertCircle, CheckCircle2, Loader2, X } from 'lucide-react';
 import './landing.css';
 import { FloatingNavbar } from './components/FloatingNavbar';
+import { FestiveBrandWordmark } from './components/FestiveBrandWordmark';
 import { PricingSection } from './components/PricingSection';
 import type { ComplianceRoutePath } from './components/PhilosophyAndCta';
 import { usePricingCheckout } from './hooks/usePricingCheckout';
@@ -122,7 +123,7 @@ export function PricingPage({
             onClick={() => onNavigateHome()}
             className="font-display font-bold text-[#F8FAFC] hover:text-emerald-300 transition-colors cursor-pointer"
           >
-            PipVault<span className="text-[#10B981]">.</span>
+            <FestiveBrandWordmark dotClassName="text-[#10B981]" />
           </button>
           <span aria-hidden="true" className="mx-2 text-white/25">
             ·

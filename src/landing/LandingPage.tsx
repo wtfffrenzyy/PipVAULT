@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import './landing.css';
 import { AmbientBackdrop } from './components/AmbientBackdrop';
+import { LandingFestiveAtmosphere } from './components/LandingFestiveAtmosphere';
 import { IntroOverlay } from './components/IntroOverlay';
 import { FloatingNavbar } from './components/FloatingNavbar';
 import { HeroSection } from './components/HeroSection';
@@ -256,6 +257,7 @@ export function LandingPage({
       className="pv-landing-scope pv-dark-isolated dark relative isolate min-h-screen bg-[#070909] text-[#F8FAFC] selection:bg-emerald-500/30 selection:text-emerald-100"
     >
       <AmbientBackdrop />
+      <LandingFestiveAtmosphere />
 
       <FloatingNavbar
         activeSection={activeSection}

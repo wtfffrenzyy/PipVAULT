@@ -5,8 +5,8 @@ import {
   loadEmailAdminConfig,
   rewriteFirebaseMagicLoginLink,
   sendViaResend,
-} from '../_firebaseAdmin.js';
-import { buildProMagicLoginEmailHtml } from '../_emailTemplates.js';
+} from '../../_firebaseAdmin.js';
+import { buildProMagicLoginEmailHtml } from '../../_emailTemplates.js';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const COOLDOWN_MS = 25 * 1000; // 25s minimum between resends per email

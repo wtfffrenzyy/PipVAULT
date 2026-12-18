@@ -1,23 +1,38 @@
 import {
-  extractBearerToken,
   getEmailAdminAuthAndDb,
   getSafeAppOrigin,
   loadEmailAdminConfig,
   rewriteFirebaseActionLink,
   sendViaResend,
-  verifyCallerToken,
-} from './_firebaseAdmin.js';
-import { buildVerificationEmailHtml } from './_emailTemplates.js';
+} from '../_firebaseAdmin.js';
+import { buildPasswordResetEmailHtml } from '../_emailTemplates.js';
 
 interface ReqLike {
   method?: string;
-  headers?: Record<string, string | string[] | undefined>;
+  body?: unknown;
 }
 
 interface ResLike {
   setHeader?: (k: string, v: string) => void;
   status: (code: number) => ResLike;
   json: (body: unknown) => void;
+}
+
+function extractEmail(body: unknown): string {
+  if (!body) return '';
+  if (typeof body === 'string') {
+    try {
+      const parsed = JSON.parse(body) as { email?: unknown };
+      return typeof parsed?.email === 'string' ? parsed.email.trim().toLowerCase() : '';
+    } catch {
+      return '';
+    }
+  }
+  if (typeof body === 'object') {
+    const raw = (body as { email?: unknown }).email;
+    return typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+  }
+  return '';
 }
 
 export default async function handler(req: ReqLike, res: ResLike): Promise<void> {
@@ -28,31 +43,15 @@ export default async function handler(req: ReqLike, res: ResLike): Promise<void>
     return;
   }
 
-  const token = extractBearerToken(req.headers);
-  if (!token) {
-    res.status(401).json({ ok: false, code: 'AUTH_REQUIRED', error: 'Authentication required.' });
-    return;
-  }
-
-  const config = loadEmailAdminConfig();
-  const caller = await verifyCallerToken(token, config);
-  if (!caller || !caller.uid || !caller.email) {
-    res.status(401).json({
-      ok: false,
-      code: 'SESSION_EXPIRED',
-      error: 'Invalid or expired session. Please sign in again.',
-    });
-    return;
-  }
-
-  if (caller.emailVerified) {
-    res.status(200).json({ ok: true, alreadyVerified: true });
+  const email = extractEmail(req.body);
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    res.status(400).json({ ok: false, code: 'auth/invalid-email', error: 'Enter a valid email address.' });
     return;
   }
 
   if (!process.env.RESEND_API_KEY?.trim()) {
     const reason = 'Email service not configured: RESEND_API_KEY is missing on the server.';
-    console.error('[api/send-verification-email]', reason);
+    console.error('[api/send-reset-email]', reason);
     res.status(500).json({
       ok: false,
       code: 'RESEND_API_KEY_MISSING',
@@ -61,13 +60,14 @@ export default async function handler(req: ReqLike, res: ResLike): Promise<void>
     return;
   }
 
+  const config = loadEmailAdminConfig();
   const { auth, adminError } = getEmailAdminAuthAndDb(config);
   if (!auth) {
     const reason =
       adminError ||
       config.configIssue ||
       'Firebase Admin SDK credentials are missing or invalid on the server.';
-    console.error('[api/send-verification-email] Admin SDK unavailable:', reason);
+    console.error('[api/send-reset-email] Admin SDK unavailable:', reason);
     res.status(500).json({
       ok: false,
       code: 'FIREBASE_ADMIN_CONFIG_ERROR',
@@ -80,25 +80,39 @@ export default async function handler(req: ReqLike, res: ResLike): Promise<void>
   const continueUrl = `${origin}/app`;
 
   try {
-    const firebaseLink = await auth.generateEmailVerificationLink(caller.email, {
+    let displayName = '';
+    try {
+      const userRecord = await auth.getUserByEmail(email);
+      displayName = userRecord.displayName || '';
+    } catch (lookupErr: unknown) {
+      const code = String((lookupErr as { code?: string })?.code || '');
+      if (code === 'auth/user-not-found') {
+        // Never leak whether an email is registered
+        res.status(200).json({ ok: true });
+        return;
+      }
+      throw lookupErr;
+    }
+
+    const firebaseLink = await auth.generatePasswordResetLink(email, {
       url: continueUrl,
       handleCodeInApp: true,
     });
     const brandedActionUrl = rewriteFirebaseActionLink(firebaseLink, origin);
-    const html = buildVerificationEmailHtml({
-      displayName: caller.displayName,
+    const html = buildPasswordResetEmailHtml({
+      displayName,
       actionUrl: brandedActionUrl,
     });
 
     const sendRes = await sendViaResend({
-      to: caller.email,
-      subject: 'Verify your PipVault email address',
+      to: email,
+      subject: 'Reset your PipVault password',
       html,
     });
 
     if (!sendRes.sent) {
-      const reason = sendRes.reason || 'Resend failed to send the verification email.';
-      console.error('[api/send-verification-email] Resend failed:', reason);
+      const reason = sendRes.reason || 'Resend failed to send the password reset email.';
+      console.error('[api/send-reset-email] Resend failed:', reason);
       res.status(sendRes.status && sendRes.status >= 400 ? sendRes.status : 502).json({
         ok: false,
         code: 'RESEND_DELIVERY_FAILED',
@@ -110,9 +124,13 @@ export default async function handler(req: ReqLike, res: ResLike): Promise<void>
     res.status(200).json({ ok: true });
   } catch (err: unknown) {
     const errCode = String((err as { code?: string })?.code || '');
-    const rawMsg = err instanceof Error ? err.message : String(err || 'Unknown server error');
+    if (errCode === 'auth/user-not-found') {
+      res.status(200).json({ ok: true });
+      return;
+    }
 
-    console.error('[api/send-verification-email] Failed:', {
+    const rawMsg = err instanceof Error ? err.message : String(err || 'Unknown server error');
+    console.error('[api/send-reset-email] Failed:', {
       code: errCode,
       message: rawMsg,
       continueUrl,
@@ -135,8 +153,8 @@ export default async function handler(req: ReqLike, res: ResLike): Promise<void>
 
     res.status(500).json({
       ok: false,
-      code: errCode || 'VERIFICATION_EMAIL_ERROR',
-      error: rawMsg.slice(0, 220) || 'Unable to generate or send verification email.',
+      code: errCode || 'RESET_EMAIL_ERROR',
+      error: rawMsg.slice(0, 220) || 'Unable to generate or send password reset email.',
     });
   }
 }
