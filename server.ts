@@ -14,6 +14,7 @@ import sendResetEmailHandler from './api/send-reset-email';
 import dodoCreateCheckoutHandler from './api/dodo/create-checkout.js';
 import dodoWebhookHandler from './api/dodo/webhook.js';
 import dodoCustomerPortalHandler from './api/dodo/customer-portal.js';
+import dodoSessionStatusHandler from './api/dodo/session-status.js';
 import sendMagicLinkHandler from './api/auth/send-magic-link.js';
 
 dotenv.config();
@@ -122,6 +123,11 @@ async function startServer() {
   // Dodo Payments Customer Billing Portal Session (Authenticated)
   app.post('/api/dodo/customer-portal', async (req: Request, res: Response) => {
     await dodoCustomerPortalHandler(req, res);
+  });
+
+  // Dodo Payments Checkout Session Status Poller
+  app.get('/api/dodo/session-status', async (req: Request, res: Response) => {
+    await dodoSessionStatusHandler(req, res);
   });
 
   // Passwordless 1-Click Pro Magic Login Email Resend (Rate-Limited)

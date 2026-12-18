@@ -41,13 +41,6 @@ function normalizePhoneE164(raw) {
   return E164_PHONE_REGEX.test(withPlus) ? withPlus : '';
 }
 
-function isUnprocessableEntityError(err) {
-  if (!err || typeof err !== 'object') return false;
-  if (err.status === 422 || err.statusCode === 422) return true;
-  const msg = String(err.message || '');
-  return msg.includes('422');
-}
-
 async function parseJsonBody(req) {
   if (req?.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) {
     return req.body;
@@ -178,14 +171,13 @@ export default async function handler(req, res) {
       environment: envMode,
     });
 
-    const baseSessionPayload = {
+    const sessionPayload = {
       product_cart: [
         {
           product_id: proProductId,
           quantity: 1,
         },
       ],
-      confirm: true,
       customer: {
         email: finalEmail,
         name: finalName,
@@ -208,7 +200,7 @@ export default async function handler(req, res) {
       ...(isIndia
         ? {
             billing_currency: 'INR',
-            allowed_payment_method_types: ['upi_intent', 'credit', 'debit'],
+            allowed_payment_method_types: ['upi_collect', 'upi_intent', 'credit', 'debit'],
           }
         : {
             allowed_payment_method_types: ['credit', 'debit', 'apple_pay', 'google_pay'],
@@ -225,24 +217,23 @@ export default async function handler(req, res) {
       customization: {
         theme: 'dark',
         show_order_details: true,
+        theme_config: {
+          dark: {
+            bg_primary: '#040a07',
+            bg_secondary: '#0d1813',
+            border_primary: 'rgba(255,255,255,0.12)',
+            text_primary: '#eef6f1',
+            text_secondary: '#8aa095',
+            button_primary: '#4fd37e',
+            button_primary_hover: '#86f0be',
+            button_text_primary: '#04120a',
+          },
+          radius: '16px',
+        },
       },
     };
 
-    let session;
-    try {
-      session = await client.checkoutSessions.create(baseSessionPayload);
-    } catch (firstErr) {
-      if (isUnprocessableEntityError(firstErr)) {
-        console.warn(
-          '[api/dodo/create-checkout] Dodo rejected confirm: true with 422; retrying without confirm flag.'
-        );
-        const fallbackPayload = { ...baseSessionPayload };
-        delete fallbackPayload.confirm;
-        session = await client.checkoutSessions.create(fallbackPayload);
-      } else {
-        throw firstErr;
-      }
-    }
+    const session = await client.checkoutSessions.create(sessionPayload);
 
     if (!session?.checkout_url) {
       res.status(502).json({ error: 'Unable to start checkout session.' });

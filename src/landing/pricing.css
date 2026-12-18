@@ -107,3 +107,94 @@
     animation: none !important;
   }
 }
+
+/* ============================================================================
+ * Scoped PipVault Dark Checkout Theme (.pv-checkout-scope)
+ * Matches pipvault-pricing-dark-3.html strictly in Dark Mode (#040a07).
+ * ============================================================================ */
+
+.pv-checkout-scope {
+  color-scheme: dark;
+  background-color: #040a07;
+  color: #eef6f1;
+  font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  position: relative;
+  overflow-x: clip;
+}
+
+.pv-checkout-dot-grid {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px);
+  background-size: 22px 22px;
+  mask-image: radial-gradient(ellipse 90% 80% at 50% 35%, #000 45%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 90% 80% at 50% 35%, #000 45%, transparent 100%);
+}
+
+.pv-checkout-card {
+  background: #0d1813;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 28px;
+  box-shadow: 0 24px 60px -30px rgba(0, 0, 0, 0.8);
+}
+
+.pv-checkout-card-pro {
+  background: linear-gradient(160deg, #112a1e, #0d1813 60%);
+  border: 1px solid #4fd37e;
+  border-radius: 28px;
+  box-shadow:
+    0 0 70px -14px rgba(79, 211, 126, 0.38),
+    0 24px 60px -30px rgba(0, 0, 0, 0.8);
+}
+
+.pv-checkout-input {
+  width: 100%;
+  background: #07100c;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 14px;
+  color: #eef6f1;
+  font-size: 14px;
+  padding: 11px 14px;
+  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+
+.pv-checkout-input::placeholder {
+  color: #8aa095;
+}
+
+.pv-checkout-input:hover {
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.pv-checkout-input:focus {
+  outline: none;
+  border-color: #4fd37e;
+  box-shadow: 0 0 0 3px rgba(79, 211, 126, 0.22);
+}
+
+.pv-checkout-input.is-error {
+  border-color: rgba(255, 90, 110, 0.85);
+}
+
+.pv-checkout-input.is-error:focus {
+  border-color: #ff5a6e;
+  box-shadow: 0 0 0 3px rgba(255, 90, 110, 0.22);
+}
+
+.pv-checkout-cta-solid {
+  background: linear-gradient(135deg, #4fd37e, #86f0be);
+  color: #04120a;
+  font-weight: 700;
+  font-size: 17px;
+  border-radius: 16px;
+  box-shadow: 0 12px 30px -10px rgba(79, 211, 126, 0.38);
+  transition: transform 160ms ease, filter 160ms ease, box-shadow 160ms ease;
+}
+
+.pv-checkout-cta-solid:hover:not(:disabled) {
+  filter: brightness(1.05);
+  box-shadow: 0 14px 36px -10px rgba(79, 211, 126, 0.52);
+}
+
+.pv-checkout-cta-solid:active:not(:disabled) {
+  transform: translateY(1px);
+}
+

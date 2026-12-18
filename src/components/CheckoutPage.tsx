@@ -20,6 +20,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import '../landing/pricing.css';
 import { useAuth } from '../contexts/AuthContext';
 import { repository } from '../services/repository';
 import {
@@ -37,8 +38,6 @@ import {
   findCountryOption,
   splitE164Phone,
 } from '../data/billingLocations';
-import { PipVaultLogo } from './PipVaultLogo';
-import { LiquidGlassBackground } from './LiquidGlassBackground';
 
 export const PENDING_CHECKOUT_STORAGE_KEY = 'pendingCheckout';
 export const MAGIC_LOGIN_EMAIL_STORAGE_KEY = 'pv_magic_email';
@@ -122,19 +121,25 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const E164_REGEX = /^\+[1-9]\d{6,14}$/;
 
 const PRO_BENEFITS = [
-  'Up to 5 synced trading & prop-firm accounts',
-  'AI Coach (20 messages / day)',
+  '5 synced trading & prop-firm accounts',
+  'AI coach (20 messages / day)',
+  'Custom website background & Monthly Wrap',
   'Unlimited trade logs & playbook setups',
   '5 screenshots per trade + CSV export',
-  'Full analytics suite & Monthly Wrap',
 ];
 
-const PAYMENT_METHOD_BADGES = [
-  'UPI',
-  'Visa',
-  'Mastercard',
-  'RuPay',
-  'Apple Pay / GPay',
+const PAYMENT_METHOD_BADGES = ['UPI', 'Visa', 'Mastercard', 'RuPay', 'GPay'];
+
+const CHECKOUT_SNOWFLAKES = [
+  { left: '5%', size: 3, dur: '16s', delay: '-3s', drift: '14px', opacity: 0.32 },
+  { left: '14%', size: 4, dur: '19s', delay: '-8s', drift: '-14px', opacity: 0.36 },
+  { left: '24%', size: 3, dur: '15s', delay: '-5s', drift: '18px', opacity: 0.28 },
+  { left: '36%', size: 4, dur: '20s', delay: '-11s', drift: '-12px', opacity: 0.34 },
+  { left: '48%', size: 3, dur: '14s', delay: '-2s', drift: '12px', opacity: 0.3 },
+  { left: '61%', size: 4, dur: '18s', delay: '-9s', drift: '-16px', opacity: 0.34 },
+  { left: '74%', size: 3, dur: '17s', delay: '-4s', drift: '14px', opacity: 0.3 },
+  { left: '86%', size: 4, dur: '16s', delay: '-10s', drift: '-12px', opacity: 0.36 },
+  { left: '94%', size: 3, dur: '19s', delay: '-6s', drift: '10px', opacity: 0.28 },
 ];
 
 export interface CheckoutPageProps {
@@ -167,8 +172,9 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodChoice>('card_upi');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isOpeningPortal, setIsOpeningPortal] = useState(false);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
 
-  // Discount code state (pre-applied SANTA65 from Christmas offer)
+  // Discount code state (pre-applied SANTA65)
   const [appliedDiscountCode, setAppliedDiscountCode] = useState<string>(
     () => initialUrlContext.initialPromo
   );
@@ -177,11 +183,18 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   );
   const [discountError, setDiscountError] = useState<string | null>(null);
 
-  // Guest post-payment confirmation state ("Payment Successful — Check Your Inbox!")
-  const [guestSuccessEmail, setGuestSuccessEmail] = useState<string | null>(() => {
+  // Post-payment success state (shows immediately on ?status=success or on Dodo completion)
+  const [paymentSuccessState, setPaymentSuccessState] = useState<{
+    email: string;
+    activatingSignedIn: boolean;
+  } | null>(() => {
     if (!initialUrlContext.statusSuccess) return null;
-    return initialUrlContext.emailFromUrl || readMagicLoginEmailHint() || '';
+    return {
+      email: initialUrlContext.emailFromUrl || readMagicLoginEmailHint() || '',
+      activatingSignedIn: false,
+    };
   });
+
   const [isResendingMagic, setIsResendingMagic] = useState(false);
   const [resendCooldownSec, setResendCooldownSec] = useState(0);
   const [resendFeedback, setResendFeedback] = useState<{
@@ -229,7 +242,6 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   const [form, setForm] = useState<CheckoutFormState>(() => buildInitialForm());
   const dirtyFieldsRef = useRef<Set<keyof CheckoutFormState>>(new Set());
 
-  // Clear any legacy pendingCheckout flag cleanly since /checkout supports guests directly
   useEffect(() => {
     clearPendingCheckoutIntent();
   }, []);
@@ -284,29 +296,39 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     return () => unsub();
   }, [user?.displayName, user?.email]);
 
-  // Handle ?status=success redirect return from Dodo Payments (for both signed-in & guest buyers)
+  // Handle ?status=success redirect return from Dodo Payments
   const returnHandledRef = useRef(false);
   useEffect(() => {
     if (!initialUrlContext.statusSuccess || authLoading || returnHandledRef.current) return;
     returnHandledRef.current = true;
 
-    if (initialUrlContext.emailFromUrl) {
-      saveMagicLoginEmailHint(initialUrlContext.emailFromUrl);
+    const resolvedEmail =
+      initialUrlContext.emailFromUrl ||
+      readMagicLoginEmailHint() ||
+      user?.email?.trim().toLowerCase() ||
+      form.email.trim().toLowerCase();
+
+    if (resolvedEmail) {
+      saveMagicLoginEmailHint(resolvedEmail);
     }
 
     if (isAuthenticated) {
-      setGuestSuccessEmail(null);
+      setPaymentSuccessState({
+        email: resolvedEmail,
+        activatingSignedIn: true,
+      });
       setToast({
         type: 'success',
-        message: 'Welcome to PipVault Pro! Activating your Pro workspace...',
+        message: 'Payment received! Unlocking your PipVault Pro workspace...',
       });
       void pollForProPlanActivation().then(() => {
         onOpenApp();
       });
     } else {
-      setGuestSuccessEmail(
-        initialUrlContext.emailFromUrl || readMagicLoginEmailHint() || form.email.trim().toLowerCase()
-      );
+      setPaymentSuccessState({
+        email: resolvedEmail,
+        activatingSignedIn: false,
+      });
     }
   }, [
     authLoading,
@@ -315,9 +337,9 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     initialUrlContext.statusSuccess,
     isAuthenticated,
     onOpenApp,
+    user?.email,
   ]);
 
-  // Resend cooldown timer
   useEffect(() => {
     if (resendCooldownSec <= 0) return;
     const id = window.setInterval(() => {
@@ -326,14 +348,12 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     return () => window.clearInterval(id);
   }, [resendCooldownSec]);
 
-  // Close toast automatically
   useEffect(() => {
     if (!toast) return;
     const timer = window.setTimeout(() => setToast(null), 6000);
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  // Close country dropdown on outside click or Escape
   useEffect(() => {
     if (!countryDropdownOpen) return;
     const onPointerDown = (e: MouseEvent) => {
@@ -556,8 +576,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     }, 180);
   };
 
-  const handleContinueToPayment = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const launchCheckoutSession = async () => {
     if (isSubmitting || paymentMethod !== 'card_upi') return;
 
     const validation = validateBillingForm();
@@ -572,6 +591,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     saveMagicLoginEmailHint(buyerEmail);
 
     setIsSubmitting(true);
+    setCheckoutError(null);
     setToast(null);
 
     if (isAuthenticated) {
@@ -588,10 +608,20 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         onStatusToast: (nextToast) => {
           setToast(nextToast);
         },
-        onSuccess: () => {
+        onSuccess: (confirmedEmail) => {
+          const finalConfirmedEmail = (confirmedEmail || buyerEmail).trim().toLowerCase();
+          if (finalConfirmedEmail) {
+            saveMagicLoginEmailHint(finalConfirmedEmail);
+          }
           setIsSubmitting(false);
+          setCheckoutError(null);
           clearPendingCheckoutIntent();
+
           if (isAuthenticated) {
+            setPaymentSuccessState({
+              email: finalConfirmedEmail,
+              activatingSignedIn: true,
+            });
             setToast({
               type: 'success',
               message: 'Welcome to PipVault Pro! Opening your workspace...',
@@ -600,13 +630,17 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
               onOpenApp();
             }, 650);
           } else {
-            setGuestSuccessEmail(buyerEmail);
+            setPaymentSuccessState({
+              email: finalConfirmedEmail,
+              activatingSignedIn: false,
+            });
             setResendFeedback(null);
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }
         },
         onError: (msg) => {
           setIsSubmitting(false);
+          setCheckoutError(msg);
           setToast({ type: 'error', message: msg });
         },
         onClose: () => {
@@ -619,18 +653,25 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     );
 
     if (!result.started) {
+      const errorMsg =
+        result.error || 'Unable to start Dodo Payments checkout. Please try again.';
       setIsSubmitting(false);
+      setCheckoutError(errorMsg);
       setToast({
         type: 'error',
-        message:
-          result.error || 'Unable to start Dodo Payments checkout. Please try again.',
+        message: errorMsg,
       });
     }
   };
 
+  const handleContinueToPayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await launchCheckoutSession();
+  };
+
   const handleResendMagicLink = async () => {
     if (isResendingMagic || resendCooldownSec > 0) return;
-    const targetEmail = (guestSuccessEmail || form.email || '').trim().toLowerCase();
+    const targetEmail = (paymentSuccessState?.email || form.email || '').trim().toLowerCase();
     if (!targetEmail || !EMAIL_REGEX.test(targetEmail)) {
       setResendFeedback({
         type: 'error',
@@ -689,26 +730,55 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     return `mailto:support@pipvaultjournal.com?subject=${subject}&body=${body}`;
   }, [finalMonthlyPrice, form.email, form.fullName, user?.displayName, user?.email]);
 
-  const inputBaseClass =
-    'w-full rounded-xl bg-white/[0.04] px-3.5 py-2.5 text-[14px] text-[#F8FAFC] placeholder:text-[#64748B] border transition-colors focus:outline-none focus:ring-2';
-
-  const getFieldBorderClass = (key: BillingFieldKey) =>
-    errors[key]
-      ? 'border-rose-500/75 focus:border-rose-400 focus:ring-rose-500/25'
-      : 'border-white/[0.09] hover:border-white/[0.16] focus:border-[#4fd37e]/60 focus:ring-[#4fd37e]/20';
+  const successEmailDisplay = paymentSuccessState?.email || '';
 
   return (
     <div
       data-pv-surface="landing"
       data-theme="dark"
-      className="pv-dark-isolated pv-checkout-backdrop-enter dark relative isolate min-h-screen w-full overflow-x-clip bg-[#070909] text-[#F8FAFC] font-sans selection:bg-[#4fd37e]/30 selection:text-white"
+      className="pv-checkout-scope pv-dark-isolated pv-checkout-backdrop-enter dark relative isolate min-h-screen w-full bg-[#040a07] text-[#eef6f1] selection:bg-[#4fd37e]/30 selection:text-white"
       style={{ colorScheme: 'dark' }}
     >
-      <LiquidGlassBackground theme="dark" className="!-z-10" />
+      {/* Dual Emerald Radial Glows + Subtle 22px Dot Grid matching pipvault-pricing-dark-3.html */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 -z-20"
+        style={{
+          background:
+            'radial-gradient(680px 460px at 10% -6%, rgba(20, 110, 60, 0.55) 0%, transparent 70%), radial-gradient(620px 440px at 92% 104%, rgba(15, 80, 55, 0.4) 0%, transparent 70%)',
+        }}
+      />
+      <div
+        aria-hidden="true"
+        className="pv-checkout-dot-grid pointer-events-none fixed inset-0 -z-20"
+      />
 
-      {/* Sticky Obsidian-Glass Header */}
-      <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#070909]/80 backdrop-blur-xl">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      {/* Subtle Ambient Snow Layer */}
+      <div
+        aria-hidden="true"
+        className="snow pointer-events-none fixed inset-0 -z-10 overflow-hidden opacity-75"
+      >
+        {CHECKOUT_SNOWFLAKES.map((flake, idx) => (
+          <span
+            key={idx}
+            className="pv-pricing-flake"
+            style={
+              {
+                '--sf-left': flake.left,
+                '--sf-size': `${flake.size}px`,
+                '--sf-duration': flake.dur,
+                '--sf-delay': flake.delay,
+                '--sf-drift': flake.drift,
+                '--sf-opacity': String(flake.opacity),
+              } as React.CSSProperties
+            }
+          />
+        ))}
+      </div>
+
+      {/* Header */}
+      <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#040a07]/80 backdrop-blur-xl">
+        <div className="max-w-[1120px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <a
               href="/"
@@ -717,21 +787,15 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 e.preventDefault();
                 onNavigateHome();
               }}
-              className="shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4fd37e]/70"
+              className="shrink-0 font-extrabold text-[21px] tracking-[-0.03em] text-[#eef6f1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4fd37e]/70 rounded-lg"
               aria-label="PipVault Home"
             >
-              <PipVaultLogo size="md" />
+              P<span className="text-[#4fd37e]">i</span>pVault
+              <span className="text-[#4fd37e]">.</span>
             </a>
 
-            <span className="hidden sm:inline-block h-4 w-px bg-white/10" aria-hidden="true" />
+            <span className="hidden md:inline-block h-4 w-px bg-white/10" aria-hidden="true" />
 
-            <span className="hidden sm:inline-flex items-center gap-1.5 text-xs font-medium text-[#94A3B8]">
-              <Lock className="w-3.5 h-3.5 text-[#4fd37e]" aria-hidden="true" />
-              <span>Secure Checkout</span>
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
             <a
               href="/pricing"
               onClick={(e) => {
@@ -739,11 +803,21 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 e.preventDefault();
                 onNavigatePricing();
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-[#CBD5E1] hover:text-[#F8FAFC] bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.09] transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[12px] font-semibold text-[#8aa095] hover:text-[#eef6f1] bg-[#0d1813] hover:bg-[#112a1e]/70 border border-white/[0.09] transition-colors whitespace-nowrap"
             >
               <ArrowLeft className="w-3.5 h-3.5 text-[#4fd37e] shrink-0" aria-hidden="true" />
-              <span>Pricing</span>
+              <span>Back to Pricing</span>
             </a>
+          </div>
+
+          <div className="flex items-center gap-2.5 shrink-0">
+            <div className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#0d1813]/90 border border-[#ff5a6e]/40 text-[12px] font-semibold text-[#eef6f1] shadow-[0_0_24px_-8px_rgba(255,90,110,0.45)]">
+              <span
+                className="w-2 h-2 rounded-full bg-[#ff5a6e] shadow-[0_0_10px_#ff5a6e]"
+                aria-hidden="true"
+              />
+              <span>🎄 Christmas sale: 65% off Pro</span>
+            </div>
 
             <a
               href="/app"
@@ -752,10 +826,10 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 e.preventDefault();
                 onOpenApp();
               }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-white/[0.08] hover:bg-white/[0.14] text-[#F8FAFC] border border-white/[0.12] transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-[12px] font-semibold bg-[#0d1813] hover:bg-[#112a1e] text-[#eef6f1] border border-white/[0.12] transition-colors whitespace-nowrap"
             >
               <span>Open App</span>
-              <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <ArrowRight className="w-3.5 h-3.5 text-[#4fd37e] shrink-0" aria-hidden="true" />
             </a>
           </div>
         </div>
@@ -766,18 +840,18 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         <div className="fixed top-20 right-4 sm:right-6 z-50 max-w-sm">
           <div
             role="status"
-            className={`flex items-center gap-2.5 px-4 py-3 rounded-xl border text-[13px] font-medium backdrop-blur-xl shadow-2xl ${
+            className={`flex items-center gap-2.5 px-4 py-3 rounded-2xl border text-[13px] font-medium backdrop-blur-xl shadow-2xl ${
               toast.type === 'success'
-                ? 'bg-[#081911]/95 border-[#4fd37e]/40 text-emerald-200'
+                ? 'bg-[#081911]/95 border-[#4fd37e]/45 text-[#eef6f1]'
                 : toast.type === 'error'
-                  ? 'bg-[#1a0a0d]/95 border-rose-400/40 text-rose-200'
-                  : 'bg-[#0b0e11]/95 border-white/15 text-slate-100'
+                  ? 'bg-[#1a0a0d]/95 border-[#ff5a6e]/45 text-[#eef6f1]'
+                  : 'bg-[#0d1813]/95 border-white/15 text-[#eef6f1]'
             }`}
           >
             {toast.type === 'success' ? (
               <CheckCircle2 className="w-4 h-4 text-[#4fd37e] shrink-0" />
             ) : toast.type === 'error' ? (
-              <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+              <AlertCircle className="w-4 h-4 text-[#ff5a6e] shrink-0" />
             ) : (
               <Loader2 className="w-4 h-4 text-[#4fd37e] animate-spin shrink-0" />
             )}
@@ -786,7 +860,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
               type="button"
               aria-label="Dismiss notification"
               onClick={() => setToast(null)}
-              className="p-1 rounded-lg text-slate-400 hover:text-white transition-colors cursor-pointer"
+              className="p-1 rounded-lg text-[#8aa095] hover:text-white transition-colors cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -795,117 +869,147 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       )}
 
       {/* Main Content */}
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 pt-8 sm:pt-12 pb-20">
-        {guestSuccessEmail !== null ? (
+      <main className="max-w-[1120px] mx-auto px-4 sm:px-6 pt-8 sm:pt-11 pb-24">
+        {paymentSuccessState !== null ? (
           <div
             data-testid="checkout-guest-success"
-            className="pv-checkout-card-enter relative overflow-hidden max-w-xl mx-auto mt-6 rounded-2xl bg-[#0B0E11]/90 backdrop-blur-xl border border-[#4fd37e]/30 p-7 sm:p-10 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_28px_70px_-24px_rgba(16,185,129,0.28)]"
+            className="pv-checkout-card-pro pv-checkout-card-enter relative overflow-hidden max-w-xl mx-auto mt-6 p-7 sm:p-10 text-center"
           >
             <div
               aria-hidden="true"
-              className="pv-checkout-sheen pointer-events-none absolute inset-y-0 -left-1/2 w-1/2 bg-gradient-to-r from-transparent via-[#4fd37e]/10 to-transparent skew-x-[-18deg]"
+              className="pv-checkout-sheen pointer-events-none absolute inset-y-0 -left-1/2 w-1/2 bg-gradient-to-r from-transparent via-[#4fd37e]/12 to-transparent skew-x-[-18deg]"
             />
 
-            <div className="mx-auto w-14 h-14 rounded-2xl bg-[#4fd37e]/15 border border-[#4fd37e]/35 flex items-center justify-center text-[#4fd37e] shadow-[0_0_28px_-6px_rgba(79,211,126,0.55)]">
-              <Inbox className="w-7 h-7" aria-hidden="true" />
+            <div className="mx-auto w-14 h-14 rounded-2xl bg-[#4fd37e]/15 border border-[#4fd37e]/40 flex items-center justify-center text-[#4fd37e] shadow-[0_0_28px_-6px_rgba(79,211,126,0.55)]">
+              {paymentSuccessState.activatingSignedIn ? (
+                <Loader2 className="w-7 h-7 animate-spin" aria-hidden="true" />
+              ) : (
+                <Inbox className="w-7 h-7" aria-hidden="true" />
+              )}
             </div>
 
-            <div className="mt-5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold uppercase tracking-wider bg-[#4fd37e]/14 text-[#4fd37e] border border-[#4fd37e]/30">
-              <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+            <div className="mt-5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold uppercase tracking-wider bg-[#4fd37e]/16 text-[#86f0be] border border-[#4fd37e]/35">
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#4fd37e]" aria-hidden="true" />
               <span>PipVault Pro Activated</span>
             </div>
 
-            <h1 className="mt-3.5 text-2xl sm:text-[28px] font-bold tracking-tight text-white">
-              Payment Successful — Check Your Inbox!
-            </h1>
+            {paymentSuccessState.activatingSignedIn ? (
+              <>
+                <h1 className="mt-3.5 text-2xl sm:text-[28px] font-bold tracking-tight text-[#eef6f1]">
+                  Payment Successful — Unlocking Pro
+                </h1>
+                <p className="mt-3 text-[14.5px] leading-relaxed text-[#8aa095]">
+                  Your Pro subscription is confirmed. Syncing your workspace and routing you into PipVault now...
+                </p>
+                <div className="mt-7">
+                  <button
+                    type="button"
+                    onClick={onOpenApp}
+                    className="pv-checkout-cta-solid w-full min-h-[50px] px-6 py-3.5 inline-flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <span>Open PipVault Pro</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <h1 className="mt-3.5 text-2xl sm:text-[28px] font-bold tracking-tight text-[#eef6f1]">
+                  Payment Successful — Check Your Inbox!
+                </h1>
 
-            <p className="mt-3 text-[14.5px] leading-relaxed text-[#CBD5E1]">
-              Your PipVault Pro workspace is ready. We&apos;ve sent a{' '}
-              <span className="text-white font-semibold">1-click direct login link</span> (no password needed) to:
-            </p>
+                <p className="mt-3 text-[14.5px] leading-relaxed text-[#cbd5e1]">
+                  Your PipVault Pro workspace is ready. Check your inbox for your{' '}
+                  <span className="text-[#eef6f1] font-semibold">
+                    1-click passwordless login link
+                  </span>
+                  {successEmailDisplay ? ' sent to:' : '.'}
+                </p>
 
-            {guestSuccessEmail && (
-              <div className="mt-3.5 inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/[0.05] border border-white/[0.1] font-mono text-[13px] text-[#4fd37e]">
-                <Mail className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>{guestSuccessEmail}</span>
-              </div>
-            )}
-
-            <p className="mt-3.5 text-[12.5px] leading-relaxed text-[#94A3B8]">
-              Open the email on any device and tap{' '}
-              <span className="text-white font-medium">Open PipVault Pro</span> to enter immediately. You can optionally set a password anytime in Settings.
-            </p>
-
-            {resendFeedback && (
-              <div
-                role="status"
-                className={`mt-5 rounded-xl px-4 py-3 text-[13px] border text-left flex items-start gap-2.5 ${
-                  resendFeedback.type === 'success'
-                    ? 'bg-[#081911]/90 border-[#4fd37e]/35 text-emerald-200'
-                    : resendFeedback.type === 'error'
-                      ? 'bg-[#1a0a0d]/90 border-rose-400/35 text-rose-200'
-                      : 'bg-white/[0.04] border-white/[0.12] text-[#CBD5E1]'
-                }`}
-              >
-                {resendFeedback.type === 'success' ? (
-                  <CheckCircle2 className="w-4 h-4 text-[#4fd37e] shrink-0 mt-0.5" />
-                ) : (
-                  <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                {successEmailDisplay && (
+                  <div className="mt-3.5 inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#07100c] border border-white/[0.12] font-mono text-[13px] text-[#4fd37e]">
+                    <Mail className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>{successEmailDisplay}</span>
+                  </div>
                 )}
-                <span>{resendFeedback.message}</span>
-              </div>
-            )}
 
-            <div className="mt-7 flex flex-col sm:flex-row gap-3">
-              <button
-                type="button"
-                disabled={isResendingMagic || resendCooldownSec > 0}
-                onClick={() => void handleResendMagicLink()}
-                data-testid="checkout-resend-magic-btn"
-                className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-[14px] font-semibold bg-gradient-to-r from-[#4fd37e] to-[#34c76a] hover:brightness-105 disabled:opacity-65 disabled:cursor-not-allowed text-[#04140a] transition-all cursor-pointer"
-              >
-                {isResendingMagic ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                    <span>Sending login link...</span>
-                  </>
-                ) : resendCooldownSec > 0 ? (
-                  <>
-                    <RefreshCw className="w-4 h-4" aria-hidden="true" />
-                    <span>Resend available in {resendCooldownSec}s</span>
-                  </>
-                ) : (
-                  <>
-                    <RefreshCw className="w-4 h-4" aria-hidden="true" />
-                    <span>Resend login link</span>
-                  </>
+                <p className="mt-3.5 text-[12.5px] leading-relaxed text-[#8aa095]">
+                  Open the email on any device and tap{' '}
+                  <span className="text-[#eef6f1] font-medium">Open PipVault Pro</span> to enter immediately. You can optionally set a password anytime in Settings.
+                </p>
+
+                {resendFeedback && (
+                  <div
+                    role="status"
+                    className={`mt-5 rounded-xl px-4 py-3 text-[13px] border text-left flex items-start gap-2.5 ${
+                      resendFeedback.type === 'success'
+                        ? 'bg-[#07100c] border-[#4fd37e]/40 text-[#86f0be]'
+                        : resendFeedback.type === 'error'
+                          ? 'bg-[#1a0a0d] border-[#ff5a6e]/40 text-[#ffb3bd]'
+                          : 'bg-[#07100c] border-white/[0.14] text-[#cbd5e1]'
+                    }`}
+                  >
+                    {resendFeedback.type === 'success' ? (
+                      <CheckCircle2 className="w-4 h-4 text-[#4fd37e] shrink-0 mt-0.5" />
+                    ) : (
+                      <AlertCircle className="w-4 h-4 text-[#ff5a6e] shrink-0 mt-0.5" />
+                    )}
+                    <span>{resendFeedback.message}</span>
+                  </div>
                 )}
-              </button>
 
-              <button
-                type="button"
-                onClick={onNavigateHome}
-                className="sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-[14px] font-semibold bg-white/[0.06] hover:bg-white/[0.11] text-white border border-white/[0.12] transition-colors cursor-pointer"
-              >
-                <span>Back to Home</span>
-              </button>
-            </div>
+                <div className="mt-7 flex flex-col sm:flex-row gap-3">
+                  <button
+                    type="button"
+                    disabled={isResendingMagic || resendCooldownSec > 0}
+                    onClick={() => void handleResendMagicLink()}
+                    data-testid="checkout-resend-magic-btn"
+                    className="pv-checkout-cta-solid flex-1 min-h-[50px] inline-flex items-center justify-center gap-2 px-5 py-3 text-[15px] disabled:opacity-65 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    {isResendingMagic ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                        <span>Sending login link...</span>
+                      </>
+                    ) : resendCooldownSec > 0 ? (
+                      <>
+                        <RefreshCw className="w-4 h-4" aria-hidden="true" />
+                        <span>Resend available in {resendCooldownSec}s</span>
+                      </>
+                    ) : (
+                      <>
+                        <RefreshCw className="w-4 h-4" aria-hidden="true" />
+                        <span>Resend login link</span>
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={onNavigateHome}
+                    className="sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-[16px] text-[14px] font-semibold bg-[#07100c] hover:bg-[#112a1e]/70 text-[#eef6f1] border border-white/[0.12] transition-colors cursor-pointer"
+                  >
+                    <span>Back to Home</span>
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         ) : isAuthenticated && isProActive ? (
-          <div className="pv-checkout-card-enter max-w-lg mx-auto mt-8 rounded-2xl bg-[#0B0E11]/85 backdrop-blur-xl border border-white/[0.08] p-7 sm:p-9 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_24px_60px_-24px_rgba(0,0,0,0.85)]">
+          <div className="pv-checkout-card-pro pv-checkout-card-enter max-w-lg mx-auto mt-8 p-7 sm:p-9 text-center">
             <div className="mx-auto w-12 h-12 rounded-2xl bg-[#4fd37e]/15 border border-[#4fd37e]/35 flex items-center justify-center text-[#4fd37e]">
               <CheckCircle2 className="w-6 h-6" aria-hidden="true" />
             </div>
 
-            <div className="mt-4 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wider bg-[#4fd37e]/12 text-[#4fd37e] border border-[#4fd37e]/25">
+            <div className="mt-4 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wider bg-[#4fd37e]/15 text-[#4fd37e] border border-[#4fd37e]/30">
               Active Subscription
             </div>
 
-            <h1 className="mt-3 text-2xl sm:text-[26px] font-bold tracking-tight text-white">
+            <h1 className="mt-3 text-2xl sm:text-[26px] font-bold tracking-tight text-[#eef6f1]">
               You&apos;re already on PipVault Pro
             </h1>
 
-            <p className="mt-2.5 text-[14px] leading-relaxed text-[#94A3B8]">
+            <p className="mt-2.5 text-[14px] leading-relaxed text-[#8aa095]">
               Your account ({user?.email || form.email}) already has full Pro access enabled. Open your trading journal or manage your billing details below.
             </p>
 
@@ -913,7 +1017,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
               <button
                 type="button"
                 onClick={onOpenApp}
-                className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-[14px] font-semibold bg-gradient-to-r from-[#4fd37e] to-[#34c76a] hover:brightness-105 text-[#04140a] transition-all cursor-pointer"
+                className="pv-checkout-cta-solid flex-1 min-h-[48px] inline-flex items-center justify-center gap-2 px-5 py-3 text-[14.5px] cursor-pointer"
               >
                 <span>Open App</span>
                 <ArrowRight className="w-4 h-4" />
@@ -923,7 +1027,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 type="button"
                 disabled={isOpeningPortal}
                 onClick={() => void handleManageSubscription()}
-                className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-[14px] font-semibold bg-white/[0.06] hover:bg-white/[0.11] text-white border border-white/[0.12] transition-colors cursor-pointer disabled:opacity-60"
+                className="flex-1 min-h-[48px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-[16px] text-[14px] font-semibold bg-[#07100c] hover:bg-[#112a1e]/70 text-[#eef6f1] border border-white/[0.12] transition-colors cursor-pointer disabled:opacity-60"
               >
                 {isOpeningPortal ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -942,26 +1046,33 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
               style={{ '--pv-stagger-delay': '0ms' } as React.CSSProperties}
             >
               <div>
+                <div className="sm:hidden inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#0d1813] border border-[#ff5a6e]/40 text-[11.5px] font-semibold text-[#eef6f1] mb-3">
+                  <span
+                    className="w-2 h-2 rounded-full bg-[#ff5a6e] shadow-[0_0_8px_#ff5a6e]"
+                    aria-hidden="true"
+                  />
+                  <span>🎄 Christmas sale: 65% off Pro</span>
+                </div>
                 <p className="text-[11.5px] font-semibold uppercase tracking-[0.14em] text-[#4fd37e]">
                   PipVault Pro Checkout
                 </p>
-                <h1 className="mt-1.5 text-[clamp(1.6rem,3vw,2.15rem)] font-bold tracking-[-0.03em] text-white">
+                <h1 className="mt-1.5 text-[clamp(1.65rem,3vw,2.2rem)] font-extrabold tracking-[-0.03em] text-[#eef6f1]">
                   Complete your Pro upgrade
                 </h1>
-                <p className="mt-1.5 text-[14px] text-[#94A3B8]">
-                  Enter your billing details below — you&apos;ll land directly on the payment step with zero duplicate forms.
+                <p className="mt-1.5 text-[14px] text-[#8aa095]">
+                  Fill in your billing details once, choose your payment method, and unlock Pro instantaneously.
                 </p>
               </div>
 
               {!authLoading && (
                 <div className="shrink-0">
                   {isAuthenticated && user?.email ? (
-                    <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/[0.04] border border-white/[0.09] text-[12px] text-[#CBD5E1]">
+                    <span className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#0d1813] border border-white/[0.1] text-[12px] text-[#eef6f1]">
                       <span className="w-2 h-2 rounded-full bg-[#4fd37e]" aria-hidden="true" />
                       <span>Upgrading {user.email}</span>
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#4fd37e]/[0.08] border border-[#4fd37e]/25 text-[12px] text-emerald-200">
+                    <span className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#0d1813] border border-[#4fd37e]/30 text-[12px] text-[#86f0be]">
                       <Sparkles className="w-3.5 h-3.5 text-[#4fd37e] shrink-0" aria-hidden="true" />
                       <span>Instant Pro setup · 1-click inbox sign-in</span>
                     </span>
@@ -970,31 +1081,32 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
               )}
             </div>
 
-            {/* Responsive 2-Column Desktop / Single-Column Mobile Stack */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
-              {/* LEFT COLUMN (Desktop): Billing Details + Payment Method + CTA */}
+            {/* 2-Column Responsive Layout (max-width: 1120px) */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
+              {/* LEFT COLUMN — Combined Billing Details + Payment Method Card */}
               <form
+                id="pv-checkout-form"
                 onSubmit={(e) => void handleContinueToPayment(e)}
                 noValidate
-                className="lg:col-span-7 order-2 lg:order-1 space-y-6"
+                className="lg:col-span-7 order-1"
               >
-                {/* Billing Details Glass Card */}
                 <section
-                  className="pv-checkout-card-enter rounded-2xl bg-[#0B0E11]/85 backdrop-blur-xl border border-white/[0.08] p-5 sm:p-7 shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_20px_50px_-24px_rgba(0,0,0,0.8)]"
-                  style={{ '--pv-stagger-delay': '110ms' } as React.CSSProperties}
+                  className="pv-checkout-card pv-checkout-card-enter p-6 sm:p-8"
+                  style={{ '--pv-stagger-delay': '70ms' } as React.CSSProperties}
                 >
-                  <div className="flex items-center justify-between gap-3 pb-4 mb-5 border-b border-white/[0.08]">
+                  {/* Section 1: Billing Details */}
+                  <div className="flex items-center justify-between gap-3 pb-4 mb-5 border-b border-white/[0.09]">
                     <div>
-                      <h2 className="text-[17px] font-semibold tracking-tight text-white">
+                      <h2 className="text-[18px] font-bold tracking-tight text-[#eef6f1]">
                         Billing Details
                       </h2>
-                      <p className="mt-0.5 text-[12.5px] text-[#94A3B8]">
+                      <p className="mt-0.5 text-[12.5px] text-[#8aa095]">
                         {isAuthenticated
-                          ? 'Saved securely to pre-fill receipts and skip extra steps.'
-                          : 'Your Pro account and 1-click login link will be sent to this email.'}
+                          ? 'Saved securely to pre-fill receipts and Dodo checkout.'
+                          : 'Your Pro workspace and 1-click login link will be sent to this email.'}
                       </p>
                     </div>
-                    <span className="text-[11px] font-medium text-[#64748B] shrink-0">
+                    <span className="text-[11px] font-medium text-[#8aa095] shrink-0">
                       All fields required
                     </span>
                   </div>
@@ -1004,7 +1116,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                     <div className="sm:col-span-1">
                       <label
                         htmlFor="pv-billing-name"
-                        className="block text-[12.5px] font-medium text-[#CBD5E1] mb-1.5"
+                        className="block text-[12.5px] font-medium text-[#eef6f1]/90 mb-1.5"
                       >
                         Full Name
                       </label>
@@ -1018,10 +1130,10 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                         placeholder="Alex Mercer"
                         value={form.fullName}
                         onChange={(e) => updateField('fullName', e.target.value)}
-                        className={`${inputBaseClass} ${getFieldBorderClass('fullName')}`}
+                        className={`pv-checkout-input ${errors.fullName ? 'is-error' : ''}`}
                       />
                       {errors.fullName && (
-                        <p className="mt-1.5 text-[12px] text-rose-400">{errors.fullName}</p>
+                        <p className="mt-1.5 text-[12px] text-[#ff5a6e]">{errors.fullName}</p>
                       )}
                     </div>
 
@@ -1029,7 +1141,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                     <div className="sm:col-span-1">
                       <label
                         htmlFor="pv-billing-email"
-                        className="block text-[12.5px] font-medium text-[#CBD5E1] mb-1.5"
+                        className="block text-[12.5px] font-medium text-[#eef6f1]/90 mb-1.5"
                       >
                         Email Address
                       </label>
@@ -1043,10 +1155,10 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                         placeholder="alex@domain.com"
                         value={form.email}
                         onChange={(e) => updateField('email', e.target.value)}
-                        className={`${inputBaseClass} ${getFieldBorderClass('email')}`}
+                        className={`pv-checkout-input ${errors.email ? 'is-error' : ''}`}
                       />
                       {errors.email && (
-                        <p className="mt-1.5 text-[12px] text-rose-400">{errors.email}</p>
+                        <p className="mt-1.5 text-[12px] text-[#ff5a6e]">{errors.email}</p>
                       )}
                     </div>
 
@@ -1054,7 +1166,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                     <div className="sm:col-span-2">
                       <label
                         htmlFor="pv-billing-phone"
-                        className="block text-[12.5px] font-medium text-[#CBD5E1] mb-1.5"
+                        className="block text-[12.5px] font-medium text-[#eef6f1]/90 mb-1.5"
                       >
                         Phone Number
                       </label>
@@ -1066,13 +1178,13 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                             setHasEditedDialCode(true);
                             updateField('phoneDialCode', e.target.value);
                           }}
-                          className="w-[126px] shrink-0 rounded-xl bg-white/[0.04] px-3 py-2.5 text-[13.5px] text-[#F8FAFC] border border-white/[0.09] hover:border-white/[0.16] focus:outline-none focus:border-[#4fd37e]/60 focus:ring-2 focus:ring-[#4fd37e]/20 tabular-nums"
+                          className="pv-checkout-input !w-[128px] shrink-0 tabular-nums"
                         >
                           {dialCodeOptions.map((opt) => (
                             <option
                               key={opt.dialCode}
                               value={opt.dialCode}
-                              className="bg-[#0B0E11] text-[#F8FAFC]"
+                              className="bg-[#07100c] text-[#eef6f1]"
                             >
                               {opt.label}
                             </option>
@@ -1090,11 +1202,11 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                           placeholder="9876543210"
                           value={form.phoneLocal}
                           onChange={(e) => updateField('phoneLocal', e.target.value)}
-                          className={`${inputBaseClass} tabular-nums ${getFieldBorderClass('phoneLocal')}`}
+                          className={`pv-checkout-input tabular-nums ${errors.phoneLocal ? 'is-error' : ''}`}
                         />
                       </div>
                       {errors.phoneLocal && (
-                        <p className="mt-1.5 text-[12px] text-rose-400">{errors.phoneLocal}</p>
+                        <p className="mt-1.5 text-[12px] text-[#ff5a6e]">{errors.phoneLocal}</p>
                       )}
                     </div>
 
@@ -1102,7 +1214,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                     <div className="sm:col-span-2">
                       <label
                         htmlFor="pv-billing-street"
-                        className="block text-[12.5px] font-medium text-[#CBD5E1] mb-1.5"
+                        className="block text-[12.5px] font-medium text-[#eef6f1]/90 mb-1.5"
                       >
                         Street Address
                       </label>
@@ -1116,18 +1228,18 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                         placeholder="Flat / House No., Building, Street, Area"
                         value={form.street}
                         onChange={(e) => updateField('street', e.target.value)}
-                        className={`${inputBaseClass} ${getFieldBorderClass('street')}`}
+                        className={`pv-checkout-input ${errors.street ? 'is-error' : ''}`}
                       />
                       {errors.street && (
-                        <p className="mt-1.5 text-[12px] text-rose-400">{errors.street}</p>
+                        <p className="mt-1.5 text-[12px] text-[#ff5a6e]">{errors.street}</p>
                       )}
                     </div>
 
-                    {/* Country (Searchable Select storing 2-letter uppercase ISO code) */}
+                    {/* Country (Searchable 2-letter ISO selector) */}
                     <div className="sm:col-span-1 relative" ref={countryContainerRef}>
                       <label
                         htmlFor="pv-billing-country-trigger"
-                        className="block text-[12.5px] font-medium text-[#CBD5E1] mb-1.5"
+                        className="block text-[12.5px] font-medium text-[#eef6f1]/90 mb-1.5"
                       >
                         Country
                       </label>
@@ -1140,16 +1252,18 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                         aria-haspopup="listbox"
                         aria-expanded={countryDropdownOpen}
                         onClick={() => setCountryDropdownOpen((prev) => !prev)}
-                        className={`${inputBaseClass} flex items-center justify-between gap-2 text-left cursor-pointer ${getFieldBorderClass('country')}`}
+                        className={`pv-checkout-input flex items-center justify-between gap-2 text-left cursor-pointer ${
+                          errors.country ? 'is-error' : ''
+                        }`}
                       >
                         <span className="truncate">
                           {selectedCountry.name}{' '}
-                          <span className="text-[#64748B] font-mono text-[12px]">
+                          <span className="text-[#8aa095] font-mono text-[12px]">
                             ({selectedCountry.code})
                           </span>
                         </span>
                         <ChevronDown
-                          className={`w-4 h-4 text-[#94A3B8] shrink-0 transition-transform ${
+                          className={`w-4 h-4 text-[#8aa095] shrink-0 transition-transform ${
                             countryDropdownOpen ? 'rotate-180' : ''
                           }`}
                           aria-hidden="true"
@@ -1157,24 +1271,24 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                       </button>
 
                       {countryDropdownOpen && (
-                        <div className="absolute left-0 right-0 mt-1.5 z-40 rounded-xl bg-[#0D1116] border border-white/[0.12] shadow-2xl overflow-hidden">
-                          <div className="p-2 border-b border-white/[0.08] flex items-center gap-2">
-                            <Search className="w-3.5 h-3.5 text-[#64748B] shrink-0" aria-hidden="true" />
+                        <div className="absolute left-0 right-0 mt-1.5 z-40 rounded-2xl bg-[#07100c] border border-white/[0.14] shadow-2xl overflow-hidden">
+                          <div className="p-2.5 border-b border-white/[0.09] flex items-center gap-2">
+                            <Search className="w-3.5 h-3.5 text-[#8aa095] shrink-0" aria-hidden="true" />
                             <input
                               ref={countrySearchInputRef}
                               type="text"
                               value={countrySearch}
                               onChange={(e) => setCountrySearch(e.target.value)}
                               placeholder="Search country or code..."
-                              className="w-full bg-transparent text-[13px] text-white placeholder:text-[#64748B] focus:outline-none"
+                              className="w-full bg-transparent text-[13px] text-[#eef6f1] placeholder:text-[#8aa095] focus:outline-none"
                             />
                           </div>
                           <ul
                             role="listbox"
-                            className="max-h-56 overflow-y-auto py-1 divide-y divide-white/[0.03]"
+                            className="max-h-56 overflow-y-auto py-1 divide-y divide-white/[0.04]"
                           >
                             {filteredCountries.length === 0 ? (
-                              <li className="px-3.5 py-2.5 text-[12.5px] text-[#64748B]">
+                              <li className="px-3.5 py-2.5 text-[12.5px] text-[#8aa095]">
                                 No matching country found.
                               </li>
                             ) : (
@@ -1189,12 +1303,12 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                                       onClick={() => handleSelectCountry(country.code)}
                                       className={`w-full px-3.5 py-2 text-left text-[13px] flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                                         isSelected
-                                          ? 'bg-[#4fd37e]/15 text-[#4fd37e] font-medium'
-                                          : 'text-[#E2E8F0] hover:bg-white/[0.06]'
+                                          ? 'bg-[#112a1e] text-[#4fd37e] font-semibold'
+                                          : 'text-[#eef6f1] hover:bg-white/[0.05]'
                                       }`}
                                     >
                                       <span className="truncate">{country.name}</span>
-                                      <span className="text-[11.5px] font-mono text-[#64748B] shrink-0">
+                                      <span className="text-[11.5px] font-mono text-[#8aa095] shrink-0">
                                         {country.code} · {country.dialCode}
                                       </span>
                                     </button>
@@ -1206,7 +1320,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                         </div>
                       )}
                       {errors.country && (
-                        <p className="mt-1.5 text-[12px] text-rose-400">{errors.country}</p>
+                        <p className="mt-1.5 text-[12px] text-[#ff5a6e]">{errors.country}</p>
                       )}
                     </div>
 
@@ -1214,7 +1328,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                     <div className="sm:col-span-1">
                       <label
                         htmlFor="pv-billing-state"
-                        className="block text-[12.5px] font-medium text-[#CBD5E1] mb-1.5"
+                        className="block text-[12.5px] font-medium text-[#eef6f1]/90 mb-1.5"
                       >
                         State / Province
                       </label>
@@ -1227,13 +1341,13 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                           autoComplete="address-level1"
                           value={form.state}
                           onChange={(e) => updateField('state', e.target.value)}
-                          className={`${inputBaseClass} ${getFieldBorderClass('state')}`}
+                          className={`pv-checkout-input ${errors.state ? 'is-error' : ''}`}
                         >
-                          <option value="" className="bg-[#0B0E11] text-[#64748B]">
+                          <option value="" className="bg-[#07100c] text-[#8aa095]">
                             Select state...
                           </option>
                           {stateOptions.map((st) => (
-                            <option key={st} value={st} className="bg-[#0B0E11] text-[#F8FAFC]">
+                            <option key={st} value={st} className="bg-[#07100c] text-[#eef6f1]">
                               {st}
                             </option>
                           ))}
@@ -1249,11 +1363,11 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                           placeholder="State / Province / Region"
                           value={form.state}
                           onChange={(e) => updateField('state', e.target.value)}
-                          className={`${inputBaseClass} ${getFieldBorderClass('state')}`}
+                          className={`pv-checkout-input ${errors.state ? 'is-error' : ''}`}
                         />
                       )}
                       {errors.state && (
-                        <p className="mt-1.5 text-[12px] text-rose-400">{errors.state}</p>
+                        <p className="mt-1.5 text-[12px] text-[#ff5a6e]">{errors.state}</p>
                       )}
                     </div>
 
@@ -1261,7 +1375,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                     <div className="sm:col-span-1">
                       <label
                         htmlFor="pv-billing-city"
-                        className="block text-[12.5px] font-medium text-[#CBD5E1] mb-1.5"
+                        className="block text-[12.5px] font-medium text-[#eef6f1]/90 mb-1.5"
                       >
                         City
                       </label>
@@ -1275,10 +1389,10 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                         placeholder={form.country === 'IN' ? 'Mumbai' : 'New York'}
                         value={form.city}
                         onChange={(e) => updateField('city', e.target.value)}
-                        className={`${inputBaseClass} ${getFieldBorderClass('city')}`}
+                        className={`pv-checkout-input ${errors.city ? 'is-error' : ''}`}
                       />
                       {errors.city && (
-                        <p className="mt-1.5 text-[12px] text-rose-400">{errors.city}</p>
+                        <p className="mt-1.5 text-[12px] text-[#ff5a6e]">{errors.city}</p>
                       )}
                     </div>
 
@@ -1286,7 +1400,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                     <div className="sm:col-span-1">
                       <label
                         htmlFor="pv-billing-zipcode"
-                        className="block text-[12.5px] font-medium text-[#CBD5E1] mb-1.5"
+                        className="block text-[12.5px] font-medium text-[#eef6f1]/90 mb-1.5"
                       >
                         ZIP / Postal Code
                       </label>
@@ -1300,205 +1414,172 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                         placeholder={form.country === 'IN' ? '400001' : '10001'}
                         value={form.zipcode}
                         onChange={(e) => updateField('zipcode', e.target.value)}
-                        className={`${inputBaseClass} tabular-nums ${getFieldBorderClass('zipcode')}`}
+                        className={`pv-checkout-input tabular-nums ${errors.zipcode ? 'is-error' : ''}`}
                       />
                       {errors.zipcode && (
-                        <p className="mt-1.5 text-[12px] text-rose-400">{errors.zipcode}</p>
+                        <p className="mt-1.5 text-[12px] text-[#ff5a6e]">{errors.zipcode}</p>
                       )}
                     </div>
                   </div>
-                </section>
 
-                {/* Payment Method Glass Card */}
-                <section
-                  className="pv-checkout-card-enter rounded-2xl bg-[#0B0E11]/85 backdrop-blur-xl border border-white/[0.08] p-5 sm:p-7 shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_20px_50px_-24px_rgba(0,0,0,0.8)]"
-                  style={{ '--pv-stagger-delay': '180ms' } as React.CSSProperties}
-                >
-                  <div className="pb-4 mb-5 border-b border-white/[0.08]">
-                    <h2 className="text-[17px] font-semibold tracking-tight text-white">
-                      Payment Method
-                    </h2>
-                    <p className="mt-0.5 text-[12.5px] text-[#94A3B8]">
-                      Choose how you would like to complete your PipVault Pro subscription.
-                    </p>
-                  </div>
+                  {/* Section 2: Payment Method inside the same card */}
+                  <div className="mt-8 pt-6 border-t border-white/[0.09]">
+                    <div className="mb-4">
+                      <h2 className="text-[18px] font-bold tracking-tight text-[#eef6f1]">
+                        Payment Method
+                      </h2>
+                      <p className="mt-0.5 text-[12.5px] text-[#8aa095]">
+                        Select your preferred payment method for PipVault Pro.
+                      </p>
+                    </div>
 
-                  <div className="space-y-3" role="radiogroup" aria-label="Payment method">
-                    {/* Option 1: UPI / Debit / Credit Card */}
-                    <label
-                      className={`block rounded-xl p-4 border transition-all cursor-pointer ${
-                        paymentMethod === 'card_upi'
-                          ? 'bg-[#4fd37e]/[0.07] border-[#4fd37e]/55'
-                          : 'bg-white/[0.025] border-white/[0.08] hover:border-white/[0.16]'
-                      }`}
-                    >
-                      <div className="flex items-start gap-3.5">
-                        <input
-                          type="radio"
-                          name="pv-payment-method"
-                          value="card_upi"
-                          checked={paymentMethod === 'card_upi'}
-                          onChange={() => setPaymentMethod('card_upi')}
-                          className="mt-1 h-4 w-4 accent-[#4fd37e] cursor-pointer"
-                        />
-                        <div className="flex-1 min-w-0">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="inline-flex items-center gap-2 text-[14.5px] font-semibold text-white">
-                              <CreditCard className="w-4 h-4 text-[#4fd37e]" aria-hidden="true" />
-                              <span>UPI / Debit / Credit Card</span>
-                            </span>
-                            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-[#4fd37e]/15 text-[#4fd37e]">
-                              Instant
-                            </span>
-                          </div>
-                          <p className="mt-1 text-[12.5px] text-[#94A3B8]">
-                            Opens directly to card/UPI payment step via Dodo Payments
-                          </p>
-                          <div className="mt-3 flex flex-wrap gap-1.5">
-                            {PAYMENT_METHOD_BADGES.map((badge) => (
-                              <span
-                                key={badge}
-                                className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-white/[0.05] text-[#CBD5E1] border border-white/[0.08]"
-                              >
-                                {badge}
+                    <div className="space-y-3" role="radiogroup" aria-label="Payment method">
+                      {/* Option 1: UPI / Debit / Credit Card */}
+                      <label
+                        className={`block rounded-2xl p-4 border transition-all cursor-pointer ${
+                          paymentMethod === 'card_upi'
+                            ? 'bg-[#112a1e] border-[#4fd37e]'
+                            : 'bg-[#07100c] border-white/[0.1] hover:border-white/[0.2]'
+                        }`}
+                      >
+                        <div className="flex items-start gap-3.5">
+                          <input
+                            type="radio"
+                            name="pv-payment-method"
+                            value="card_upi"
+                            checked={paymentMethod === 'card_upi'}
+                            onChange={() => setPaymentMethod('card_upi')}
+                            className="mt-1 h-4 w-4 accent-[#4fd37e] cursor-pointer"
+                          />
+                          <div className="flex-1 min-w-0">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-2 text-[14.5px] font-semibold text-[#eef6f1]">
+                                <CreditCard className="w-4 h-4 text-[#4fd37e]" aria-hidden="true" />
+                                <span>UPI / Debit / Credit Card</span>
                               </span>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-                    </label>
-
-                    {/* Option 2: Crypto Payment */}
-                    <label
-                      className={`block rounded-xl p-4 border transition-all cursor-pointer ${
-                        paymentMethod === 'crypto'
-                          ? 'bg-white/[0.05] border-[#4fd37e]/45'
-                          : 'bg-white/[0.025] border-white/[0.08] hover:border-white/[0.16]'
-                      }`}
-                    >
-                      <div className="flex items-start gap-3.5">
-                        <input
-                          type="radio"
-                          name="pv-payment-method"
-                          value="crypto"
-                          checked={paymentMethod === 'crypto'}
-                          onChange={() => setPaymentMethod('crypto')}
-                          className="mt-1 h-4 w-4 accent-[#4fd37e] cursor-pointer"
-                        />
-                        <div className="flex-1 min-w-0">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="inline-flex items-center gap-2 text-[14.5px] font-semibold text-white">
-                              <Wallet className="w-4 h-4 text-[#94A3B8]" aria-hidden="true" />
-                              <span>Crypto Payment</span>
-                            </span>
-                          </div>
-                          <p className="mt-1 text-[12.5px] text-[#94A3B8]">
-                            USDT (TRC20 / ERC20), BTC, ETH
-                          </p>
-
-                          {paymentMethod === 'crypto' && (
-                            <div className="mt-3 rounded-xl bg-white/[0.04] border border-white/[0.09] p-3.5 text-[12.5px] leading-relaxed text-[#CBD5E1]">
-                              Automated crypto checkout is launching shortly. Choose{' '}
-                              <span className="text-white font-medium">
-                                UPI / Debit / Credit
-                              </span>{' '}
-                              above for instant activation, or email{' '}
-                              <a
-                                href="mailto:support@pipvaultjournal.com"
-                                className="text-[#4fd37e] hover:underline font-medium"
-                              >
-                                support@pipvaultjournal.com
-                              </a>{' '}
-                              for manual USDT Pro activation.
+                              <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#4fd37e]/15 text-[#4fd37e] border border-[#4fd37e]/30">
+                                Instant
+                              </span>
                             </div>
-                          )}
+                            <p className="mt-1 text-[12.5px] text-[#8aa095]">
+                              Instant activation via Dodo Payments
+                            </p>
+                            <div className="mt-3 flex flex-wrap gap-1.5">
+                              {PAYMENT_METHOD_BADGES.map((badge) => (
+                                <span
+                                  key={badge}
+                                  className="px-2.5 py-0.5 rounded-lg text-[11px] font-medium bg-[#040a07]/80 text-[#eef6f1]/90 border border-white/[0.1]"
+                                >
+                                  {badge}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
                         </div>
-                      </div>
-                    </label>
-                  </div>
+                      </label>
 
-                  {/* Primary Action Button */}
-                  <div className="mt-6">
-                    {paymentMethod === 'card_upi' ? (
-                      <button
-                        type="submit"
-                        disabled={isSubmitting}
-                        data-testid="checkout-continue-btn"
-                        className="w-full min-h-[50px] px-6 py-3.5 rounded-xl text-[15px] font-bold bg-gradient-to-r from-[#4fd37e] to-[#34c76a] hover:brightness-105 disabled:opacity-75 disabled:cursor-wait text-[#04140a] transition-all flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4fd37e]"
+                      {/* Option 2: Crypto Payment */}
+                      <label
+                        className={`block rounded-2xl p-4 border transition-all cursor-pointer ${
+                          paymentMethod === 'crypto'
+                            ? 'bg-[#112a1e] border-[#4fd37e]'
+                            : 'bg-[#07100c] border-white/[0.1] hover:border-white/[0.2]'
+                        }`}
                       >
-                        {isSubmitting ? (
-                          <>
-                            <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                            <span>Preparing payment screen...</span>
-                          </>
-                        ) : (
-                          <>
-                            <span>
-                              Continue to Payment — ${finalMonthlyPrice.toFixed(2)}/mo
-                            </span>
-                            <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                          </>
-                        )}
-                      </button>
-                    ) : (
-                      <a
-                        href={cryptoMailtoHref}
-                        className="w-full min-h-[50px] px-6 py-3.5 rounded-xl text-[15px] font-semibold bg-white/[0.09] hover:bg-white/[0.14] text-white border border-white/[0.14] transition-colors flex items-center justify-center gap-2 cursor-pointer"
-                      >
-                        <Mail className="w-4 h-4 text-[#4fd37e]" aria-hidden="true" />
-                        <span>Contact Support for Crypto</span>
-                      </a>
-                    )}
+                        <div className="flex items-start gap-3.5">
+                          <input
+                            type="radio"
+                            name="pv-payment-method"
+                            value="crypto"
+                            checked={paymentMethod === 'crypto'}
+                            onChange={() => setPaymentMethod('crypto')}
+                            className="mt-1 h-4 w-4 accent-[#4fd37e] cursor-pointer"
+                          />
+                          <div className="flex-1 min-w-0">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-2 text-[14.5px] font-semibold text-[#eef6f1]">
+                                <Wallet className="w-4 h-4 text-[#8aa095]" aria-hidden="true" />
+                                <span>Crypto Payment</span>
+                              </span>
+                            </div>
+                            <p className="mt-1 text-[12.5px] text-[#8aa095]">
+                              USDT (TRC20 / ERC20), BTC, ETH
+                            </p>
+
+                            {paymentMethod === 'crypto' && (
+                              <div className="mt-3 rounded-xl bg-[#040a07]/80 border border-white/[0.1] p-3.5 text-[12.5px] leading-relaxed text-[#cbd5e1]">
+                                Automated crypto checkout is launching shortly. Choose{' '}
+                                <span className="text-[#eef6f1] font-semibold">
+                                  UPI / Debit / Credit Card
+                                </span>{' '}
+                                above for instant activation, or email{' '}
+                                <a
+                                  href="mailto:support@pipvaultjournal.com"
+                                  className="text-[#4fd37e] hover:underline font-medium"
+                                >
+                                  support@pipvaultjournal.com
+                                </a>{' '}
+                                for manual USDT Pro activation.
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </label>
+                    </div>
                   </div>
                 </section>
               </form>
 
-              {/* RIGHT COLUMN (Desktop) / TOP (Mobile): Order Summary Glass Card */}
-              <aside className="lg:col-span-5 order-1 lg:order-2 lg:sticky lg:top-24 lg:self-start">
+              {/* RIGHT COLUMN — Sticky Order Summary Card (Exact .pro card styling) */}
+              <aside className="lg:col-span-5 order-2 lg:sticky lg:top-24 lg:self-start pt-2 lg:pt-0">
                 <section
-                  className="pv-checkout-card-enter relative overflow-hidden rounded-2xl bg-[#0B0E11]/85 backdrop-blur-xl border border-white/[0.08] p-5 sm:p-7 shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_20px_50px_-24px_rgba(0,0,0,0.8)]"
-                  style={{ '--pv-stagger-delay': '60ms' } as React.CSSProperties}
+                  className="pv-checkout-card-pro pv-checkout-card-enter relative p-6 sm:p-8"
+                  style={{ '--pv-stagger-delay': '140ms' } as React.CSSProperties}
                 >
-                  {/* Subtle animated emerald sheen on Order Summary entrance */}
-                  <div
-                    aria-hidden="true"
-                    className="pv-checkout-sheen pointer-events-none absolute inset-y-0 -left-1/2 w-1/2 bg-gradient-to-r from-transparent via-[#4fd37e]/[0.08] to-transparent skew-x-[-18deg]"
-                  />
+                  {/* Floating tilted emerald pill tag matching .tag */}
+                  <div className="absolute -top-3.5 left-7 -rotate-[2.5deg] inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-gradient-to-r from-[#4fd37e] to-[#86f0be] text-[#04120a] text-[11.5px] font-extrabold uppercase tracking-[0.06em] shadow-[0_10px_24px_-6px_rgba(79,211,126,0.55)]">
+                    <Sparkles className="w-3 h-3" aria-hidden="true" />
+                    <span>{isSantaApplied ? '65% OFF · Pro' : 'PipVault Pro'}</span>
+                  </div>
 
-                  <div className="flex items-center justify-between gap-2 pb-4 border-b border-white/[0.08]">
+                  {/* Header */}
+                  <div className="pt-2 pb-5 border-b border-white/[0.1] flex items-center justify-between gap-2">
                     <div>
                       <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#4fd37e]">
                         Order Summary
                       </p>
-                      <h2 className="mt-1 text-[19px] font-bold tracking-tight text-white">
+                      <h2 className="mt-1 text-[21px] font-extrabold tracking-tight text-[#eef6f1]">
                         PipVault Pro
                       </h2>
                     </div>
-                    {isSantaApplied && (
-                      <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#4fd37e]/15 text-[#4fd37e] border border-[#4fd37e]/30">
-                        65% OFF · Save ${discountSavings.toFixed(2)}/mo
-                      </span>
-                    )}
+                    <Lock className="w-4 h-4 text-[#4fd37e]/80 shrink-0" aria-hidden="true" />
                   </div>
 
-                  {/* Price Breakdown */}
-                  <div className="py-5 border-b border-white/[0.08]">
+                  {/* Price matching .price */}
+                  <div className="py-5 border-b border-white/[0.1]">
                     <div className="flex items-baseline gap-2.5 flex-wrap">
                       {isSantaApplied && (
-                        <span className="text-[18px] font-semibold text-[#64748B] line-through tabular-nums">
+                        <span className="text-[20px] font-bold text-[#ff5a6e] line-through tabular-nums">
                           ${BASE_PRO_PRICE}
                         </span>
                       )}
-                      <span className="text-[38px] font-bold tracking-[-0.04em] text-white tabular-nums">
+                      <span className="text-[42px] leading-none font-extrabold tracking-[-0.04em] text-[#eef6f1] tabular-nums">
                         ${finalMonthlyPrice.toFixed(2)}
                       </span>
-                      <span className="text-[14px] text-[#94A3B8] font-medium">/ month</span>
+                      <span className="text-[14px] text-[#8aa095] font-medium">/ month</span>
                     </div>
 
-                    <div className="mt-3.5 space-y-2 text-[13px]">
-                      <div className="flex items-center justify-between text-[#94A3B8]">
+                    {isSantaApplied && (
+                      <div className="mt-3 inline-flex items-center px-3 py-1 rounded-full text-[12px] font-semibold bg-[#ff5a6e]/14 text-[#ff8796] border border-[#ff5a6e]/35 tabular-nums">
+                        You save ${discountSavings.toFixed(2)} every month
+                      </div>
+                    )}
+
+                    {/* Line Breakdown */}
+                    <div className="mt-4 space-y-2 text-[13px]">
+                      <div className="flex items-center justify-between text-[#8aa095]">
                         <span>Base Price</span>
-                        <span className="font-mono text-[#CBD5E1] tabular-nums">
+                        <span className="font-mono text-[#eef6f1] tabular-nums">
                           ${BASE_PRO_PRICE.toFixed(2)} / mo
                         </span>
                       </div>
@@ -1512,30 +1593,28 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                         </div>
                       )}
 
-                      <div className="pt-2 border-t border-white/[0.06] flex items-center justify-between font-semibold text-white">
+                      <div className="pt-2 border-t border-white/[0.08] flex items-center justify-between font-bold text-[#eef6f1]">
                         <span>Total Due Today</span>
-                        <span className="font-mono text-[14px] tabular-nums">
+                        <span className="font-mono text-[15px] tabular-nums">
                           ${finalMonthlyPrice.toFixed(2)} / mo
                         </span>
                       </div>
                     </div>
 
-                    {/* Discount Code Input + Apply + Applied Pill */}
-                    <div className="mt-4 pt-4 border-t border-white/[0.06]">
-                      <div className="flex items-center justify-between gap-2 mb-2">
-                        <label
-                          htmlFor="pv-discount-input"
-                          className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#CBD5E1]"
-                        >
-                          <Tag className="w-3.5 h-3.5 text-[#4fd37e]" aria-hidden="true" />
-                          <span>Discount Code</span>
-                        </label>
-                      </div>
+                    {/* Discount Code (SANTA65) Box */}
+                    <div className="mt-4 pt-4 border-t border-white/[0.08]">
+                      <label
+                        htmlFor="pv-discount-input"
+                        className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#eef6f1]/90 mb-2"
+                      >
+                        <Tag className="w-3.5 h-3.5 text-[#4fd37e]" aria-hidden="true" />
+                        <span>Discount Code</span>
+                      </label>
 
                       {isSantaApplied ? (
                         <div
                           data-testid="checkout-discount-applied-pill"
-                          className="flex items-center justify-between gap-2 rounded-xl bg-[#4fd37e]/12 border border-[#4fd37e]/35 px-3 py-2 text-[12.5px] font-semibold text-emerald-200"
+                          className="flex items-center justify-between gap-2 rounded-[14px] bg-[#07100c] border border-[#4fd37e]/45 px-3.5 py-2.5 text-[12.5px] font-semibold text-[#86f0be]"
                         >
                           <span className="inline-flex items-center gap-1.5">
                             <Check className="w-3.5 h-3.5 text-[#4fd37e]" aria-hidden="true" />
@@ -1546,7 +1625,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                             onClick={handleRemoveDiscountCode}
                             aria-label="Remove discount code"
                             data-testid="checkout-discount-remove"
-                            className="p-1 rounded-lg text-emerald-200/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                            className="p-1 rounded-lg text-[#8aa095] hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
                           >
                             <X className="w-3.5 h-3.5" />
                           </button>
@@ -1570,20 +1649,20 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                               }}
                               placeholder="SANTA65"
                               data-testid="checkout-discount-input"
-                              className="flex-1 min-w-0 rounded-xl bg-white/[0.04] px-3 py-2 text-[13px] font-mono uppercase text-[#F8FAFC] placeholder:text-[#64748B] border border-white/[0.1] focus:outline-none focus:border-[#4fd37e]/60 focus:ring-2 focus:ring-[#4fd37e]/20"
+                              className="pv-checkout-input !py-2 !text-[13px] font-mono uppercase flex-1 min-w-0"
                             />
                             <button
                               type="button"
                               onClick={handleApplyDiscountCode}
                               data-testid="checkout-discount-apply"
-                              className="px-3.5 py-2 rounded-xl text-[12.5px] font-semibold bg-white/[0.08] hover:bg-white/[0.14] text-white border border-white/[0.12] transition-colors cursor-pointer shrink-0"
+                              className="px-4 py-2 rounded-[14px] text-[12.5px] font-semibold bg-[#07100c] hover:bg-[#112a1e] text-[#eef6f1] border border-white/[0.14] transition-colors cursor-pointer shrink-0"
                             >
                               Apply
                             </button>
                           </div>
 
                           {discountError && (
-                            <p className="mt-1.5 text-[12px] text-rose-400" role="alert">
+                            <p className="mt-1.5 text-[12px] text-[#ff5a6e]" role="alert">
                               {discountError}
                             </p>
                           )}
@@ -1592,7 +1671,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                             type="button"
                             onClick={handleQuickApplySanta}
                             data-testid="checkout-santa-hint"
-                            className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#4fd37e]/[0.08] hover:bg-[#4fd37e]/[0.15] border border-[#4fd37e]/25 text-[11.5px] font-medium text-emerald-200 transition-colors cursor-pointer"
+                            className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#4fd37e]/[0.1] hover:bg-[#4fd37e]/[0.18] border border-[#4fd37e]/30 text-[11.5px] font-medium text-[#86f0be] transition-colors cursor-pointer"
                           >
                             <Sparkles className="w-3 h-3 text-[#4fd37e]" aria-hidden="true" />
                             <span>Christmas offer: tap to apply SANTA65</span>
@@ -1602,28 +1681,25 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                     </div>
 
                     {form.country === 'IN' && (
-                      <p className="mt-3 text-[12px] text-[#94A3B8]">
-                        INR pricing &amp; UPI payment options enabled automatically for India.
+                      <p className="mt-3 text-[12px] text-[#8aa095]">
+                        INR pricing with UPI Collect, UPI Intent &amp; Indian cards enabled for India.
                       </p>
                     )}
                   </div>
 
-                  {/* Included Benefits */}
-                  <div className="py-5 border-b border-white/[0.08]">
-                    <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[#94A3B8] mb-3">
-                      Included in Pro
-                    </p>
+                  {/* Pro Feature Checklist matching pipvault-pricing-dark-3.html */}
+                  <div className="py-5 border-b border-white/[0.1]">
                     <ul className="space-y-2.5">
                       {PRO_BENEFITS.map((item) => (
                         <li
                           key={item}
-                          className="flex items-start gap-2.5 text-[13.5px] text-[#E2E8F0]"
+                          className="flex items-start gap-2.5 text-[13.5px] text-[#eef6f1]/95"
                         >
                           <span
                             aria-hidden="true"
-                            className="mt-0.5 inline-flex items-center justify-center w-4 h-4 rounded-full bg-[#4fd37e]/15 border border-[#4fd37e]/35 text-[#4fd37e] shrink-0"
+                            className="mt-0.5 inline-flex items-center justify-center w-[18px] h-[18px] rounded-full bg-[#5fdc86]/18 border border-[#5fdc86]/45 text-[#5fdc86] shrink-0"
                           >
-                            <Check className="w-2.5 h-2.5 stroke-[2.5]" />
+                            <Check className="w-2.5 h-2.5 stroke-[2.8]" />
                           </span>
                           <span>{item}</span>
                         </li>
@@ -1631,11 +1707,72 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                     </ul>
                   </div>
 
+                  {/* Inline Checkout Error + Try Again */}
+                  {checkoutError && (
+                    <div
+                      role="alert"
+                      className="mt-5 rounded-2xl bg-[#1a0a0d] border border-[#ff5a6e]/40 p-3.5 text-left"
+                    >
+                      <div className="flex items-start gap-2.5">
+                        <AlertCircle className="w-4 h-4 text-[#ff5a6e] shrink-0 mt-0.5" />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-[12.5px] text-[#ffb3bd] leading-relaxed">
+                            {checkoutError}
+                          </p>
+                          <button
+                            type="button"
+                            disabled={isSubmitting}
+                            onClick={() => void launchCheckoutSession()}
+                            className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#ff5a6e]/15 hover:bg-[#ff5a6e]/25 text-[#eef6f1] border border-[#ff5a6e]/40 text-[12px] font-semibold transition-colors cursor-pointer"
+                          >
+                            <RefreshCw className="w-3 h-3" />
+                            <span>Try Again</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Primary CTA matching .cta.solid */}
+                  <div className="mt-5">
+                    {paymentMethod === 'card_upi' ? (
+                      <button
+                        type="submit"
+                        form="pv-checkout-form"
+                        disabled={isSubmitting}
+                        data-testid="checkout-continue-btn"
+                        className="pv-checkout-cta-solid w-full min-h-[54px] px-6 py-3.5 disabled:opacity-75 disabled:cursor-wait flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#86f0be]"
+                      >
+                        {isSubmitting ? (
+                          <>
+                            <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                            <span>Opening payment window...</span>
+                          </>
+                        ) : (
+                          <>
+                            <span>
+                              Continue to Payment — ${finalMonthlyPrice.toFixed(2)}/mo
+                            </span>
+                            <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                          </>
+                        )}
+                      </button>
+                    ) : (
+                      <a
+                        href={cryptoMailtoHref}
+                        className="w-full min-h-[54px] px-6 py-3.5 rounded-[16px] text-[15px] font-bold bg-[#07100c] hover:bg-[#112a1e] text-[#eef6f1] border border-[#4fd37e]/45 transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                      >
+                        <Mail className="w-4 h-4 text-[#4fd37e]" aria-hidden="true" />
+                        <span>Contact Support for Crypto</span>
+                      </a>
+                    )}
+                  </div>
+
                   {/* Security Reassurance */}
-                  <div className="pt-4 flex items-start gap-2.5 text-[12px] leading-relaxed text-[#94A3B8]">
+                  <div className="pt-4 flex items-start gap-2.5 text-[12px] leading-relaxed text-[#8aa095]">
                     <ShieldCheck className="w-4 h-4 text-[#4fd37e] shrink-0 mt-0.5" aria-hidden="true" />
                     <span>
-                      Encrypted checkout powered by Dodo Payments. Instant activation on completion and cancel anytime in one click from Settings.
+                      Encrypted checkout powered by Dodo Payments. Instant Pro activation &amp; 1-click cancel anytime from Settings.
                     </span>
                   </div>
                 </section>
