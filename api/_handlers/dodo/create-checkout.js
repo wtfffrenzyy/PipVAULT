@@ -15,7 +15,7 @@ import {
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ISO_COUNTRY_REGEX = /^[A-Z]{2}$/;
-const E164_PHONE_REGEX = /^\+[1-9]\d{6,14}$/;
+const E164_PHONE_REGEX = /^\+\d{7,15}$/;
 const ALLOWED_DISCOUNT_CODES = new Set(['SANTA65']);
 
 function cleanString(value, maxLen = 160) {
@@ -23,7 +23,7 @@ function cleanString(value, maxLen = 160) {
   return value.trim().replace(/[\r\n\t]+/g, ' ').slice(0, maxLen);
 }
 
-const INDIAN_MOBILE_REGEX = /^[6-9]\d{9}$/;
+const TEN_DIGIT_REGEX = /^\d{10}$/;
 
 function normalizePhoneE164(raw, country = '') {
   if (typeof raw !== 'string') return '';
@@ -65,7 +65,7 @@ function normalizePhoneE164(raw, country = '') {
       inDigits = inDigits.slice(1);
     }
 
-    return INDIAN_MOBILE_REGEX.test(inDigits) ? `+91${inDigits}` : '';
+    return TEN_DIGIT_REGEX.test(inDigits) ? `+91${inDigits}` : '';
   }
 
   if (!hasPlus) return '';
@@ -74,12 +74,33 @@ function normalizePhoneE164(raw, country = '') {
 }
 
 function isPhoneValidationError(errInfo) {
-  if (!errInfo || errInfo.status !== 400) return false;
-  const combined = `${errInfo.code || ''} ${errInfo.message || ''}`.toLowerCase();
+  if (!errInfo || (errInfo.status !== 400 && errInfo.status !== 422)) return false;
+  const combined = `${errInfo.code || ''} ${errInfo.field || ''} ${errInfo.message || ''}`.toLowerCase();
   return (
     combined.includes('customer.phone_number') ||
     combined.includes('phone_number') ||
     combined.includes('invalid phone')
+  );
+}
+
+function isNonCountryBillingAddressError(errInfo) {
+  if (!errInfo || (errInfo.status !== 400 && errInfo.status !== 422)) return false;
+  const field = String(errInfo.field || '').toLowerCase();
+  const msg = String(errInfo.message || '').toLowerCase();
+  if (field === 'billing_address.country') return false;
+  if (
+    field === 'billing_address.street' ||
+    field === 'billing_address.city' ||
+    field === 'billing_address.state' ||
+    field === 'billing_address.zipcode' ||
+    field === 'billing_address.zip' ||
+    field === 'billing_address.postal_code' ||
+    field === 'billing_address'
+  ) {
+    return true;
+  }
+  return (
+    msg.includes('billing_address.') && !msg.includes('billing_address.country')
   );
 }
 
@@ -212,12 +233,14 @@ export default async function handler(req, res) {
   const cancelUrl = `${appOrigin}/checkout?cancelled=1`;
 
   const billingAddress = {
+    country,
     ...(street ? { street } : {}),
     ...(city ? { city } : {}),
     ...(state ? { state } : {}),
-    country,
     ...(zipcode ? { zipcode } : {}),
   };
+
+  let sessionPayload = null;
 
   try {
     const client = new DodoPayments({
@@ -225,7 +248,7 @@ export default async function handler(req, res) {
       environment: dodoEnv.environment,
     });
 
-    const sessionPayload = {
+    sessionPayload = {
       product_cart: [
         {
           product_id: proProductId,
@@ -295,6 +318,7 @@ export default async function handler(req, res) {
       hasPhoneNumber: phoneNormalized,
       phoneNormalized,
       phoneLength: phoneInput.length,
+      billingAddressKeys: Object.keys(sessionPayload.billing_address),
       hasStreet: Boolean(street),
       hasCity: Boolean(city),
       hasState: Boolean(state),
@@ -304,24 +328,55 @@ export default async function handler(req, res) {
     });
 
     let session;
-    try {
-      session = await client.checkoutSessions.create(sessionPayload);
-    } catch (createErr) {
-      const createErrInfo = extractDodoErrorInfo(createErr);
-      if (isPhoneValidationError(createErrInfo) && 'phone_number' in sessionPayload.customer) {
-        console.warn('[api/dodo/create-checkout] phone_omitted_retry', {
-          mode: dodoEnv.mode,
-          environment: dodoEnv.environment,
-          status: createErrInfo.status,
-          code: createErrInfo.code || null,
-          country,
-          phoneNormalized,
-          phoneLength: phoneInput.length,
-        });
-        delete sessionPayload.customer.phone_number;
-        sessionPayload.feature_flags.allow_phone_number_collection = true;
+    let retriedPhoneOmitted = false;
+    let retriedMinimalBillingAddress = false;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
         session = await client.checkoutSessions.create(sessionPayload);
-      } else {
+        break;
+      } catch (createErr) {
+        const createErrInfo = extractDodoErrorInfo(createErr);
+
+        if (
+          !retriedPhoneOmitted &&
+          isPhoneValidationError(createErrInfo) &&
+          'phone_number' in sessionPayload.customer
+        ) {
+          retriedPhoneOmitted = true;
+          console.warn('[api/dodo/create-checkout] phone_omitted_retry', {
+            mode: dodoEnv.mode,
+            environment: dodoEnv.environment,
+            status: createErrInfo.status,
+            code: createErrInfo.code || null,
+            field: createErrInfo.field || 'customer.phone_number',
+            country,
+            phoneNormalized,
+            phoneLength: phoneInput.length,
+          });
+          delete sessionPayload.customer.phone_number;
+          sessionPayload.feature_flags.allow_phone_number_collection = true;
+          continue;
+        }
+
+        if (
+          !retriedMinimalBillingAddress &&
+          isNonCountryBillingAddressError(createErrInfo) &&
+          Object.keys(sessionPayload.billing_address).length > 1
+        ) {
+          retriedMinimalBillingAddress = true;
+          console.warn('[api/dodo/create-checkout] billing_address_minimal_retry', {
+            mode: dodoEnv.mode,
+            environment: dodoEnv.environment,
+            status: createErrInfo.status,
+            code: createErrInfo.code || null,
+            failingField: createErrInfo.field || 'billing_address',
+            previousKeys: Object.keys(sessionPayload.billing_address),
+            country,
+          });
+          sessionPayload.billing_address = { country };
+          continue;
+        }
+
         throw createErr;
       }
     }
@@ -333,6 +388,8 @@ export default async function handler(req, res) {
       });
       res.status(502).json({
         code: 'MISSING_CHECKOUT_URL',
+        field: null,
+        status: 502,
         error: 'Unable to start checkout session.',
       });
       return;
@@ -352,15 +409,22 @@ export default async function handler(req, res) {
       environment: dodoEnv.environment,
       status: errInfo.status,
       code: errInfo.code || null,
+      field: errInfo.field || null,
       message: errInfo.message,
       country,
+      billingAddressKeys: sessionPayload?.billing_address
+        ? Object.keys(sessionPayload.billing_address)
+        : Object.keys(billingAddress),
+      hasPhoneNumber: Boolean(sessionPayload?.customer?.phone_number),
       billingCurrency: isIndia ? 'INR' : 'default',
       allowedPaymentMethodTypes,
     });
     const safeError = mapCreateCheckoutErrorToClient(errInfo);
     res.status(safeError.status).json({
-      code: safeError.code,
       error: safeError.error,
+      code: safeError.code,
+      field: safeError.field || null,
+      status: safeError.status,
     });
   }
 }

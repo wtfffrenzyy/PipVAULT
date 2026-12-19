@@ -103,6 +103,42 @@ export function buildSafeCheckoutOrigin(req, fallbackOriginFn) {
 /**
  * Extracts safe diagnostic fields from a Dodo SDK error without logging headers or secrets.
  */
+const KNOWN_CHECKOUT_FIELDS = [
+  'billing_address.zipcode',
+  'billing_address.zip',
+  'billing_address.postal_code',
+  'billing_address.street',
+  'billing_address.city',
+  'billing_address.state',
+  'billing_address.country',
+  'billing_address',
+  'customer.phone_number',
+  'customer.email',
+  'customer.name',
+  'phone_number',
+  'discount_codes',
+  'discount_code',
+  'product_cart',
+  'product_id',
+  'allowed_payment_method_types',
+  'billing_currency',
+  'return_url',
+  'cancel_url',
+];
+
+function extractFailingFieldFromText(text) {
+  const lower = String(text || '').toLowerCase();
+  if (!lower) return null;
+  for (const field of KNOWN_CHECKOUT_FIELDS) {
+    if (lower.includes(field)) return field;
+  }
+  const match = lower.match(/\b([a-z_]+(?:\.[a-z_]+)+)\b/);
+  if (match && match[1]) {
+    return match[1].slice(0, 64);
+  }
+  return null;
+}
+
 export function extractDodoErrorInfo(err) {
   const statusCandidate = err?.status ?? err?.statusCode ?? err?.response?.status;
   const status = typeof statusCandidate === 'number' && Number.isFinite(statusCandidate)
@@ -124,7 +160,19 @@ export function extractDodoErrorInfo(err) {
     'Unknown Dodo Payments error.';
   const message = messageCandidate.trim().slice(0, 400);
 
-  return { status, code, message };
+  const explicitField =
+    (typeof nestedErr?.field === 'string' && nestedErr.field.trim()) ||
+    (typeof nestedErr?.param === 'string' && nestedErr.param.trim()) ||
+    (Array.isArray(nestedErr?.errors) &&
+      typeof nestedErr.errors[0]?.field === 'string' &&
+      nestedErr.errors[0].field.trim()) ||
+    '';
+
+  const field =
+    (explicitField ? explicitField.slice(0, 64) : null) ||
+    extractFailingFieldFromText(`${code} ${message}`);
+
+  return { status, code, message, field };
 }
 
 /**
@@ -134,6 +182,10 @@ export function mapCreateCheckoutErrorToClient(errInfo) {
   const status = errInfo?.status ?? null;
   const upperCode = String(errInfo?.code || '').toUpperCase();
   const lowerMsg = String(errInfo?.message || '').toLowerCase();
+  const field = typeof errInfo?.field === 'string' && errInfo.field.trim()
+    ? errInfo.field.trim().slice(0, 64)
+    : null;
+  const lowerField = (field || '').toLowerCase();
 
   if (
     status === 401 ||
@@ -144,6 +196,7 @@ export function mapCreateCheckoutErrorToClient(errInfo) {
     return {
       status: 502,
       code: 'UNAUTHORIZED',
+      field,
       error: 'Billing authentication is temporarily unavailable. Please try again shortly.',
     };
   }
@@ -153,47 +206,91 @@ export function mapCreateCheckoutErrorToClient(errInfo) {
     upperCode === 'MERCHANT_NOT_LIVE' ||
     lowerMsg.includes('not live') ||
     lowerMsg.includes('live mode') ||
-    lowerMsg.includes('merchant') && lowerMsg.includes('verify')
+    (lowerMsg.includes('merchant') && lowerMsg.includes('verify'))
   ) {
     return {
       status: 502,
       code: 'MERCHANT_NOT_LIVE',
+      field,
       error: 'Live card payments are temporarily unavailable. Please try again shortly.',
     };
   }
 
-  if (status === 422) {
+  if (status === 400 || status === 422) {
+    const responseStatus = status === 400 ? 400 : 422;
+
+    if (lowerField.includes('phone') || lowerMsg.includes('phone_number') || lowerMsg.includes('invalid phone')) {
+      return {
+        status: responseStatus,
+        code: upperCode || 'INVALID_PHONE_NUMBER',
+        field: field || 'customer.phone_number',
+        error: 'Please check your phone number format or leave it blank to enter at payment.',
+      };
+    }
+
+    if (lowerField.includes('product') || lowerMsg.includes('product_id') || lowerMsg.includes('product_cart')) {
+      return {
+        status: responseStatus,
+        code: upperCode || 'INVALID_PRODUCT',
+        field: field || 'product_id',
+        error: 'Checkout product configuration could not be verified. Please try again shortly.',
+      };
+    }
+
     if (lowerMsg.includes('minimum') || lowerMsg.includes('amount')) {
       return {
-        status: 422,
+        status: responseStatus,
         code: 'AMOUNT_BELOW_MINIMUM',
+        field,
         error: 'The checkout total is below the minimum allowed amount for this payment method.',
       };
     }
+
     if (lowerMsg.includes('payment method') || lowerMsg.includes('noeligiblepaymentmethods')) {
       return {
-        status: 422,
+        status: responseStatus,
         code: 'NO_ELIGIBLE_PAYMENT_METHODS',
+        field: field || 'allowed_payment_method_types',
         error: 'No eligible card or UPI payment method is available for the selected country.',
       };
     }
-    if (lowerMsg.includes('discount') || lowerMsg.includes('coupon')) {
+
+    if (lowerField.includes('discount') || lowerMsg.includes('discount') || lowerMsg.includes('coupon')) {
       return {
-        status: 422,
+        status: responseStatus,
         code: 'INVALID_DISCOUNT_CODE',
+        field: field || 'discount_codes',
         error: 'That promo code could not be applied to this checkout session.',
       };
     }
+
+    if (
+      lowerField.startsWith('billing_address') ||
+      lowerMsg.includes('billing_address') ||
+      lowerMsg.includes('zipcode') ||
+      lowerMsg.includes('postal') ||
+      lowerMsg.includes('country')
+    ) {
+      return {
+        status: responseStatus,
+        code: upperCode || 'INVALID_BILLING_ADDRESS',
+        field: field || 'billing_address',
+        error: 'Please double-check your billing address and country details and try again.',
+      };
+    }
+
     return {
-      status: 422,
-      code: upperCode || 'INVALID_CHECKOUT_PAYLOAD',
-      error: 'Please double-check your billing address and country details and try again.',
+      status: responseStatus,
+      code: upperCode || `DODO_${responseStatus}`,
+      field,
+      error: 'Unable to initialize checkout with the provided details. Please try again.',
     };
   }
 
   return {
     status: 502,
     code: upperCode || 'CHECKOUT_INIT_FAILED',
+    field,
     error: 'Unable to initialize checkout. Please try again.',
   };
 }

@@ -209,6 +209,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isOpeningPortal, setIsOpeningPortal] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const [checkoutErrorTag, setCheckoutErrorTag] = useState<string | null>(null);
   const [lastCheckoutUrl, setLastCheckoutUrl] = useState<string | null>(null);
   const [checkoutStatusHint, setCheckoutStatusHint] = useState<string | null>(null);
 
@@ -670,16 +671,20 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     if (rawPhoneLocal) {
       const normalizedInDigits =
         country === 'IN' && combinedPhone.startsWith('+91')
-          ? combinedPhone.slice(3).replace(/^91(?=\d{10}$)/, '').replace(/^0(?=\d{10}$)/, '')
+          ? combinedPhone
+              .slice(3)
+              .replace(/^91(?=\d{12}$)/, '')
+              .replace(/^91(?=\d{10}$)/, '')
+              .replace(/^0(?=\d{10}$)/, '')
           : '';
       const isValidPhone =
         country === 'IN' && combinedPhone.startsWith('+91')
-          ? /^[6-9]\d{9}$/.test(normalizedInDigits)
-          : Boolean(combinedPhone && E164_REGEX.test(combinedPhone));
+          ? /^\d{10}$/.test(normalizedInDigits)
+          : /^\+\d{7,15}$/.test(combinedPhone);
       if (!isValidPhone) {
         nextErrors.phoneLocal =
           country === 'IN' && form.phoneDialCode === '+91'
-            ? 'Enter a valid 10-digit mobile number starting with 6–9, or leave blank.'
+            ? 'Enter a valid 10-digit phone number, or leave blank.'
             : 'Enter a valid phone number with country code, or leave blank.';
       }
     }
@@ -757,6 +762,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
 
     setIsSubmitting(true);
     setCheckoutError(null);
+    setCheckoutErrorTag(null);
     setCheckoutStatusHint(null);
     setToast(null);
 
@@ -783,6 +789,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         onVerifying: () => {
           setIsSubmitting(false);
           setCheckoutError(null);
+          setCheckoutErrorTag(null);
           setCheckoutStatusHint(null);
           setCheckoutStage('verifying');
           window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -802,11 +809,11 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
           const safeMsg =
             details?.errorCode ? mapDodoErrorCodeToMessage(details.errorCode, msg) : msg;
           setCheckoutError(safeMsg);
+          setCheckoutErrorTag(details?.errorCode || null);
           setFailedPaymentMessage(
             safeMsg || "Your card or UPI payment couldn't be verified. No Pro charge was completed."
           );
           setCheckoutStage('failed');
-          setToast({ type: 'error', message: safeMsg });
           window.scrollTo({ top: 0, behavior: 'smooth' });
         },
         onClose: () => {
@@ -827,13 +834,14 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     if (!result.started) {
       const errorMsg =
         result.error || 'Unable to start Dodo Payments checkout. Please try again.';
+      const compactTag =
+        result.errorField && result.errorCode
+          ? `${result.errorCode}: ${result.errorField}`
+          : result.errorField || result.errorCode || null;
       setIsSubmitting(false);
       setCheckoutStatusHint(null);
       setCheckoutError(errorMsg);
-      setToast({
-        type: 'error',
-        message: errorMsg,
-      });
+      setCheckoutErrorTag(compactTag);
     } else if (opts?.skipOverlay) {
       setIsSubmitting(false);
     }
@@ -947,11 +955,14 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       />
       <GpuSnowfallLayer testId="checkout-snowfall" />
 
-      {/* Header (floating transparently over emerald-dark canvas — no black box dock) */}
+      {/* Sticky opaque obsidian header so scrolled pricing numbers never bleed behind controls */}
       <header
         className="sticky top-0 z-30"
         style={{
-          background: 'linear-gradient(to bottom, rgba(4, 10, 7, 0.85), rgba(4, 10, 7, 0))',
+          backgroundColor: 'rgba(4, 10, 7, 0.94)',
+          WebkitBackdropFilter: 'blur(12px)',
+          backdropFilter: 'blur(12px)',
+          borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
         }}
       >
         <div className="pv-checkout-header-inner max-w-[1120px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2.5 sm:gap-3">
@@ -1458,7 +1469,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                         />
                       </div>
                       <p className="mt-1.5 text-[11.5px] text-[#8aa095]">
-                        10-digit mobile for +91, or leave blank to enter at payment
+                        10-digit number for +91, or leave blank to enter at payment
                       </p>
                       {errors.phoneLocal && (
                         <p className="mt-1 text-[12px] text-[#ff5a6e]">{errors.phoneLocal}</p>
@@ -1984,6 +1995,11 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                         <div className="flex-1 min-w-0">
                           <p className="text-[12.5px] text-[#ffb3bd] leading-relaxed">
                             {checkoutError}
+                            {checkoutErrorTag && (
+                              <span className="ml-1.5 inline-block font-mono text-[11px] text-[#ff8a98]">
+                                ({checkoutErrorTag})
+                              </span>
+                            )}
                           </p>
                           <div className="mt-2.5 flex flex-wrap gap-2">
                             {lastCheckoutUrl && (

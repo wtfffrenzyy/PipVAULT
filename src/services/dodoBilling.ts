@@ -59,6 +59,8 @@ export interface StartCheckoutResult {
   checkoutUrl?: string;
   mode?: 'test' | 'live';
   errorCode?: string;
+  errorField?: string;
+  errorStatus?: number;
   needsAuth?: boolean;
   error?: string;
 }
@@ -703,6 +705,8 @@ export async function startProOverlayCheckout(
     sessionId?: string;
     mode?: 'test' | 'live';
     code?: string;
+    field?: string | null;
+    status?: number;
     error?: string;
   } = {};
   try {
@@ -720,6 +724,9 @@ export async function startProOverlayCheckout(
     return {
       started: false,
       errorCode: payload.code || undefined,
+      errorField: typeof payload.field === 'string' && payload.field ? payload.field : undefined,
+      errorStatus:
+        typeof payload.status === 'number' ? payload.status : response.status || undefined,
       error: safeError,
     };
   }
