@@ -406,7 +406,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
           style={{ opacity: isEntered ? 1 : 0 }}
         />
 
-        <main
+        <section
           className="pv-me-sheet"
           style={{
             transform: sheetTransform,
@@ -631,7 +631,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
               <div className="pv-me-none">No tools match that search.</div>
             )}
           </div>
-        </main>
+        </section>
       </div>,
       document.body
     );

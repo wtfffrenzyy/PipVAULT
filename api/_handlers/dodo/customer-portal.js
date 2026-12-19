@@ -9,6 +9,7 @@ import {
 
 import {
   buildSafeCheckoutOrigin,
+  extractDodoErrorInfo,
   resolveDodoEnvironment,
 } from './_helpers.js';
 
@@ -88,8 +89,32 @@ export default async function handler(req, res) {
 
     res.status(200).json({ link: portalSession.link });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Unable to create portal session.';
-    console.error('[api/dodo/customer-portal] Dodo portal error:', msg);
+    const errInfo = extractDodoErrorInfo(err);
+    const lowerMsg = String(errInfo.message || '').toLowerCase();
+    const isCustomerNotFound =
+      errInfo.status === 404 ||
+      lowerMsg.includes('customer not found') ||
+      lowerMsg.includes('does not exist');
+
+    console.error('[api/dodo/customer-portal] Dodo portal error:', {
+      mode: dodoEnv.mode,
+      environment: dodoEnv.environment,
+      hasCustomerId: Boolean(dodoCustomerId),
+      status: errInfo.status,
+      code: errInfo.code || null,
+      message: errInfo.message,
+    });
+
+    if (isCustomerNotFound) {
+      res.status(404).json({
+        error:
+          'No billing record was found in the current payment mode (likely created in another mode or deleted).',
+        code: 'CUSTOMER_NOT_FOUND',
+        mode: dodoEnv.mode,
+      });
+      return;
+    }
+
     res.status(502).json({ error: 'Unable to open billing portal right now. Please try again.' });
   }
 }

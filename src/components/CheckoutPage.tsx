@@ -651,7 +651,10 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
 
     const fullName = form.fullName.trim();
     const email = form.email.trim();
-    const combinedPhone = combineE164Phone(form.phoneDialCode, form.phoneLocal);
+    const rawPhoneLocal = form.phoneLocal.trim();
+    const combinedPhone = rawPhoneLocal
+      ? combineE164Phone(form.phoneDialCode, rawPhoneLocal)
+      : '';
     const street = form.street.trim();
     const country = form.country.trim().toUpperCase();
     const state = form.state.trim();
@@ -664,8 +667,21 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     if (!email || !EMAIL_REGEX.test(email)) {
       nextErrors.email = 'Please enter a valid email address.';
     }
-    if (!combinedPhone || !E164_REGEX.test(combinedPhone)) {
-      nextErrors.phoneLocal = 'Enter a valid phone number (e.g. 9876543210).';
+    if (rawPhoneLocal) {
+      const normalizedInDigits =
+        country === 'IN' && combinedPhone.startsWith('+91')
+          ? combinedPhone.slice(3).replace(/^91(?=\d{10}$)/, '').replace(/^0(?=\d{10}$)/, '')
+          : '';
+      const isValidPhone =
+        country === 'IN' && combinedPhone.startsWith('+91')
+          ? /^[6-9]\d{9}$/.test(normalizedInDigits)
+          : Boolean(combinedPhone && E164_REGEX.test(combinedPhone));
+      if (!isValidPhone) {
+        nextErrors.phoneLocal =
+          country === 'IN' && form.phoneDialCode === '+91'
+            ? 'Enter a valid 10-digit mobile number starting with 6–9, or leave blank.'
+            : 'Enter a valid phone number with country code, or leave blank.';
+      }
     }
     if (street.length < 3) {
       nextErrors.street = 'Please enter your street address.';
@@ -1403,7 +1419,8 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                         htmlFor="pv-billing-phone"
                         className="block text-[12.5px] font-medium text-[#eef6f1]/90 mb-1.5"
                       >
-                        Phone Number
+                        Phone Number{' '}
+                        <span className="text-[#8aa095] font-normal">(optional)</span>
                       </label>
                       <div className="flex gap-2">
                         <select
@@ -1440,8 +1457,11 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                           className={`pv-checkout-input tabular-nums ${errors.phoneLocal ? 'is-error' : ''}`}
                         />
                       </div>
+                      <p className="mt-1.5 text-[11.5px] text-[#8aa095]">
+                        10-digit mobile for +91, or leave blank to enter at payment
+                      </p>
                       {errors.phoneLocal && (
-                        <p className="mt-1.5 text-[12px] text-[#ff5a6e]">{errors.phoneLocal}</p>
+                        <p className="mt-1 text-[12px] text-[#ff5a6e]">{errors.phoneLocal}</p>
                       )}
                     </div>
 

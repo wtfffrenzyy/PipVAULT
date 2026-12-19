@@ -23,6 +23,8 @@ function cleanString(value, maxLen = 160) {
   return value.trim().replace(/[\r\n\t]+/g, ' ').slice(0, maxLen);
 }
 
+const INDIAN_MOBILE_REGEX = /^[6-9]\d{9}$/;
+
 function normalizePhoneE164(raw, country = '') {
   if (typeof raw !== 'string') return '';
   const trimmed = raw.trim();
@@ -35,37 +37,50 @@ function normalizePhoneE164(raw, country = '') {
     compact = `+${compact.slice(2)}`;
   }
 
+  // Reject any unexpected non-digit characters after optional leading '+'
+  if (!/^\+?\d+$/.test(compact)) return '';
+
   const upperCountry = String(country || '').trim().toUpperCase();
-  let candidate = compact;
+  const hasPlus = compact.startsWith('+');
+  const digits = hasPlus ? compact.slice(1) : compact;
+  if (!digits) return '';
 
-  if (!candidate.startsWith('+')) {
-    const digits = candidate.replace(/\D/g, '');
-    if (!digits) return '';
+  if (upperCountry === 'IN') {
+    // Allow valid non-India international numbers entered with an explicit country code
+    if (hasPlus && !digits.startsWith('91')) {
+      const intl = `+${digits}`;
+      return E164_PHONE_REGEX.test(intl) ? intl : '';
+    }
 
-    if (upperCountry === 'IN') {
-      if (digits.length === 10) {
-        candidate = `+91${digits}`;
-      } else if (digits.length === 11 && digits.startsWith('0')) {
-        candidate = `+91${digits.slice(1)}`;
-      } else if (digits.length === 12 && digits.startsWith('91')) {
-        candidate = `+${digits}`;
-      } else {
-        candidate = `+91${digits.replace(/^0+/, '')}`;
-      }
-    } else {
-      candidate = `+${digits.replace(/^0+/, '')}`;
+    let inDigits = digits;
+    if (inDigits.length === 14 && inDigits.startsWith('9191')) {
+      inDigits = inDigits.slice(2);
+    } else if (inDigits.length === 13 && inDigits.startsWith('910')) {
+      inDigits = `91${inDigits.slice(3)}`;
     }
-  } else {
-    const digits = candidate.slice(1).replace(/\D/g, '');
-    if (!digits) return '';
-    if (upperCountry === 'IN' && digits.startsWith('910') && digits.length === 13) {
-      candidate = `+91${digits.slice(3)}`;
-    } else {
-      candidate = `+${digits}`;
+
+    if (inDigits.length === 12 && inDigits.startsWith('91')) {
+      inDigits = inDigits.slice(2);
+    } else if (inDigits.length === 11 && inDigits.startsWith('0')) {
+      inDigits = inDigits.slice(1);
     }
+
+    return INDIAN_MOBILE_REGEX.test(inDigits) ? `+91${inDigits}` : '';
   }
 
+  if (!hasPlus) return '';
+  const candidate = `+${digits}`;
   return E164_PHONE_REGEX.test(candidate) ? candidate : '';
+}
+
+function isPhoneValidationError(errInfo) {
+  if (!errInfo || errInfo.status !== 400) return false;
+  const combined = `${errInfo.code || ''} ${errInfo.message || ''}`.toLowerCase();
+  return (
+    combined.includes('customer.phone_number') ||
+    combined.includes('phone_number') ||
+    combined.includes('invalid phone')
+  );
 }
 
 async function parseJsonBody(req) {
@@ -151,9 +166,11 @@ export default async function handler(req, res) {
   }
 
   const formattedPhone = phoneInput ? normalizePhoneE164(phoneInput, country) : '';
+  const phoneNormalized = Boolean(formattedPhone);
   if (phoneInput && !formattedPhone) {
     console.warn('[api/dodo/create-checkout] Omitting invalid phone_number from checkout payload:', {
       country,
+      phoneNormalized: false,
       phoneLength: phoneInput.length,
     });
   }
@@ -275,7 +292,9 @@ export default async function handler(req, res) {
       billingCurrency: isIndia ? 'INR' : 'default',
       allowedPaymentMethodTypes,
       discountCode: appliedDiscountCode || null,
-      hasPhoneNumber: Boolean(formattedPhone),
+      hasPhoneNumber: phoneNormalized,
+      phoneNormalized,
+      phoneLength: phoneInput.length,
       hasStreet: Boolean(street),
       hasCity: Boolean(city),
       hasState: Boolean(state),
@@ -284,7 +303,28 @@ export default async function handler(req, res) {
       returnOrigin: appOrigin,
     });
 
-    const session = await client.checkoutSessions.create(sessionPayload);
+    let session;
+    try {
+      session = await client.checkoutSessions.create(sessionPayload);
+    } catch (createErr) {
+      const createErrInfo = extractDodoErrorInfo(createErr);
+      if (isPhoneValidationError(createErrInfo) && 'phone_number' in sessionPayload.customer) {
+        console.warn('[api/dodo/create-checkout] phone_omitted_retry', {
+          mode: dodoEnv.mode,
+          environment: dodoEnv.environment,
+          status: createErrInfo.status,
+          code: createErrInfo.code || null,
+          country,
+          phoneNormalized,
+          phoneLength: phoneInput.length,
+        });
+        delete sessionPayload.customer.phone_number;
+        sessionPayload.feature_flags.allow_phone_number_collection = true;
+        session = await client.checkoutSessions.create(sessionPayload);
+      } else {
+        throw createErr;
+      }
+    }
 
     if (!session?.checkout_url) {
       console.error('[api/dodo/create-checkout] Dodo returned session without checkout_url:', {
