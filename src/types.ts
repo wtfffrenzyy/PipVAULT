@@ -232,7 +232,7 @@ export interface Goal {
   updatedAtMs?: number;
 }
 
-export type SubscriptionPlan = 'free' | 'pro' | 'elite';
+export type SubscriptionPlan = 'free' | 'pro' | 'lifetime' | 'elite';
 
 export interface BillingDetails {
   fullName: string;
@@ -262,6 +262,8 @@ export interface AppMetadata {
   onboardingCompleted?: boolean;
   leaderboardOptIn?: boolean;
   plan?: SubscriptionPlan;
+  tier?: string;
+  manualPlanOverride?: boolean;
   subscriptionStatus?: string;
   dodoCustomerId?: string;
   dodoSubscriptionId?: string;

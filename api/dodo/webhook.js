@@ -338,7 +338,13 @@ export default async function handler(req, res) {
           existingSubId !== subIdFromData &&
           existingStatus === 'active';
 
-        if (isDifferentActiveSub) {
+        if (existingData.manualPlanOverride === true) {
+          console.info('[api/dodo/webhook] Skipping downgrade — manualPlanOverride is active:', {
+            uid: targetUid,
+            incomingEvent: eventType,
+            currentPlan: existingData.plan ?? existingData.tier ?? null,
+          });
+        } else if (isDifferentActiveSub) {
           console.info('[api/dodo/webhook] Skipping downgrade — newer active subscription exists:', {
             uid: targetUid,
             incomingSubId: subIdFromData,

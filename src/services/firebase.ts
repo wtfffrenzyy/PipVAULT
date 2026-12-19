@@ -44,6 +44,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  onSnapshot,
   setDoc,
   updateDoc,
   deleteDoc,
@@ -512,7 +513,9 @@ export interface UserProfile {
   accountStatus?: AccountLifecycleStatus;
   deletionRequestedAt?: unknown;
   permanentDeleteAt?: Timestamp | { seconds: number; nanoseconds?: number } | string | number | null;
-  plan?: 'free' | 'pro' | 'elite';
+  plan?: 'free' | 'pro' | 'lifetime' | 'elite';
+  tier?: string;
+  manualPlanOverride?: boolean;
   subscriptionStatus?: string;
   dodoCustomerId?: string;
   dodoSubscriptionId?: string;
@@ -648,6 +651,43 @@ export async function loadUserProfileWithStatus(
 export async function loadUserProfileFromFirestore(uid: string): Promise<UserProfile | null> {
   const { profile } = await loadUserProfileWithStatus(uid);
   return profile;
+}
+
+/**
+ * Subscribes LIVE to the single user profile document `/users/{uid}` in Firestore
+ * (1 read on attach + 1 read per server-side change). Returns an unsubscribe function
+ * that must be called on logout or unmount.
+ */
+export function subscribeToUserProfile(
+  uid: string,
+  onUpdate: (result: { profile: UserProfile | null; offline: boolean }) => void
+): () => void {
+  const cleanUid = String(uid || '').trim();
+  if (!cleanUid || !db || !isFirebaseConfigured) {
+    return () => {};
+  }
+  const path = `users/${cleanUid}`;
+  const userRef = doc(db, 'users', cleanUid);
+
+  return onSnapshot(
+    userRef,
+    (snap) => {
+      if (snap.exists()) {
+        onUpdate({ profile: snap.data() as UserProfile, offline: false });
+      } else {
+        onUpdate({ profile: null, offline: false });
+      }
+    },
+    (error) => {
+      if (isFirestoreOfflineError(error)) {
+        console.warn(`[Firestore] Live profile listener offline (${path}); failing closed to Free.`);
+        onUpdate({ profile: null, offline: true });
+        return;
+      }
+      console.warn(`[Firestore] Live profile listener error (${path}):`, error);
+      onUpdate({ profile: null, offline: true });
+    }
+  );
 }
 
 /**

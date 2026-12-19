@@ -640,7 +640,7 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
                 data-tour-id="mt5-sync-btn"
                 whileTap={{ scale: 0.97 }}
                 onClick={onOpenMt5Sync}
-                title="Sync trades from MetaTrader 5 (Screenshot AI or Report File)"
+                title="Import trades from MetaTrader 5 Report File (.html / .xlsx)"
                 className="pv-glass-btn pv-grade-soft-btn h-9 flex items-center gap-1.5 px-3 rounded-xl bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
               >
                 <Radio className="w-3.5 h-3.5" />

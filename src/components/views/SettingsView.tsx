@@ -32,7 +32,6 @@ import {
   User as UserIcon,
   X,
   FileText,
-  Camera as CameraIcon,
   Smartphone,
   Compass,
   CreditCard,
@@ -41,6 +40,7 @@ import {
 } from 'lucide-react';
 import { ProLockOverlay } from '../ProLockOverlay';
 import { navigateToCheckout } from '../../config/planLimits';
+import { getPlanBadgeLabel, isPaidPlanTier, resolveActivePlan } from '../../lib/plan';
 import { AppMetadata, Trade, Account, Setup, TradingPlan } from '../../types';
 import { repository } from '../../services/repository';
 import { openCustomerBillingPortal } from '../../services/dodoBilling';
@@ -878,15 +878,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
   };
 
-  const normalizedPlan = String(metadata.plan || '').trim().toLowerCase();
-  const isProPlan = isPro === true;
-  const planTierLabel = isProPlan && normalizedPlan === 'elite' ? 'Elite' : isProPlan ? 'Pro' : 'Free';
+  const activePlanTier = resolveActivePlan(metadata);
+  const isProPlan = isPro === true && isPaidPlanTier(activePlanTier);
+  const resolvedDisplayTier = isProPlan ? activePlanTier : 'free';
+  const isLifetimePlan = resolvedDisplayTier === 'lifetime';
+  const planTierLabel = getPlanBadgeLabel(resolvedDisplayTier);
 
   const subscriptionStatusLabel = useMemo(() => {
+    if (isLifetimePlan) return 'Lifetime access';
+    if (metadata.manualPlanOverride === true) {
+      return isProPlan ? 'Active' : 'Starter';
+    }
     const raw = (metadata.subscriptionStatus || '').trim().toLowerCase();
     switch (raw) {
       case 'active':
-        return 'Active';
+        return isProPlan ? 'Active' : 'Starter';
       case 'cancelled':
         return 'Cancelled';
       case 'past_due':
@@ -898,11 +904,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       case 'failed':
         return 'Payment failed';
       case 'trialing':
-        return 'Trial';
+        return isProPlan ? 'Trial' : 'Starter';
       default:
         return isProPlan ? 'Active' : 'Starter';
     }
-  }, [metadata.subscriptionStatus, isProPlan]);
+  }, [metadata.subscriptionStatus, metadata.manualPlanOverride, isProPlan, isLifetimePlan]);
 
   const formattedNextBillingDate = useMemo(() => {
     const raw = metadata.nextBillingDate;
@@ -976,7 +982,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       id: 'billing',
       title: 'Billing & Plan',
       subtitle: isProPlan
-        ? `${planTierLabel} Plan · ${subscriptionStatusLabel}${formattedNextBillingDate ? ` · ${metadata.cancelAtNextBillingDate ? 'Ends' : 'Renews'} ${formattedNextBillingDate}` : ''}`
+        ? isLifetimePlan
+          ? 'Lifetime Plan · One-time access'
+          : `${planTierLabel} Plan · ${subscriptionStatusLabel}${formattedNextBillingDate ? ` · ${metadata.cancelAtNextBillingDate ? 'Ends' : 'Renews'} ${formattedNextBillingDate}` : ''}`
         : 'Free Plan · Upgrade to Pro ($6.99/mo) or manage billing',
       badge: planTierLabel,
       icon: <CreditCard className="w-[19px] h-[19px]" />,
@@ -1089,7 +1097,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <h2 className="truncate">{formattedDisplayName}</h2>
                   {isProPlan && (
                     <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold tracking-[0.08em] uppercase bg-[#4fd37e]/15 text-[#15803d] dark:text-[#4fd37e] border border-[#4fd37e]/45 shrink-0">
-                      {normalizedPlan === 'elite' ? 'ELITE' : 'PRO'}
+                      {planTierLabel.toUpperCase()}
                     </span>
                   )}
                 </div>
@@ -1270,7 +1278,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       <span>{isProPlan ? `PipVault ${planTierLabel}` : 'PipVault Starter (Free)'}</span>
                       {isProPlan && (
                         <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold tracking-[0.08em] uppercase bg-[#4fd37e]/15 text-[#15803d] dark:text-[#4fd37e] border border-[#4fd37e]/45 shrink-0">
-                          {normalizedPlan === 'elite' ? 'ELITE' : 'PRO'}
+                          {planTierLabel.toUpperCase()}
                         </span>
                       )}
                     </h2>
@@ -1300,21 +1308,37 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       Current Plan
                     </div>
                     <div className="mt-1 text-[15px] font-bold text-[#0b1310] dark:text-white tabular-nums">
-                      {isProPlan ? `${planTierLabel} · $6.99/mo` : 'Free · $0/forever'}
+                      {isProPlan
+                        ? isLifetimePlan
+                          ? 'Lifetime · One-time access'
+                          : resolvedDisplayTier === 'elite'
+                            ? 'Elite · Full access'
+                            : metadata.manualPlanOverride === true
+                              ? 'Pro · Manual access'
+                              : `${planTierLabel} · $6.99/mo`
+                        : 'Free · $0/forever'}
                     </div>
                   </div>
                   <div>
                     <div className="text-[11px] uppercase tracking-wider font-medium text-[#475569] dark:text-slate-400">
                       {isProPlan
-                        ? metadata.cancelAtNextBillingDate
-                          ? 'Access Ends'
-                          : 'Next Billing Date'
+                        ? isLifetimePlan
+                          ? 'Access Term'
+                          : metadata.cancelAtNextBillingDate
+                            ? 'Access Ends'
+                            : 'Next Billing Date'
                         : 'Billing Status'}
                     </div>
                     <div className="mt-1 text-[15px] font-semibold text-[#0b1310] dark:text-white tabular-nums">
                       {isProPlan
-                        ? formattedNextBillingDate ||
-                          (metadata.cancelAtNextBillingDate ? 'End of billing period' : 'Active monthly')
+                        ? isLifetimePlan
+                          ? 'Lifetime access'
+                          : formattedNextBillingDate ||
+                            (metadata.cancelAtNextBillingDate
+                              ? 'End of billing period'
+                              : metadata.manualPlanOverride === true
+                                ? 'Active (Managed)'
+                                : 'Active monthly')
                         : subscriptionStatusLabel}
                     </div>
                   </div>
@@ -1359,7 +1383,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       <Sparkles className="w-4 h-4" />
                       <span>Upgrade to Pro ($6.99/mo)</span>
                     </button>
-                  ) : (
+                  ) : metadata.dodoCustomerId ? (
                     <button
                       type="button"
                       disabled={isOpeningPortal}
@@ -1376,7 +1400,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         {isOpeningPortal ? 'Opening Billing Portal…' : 'Manage Subscription'}
                       </span>
                     </button>
-                  )}
+                  ) : null}
 
                   {!isProPlan && metadata.dodoCustomerId && (
                     <button
@@ -1442,7 +1466,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </li>
                   <li className="flex items-center gap-2.5">
                     <Check className="w-4 h-4 text-emerald-500 shrink-0" />
-                    <span>Backtest lab, PipSurgeon AI coach &amp; MT5 screenshot sync</span>
+                    <span>PipSurgeon AI coach (20 msgs/day) &amp; MT5 EA Auto-Sync</span>
                   </li>
                   <li className="flex items-center gap-2.5">
                     <Check className="w-4 h-4 text-emerald-500 shrink-0" />
@@ -1490,7 +1514,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           </span>
                           {isProPlan && (
                             <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold tracking-[0.08em] uppercase bg-[#4fd37e]/15 text-[#15803d] dark:text-[#4fd37e] border border-[#4fd37e]/45 shrink-0">
-                              {normalizedPlan === 'elite' ? 'ELITE' : 'PRO'}
+                              {planTierLabel.toUpperCase()}
                             </span>
                           )}
                         </div>
@@ -2895,7 +2919,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   MT5 Sync
                 </h1>
                 <p className="text-[14px] text-[#475569] dark:text-slate-400 mt-1">
-                  Desktop Expert Advisor auto-sync, mobile screenshot AI &amp; history reports.
+                  Desktop Expert Advisor auto-sync and client-side MT5 history report import.
                 </p>
               </header>
 
@@ -2905,6 +2929,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   activeAccount={activeAccount}
                   theme={theme}
                   isCloudSignedIn={isCloudSignedIn}
+                  isPro={isProPlan}
+                  onNavigateCheckout={onNavigateCheckout}
                 />
 
                 {/* MetaTrader 5 Suite Card */}
@@ -2917,8 +2943,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       </div>
                       <h2 className="pv-pref-card-title">MetaTrader 5 Sync</h2>
                       <p className="pv-pref-helper mt-1">
-                        Zero third-party broker fees. Import MT5 trades directly from mobile screenshots
-                        or desktop report files.
+                        Zero third-party broker fees. Import MT5 trades directly from desktop report
+                        files (.html / .xlsx) on any plan, or auto-sync with the Expert Advisor on Pro.
                       </p>
                     </div>
                   </div>
@@ -2926,11 +2952,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <div className="rounded-xl p-3 bg-slate-900/[0.03] dark:bg-white/[0.035] border border-slate-900/[0.08] dark:border-white/[0.08]">
                       <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[#0b1310] dark:text-white">
-                        <CameraIcon className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                        <span>Screenshot AI</span>
+                        <Radio className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                        <span>EA Auto-Sync</span>
                       </div>
                       <p className="text-[11.5px] text-[#475569] dark:text-slate-400 mt-1 leading-relaxed">
-                        Upload mobile MT5 History screenshots for instant extraction.
+                        Automatic read-only MT5 Desktop sync included with Pro, Lifetime &amp; Elite.
                       </p>
                     </div>
                     <div className="rounded-xl p-3 bg-slate-900/[0.03] dark:bg-white/[0.035] border border-slate-900/[0.08] dark:border-white/[0.08]">
@@ -2939,7 +2965,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         <span>Report File</span>
                       </div>
                       <p className="text-[11.5px] text-[#475569] dark:text-slate-400 mt-1 leading-relaxed">
-                        100% client-side .html &amp; .xlsx MT5 statement import.
+                        100% client-side .html &amp; .xlsx MT5 statement import for all plans.
                       </p>
                     </div>
                   </div>
@@ -3199,7 +3225,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         <span>{isProPlan ? `PipVault ${planTierLabel}` : 'PipVault Free'}</span>
                         {isProPlan && (
                           <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold tracking-[0.08em] uppercase bg-[#4fd37e]/15 text-[#15803d] dark:text-[#4fd37e] border border-[#4fd37e]/45 shrink-0">
-                            {normalizedPlan === 'elite' ? 'ELITE' : 'PRO'}
+                            {planTierLabel.toUpperCase()}
                           </span>
                         )}
                       </h2>
@@ -3218,12 +3244,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-[#475569] dark:text-slate-400">
-                    <span>{isProPlan ? 'Billing cycle' : 'Current tier'}</span>
+                    <span>{isProPlan ? (isLifetimePlan ? 'Access term' : 'Billing cycle') : 'Current tier'}</span>
                     <span className="font-mono tabular-nums text-[#0b1310] dark:text-slate-200">
                       {isProPlan
-                        ? formattedNextBillingDate
-                          ? `${metadata.cancelAtNextBillingDate ? 'Ends' : 'Renews'} ${formattedNextBillingDate}`
-                          : '$6.99/mo · Active'
+                        ? isLifetimePlan
+                          ? 'One-time · Lifetime access'
+                          : formattedNextBillingDate
+                            ? `${metadata.cancelAtNextBillingDate ? 'Ends' : 'Renews'} ${formattedNextBillingDate}`
+                            : metadata.manualPlanOverride === true
+                              ? `${planTierLabel} · Active`
+                              : '$6.99/mo · Active'
                         : 'Starter · $0/forever'}
                     </span>
                   </div>

@@ -30,6 +30,7 @@ import { useDockOnlyMode } from '../hooks/useDockOnlyMode';
 import { useLanguage } from '../contexts/LanguageContext';
 import { MarketBadge } from './MarketSegmentedControl';
 import { getAccountMarketType } from '../utils/marketEngine';
+import { getPlanBadgeLabel, isPaidPlanTier, resolveActivePlan } from '../lib/plan';
 
 interface TopBarProps {
   activeView: ActiveView;
@@ -594,15 +595,15 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
                       <span className="text-xs font-semibold text-slate-900 dark:text-[#F8FAFC] truncate">
                         {displayName}
                       </span>
-                      {(String(metadata.plan || '').toLowerCase() === 'pro' ||
-                        String(metadata.plan || '').toLowerCase() === 'elite' ||
-                        ['active', 'trialing'].includes(
-                          String(metadata.subscriptionStatus || '').toLowerCase()
-                        )) && (
-                        <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9.5px] font-bold tracking-[0.07em] uppercase bg-[#4fd37e]/15 text-[#15803d] dark:text-[#4fd37e] border border-[#4fd37e]/45 shrink-0">
-                          {String(metadata.plan || '').toLowerCase() === 'elite' ? 'ELITE' : 'PRO'}
-                        </span>
-                      )}
+                      {(() => {
+                        const activePlan = resolveActivePlan(metadata);
+                        if (!isPaidPlanTier(activePlan)) return null;
+                        return (
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9.5px] font-bold tracking-[0.07em] uppercase bg-[#4fd37e]/15 text-[#15803d] dark:text-[#4fd37e] border border-[#4fd37e]/45 shrink-0">
+                            {getPlanBadgeLabel(activePlan).toUpperCase()}
+                          </span>
+                        );
+                      })()}
                     </div>
                     <div className="text-[11px] text-slate-600 dark:text-[#8B989E] truncate mt-0.5">
                       {metadata.isGuest

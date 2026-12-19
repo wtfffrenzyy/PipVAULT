@@ -45,6 +45,14 @@ import {
   findCountryOption,
   splitE164Phone,
 } from '../data/billingLocations';
+import {
+  CRYPTO_SUPPORT_LINKS,
+  DEFAULT_CRYPTO_NETWORK_ID,
+  buildCryptoVerificationMessage,
+  findCryptoNetwork,
+  type CryptoNetworkId,
+} from '../config/cryptoPayments';
+import { CryptoPaymentPanel } from './CryptoPaymentPanel';
 
 export const PENDING_CHECKOUT_STORAGE_KEY = 'pendingCheckout';
 export const MAGIC_LOGIN_EMAIL_STORAGE_KEY = 'pv_magic_email';
@@ -304,6 +312,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   }, []);
 
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodChoice>('card_upi');
+  const [cryptoNetworkId, setCryptoNetworkId] = useState<CryptoNetworkId>(DEFAULT_CRYPTO_NETWORK_ID);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isOpeningPortal, setIsOpeningPortal] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
@@ -1092,12 +1101,18 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
 
   const cryptoMailtoHref = useMemo(() => {
     const accountEmail = form.email || user?.email || '';
-    const subject = encodeURIComponent('Manual USDT Pro Activation — PipVault');
+    const net = findCryptoNetwork(cryptoNetworkId);
+    const subject = encodeURIComponent('PipVault Pro — Crypto Payment Verification');
     const body = encodeURIComponent(
-      `Hi PipVault Team,\n\nI would like to activate PipVault Pro ($${finalMonthlyPrice.toFixed(2)}/mo) via Crypto (USDT).\n\nAccount Email: ${accountEmail}\nName: ${form.fullName || user?.displayName || ''}\n`
+      buildCryptoVerificationMessage({
+        email: accountEmail,
+        amountUsd: finalMonthlyPrice,
+        networkLabel: net.label,
+        address: net.address,
+      })
     );
-    return `mailto:support@pipvaultjournal.com?subject=${subject}&body=${body}`;
-  }, [finalMonthlyPrice, form.email, form.fullName, user?.displayName, user?.email]);
+    return `mailto:${CRYPTO_SUPPORT_LINKS.supportEmail}?subject=${subject}&body=${body}`;
+  }, [cryptoNetworkId, finalMonthlyPrice, form.email, user?.email]);
 
   const successEmailDisplay = paymentSuccessState?.email || '';
 
@@ -1524,56 +1539,60 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                   className="pv-checkout-card pv-checkout-card-enter p-6 sm:p-8"
                   style={{ '--pv-stagger-delay': '70ms' } as React.CSSProperties}
                 >
-                  {/* Section 1: Billing Details */}
+                  {/* Section 1: Billing Details (or Account Email only for Crypto) */}
                   <div className="flex items-center justify-between gap-3 pb-4 mb-5 border-b border-white/[0.09]">
                     <div>
                       <h2 className="text-[18px] font-bold tracking-tight text-[#eef6f1]">
-                        Billing Details
+                        {paymentMethod === 'crypto' ? 'Account Details' : 'Billing Details'}
                       </h2>
                       <p className="mt-0.5 text-[12.5px] text-[#8aa095]">
-                        {isAuthenticated
-                          ? 'Saved securely to pre-fill receipts and Dodo checkout.'
-                          : 'Your Pro workspace and 1-click login link will be sent to this email.'}
+                        {paymentMethod === 'crypto'
+                          ? 'Required so we can match your USDT transfer and activate the right account.'
+                          : isAuthenticated
+                            ? 'Saved securely to pre-fill receipts and Dodo checkout.'
+                            : 'Your Pro workspace and 1-click login link will be sent to this email.'}
                       </p>
                     </div>
                     <span className="text-[11px] font-medium text-[#8aa095] shrink-0">
-                      All fields required
+                      {paymentMethod === 'crypto' ? 'Email required' : 'All fields required'}
                     </span>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    {/* Full Name */}
-                    <div className="sm:col-span-1">
-                      <label
-                        htmlFor="pv-billing-name"
-                        className="block text-[12.5px] font-medium text-[#eef6f1]/90 mb-1.5"
-                      >
-                        Full Name
-                      </label>
-                      <input
-                        id="pv-billing-name"
-                        ref={(el) => {
-                          fieldRefs.current.fullName = el;
-                        }}
-                        type="text"
-                        autoComplete="name"
-                        placeholder="Alex Mercer"
-                        value={form.fullName}
-                        onChange={(e) => updateField('fullName', e.target.value)}
-                        className={`pv-checkout-input ${errors.fullName ? 'is-error' : ''}`}
-                      />
-                      {errors.fullName && (
-                        <p className="mt-1.5 text-[12px] text-[#ff5a6e]">{errors.fullName}</p>
-                      )}
-                    </div>
+                    {/* Full Name (hidden for Crypto) */}
+                    {paymentMethod === 'card_upi' && (
+                      <div className="sm:col-span-1">
+                        <label
+                          htmlFor="pv-billing-name"
+                          className="block text-[12.5px] font-medium text-[#eef6f1]/90 mb-1.5"
+                        >
+                          Full Name
+                        </label>
+                        <input
+                          id="pv-billing-name"
+                          ref={(el) => {
+                            fieldRefs.current.fullName = el;
+                          }}
+                          type="text"
+                          autoComplete="name"
+                          placeholder="Alex Mercer"
+                          value={form.fullName}
+                          onChange={(e) => updateField('fullName', e.target.value)}
+                          className={`pv-checkout-input ${errors.fullName ? 'is-error' : ''}`}
+                        />
+                        {errors.fullName && (
+                          <p className="mt-1.5 text-[12px] text-[#ff5a6e]">{errors.fullName}</p>
+                        )}
+                      </div>
+                    )}
 
                     {/* Email Address */}
-                    <div className="sm:col-span-1">
+                    <div className={paymentMethod === 'crypto' ? 'sm:col-span-2' : 'sm:col-span-1'}>
                       <label
                         htmlFor="pv-billing-email"
                         className="block text-[12.5px] font-medium text-[#eef6f1]/90 mb-1.5"
                       >
-                        Email Address
+                        {paymentMethod === 'crypto' ? 'PipVault Account Email' : 'Email Address'}
                       </label>
                       <input
                         id="pv-billing-email"
@@ -1582,6 +1601,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                         }}
                         type="email"
                         autoComplete="email"
+                        required={paymentMethod === 'crypto'}
                         placeholder="alex@domain.com"
                         value={form.email}
                         onChange={(e) => updateField('email', e.target.value)}
@@ -1592,6 +1612,8 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                       )}
                     </div>
 
+                    {paymentMethod === 'card_upi' && (
+                      <>
                     {/* Phone Number (Dial Code + Local Number) */}
                     <div className="sm:col-span-2">
                       <label
@@ -1854,6 +1876,8 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                         <p className="mt-1.5 text-[12px] text-[#ff5a6e]">{errors.zipcode}</p>
                       )}
                     </div>
+                      </>
+                    )}
                   </div>
 
                   {/* Section 2: Payment Method inside the same card */}
@@ -1913,52 +1937,57 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                       </label>
 
                       {/* Option 2: Crypto Payment */}
-                      <label
-                        className={`block rounded-2xl p-4 border transition-all cursor-pointer ${
+                      <div
+                        className={`rounded-2xl p-4 border transition-colors ${
                           paymentMethod === 'crypto'
                             ? 'bg-[#112a1e] border-[#4fd37e]'
                             : 'bg-[#07100c] border-white/[0.1] hover:border-white/[0.2]'
                         }`}
                       >
-                        <div className="flex items-start gap-3.5">
+                        <label className="flex items-start gap-3.5 cursor-pointer">
                           <input
                             type="radio"
                             name="pv-payment-method"
                             value="crypto"
                             checked={paymentMethod === 'crypto'}
-                            onChange={() => setPaymentMethod('crypto')}
+                            onChange={() => {
+                              setPaymentMethod('crypto');
+                              setCheckoutError(null);
+                              setCheckoutErrorTag(null);
+                            }}
                             className="mt-1 h-4 w-4 accent-[#4fd37e] cursor-pointer"
                           />
                           <div className="flex-1 min-w-0">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <span className="inline-flex items-center gap-2 text-[14.5px] font-semibold text-[#eef6f1]">
-                                <Wallet className="w-4 h-4 text-[#8aa095]" aria-hidden="true" />
+                                <Wallet
+                                  className={`w-4 h-4 ${
+                                    paymentMethod === 'crypto' ? 'text-[#4fd37e]' : 'text-[#8aa095]'
+                                  }`}
+                                  aria-hidden="true"
+                                />
                                 <span>Crypto Payment</span>
+                              </span>
+                              <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#4fd37e]/15 text-[#4fd37e] border border-[#4fd37e]/30">
+                                Manual verification
                               </span>
                             </div>
                             <p className="mt-1 text-[12.5px] text-[#8aa095]">
-                              USDT (TRC20 / ERC20), BTC, ETH
+                              USDT (TRC20 · ERC20 · Arbitrum One)
                             </p>
-
-                            {paymentMethod === 'crypto' && (
-                              <div className="mt-3 rounded-xl bg-[#040a07]/80 border border-white/[0.1] p-3.5 text-[12.5px] leading-relaxed text-[#cbd5e1]">
-                                Automated crypto checkout is launching shortly. Choose{' '}
-                                <span className="text-[#eef6f1] font-semibold">
-                                  UPI / Debit / Credit Card
-                                </span>{' '}
-                                above for instant activation, or email{' '}
-                                <a
-                                  href="mailto:support@pipvaultjournal.com"
-                                  className="text-[#4fd37e] hover:underline font-medium"
-                                >
-                                  support@pipvaultjournal.com
-                                </a>{' '}
-                                for manual USDT Pro activation.
-                              </div>
-                            )}
                           </div>
-                        </div>
-                      </label>
+                        </label>
+
+                        {paymentMethod === 'crypto' && (
+                          <CryptoPaymentPanel
+                            selectedNetworkId={cryptoNetworkId}
+                            onSelectNetwork={setCryptoNetworkId}
+                            amountUsd={finalMonthlyPrice}
+                            accountEmail={form.email || user?.email || ''}
+                            isZeroTotal={finalMonthlyPrice <= 0}
+                          />
+                        )}
+                      </div>
                     </div>
                   </div>
                 </section>
@@ -2173,8 +2202,8 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                     </div>
                   )}
 
-                  {/* Inline Checkout Error + Fallback / Try Again */}
-                  {checkoutError && (
+                  {/* Inline Checkout Error + Fallback / Try Again (card checkout only) */}
+                  {paymentMethod === 'card_upi' && checkoutError && (
                     <div
                       role="alert"
                       className="mt-5 rounded-2xl bg-[#1a0a0d] border border-[#ff5a6e]/40 p-3.5 text-left"
@@ -2258,13 +2287,36 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                         </div>
                       </>
                     ) : (
-                      <a
-                        href={cryptoMailtoHref}
-                        className="w-full min-h-[54px] px-6 py-3.5 rounded-[16px] text-[15px] font-bold bg-[#07100c] hover:bg-[#112a1e] text-[#eef6f1] border border-[#4fd37e]/45 transition-colors flex items-center justify-center gap-2 cursor-pointer"
-                      >
-                        <Mail className="w-4 h-4 text-[#4fd37e]" aria-hidden="true" />
-                        <span>Contact Support for Crypto</span>
-                      </a>
+                      <div className="space-y-2.5">
+                        <a
+                          href={CRYPTO_SUPPORT_LINKS.telegramUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          data-testid="crypto-cta-telegram"
+                          className="pv-checkout-cta-solid w-full min-h-[54px] px-6 py-3.5 flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#86f0be]"
+                        >
+                          <span>Send Proof on Telegram →</span>
+                        </a>
+                        <a
+                          href={CRYPTO_SUPPORT_LINKS.discordUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          data-testid="crypto-cta-discord"
+                          className="w-full min-h-[48px] px-6 py-3 rounded-[16px] text-[14.5px] font-bold bg-[#07100c] hover:bg-[#112a1e] text-[#eef6f1] border border-[#4fd37e]/45 transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                        >
+                          <span>Send Proof on Discord →</span>
+                        </a>
+                        <p className="pt-1 text-center text-[11.5px] leading-relaxed text-[#8aa095]">
+                          Prefer email? Include your TxID screenshot when contacting{' '}
+                          <a
+                            href={cryptoMailtoHref}
+                            className="text-[#4fd37e] hover:underline font-medium"
+                          >
+                            {CRYPTO_SUPPORT_LINKS.supportEmail}
+                          </a>
+                          .
+                        </p>
+                      </div>
                     )}
                   </div>
 
@@ -2272,7 +2324,9 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                   <div className="pt-4 flex items-start gap-2.5 text-[12px] leading-relaxed text-[#8aa095]">
                     <ShieldCheck className="w-4 h-4 text-[#4fd37e] shrink-0 mt-0.5" aria-hidden="true" />
                     <span>
-                      Encrypted checkout powered by Dodo Payments. Instant Pro activation &amp; 1-click cancel anytime from Settings.
+                      {paymentMethod === 'crypto'
+                        ? 'Manual on-chain verification · Non-recurring access (activated from our team once confirmed).'
+                        : 'Encrypted checkout powered by Dodo Payments. Instant Pro activation & 1-click cancel anytime from Settings.'}
                     </span>
                   </div>
                 </section>

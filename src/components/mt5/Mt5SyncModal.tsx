@@ -5,28 +5,15 @@ import {
   X,
   Check,
   Upload,
-  Camera,
-  FileSpreadsheet,
-  Sparkles,
   CheckSquare,
   Square,
   AlertCircle,
   Loader2,
-  LogIn,
-  Trash2,
 } from 'lucide-react';
-import type { Account, TradeDirection } from '../../types';
+import type { Account } from '../../types';
 import { EASE_OBSIDIAN } from '../../utils/motionVariants';
 import { useDockOnlyMode } from '../../hooks/useDockOnlyMode';
-import { auth } from '../../services/firebase';
 import { repository } from '../../services/repository';
-import {
-  buildMt5MergeCorePayload,
-  computeMt5RMultiple,
-  detectTradingSession,
-  normalizeMt5Symbol,
-} from '../../utils/mt5Normalizer';
-import { sanitizeDecimalInput, parseDecimalOrNull } from '../../utils/decimalInput';
 import {
   parseMt5ReportFile,
   type ParsedMt5ReportResult,
@@ -45,94 +32,15 @@ export interface Mt5SyncModalProps {
   onNotify?: (message: string, type: 'success' | 'info' | 'error') => void;
 }
 
-type Mt5TabId = 'screenshot' | 'report';
-
-interface CompressedScreenshot {
-  id: string;
-  name: string;
-  dataUrl: string;
-  sizeKb: number;
-}
-
-interface EditableScreenshotTrade {
-  key: string;
-  selected: boolean;
-  positionId: string;
-  symbol: string;
-  direction: TradeDirection;
-  volume: string;
-  entryPrice: string;
-  exitPrice: string;
-  sl: string;
-  tp: string;
-  netPnL: string;
-  openTime: string;
-  closeTime: string;
-}
-
-async function compressImageForMt5Vision(file: File): Promise<CompressedScreenshot> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error(`Failed to read ${file.name}`));
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = () => reject(new Error(`Invalid image file: ${file.name}`));
-      img.onload = () => {
-        const maxSide = 1280;
-        let width = img.naturalWidth || img.width;
-        let height = img.naturalHeight || img.height;
-
-        if (width > maxSide || height > maxSide) {
-          if (width >= height) {
-            height = Math.max(1, Math.round((height * maxSide) / width));
-            width = maxSide;
-          } else {
-            width = Math.max(1, Math.round((width * maxSide) / height));
-            height = maxSide;
-          }
-        }
-
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          reject(new Error('Canvas 2D context unavailable'));
-          return;
-        }
-        ctx.drawImage(img, 0, 0, width, height);
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
-        const approxBytes = Math.round((dataUrl.length * 3) / 4);
-        resolve({
-          id: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-          name: file.name,
-          dataUrl,
-          sizeKb: Math.max(1, Math.round(approxBytes / 1024)),
-        });
-      };
-      img.src = String(reader.result || '');
-    };
-    reader.readAsDataURL(file);
-  });
-}
-
-function getDefaultMt5Tab(): Mt5TabId {
-  return 'screenshot';
-}
-
 export const Mt5SyncModal: React.FC<Mt5SyncModalProps> = ({
   isOpen,
   onClose,
   accounts,
   activeAccount,
-  userUid,
-  isGuest,
   isPrivacyMode,
-  onOpenAuthModal,
   onNotify,
 }) => {
   const isMobileViewport = useDockOnlyMode();
-  const isSignedInCloud = Boolean(userUid && !isGuest);
 
   const selectableAccounts = useMemo(() => {
     const writable = accounts.filter((a) => !isAccountReadOnly(a));
@@ -146,15 +54,6 @@ export const Mt5SyncModal: React.FC<Mt5SyncModalProps> = ({
     }
     return selectableAccounts[0]?.id || '';
   });
-  const [activeTab, setActiveTab] = useState<Mt5TabId>(getDefaultMt5Tab);
-
-  // Screenshot AI state
-  const [screenshots, setScreenshots] = useState<CompressedScreenshot[]>([]);
-  const [isScanningScreenshots, setIsScanningScreenshots] = useState(false);
-  const [scanError, setScanError] = useState<string | null>(null);
-  const [extractedTrades, setExtractedTrades] = useState<EditableScreenshotTrade[]>([]);
-  const [isImportingScreenshots, setIsImportingScreenshots] = useState(false);
-  const screenshotInputRef = useRef<HTMLInputElement | null>(null);
 
   // Report File state
   const [reportFileName, setReportFileName] = useState<string | null>(null);
@@ -173,10 +72,9 @@ export const Mt5SyncModal: React.FC<Mt5SyncModalProps> = ({
     [selectableAccounts, targetAccountId]
   );
 
-  // Sync default tab & target account when modal opens
+  // Sync target account when modal opens
   useEffect(() => {
     if (!isOpen) return;
-    setActiveTab(getDefaultMt5Tab());
     if (activeAccount?.id && selectableAccounts.some((a) => a.id === activeAccount.id)) {
       setTargetAccountId(activeAccount.id);
     } else if (selectableAccounts[0]?.id) {
@@ -184,7 +82,6 @@ export const Mt5SyncModal: React.FC<Mt5SyncModalProps> = ({
     } else {
       setTargetAccountId('');
     }
-    setScanError(null);
   }, [isOpen, activeAccount?.id, selectableAccounts]);
 
   // Body scroll lock + Escape key close
@@ -206,187 +103,6 @@ export const Mt5SyncModal: React.FC<Mt5SyncModalProps> = ({
   }, [isOpen, onClose]);
 
 
-
-  // --- Screenshot AI Handlers ---
-  const handleScreenshotFiles = async (fileList: FileList | null) => {
-    if (!fileList || fileList.length === 0) return;
-    setScanError(null);
-
-    const remainingSlots = Math.max(0, 3 - screenshots.length);
-    if (remainingSlots === 0) {
-      setScanError('You can attach up to 3 MT5 screenshots at a time.');
-      return;
-    }
-
-    const files = Array.from(fileList)
-      .filter((f) => f.type.startsWith('image/'))
-      .slice(0, remainingSlots);
-
-    if (files.length === 0) {
-      setScanError('Please select PNG, JPG, or WEBP screenshot images.');
-      return;
-    }
-
-    try {
-      const compressed = await Promise.all(files.map((f) => compressImageForMt5Vision(f)));
-      setScreenshots((prev) => [...prev, ...compressed].slice(0, 3));
-    } catch (err: any) {
-      setScanError(err?.message || 'Could not process screenshot image.');
-    }
-  };
-
-  const handleScanScreenshots = async () => {
-    if (screenshots.length === 0) return;
-    if (!isSignedInCloud || !auth.currentUser) {
-      onOpenAuthModal?.();
-      return;
-    }
-
-    setScanError(null);
-    setIsScanningScreenshots(true);
-
-    try {
-      const idToken = await auth.currentUser.getIdToken();
-      const response = await fetch('/api/mt5-screenshot', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`,
-        },
-        body: JSON.stringify({
-          accountId: targetAccountId,
-          images: screenshots.map((s) => s.dataUrl),
-        }),
-      });
-
-      const data = (await response.json().catch(() => ({}))) as {
-        trades?: Array<{
-          positionId?: string;
-          symbol: string;
-          direction: 'BUY' | 'SELL';
-          volume: number;
-          entryPrice: number;
-          exitPrice: number;
-          sl?: number | null;
-          tp?: number | null;
-          netPnL: number;
-          openTime?: string;
-          closeTime?: string;
-        }>;
-        error?: string;
-        warning?: string;
-      };
-
-      if (!response.ok) {
-        throw new Error(data.error || `Scan failed (HTTP ${response.status})`);
-      }
-
-      const rawTrades = Array.isArray(data.trades) ? data.trades : [];
-      if (rawTrades.length === 0) {
-        setScanError(
-          data.warning ||
-            'No closed trades were detected. Make sure the MT5 History tab is clearly visible.'
-        );
-        setExtractedTrades([]);
-        return;
-      }
-
-      const mapped: EditableScreenshotTrade[] = rawTrades.map((t, idx) => ({
-        key: `shot_${idx}_${Date.now()}`,
-        selected: true,
-        positionId: t.positionId || '',
-        symbol: normalizeMt5Symbol(t.symbol),
-        direction: t.direction === 'SELL' ? 'SELL' : 'BUY',
-        volume: String(t.volume ?? 0.01),
-        entryPrice: String(t.entryPrice ?? 0),
-        exitPrice: String(t.exitPrice ?? 0),
-        sl: typeof t.sl === 'number' && t.sl > 0 ? String(t.sl) : '',
-        tp: typeof t.tp === 'number' && t.tp > 0 ? String(t.tp) : '',
-        netPnL: String(Number.isFinite(t.netPnL) ? t.netPnL.toFixed(2) : '0.00'),
-        openTime: t.openTime || '',
-        closeTime: t.closeTime || new Date().toISOString(),
-      }));
-
-      setExtractedTrades(mapped);
-    } catch (err: any) {
-      setScanError(err?.message || 'Failed to read MT5 screenshot. Please try again.');
-    } finally {
-      setIsScanningScreenshots(false);
-    }
-  };
-
-  const updateExtractedTrade = (key: string, patch: Partial<EditableScreenshotTrade>) => {
-    setExtractedTrades((prev) =>
-      prev.map((row) => (row.key === key ? { ...row, ...patch } : row))
-    );
-  };
-
-  const selectedScreenshotTrades = useMemo(
-    () => extractedTrades.filter((t) => t.selected),
-    [extractedTrades]
-  );
-
-  const selectedScreenshotNetPnL = useMemo(
-    () =>
-      selectedScreenshotTrades.reduce((acc, t) => {
-        const val = parseFloat(t.netPnL);
-        return acc + (Number.isFinite(val) ? val : 0);
-      }, 0),
-    [selectedScreenshotTrades]
-  );
-
-  const handleImportScreenshotTrades = async () => {
-    if (
-      selectedScreenshotTrades.length === 0 ||
-      !targetAccountId ||
-      !selectedAccount ||
-      isAccountReadOnly(selectedAccount)
-    ) {
-      setScanError('Select an active writable account before importing trades.');
-      return;
-    }
-    setIsImportingScreenshots(true);
-    try {
-      const payloads = selectedScreenshotTrades.map((row) => {
-        const vol = parseFloat(row.volume);
-        const entry = parseFloat(row.entryPrice);
-        const exit = parseFloat(row.exitPrice);
-        const slNum = parseFloat(row.sl);
-        const tpNum = parseFloat(row.tp);
-        const net = parseFloat(row.netPnL);
-
-        return buildMt5MergeCorePayload(targetAccountId, {
-          positionId: row.positionId.trim() || undefined,
-          symbol: row.symbol,
-          direction: row.direction,
-          volume: Number.isFinite(vol) && vol > 0 ? vol : 0.01,
-          entryPrice: Number.isFinite(entry) ? entry : 0,
-          exitPrice: Number.isFinite(exit) ? exit : 0,
-          sl: Number.isFinite(slNum) && slNum > 0 ? slNum : null,
-          tp: Number.isFinite(tpNum) && tpNum > 0 ? tpNum : null,
-          netPnL: Number.isFinite(net) ? net : 0,
-          openTime: row.openTime || undefined,
-          closeTime: row.closeTime || undefined,
-          source: 'mt5-screenshot',
-        });
-      });
-
-      const res = await repository.importMt5Trades(payloads);
-      onNotify?.(
-        `Imported ${res.imported} new trade${res.imported === 1 ? '' : 's'}${
-          res.updated > 0 ? ` (${res.updated} updated)` : ''
-        } into ${selectedAccount?.name || 'account'}.`,
-        'success'
-      );
-      setScreenshots([]);
-      setExtractedTrades([]);
-      onClose();
-    } catch (err: any) {
-      setScanError(err?.message || 'Failed to import scanned trades.');
-    } finally {
-      setIsImportingScreenshots(false);
-    }
-  };
 
   // --- Report File Handlers ---
   const handleReportFile = async (file: File | null) => {
@@ -479,11 +195,6 @@ export const Mt5SyncModal: React.FC<Mt5SyncModalProps> = ({
     })}`;
   };
 
-  const tabs: Array<{ id: Mt5TabId; label: string; icon: React.ReactNode }> = [
-    { id: 'screenshot', label: 'Screenshot', icon: <Camera className="w-3.5 h-3.5" /> },
-    { id: 'report', label: 'Report File', icon: <FileSpreadsheet className="w-3.5 h-3.5" /> },
-  ];
-
   return createPortal(
     <AnimatePresence>
       {isOpen && (
@@ -526,7 +237,7 @@ export const Mt5SyncModal: React.FC<Mt5SyncModalProps> = ({
                     MetaTrader 5 Import
                   </h2>
                   <p className="text-xs text-[#475569] dark:text-[#94a3b8] mt-0.5">
-                    Scan mobile MT5 History screenshots with AI or drop a client-side MT5 report (.html / .xlsx).
+                    Drop a client-side MT5 history report (.html / .xlsx) to import closed trades on any plan.
                   </p>
                 </div>
 
@@ -571,389 +282,13 @@ export const Mt5SyncModal: React.FC<Mt5SyncModalProps> = ({
                     )}
                   </select>
                 </div>
-
-                {/* Sliding-Pill Tabs */}
-                <div className="grid grid-cols-2 p-1 rounded-xl bg-slate-900/[0.05] dark:bg-white/[0.05] border border-slate-900/[0.08] dark:border-white/[0.08] shrink-0">
-                  {tabs.map((tab) => {
-                    const isActive = activeTab === tab.id;
-                    return (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        onClick={() => setActiveTab(tab.id)}
-                        className={`relative min-h-[38px] px-2.5 sm:px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
-                          isActive
-                            ? 'text-[#0b1310] dark:text-white'
-                            : 'text-[#475569] dark:text-[#94a3b8] hover:text-[#0b1310] dark:hover:text-white'
-                        }`}
-                      >
-                        {isActive && (
-                          <motion.span
-                            layoutId="mt5-sync-tab-pill"
-                            transition={{ duration: 0.24, ease: EASE_OBSIDIAN }}
-                            className="absolute inset-0 rounded-lg bg-white dark:bg-white/[0.12] shadow-sm border border-slate-900/[0.08] dark:border-white/[0.12]"
-                          />
-                        )}
-                        <span className="relative z-10 flex items-center gap-1.5">
-                          {tab.icon}
-                          <span>{tab.label}</span>
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
               </div>
             </div>
 
             {/* Scrollable Body */}
             <div className="flex-1 overflow-y-auto px-4 sm:px-5 py-4 space-y-4">
-              {/* ================= TAB 1: SCREENSHOT AI ================= */}
-              {activeTab === 'screenshot' && (
-                <div className="space-y-4">
-                  {!isSignedInCloud && (
-                    <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div className="text-xs text-[#0b1310] dark:text-amber-100">
-                        Sign in to scan MT5 mobile History screenshots with PipVault Vision.
-                      </div>
-                      {onOpenAuthModal && (
-                        <button
-                          type="button"
-                          onClick={onOpenAuthModal}
-                          className="min-h-[40px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
-                        >
-                          <LogIn className="w-3.5 h-3.5" />
-                          Sign In
-                        </button>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Dropzone */}
-                  <div
-                    onClick={() => screenshotInputRef.current?.click()}
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      void handleScreenshotFiles(e.dataTransfer.files);
-                    }}
-                    className="p-5 rounded-xl border-2 border-dashed border-slate-900/[0.15] dark:border-white/[0.15] hover:border-emerald-500/60 bg-slate-900/[0.025] dark:bg-white/[0.025] transition-colors cursor-pointer text-center space-y-2"
-                  >
-                    <input
-                      ref={screenshotInputRef}
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp"
-                      multiple
-                      className="hidden"
-                      onChange={(e) => {
-                        void handleScreenshotFiles(e.target.files);
-                        e.target.value = '';
-                      }}
-                    />
-                    <div className="w-10 h-10 rounded-xl bg-emerald-500/12 border border-emerald-500/25 text-emerald-600 dark:text-emerald-400 mx-auto flex items-center justify-center">
-                      <Camera className="w-5 h-5" />
-                    </div>
-                    <div className="text-xs sm:text-sm font-semibold text-[#0b1310] dark:text-white">
-                      Tap to upload 1–3 MT5 History screenshots
-                    </div>
-                    <p className="text-[11.5px] text-[#475569] dark:text-[#94a3b8] max-w-md mx-auto">
-                      Works on iOS &amp; Android MT5. Tap a trade in MT5 History to expand its S/L before screenshotting if you want auto R-multiples.
-                    </p>
-                  </div>
-
-                  {/* Attached Thumbnails + Scan Action */}
-                  {screenshots.length > 0 && (
-                    <div className="space-y-3">
-                      <div className="grid grid-cols-3 gap-2.5">
-                        {screenshots.map((shot) => (
-                          <div
-                            key={shot.id}
-                            className="relative rounded-xl overflow-hidden border border-slate-900/[0.12] dark:border-white/[0.12] bg-black/20 aspect-[4/3]"
-                          >
-                            <img
-                              src={shot.dataUrl}
-                              alt={shot.name}
-                              className="w-full h-full object-cover"
-                            />
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setScreenshots((prev) => prev.filter((s) => s.id !== shot.id))
-                              }
-                              aria-label={`Remove ${shot.name}`}
-                              className="absolute top-1.5 right-1.5 w-7 h-7 rounded-lg bg-black/70 text-white hover:bg-red-600 flex items-center justify-center cursor-pointer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                            <span className="absolute bottom-1 left-1.5 px-1.5 py-0.5 rounded bg-black/70 text-[10px] font-mono text-white">
-                              {shot.sizeKb} KB
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => void handleScanScreenshots()}
-                        disabled={isScanningScreenshots || !isSignedInCloud}
-                        className="w-full min-h-[44px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-55"
-                      >
-                        {isScanningScreenshots ? (
-                          <>
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                            <span>Reading MT5 trades…</span>
-                          </>
-                        ) : (
-                          <>
-                            <Sparkles className="w-4 h-4" />
-                            <span>
-                              Extract Trades from {screenshots.length} Screenshot
-                              {screenshots.length === 1 ? '' : 's'}
-                            </span>
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  )}
-
-                  {scanError && (
-                    <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/25 text-xs text-red-700 dark:text-red-300 flex items-start gap-2">
-                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                      <span>{scanError}</span>
-                    </div>
-                  )}
-
-                  {/* Extracted Trades Interactive Review List */}
-                  {extractedTrades.length > 0 && (
-                    <div className="space-y-2.5">
-                      <div className="flex items-center justify-between gap-2 text-xs">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const allSelected = extractedTrades.every((t) => t.selected);
-                            setExtractedTrades((prev) =>
-                              prev.map((t) => ({ ...t, selected: !allSelected }))
-                            );
-                          }}
-                          className="inline-flex items-center gap-1.5 font-semibold text-[#0b1310] dark:text-white cursor-pointer"
-                        >
-                          {extractedTrades.every((t) => t.selected) ? (
-                            <CheckSquare className="w-4 h-4 text-emerald-500" />
-                          ) : (
-                            <Square className="w-4 h-4 text-[#475569] dark:text-[#94a3b8]" />
-                          )}
-                          <span>
-                            {selectedScreenshotTrades.length} of {extractedTrades.length} selected
-                          </span>
-                        </button>
-                        <span
-                          className={`font-mono font-bold tabular-nums ${
-                            selectedScreenshotNetPnL >= 0
-                              ? 'text-emerald-600 dark:text-emerald-400'
-                              : 'text-red-600 dark:text-red-400'
-                          }`}
-                        >
-                          Net: {formatMoney(selectedScreenshotNetPnL)}
-                        </span>
-                      </div>
-
-                      <div className="space-y-2">
-                        {extractedTrades.map((row) => {
-                          const session = detectTradingSession(row.openTime || row.closeTime);
-                          const rVal = computeMt5RMultiple(
-                            row.direction,
-                            parseFloat(row.entryPrice),
-                            parseFloat(row.exitPrice),
-                            row.sl ? parseFloat(row.sl) : undefined
-                          );
-                          return (
-                            <div
-                              key={row.key}
-                              className={`p-3 rounded-xl border transition-colors space-y-2.5 ${
-                                row.selected
-                                  ? 'bg-slate-900/[0.03] dark:bg-white/[0.04] border-emerald-500/35'
-                                  : 'bg-slate-900/[0.015] dark:bg-white/[0.015] border-slate-900/[0.08] dark:border-white/[0.08] opacity-60'
-                              }`}
-                            >
-                              <div className="flex items-center justify-between gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    updateExtractedTrade(row.key, { selected: !row.selected })
-                                  }
-                                  className="inline-flex items-center gap-2 cursor-pointer"
-                                >
-                                  {row.selected ? (
-                                    <CheckSquare className="w-4 h-4 text-emerald-500 shrink-0" />
-                                  ) : (
-                                    <Square className="w-4 h-4 text-[#475569] dark:text-[#94a3b8] shrink-0" />
-                                  )}
-                                  <span className="text-[11px] font-mono text-[#475569] dark:text-[#94a3b8]">
-                                    {row.closeTime.slice(0, 16).replace('T', ' ')}
-                                  </span>
-                                </button>
-
-                                <div className="flex items-center gap-1.5">
-                                  <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-900/[0.06] dark:bg-white/[0.08] text-[#0b1310] dark:text-white">
-                                    {session}
-                                  </span>
-                                  {typeof rVal === 'number' && (
-                                    <span
-                                      className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold ${
-                                        rVal >= 0
-                                          ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                                          : 'bg-red-500/15 text-red-700 dark:text-red-300'
-                                      }`}
-                                    >
-                                      {rVal >= 0 ? `+${rVal}R` : `${rVal}R`}
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-
-                              <div className="grid grid-cols-2 sm:grid-cols-6 gap-2">
-                                <div className="space-y-0.5">
-                                  <label className="text-[10px] font-semibold uppercase text-[#475569] dark:text-[#94a3b8]">
-                                    Symbol
-                                  </label>
-                                  <input
-                                    type="text"
-                                    value={row.symbol}
-                                    onChange={(e) =>
-                                      updateExtractedTrade(row.key, {
-                                        symbol: e.target.value.toUpperCase(),
-                                      })
-                                    }
-                                    className="w-full h-9 px-2 rounded-lg text-xs font-mono font-semibold bg-white/80 dark:bg-black/30 border border-slate-900/[0.12] dark:border-white/[0.12] text-[#0b1310] dark:text-white"
-                                  />
-                                </div>
-
-                                <div className="space-y-0.5">
-                                  <label className="text-[10px] font-semibold uppercase text-[#475569] dark:text-[#94a3b8]">
-                                    Side
-                                  </label>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      updateExtractedTrade(row.key, {
-                                        direction: row.direction === 'BUY' ? 'SELL' : 'BUY',
-                                      })
-                                    }
-                                    className={`w-full h-9 rounded-lg text-xs font-mono font-bold border cursor-pointer ${
-                                      row.direction === 'BUY'
-                                        ? 'bg-emerald-500/12 border-emerald-500/35 text-emerald-700 dark:text-emerald-300'
-                                        : 'bg-red-500/12 border-red-500/35 text-red-700 dark:text-red-300'
-                                    }`}
-                                  >
-                                    {row.direction === 'BUY' ? 'LONG' : 'SHORT'}
-                                  </button>
-                                </div>
-
-                                <div className="space-y-0.5">
-                                  <label className="text-[10px] font-semibold uppercase text-[#475569] dark:text-[#94a3b8]">
-                                    Lots
-                                  </label>
-                                  <input
-                                    type="text"
-                                    inputMode="decimal"
-                                    autoComplete="off"
-                                    value={row.volume}
-                                    onChange={(e) =>
-                                      updateExtractedTrade(row.key, {
-                                        volume: sanitizeDecimalInput(e.target.value),
-                                      })
-                                    }
-                                    className="w-full h-9 px-2 rounded-lg text-xs font-mono bg-white/80 dark:bg-black/30 border border-slate-900/[0.12] dark:border-white/[0.12] text-[#0b1310] dark:text-white"
-                                  />
-                                </div>
-
-                                <div className="space-y-0.5">
-                                  <label className="text-[10px] font-semibold uppercase text-[#475569] dark:text-[#94a3b8]">
-                                    Entry
-                                  </label>
-                                  <input
-                                    type="text"
-                                    inputMode="decimal"
-                                    autoComplete="off"
-                                    value={row.entryPrice}
-                                    onChange={(e) =>
-                                      updateExtractedTrade(row.key, {
-                                        entryPrice: sanitizeDecimalInput(e.target.value),
-                                      })
-                                    }
-                                    className="w-full h-9 px-2 rounded-lg text-xs font-mono bg-white/80 dark:bg-black/30 border border-slate-900/[0.12] dark:border-white/[0.12] text-[#0b1310] dark:text-white"
-                                  />
-                                </div>
-
-                                <div className="space-y-0.5">
-                                  <label className="text-[10px] font-semibold uppercase text-[#475569] dark:text-[#94a3b8]">
-                                    Exit / SL
-                                  </label>
-                                  <div className="grid grid-cols-2 gap-1">
-                                    <input
-                                      type="text"
-                                      inputMode="decimal"
-                                      autoComplete="off"
-                                      placeholder="Exit"
-                                      value={row.exitPrice}
-                                      onChange={(e) =>
-                                        updateExtractedTrade(row.key, {
-                                          exitPrice: sanitizeDecimalInput(e.target.value),
-                                        })
-                                      }
-                                      className="w-full h-9 px-1.5 rounded-lg text-[11px] font-mono bg-white/80 dark:bg-black/30 border border-slate-900/[0.12] dark:border-white/[0.12] text-[#0b1310] dark:text-white"
-                                    />
-                                    <input
-                                      type="text"
-                                      inputMode="decimal"
-                                      autoComplete="off"
-                                      placeholder="S/L"
-                                      value={row.sl}
-                                      onChange={(e) =>
-                                        updateExtractedTrade(row.key, {
-                                          sl: sanitizeDecimalInput(e.target.value),
-                                        })
-                                      }
-                                      className="w-full h-9 px-1.5 rounded-lg text-[11px] font-mono bg-white/80 dark:bg-black/30 border border-slate-900/[0.12] dark:border-white/[0.12] text-[#0b1310] dark:text-white"
-                                    />
-                                  </div>
-                                </div>
-
-                                <div className="space-y-0.5">
-                                  <label className="text-[10px] font-semibold uppercase text-[#475569] dark:text-[#94a3b8]">
-                                    Net P&amp;L ($)
-                                  </label>
-                                  <input
-                                    type="text"
-                                    inputMode="decimal"
-                                    autoComplete="off"
-                                    value={row.netPnL}
-                                    onChange={(e) =>
-                                      updateExtractedTrade(row.key, {
-                                        netPnL: sanitizeDecimalInput(e.target.value, {
-                                          allowNegative: true,
-                                        }),
-                                      })
-                                    }
-                                    className={`w-full h-9 px-2 rounded-lg text-xs font-mono font-bold bg-white/80 dark:bg-black/30 border border-slate-900/[0.12] dark:border-white/[0.12] ${
-                                      (parseDecimalOrNull(row.netPnL) ?? 0) >= 0
-                                        ? 'text-emerald-600 dark:text-emerald-400'
-                                        : 'text-red-600 dark:text-red-400'
-                                    }`}
-                                  />
-                                </div>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* ================= TAB 3: REPORT FILE ================= */}
-              {activeTab === 'report' && (
-                <div className="space-y-4">
+              {/* ================= MT5 REPORT FILE ================= */}
+              <div className="space-y-4">
                   <div
                     onClick={() => reportInputRef.current?.click()}
                     onDragOver={(e) => {
@@ -1179,54 +514,32 @@ export const Mt5SyncModal: React.FC<Mt5SyncModalProps> = ({
                       </div>
                     </div>
                   )}
-                </div>
-              )}
+              </div>
             </div>
 
-            {/* Sticky Footer for Import CTAs */}
-            {(activeTab === 'screenshot' && extractedTrades.length > 0) ||
-            (activeTab === 'report' && reportResult && reportResult.trades.length > 0) ? (
+            {/* Sticky Footer for Import CTA */}
+            {reportResult && reportResult.trades.length > 0 ? (
               <div className="pv-popup-bar pv-locked-frost-bar shrink-0 px-4 sm:px-5 py-3.5 border-t border-slate-900/[0.08] dark:border-white/[0.09] flex items-center justify-between gap-3">
                 <span className="text-[11px] text-[#475569] dark:text-[#94a3b8] hidden sm:inline">
                   Duplicates auto-merged · User journal notes preserved
                 </span>
-                {activeTab === 'screenshot' ? (
-                  <button
-                    type="button"
-                    onClick={() => void handleImportScreenshotTrades()}
-                    disabled={isImportingScreenshots || selectedScreenshotTrades.length === 0}
-                    className="w-full sm:w-auto min-h-[44px] px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    {isImportingScreenshots ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Check className="w-4 h-4" />
-                    )}
-                    <span>
-                      Import {selectedScreenshotTrades.length} Trade
-                      {selectedScreenshotTrades.length === 1 ? '' : 's'} into{' '}
-                      {selectedAccount?.name || 'Account'}
-                    </span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => void handleImportReportTrades()}
-                    disabled={isImportingReport || selectedReportTrades.length === 0}
-                    className="w-full sm:w-auto min-h-[44px] px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    {isImportingReport ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Check className="w-4 h-4" />
-                    )}
-                    <span>
-                      Import {selectedReportTrades.length} Trade
-                      {selectedReportTrades.length === 1 ? '' : 's'} into{' '}
-                      {selectedAccount?.name || 'Account'}
-                    </span>
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => void handleImportReportTrades()}
+                  disabled={isImportingReport || selectedReportTrades.length === 0}
+                  className="w-full sm:w-auto min-h-[44px] px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {isImportingReport ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Check className="w-4 h-4" />
+                  )}
+                  <span>
+                    Import {selectedReportTrades.length} Trade
+                    {selectedReportTrades.length === 1 ? '' : 's'} into{' '}
+                    {selectedAccount?.name || 'Account'}
+                  </span>
+                </button>
               </div>
             ) : null}
           </motion.div>

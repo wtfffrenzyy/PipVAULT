@@ -5,10 +5,10 @@ import {
   ArrowRight,
   Award,
   Calculator,
-  Camera,
   Check,
   FileSpreadsheet,
   Plus,
+  Radio,
   Sparkles,
 } from 'lucide-react';
 import type { ActiveView } from '../../types';
@@ -330,9 +330,9 @@ const TourExamplePreview: React.FC<{
       {type === 'mt5' && (
         <div className="grid grid-cols-2 gap-1.5">
           <div className="rounded-lg px-2 py-1.5 bg-white/70 dark:bg-black/25 border border-slate-900/[0.08] dark:border-white/[0.07] flex flex-col items-center text-center gap-1">
-            <Camera className="w-3.5 h-3.5 text-emerald-500 pv-grade-accent-icon" />
+            <Radio className="w-3.5 h-3.5 text-emerald-500 pv-grade-accent-icon" />
             <span className="text-[10px] font-semibold text-[#0b1310] dark:text-white leading-tight">
-              Screenshot AI
+              EA Auto-Sync
             </span>
           </div>
           <div className="rounded-lg px-2 py-1.5 bg-white/70 dark:bg-black/25 border border-slate-900/[0.08] dark:border-white/[0.07] flex flex-col items-center text-center gap-1">

@@ -2573,7 +2573,7 @@ function PipVaultWorkspace({
         }}
       />
 
-      {/* MetaTrader 5 Import Modal (Screenshot AI · Report File) */}
+      {/* MetaTrader 5 Import Modal (Report File) */}
       <Mt5SyncModal
         isOpen={isMt5SyncModalOpen}
         onClose={() => setIsMt5SyncModalOpen(false)}

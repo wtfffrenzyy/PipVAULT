@@ -415,8 +415,12 @@ export function isAdminPermissionOrConfigError(err: unknown): boolean {
 
 export function isUserProActive(userData: Record<string, unknown> | null | undefined): boolean {
   if (!userData || typeof userData !== 'object') return false;
-  const plan = String(userData.plan || '').trim().toLowerCase();
-  if (plan === 'pro' || plan === 'elite') return true;
+  const planField = typeof userData.plan === 'string' ? userData.plan.trim().toLowerCase() : '';
+  const tierField = typeof userData.tier === 'string' ? userData.tier.trim().toLowerCase() : '';
+  const rawPlan = planField || tierField;
+  if (rawPlan === 'free') return false;
+  if (rawPlan === 'pro' || rawPlan === 'lifetime' || rawPlan === 'elite') return true;
+  if (userData.manualPlanOverride === true) return false;
   const status = String(userData.subscriptionStatus || '').trim().toLowerCase();
   return status === 'active' || status === 'trialing';
 }
@@ -434,6 +438,7 @@ export interface ActivateProParams {
   createdVia?: string | null;
   createIfMissing?: boolean;
   isGuestHint?: boolean;
+  respectManualOverride?: boolean;
   adminAuth?: Auth | null;
   adminDb?: Firestore | null;
 }
@@ -558,9 +563,39 @@ export async function activateProInFirestore(
     : {};
 
   const isBrandNewProfile = !existingSnap.exists;
+  const incomingPaymentId = String(params.dodoPaymentId || '').trim();
+  const incomingSubscriptionId = String(params.dodoSubscriptionId || '').trim();
+  const existingPaymentId = String(existingData.dodoPaymentId || '').trim();
+  const existingSubscriptionId = String(existingData.dodoSubscriptionId || '').trim();
+  const hasManualOverride = existingData.manualPlanOverride === true;
+  const isStaleReplay =
+    params.respectManualOverride === true &&
+    hasManualOverride &&
+    ((Boolean(incomingPaymentId) && incomingPaymentId === existingPaymentId) ||
+      (Boolean(incomingSubscriptionId) && incomingSubscriptionId === existingSubscriptionId) ||
+      (!incomingPaymentId && !incomingSubscriptionId));
+
+  if (isStaleReplay) {
+    console.info('[api/_firebaseAdmin] Skipping Pro activation replay — manualPlanOverride active:', {
+      uid: resolvedUid,
+      incomingPaymentId: incomingPaymentId || null,
+      incomingSubscriptionId: incomingSubscriptionId || null,
+    });
+    return {
+      uid: resolvedUid,
+      email: resolvedEmail || String(existingData.email || '').trim().toLowerCase(),
+      displayName: resolvedName || String(existingData.displayName || '').trim() || 'Trader',
+      wasNewAccountCreated: false,
+      isGuestPurchase,
+      welcomeEmailSentForPayment: String(existingData.welcomeEmailSentForPayment || '').trim(),
+      databaseId: config.databaseId,
+    };
+  }
+
   const payload: Record<string, unknown> = {
     plan: 'pro',
     subscriptionStatus: 'active',
+    manualPlanOverride: false,
     billingUpdatedAt: nowIso,
   };
 

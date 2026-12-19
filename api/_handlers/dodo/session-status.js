@@ -406,6 +406,7 @@ export default async function handler(req, res) {
             createdVia: verification.isGuestMeta || !verification.firebaseUid ? 'checkout' : 'web',
             createIfMissing: true,
             isGuestHint: verification.isGuestMeta || !verification.firebaseUid,
+            respectManualOverride: true,
             adminAuth,
             adminDb: db,
           });

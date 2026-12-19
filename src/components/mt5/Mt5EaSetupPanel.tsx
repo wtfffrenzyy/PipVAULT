@@ -15,12 +15,15 @@ import {
 import type { Account } from '../../types';
 import { auth } from '../../services/firebase';
 import { isAccountReadOnly } from '../../utils/accountHelpers';
+import { ProLockOverlay } from '../ProLockOverlay';
 
 interface Mt5EaSetupPanelProps {
   accounts: Account[];
   activeAccount: Account | null;
   theme?: 'dark' | 'light';
   isCloudSignedIn?: boolean;
+  isPro?: boolean;
+  onNavigateCheckout?: () => void;
 }
 
 interface Mt5StatusPayload {
@@ -65,6 +68,8 @@ export const Mt5EaSetupPanel: React.FC<Mt5EaSetupPanelProps> = ({
   activeAccount,
   theme = 'dark',
   isCloudSignedIn = false,
+  isPro = false,
+  onNavigateCheckout,
 }) => {
   const isLight = theme === 'light';
   const validAccounts = accounts.filter((a) => a && a.id && a.id !== 'no_account');
@@ -304,6 +309,13 @@ export const Mt5EaSetupPanel: React.FC<Mt5EaSetupPanelProps> = ({
     : 'bg-[rgba(79,211,126,0.14)] text-[#4fd37e] border border-[rgba(79,211,126,0.28)]';
 
   return (
+    <ProLockOverlay
+      variant="inline"
+      locked={!isPro}
+      title="Unlock MT5 Desktop Auto-Sync"
+      description="Automatically log closed MT5 desktop trades with Pro, Lifetime, or Elite. Free plans include manual MT5 Report File import."
+      onUpgrade={onNavigateCheckout}
+    >
     <section className={`pv-roundable-card rounded-2xl p-4 sm:p-5 space-y-4 min-w-0 ${cardCls}`}>
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
@@ -735,10 +747,11 @@ export const Mt5EaSetupPanel: React.FC<Mt5EaSetupPanelProps> = ({
           </strong>{' '}
           Custom Expert Advisors run on <strong>MetaTrader 5 Desktop (Windows / macOS)</strong>.
           The mobile MT5 app does not support custom EAs, though once synced from desktop your
-          trades automatically appear inside PipVault on mobile and web. For mobile-only imports,
-          use Screenshot AI below.
+          trades automatically appear inside PipVault on mobile and web. For manual imports,
+          use MT5 Report File (.html / .xlsx) below.
         </span>
       </div>
     </section>
+    </ProLockOverlay>
   );
 };

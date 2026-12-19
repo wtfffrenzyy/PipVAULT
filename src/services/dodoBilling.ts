@@ -1,6 +1,7 @@
 import { DodoPayments, type CheckoutEvent } from 'dodopayments-checkout';
 import { repository } from './repository';
 import { auth, getCurrentUserIdToken } from './firebase';
+import { isProPlan } from '../config/planLimits';
 import type { BillingDetails } from '../types';
 
 export const PENDING_CHECKOUT_META_KEY = 'pv_pending_checkout';
@@ -491,13 +492,17 @@ export async function pollForProPlanActivation(options?: {
   const maxAttempts = options?.maxAttempts ?? 12;
   const intervalMs = options?.intervalMs ?? 1200;
 
-  const isMetadataPro = (meta: { plan?: string; subscriptionStatus?: string } | null | undefined) => {
-    if (!meta) return false;
-    const plan = String(meta.plan || '').toLowerCase();
-    if (plan === 'pro' || plan === 'elite') return true;
-    const status = String(meta.subscriptionStatus || '').toLowerCase();
-    return status === 'active' || status === 'trialing';
-  };
+  const isMetadataPro = (
+    meta:
+      | {
+          plan?: string;
+          tier?: string;
+          subscriptionStatus?: string;
+          manualPlanOverride?: boolean;
+        }
+      | null
+      | undefined
+  ) => isProPlan(meta, true);
 
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     const refreshed = await repository.refreshUserProfile();

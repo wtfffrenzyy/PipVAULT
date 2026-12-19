@@ -3,11 +3,13 @@ import {
   auth,
   isFirebaseConfigured,
   onAuthStateChanged,
+  subscribeToUserProfile,
   waitForFirebaseAuthReady,
   type User,
 } from '../services/firebase';
 import { repository } from '../services/repository';
-import { clearStaleEntitlementStorageKeys, isProPlan } from '../config/planLimits';
+import { clearStaleEntitlementStorageKeys } from '../config/planLimits';
+import { isPaidPlanTier, resolveActivePlan } from '../lib/plan';
 import type { SubscriptionPlan } from '../types';
 
 export interface ResolvedAuthSnapshot {
@@ -37,12 +39,15 @@ function resolveVerifiedEntitlement(): {
 } {
   const ready = repository.isEntitlementReady();
   const meta = repository.getMetadata();
-  if (!ready || !isProPlan(meta, true)) {
-    return { plan: 'free', isProActive: false, entitlementReady: ready };
+  if (!ready) {
+    return { plan: 'free', isProActive: false, entitlementReady: false };
   }
-  const raw = String(meta.plan || '').trim().toLowerCase();
-  const plan: SubscriptionPlan = raw === 'elite' ? 'elite' : 'pro';
-  return { plan, isProActive: true, entitlementReady: true };
+  const plan = resolveActivePlan(meta);
+  return {
+    plan,
+    isProActive: isPaidPlanTier(plan),
+    entitlementReady: true,
+  };
 }
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -92,13 +97,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setUser(firebaseUser);
         setAuthLoading(false);
 
-        if (firebaseUser) {
-          void repository.refreshUserProfile().then(() => {
-            if (isMounted) {
-              setEntitlement(resolveVerifiedEntitlement());
-            }
-          });
-        } else {
+        if (!firebaseUser) {
           syncRepoState();
         }
       },
@@ -126,6 +125,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       unsubAuth();
     };
   }, []);
+
+  // Single-document LIVE Firestore listener on users/{uid} (1 read on attach + 1 per change).
+  // Automatically reflects admin plan changes (free / pro / lifetime / elite) without logout or reload.
+  useEffect(() => {
+    const uid = user?.uid || '';
+    if (!isFirebaseConfigured || !uid) {
+      return;
+    }
+
+    let active = true;
+    const unsubscribe = subscribeToUserProfile(uid, ({ profile, offline }) => {
+      if (!active) return;
+      repository.applyLiveUserProfile(uid, profile, offline);
+      setEntitlement(resolveVerifiedEntitlement());
+    });
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [user?.uid]);
 
   const isAuthenticated = isFirebaseConfigured
     ? Boolean(user) || (authLoading && repoLoggedIn)

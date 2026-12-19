@@ -1,5 +1,6 @@
 import {
   getEmailAdminAuthAndDb,
+  isUserProActive,
   loadEmailAdminConfig,
 } from '../../_firebaseAdmin.js';
 import {
@@ -52,6 +53,16 @@ export default async function handler(req, res) {
   }
 
   const { uid, accountId } = tokenRecord.data;
+
+  // Enforce active paid plan (pro / lifetime / elite) on MT5 EA Auto-Sync
+  const userSnap = await db.collection('users').doc(uid).get();
+  if (!isUserProActive(userSnap.exists ? userSnap.data() : null)) {
+    res.status(403).json({
+      error: 'MT5 EA Auto-Sync requires an active Pro, Lifetime, or Elite plan.',
+    });
+    return;
+  }
+
   const account = await resolveAccountRef(db, uid, accountId);
   if (!account) {
     res.status(404).json({ error: 'Linked PipVault account no longer exists.' });

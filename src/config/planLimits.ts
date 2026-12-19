@@ -1,8 +1,16 @@
 import type { Account, AppMetadata, Setup, Trade } from '../types';
 import { isAccountArchived, isAccountReadOnly } from '../utils/accountHelpers';
 import { extractDateOnly } from '../utils/localDate';
+import {
+  isPaidPlanTier,
+  isProOrHigher,
+  resolveActivePlan,
+  type ActivePlanTier,
+  type PlanDocLike,
+} from '../lib/plan';
 
-export type PlanTier = 'free' | 'pro';
+export type PlanTier = ActivePlanTier;
+export { resolveActivePlan, isPaidPlanTier, isProOrHigher, getPlanBadgeLabel, hasMt5AutoSyncAccess } from '../lib/plan';
 
 export const DEFAULT_PLAYBOOK_SETUP_ID = 'setup_liq_sweep';
 export const DEFAULT_PLAYBOOK_SETUP_NAME = 'Liquidity Sweep';
@@ -89,6 +97,8 @@ export interface PlanLimitsConfig {
   monthlyWrap: boolean;
   customBackground: boolean;
   csvExport: boolean;
+  mt5CsvImport: boolean;
+  mt5AutoSync: boolean;
   backtesting: boolean;
   /** Backtesting is reserved for the upcoming Elite tier — never gate behind a Pro upgrade prompt. */
   backtestingRequiredTier: 'elite';
@@ -102,13 +112,15 @@ export const PLAN_LIMITS: Record<PlanTier, PlanLimitsConfig> = {
     maxActiveAccounts: 1,
     maxTradesPerDay: 3,
     maxScreenshotsPerTrade: 1,
-    maxPlaybookSetups: 1,
+    maxPlaybookSetups: 3,
     aiCoachMessagesPerDay: 0,
     fullAnalytics: false,
     customCertificates: true,
     monthlyWrap: false,
     customBackground: false,
     csvExport: false,
+    mt5CsvImport: true,
+    mt5AutoSync: false,
     backtesting: false,
     backtestingRequiredTier: 'elite',
   },
@@ -126,14 +138,54 @@ export const PLAN_LIMITS: Record<PlanTier, PlanLimitsConfig> = {
     monthlyWrap: true,
     customBackground: true,
     csvExport: true,
+    mt5CsvImport: true,
+    mt5AutoSync: true,
+    backtesting: false,
+    backtestingRequiredTier: 'elite',
+  },
+  lifetime: {
+    tier: 'lifetime',
+    label: 'Lifetime',
+    priceMonthlyUsd: 0,
+    maxActiveAccounts: 5,
+    maxTradesPerDay: Infinity,
+    maxScreenshotsPerTrade: 5,
+    maxPlaybookSetups: Infinity,
+    aiCoachMessagesPerDay: 20,
+    fullAnalytics: true,
+    customCertificates: true,
+    monthlyWrap: true,
+    customBackground: true,
+    csvExport: true,
+    mt5CsvImport: true,
+    mt5AutoSync: true,
+    backtesting: false,
+    backtestingRequiredTier: 'elite',
+  },
+  elite: {
+    tier: 'elite',
+    label: 'Elite',
+    priceMonthlyUsd: 0,
+    maxActiveAccounts: 5,
+    maxTradesPerDay: Infinity,
+    maxScreenshotsPerTrade: 5,
+    maxPlaybookSetups: Infinity,
+    aiCoachMessagesPerDay: 20,
+    fullAnalytics: true,
+    customCertificates: true,
+    monthlyWrap: true,
+    customBackground: true,
+    csvExport: true,
+    mt5CsvImport: true,
+    mt5AutoSync: true,
     backtesting: false,
     backtestingRequiredTier: 'elite',
   },
 };
 
 export type PlanLike =
-  | Pick<AppMetadata, 'plan' | 'subscriptionStatus'>
-  | { plan?: string | null; subscriptionStatus?: string | null }
+  | Pick<AppMetadata, 'plan' | 'tier' | 'subscriptionStatus' | 'manualPlanOverride'>
+  | PlanDocLike
   | null
   | undefined;
 
@@ -174,20 +226,17 @@ export function clearStaleEntitlementStorageKeys(): void {
 }
 
 export function isProPlan(profile: PlanLike, entitlementReady = true): boolean {
-  if (entitlementReady !== true) return false;
-  if (!profile) return false;
-  const plan = String(profile.plan || '').trim().toLowerCase();
-  if (plan === 'pro' || plan === 'elite') return true;
-  const status = String(profile.subscriptionStatus || '').trim().toLowerCase();
-  return status === 'active' || status === 'trialing';
+  return isProOrHigher(profile, entitlementReady);
 }
 
 export function getPlanTier(profile: PlanLike, entitlementReady = true): PlanTier {
-  return isProPlan(profile, entitlementReady) ? 'pro' : 'free';
+  if (entitlementReady !== true) return 'free';
+  return resolveActivePlan(profile);
 }
 
 export function getPlanLimits(profile: PlanLike, entitlementReady = true): PlanLimitsConfig {
-  return PLAN_LIMITS[getPlanTier(profile, entitlementReady)];
+  const tier = getPlanTier(profile, entitlementReady);
+  return PLAN_LIMITS[isPaidPlanTier(tier) ? tier : 'free'];
 }
 
 export function countActiveAccounts(accounts: Account[]): number {

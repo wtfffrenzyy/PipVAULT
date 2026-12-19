@@ -1,6 +1,5 @@
 import coachHandler from './_handlers/coach.js';
 import roboVoiceHandler from './_handlers/robo-voice.js';
-import mt5ScreenshotHandler from './_handlers/mt5-screenshot.js';
 import leaderboardHandler from './_handlers/leaderboard.js';
 import leaderboardSyncHandler from './_handlers/leaderboard-sync.js';
 import sendWelcomeEmailHandler from './_handlers/send-welcome-email.js';
@@ -49,9 +48,6 @@ export default async function handler(req, res) {
 
       case 'robo-voice':
         return await roboVoiceHandler(req, res);
-
-      case 'mt5-screenshot':
-        return await mt5ScreenshotHandler(req, res);
 
       case 'leaderboard':
         return await leaderboardHandler(req, res);

@@ -62,6 +62,7 @@ import {
   commitAccountTransitionBatch,
   syncOwnLeaderboardEntryToFirestore,
   waitForFirebaseAuthReady,
+  UserProfile,
   UserWorkspaceData,
 } from './firebase';
 import { exportTradesToCSV } from '../utils/csvExport';
@@ -125,6 +126,7 @@ import {
   primeMediaCache,
 } from '../utils/mediaCache';
 import { clearStaleEntitlementStorageKeys } from '../config/planLimits';
+import { resolveActivePlan, type ActivePlanTier } from '../lib/plan';
 
 export interface AccountPurgeState {
   status: 'purging' | 'needs_reauth';
@@ -210,8 +212,9 @@ export class LocalRepository {
   private loginStatusBanner: LoginStatusBanner | null = null;
   private entitlementReady = false;
   private inFlightProfileRefresh: Promise<{
-    plan: 'free' | 'pro' | 'elite';
+    plan: ActivePlanTier;
     subscriptionStatus?: string;
+    manualPlanOverride?: boolean;
   } | null> | null = null;
 
   public isEntitlementReady(): boolean {
@@ -221,6 +224,8 @@ export class LocalRepository {
   private stripEntitlementFieldsForCache(meta: AppMetadata): AppMetadata {
     const safe: AppMetadata = { ...meta };
     delete safe.plan;
+    delete safe.tier;
+    delete safe.manualPlanOverride;
     delete safe.subscriptionStatus;
     delete safe.nextBillingDate;
     delete safe.cancelAtNextBillingDate;
@@ -2310,9 +2315,80 @@ export class LocalRepository {
     }
   }
 
-  public async refreshUserProfile(): Promise<{
-    plan: 'free' | 'pro' | 'elite';
+  /**
+   * Applies a live Firestore `onSnapshot` update for `/users/{uid}` directly to
+   * in-memory entitlement metadata without waiting for logout or reload.
+   */
+  public applyLiveUserProfile(
+    uid: string,
+    profile: UserProfile | null,
+    offline: boolean
+  ): {
+    plan: ActivePlanTier;
     subscriptionStatus?: string;
+    manualPlanOverride?: boolean;
+  } | null {
+    if (!uid || this.metadata.isGuest) return null;
+    if (this.currentUid && this.currentUid !== uid) return null;
+
+    if (offline) {
+      this.entitlementReady = false;
+      this.metadata = {
+        ...this.metadata,
+        plan: 'free',
+        tier: undefined,
+        manualPlanOverride: undefined,
+        subscriptionStatus: undefined,
+      };
+      this.notify();
+      return null;
+    }
+
+    if (!profile) {
+      this.entitlementReady = true;
+      this.metadata = {
+        ...this.metadata,
+        plan: 'free',
+        tier: undefined,
+        manualPlanOverride: undefined,
+        subscriptionStatus: undefined,
+        nextBillingDate: undefined,
+        cancelAtNextBillingDate: undefined,
+        billingUpdatedAt: undefined,
+      };
+      this.notify();
+      return { plan: 'free', subscriptionStatus: undefined, manualPlanOverride: undefined };
+    }
+
+    syncTraderProfileCacheFromCloud(uid, profile);
+    const nextPlan = resolveActivePlan(profile);
+    this.entitlementReady = true;
+    this.metadata = {
+      ...this.metadata,
+      plan: nextPlan,
+      tier: typeof profile.tier === 'string' ? profile.tier : undefined,
+      manualPlanOverride: profile.manualPlanOverride === true ? true : false,
+      subscriptionStatus: profile.subscriptionStatus,
+      dodoCustomerId: profile.dodoCustomerId,
+      dodoSubscriptionId: profile.dodoSubscriptionId,
+      nextBillingDate: profile.nextBillingDate,
+      cancelAtNextBillingDate: profile.cancelAtNextBillingDate,
+      billingUpdatedAt: profile.billingUpdatedAt,
+      billingDetails: profile.billingDetails ?? this.metadata.billingDetails,
+    };
+    this.saveToLocalOnly({ markSyncedNow: false });
+    this.notify();
+    return {
+      plan: nextPlan,
+      subscriptionStatus: profile.subscriptionStatus,
+      manualPlanOverride: profile.manualPlanOverride === true,
+    };
+  }
+
+  public async refreshUserProfile(): Promise<{
+    plan: ActivePlanTier;
+    subscriptionStatus?: string;
+    manualPlanOverride?: boolean;
   } | null> {
     const uid = this.currentUid || auth?.currentUser?.uid;
     if (!uid || !isFirebaseConfigured || this.metadata.isGuest) return null;
@@ -2322,62 +2398,9 @@ export class LocalRepository {
     const promise = (async () => {
       try {
         const { profile, offline } = await loadUserProfileWithStatus(uid);
-        if (offline) {
-          this.entitlementReady = false;
-          this.metadata = {
-            ...this.metadata,
-            plan: 'free',
-            subscriptionStatus: undefined,
-          };
-          this.notify();
-          return null;
-        }
-        if (!profile) {
-          this.entitlementReady = true;
-          this.metadata = {
-            ...this.metadata,
-            plan: 'free',
-            subscriptionStatus: undefined,
-            nextBillingDate: undefined,
-            cancelAtNextBillingDate: undefined,
-            billingUpdatedAt: undefined,
-          };
-          this.notify();
-          return { plan: 'free' as const, subscriptionStatus: undefined };
-        }
-        syncTraderProfileCacheFromCloud(uid, profile);
-        const normalizedPlan = String(profile.plan || '').trim().toLowerCase();
-        const nextPlan: 'free' | 'pro' | 'elite' =
-          normalizedPlan === 'pro' || normalizedPlan === 'elite'
-            ? (normalizedPlan as 'pro' | 'elite')
-            : 'free';
-        this.entitlementReady = true;
-        this.metadata = {
-          ...this.metadata,
-          plan: nextPlan,
-          subscriptionStatus: profile.subscriptionStatus,
-          dodoCustomerId: profile.dodoCustomerId,
-          dodoSubscriptionId: profile.dodoSubscriptionId,
-          nextBillingDate: profile.nextBillingDate,
-          cancelAtNextBillingDate: profile.cancelAtNextBillingDate,
-          billingUpdatedAt: profile.billingUpdatedAt,
-          billingDetails: profile.billingDetails ?? this.metadata.billingDetails,
-        };
-        this.saveToLocalOnly({ markSyncedNow: false });
-        this.notify();
-        return {
-          plan: nextPlan,
-          subscriptionStatus: profile.subscriptionStatus,
-        };
+        return this.applyLiveUserProfile(uid, profile, offline);
       } catch {
-        this.entitlementReady = false;
-        this.metadata = {
-          ...this.metadata,
-          plan: 'free',
-          subscriptionStatus: undefined,
-        };
-        this.notify();
-        return null;
+        return this.applyLiveUserProfile(uid, null, true);
       } finally {
         this.inFlightProfileRefresh = null;
       }
@@ -3605,7 +3628,7 @@ export class LocalRepository {
   }
 
   /**
-   * Imports MT5 trades (from Screenshot AI or Report File) using deterministic doc IDs + `{ merge: true }`
+   * Imports MT5 trades (from EA Auto-Sync or Report File) using deterministic doc IDs + `{ merge: true }`
    * semantics so re-importing never duplicates trades and NEVER overwrites user-edited journal fields.
    */
   public async importMt5Trades(

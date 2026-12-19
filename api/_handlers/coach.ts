@@ -269,12 +269,16 @@ async function isUserProServerSide(
     const doc = (await response.json()) as {
       fields?: {
         plan?: { stringValue?: unknown };
+        tier?: { stringValue?: unknown };
         subscriptionStatus?: { stringValue?: unknown };
+        manualPlanOverride?: { booleanValue?: unknown };
       };
     };
     return isUserProActive({
       plan: doc?.fields?.plan?.stringValue,
+      tier: doc?.fields?.tier?.stringValue,
       subscriptionStatus: doc?.fields?.subscriptionStatus?.stringValue,
+      manualPlanOverride: doc?.fields?.manualPlanOverride?.booleanValue,
     });
   } catch {
     return false;
