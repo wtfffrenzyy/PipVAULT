@@ -7,6 +7,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { useAuth } from '../contexts/AuthContext';
 import {
   ActiveBgMediaType,
   AppearanceTuning,
@@ -204,6 +205,7 @@ export interface AppearanceContextValue {
 const AppearanceContext = createContext<AppearanceContextValue | null>(null);
 
 export const AppearanceProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { isProActive } = useAuth();
   const [settings, setSettings] = useState<PersistedAppearanceSettings>(() =>
     readStoredSettings()
   );
@@ -349,8 +351,9 @@ export const AppearanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     saveAppearanceTuning(tuning);
   }, [tuning]);
 
-  const effectiveBgType: BackgroundType =
-    settings.bgType === 'video' && Boolean(customVideoUrl)
+  const effectiveBgType: BackgroundType = !isProActive
+    ? 'default'
+    : settings.bgType === 'video' && Boolean(customVideoUrl)
       ? 'video'
       : settings.bgType === 'custom' && Boolean(customImageUrl)
         ? 'custom'

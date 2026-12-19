@@ -2,6 +2,8 @@ import React from 'react';
 import { ArrowUpRight, Lock } from 'lucide-react';
 import { navigateToCheckout } from '../config/planLimits';
 
+export type ProLockVariant = 'full' | 'compact' | 'inline';
+
 export interface ProLockOverlayProps {
   locked: boolean;
   title: string;
@@ -11,44 +13,78 @@ export interface ProLockOverlayProps {
   className?: string;
   minHeightClass?: string;
   blurContent?: boolean;
+  /** @deprecated Prefer `variant="compact"` */
   compact?: boolean;
+  variant?: ProLockVariant;
+  showCancelNote?: boolean;
   children: React.ReactNode;
 }
 
 /**
- * Lightweight reusable Pro lock overlay.
- * - Uses static filter: blur(5px) only on the background preview (no heavy nested backdrop-filter stacks).
- * - Adapts crisply to both Dark Mode (obsidian-glass) and Light Mode.
- * - Renders children cleanly untouched when `locked` is false.
+ * Reusable PipVault Pro lock overlay & inline upgrade banner.
+ * - Dark Mode: crisp obsidian-glass (#0b1510 / rgba(11,21,16,0.94)) with 1px emerald hairline.
+ * - Light Mode: solid opaque #FFFFFF card with sharp 1px slate border and #16A34A CTA.
+ * - Strict `isolation: isolate` + `z-10` keeps overlays from bleeding over sticky headers,
+ *   sidebars, dropdowns, or mobile navigation.
+ * - Uses static `filter: blur(5px)` only on the preview underneath (no stacked backdrop-filter).
  */
 export const ProLockOverlay: React.FC<ProLockOverlayProps> = ({
   locked,
   title,
   description,
-  ctaLabel = 'Upgrade to Pro — $6.99/mo',
+  ctaLabel,
   onUpgrade,
   className = '',
-  minHeightClass = 'min-h-[260px]',
+  minHeightClass,
   blurContent = true,
   compact = false,
+  variant,
+  showCancelNote = true,
   children,
 }) => {
   if (!locked) {
     return <>{children}</>;
   }
 
+  const resolvedVariant: ProLockVariant = variant ?? (compact ? 'compact' : 'full');
+  const isCompact = resolvedVariant === 'compact';
+  const resolvedMinHeight =
+    minHeightClass ?? (isCompact ? 'min-h-[220px]' : 'min-h-[296px] sm:min-h-[320px]');
+  const resolvedCta =
+    ctaLabel ?? (isCompact ? 'Unlock with Pro' : 'Upgrade to Pro · $6.99/mo');
+
   const handleUpgrade = () => {
     navigateToCheckout(onUpgrade);
   };
 
+  if (resolvedVariant === 'inline') {
+    return (
+      <div className={`space-y-3 min-w-0 max-w-full ${className}`}>
+        <ProUpgradeInlineBanner
+          title={title}
+          description={description}
+          ctaLabel={resolvedCta}
+          onUpgrade={onUpgrade}
+        />
+        <div
+          aria-hidden="true"
+          className="relative overflow-hidden rounded-2xl isolate pointer-events-none select-none min-w-0 max-w-full"
+          style={{ opacity: 0.45, filter: blurContent ? 'blur(4px)' : undefined }}
+        >
+          {children}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
-      className={`relative overflow-hidden rounded-2xl ${minHeightClass} ${className}`}
+      className={`pv-pro-lock-shell relative overflow-hidden rounded-2xl isolate min-w-0 max-w-full ${resolvedMinHeight} ${className}`}
     >
-      {/* Static blurred preview layer */}
+      {/* Static blurred preview layer (strictly inert, no horizontal overflow) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none select-none w-full h-full"
+        className="pointer-events-none select-none w-full h-full min-w-0 max-w-full overflow-hidden"
         style={
           blurContent
             ? {
@@ -56,52 +92,68 @@ export const ProLockOverlay: React.FC<ProLockOverlayProps> = ({
                 opacity: 0.42,
               }
             : {
-                opacity: 0.25,
+                opacity: 0.24,
               }
         }
       >
         {children}
       </div>
 
-      {/* Subtle scrim + centered upgrade card */}
-      <div className="absolute inset-0 z-10 flex items-center justify-center p-4 bg-white/55 dark:bg-[#040a07]/62">
+      {/* Scrim + centered obsidian-glass / solid Light Mode lock card strictly at z-10 */}
+      <div
+        className={`pv-pro-lock-scrim absolute inset-0 z-10 flex items-center justify-center ${
+          isCompact ? 'p-3' : 'p-4 sm:p-5'
+        }`}
+      >
         <div
-          className={`w-full ${
-            compact ? 'max-w-sm p-4 sm:p-5 gap-2.5' : 'max-w-md p-5 sm:p-6 gap-3.5'
-          } rounded-2xl border border-emerald-600/25 dark:border-[#4fd37e]/25 bg-white/95 dark:bg-[#0d1813]/95 shadow-[0_18px_48px_rgba(15,23,42,0.16)] dark:shadow-[0_22px_56px_rgba(0,0,0,0.58)] flex flex-col items-center text-center`}
+          className={`pv-pro-lock-card w-full min-w-0 flex flex-col items-center text-center ${
+            isCompact
+              ? 'max-w-[300px] px-4 py-3.5 gap-2'
+              : 'max-w-[340px] px-5 py-6 sm:px-6 sm:py-7 gap-3'
+          }`}
         >
-          <div
-            className={`${
-              compact ? 'w-9 h-9 rounded-xl' : 'w-11 h-11 rounded-2xl'
-            } flex items-center justify-center bg-emerald-500/12 dark:bg-[#4fd37e]/14 border border-emerald-600/25 dark:border-[#4fd37e]/30 text-emerald-700 dark:text-[#4fd37e]`}
-          >
-            <Lock className={compact ? 'w-4 h-4' : 'w-5 h-5'} />
+          {/* Lock Icon Badge + PRO micro-pill */}
+          <div className="flex flex-col items-center gap-2">
+            <div className="pv-pro-lock-icon-badge shrink-0 flex items-center justify-center">
+              <Lock className="w-4 h-4" strokeWidth={2} />
+            </div>
+            <span className="pv-pro-lock-pill inline-flex items-center justify-center">
+              PRO
+            </span>
           </div>
 
-          <div className="space-y-1">
-            <div className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-emerald-700 dark:text-[#4fd37e]">
-              <span>PipVault Pro</span>
-            </div>
+          {/* Copy */}
+          <div className="space-y-1 min-w-0 max-w-full">
             <h3
-              className={`${
-                compact ? 'text-sm sm:text-base' : 'text-base sm:text-lg'
-              } font-bold tracking-tight text-slate-900 dark:text-[#eef6f1]`}
+              className={`pv-pro-lock-title font-semibold tracking-tight leading-snug ${
+                isCompact ? 'text-[14.5px] sm:text-[15px] line-clamp-1' : 'text-[15.5px] sm:text-[16px]'
+              }`}
             >
               {title}
             </h3>
-            <p className="text-xs sm:text-[13px] leading-relaxed text-slate-600 dark:text-[#9cb3a5] max-w-sm">
+            <p className="pv-pro-lock-subtitle text-[12.5px] sm:text-[13px] leading-[1.45] max-w-[280px] mx-auto line-clamp-2">
               {description}
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={handleUpgrade}
-            className="mt-0.5 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 dark:bg-[#4fd37e] dark:hover:bg-[#5fe08d] text-white dark:text-[#04110a] text-xs font-bold tracking-tight shadow-sm transition-colors cursor-pointer"
-          >
-            <span>{ctaLabel}</span>
-            <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
-          </button>
+          {/* Primary CTA */}
+          <div className="flex flex-col items-center gap-1.5 w-full pt-0.5">
+            <button
+              type="button"
+              onClick={handleUpgrade}
+              className={`pv-pro-lock-cta w-full sm:w-auto inline-flex items-center justify-center gap-1.5 font-bold tracking-tight cursor-pointer whitespace-nowrap ${
+                isCompact ? 'px-4 py-2 text-[12px]' : 'px-5 py-2.5 text-[12.5px]'
+              }`}
+            >
+              <span>{resolvedCta}</span>
+              <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
+            </button>
+            {!isCompact && showCancelNote && (
+              <span className="pv-pro-lock-note text-[11px] leading-none pt-0.5">
+                Cancel anytime
+              </span>
+            )}
+          </div>
         </div>
       </div>
     </div>
@@ -125,17 +177,22 @@ export const ProUpgradeInlineBanner: React.FC<ProUpgradeInlineBannerProps> = ({
 }) => {
   return (
     <div
-      className={`rounded-xl border border-emerald-600/25 dark:border-[#4fd37e]/25 bg-emerald-500/[0.08] dark:bg-[#0d1813]/90 px-3.5 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 ${className}`}
+      className={`pv-pro-lock-inline rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 min-w-0 max-w-full ${className}`}
     >
-      <div className="flex items-start gap-2.5 min-w-0">
-        <div className="w-7 h-7 rounded-lg shrink-0 flex items-center justify-center bg-emerald-500/15 dark:bg-[#4fd37e]/15 text-emerald-700 dark:text-[#4fd37e]">
-          <Lock className="w-3.5 h-3.5" />
+      <div className="flex items-start gap-3 min-w-0">
+        <div className="pv-pro-lock-icon-badge shrink-0 flex items-center justify-center">
+          <Lock className="w-4 h-4" strokeWidth={2} />
         </div>
-        <div className="min-w-0">
-          <div className="text-xs font-bold text-slate-900 dark:text-[#eef6f1]">
-            {title}
+        <div className="min-w-0 space-y-0.5">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <span className="pv-pro-lock-pill inline-flex items-center justify-center shrink-0">
+              PRO
+            </span>
+            <span className="pv-pro-lock-title text-[13px] sm:text-[13.5px] font-semibold leading-snug">
+              {title}
+            </span>
           </div>
-          <p className="text-[11px] leading-relaxed text-slate-600 dark:text-[#9cb3a5] mt-0.5">
+          <p className="pv-pro-lock-subtitle text-[12px] leading-relaxed">
             {description}
           </p>
         </div>
@@ -143,10 +200,10 @@ export const ProUpgradeInlineBanner: React.FC<ProUpgradeInlineBannerProps> = ({
       <button
         type="button"
         onClick={() => navigateToCheckout(onUpgrade)}
-        className="shrink-0 inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 dark:bg-[#4fd37e] dark:hover:bg-[#5fe08d] text-white dark:text-[#04110a] text-[11px] font-bold transition-colors cursor-pointer"
+        className="pv-pro-lock-cta w-full sm:w-auto shrink-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-[12px] font-bold tracking-tight cursor-pointer whitespace-nowrap"
       >
         <span>{ctaLabel}</span>
-        <ArrowUpRight className="w-3 h-3 shrink-0" />
+        <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
       </button>
     </div>
   );

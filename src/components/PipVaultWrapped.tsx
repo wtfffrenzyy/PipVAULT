@@ -1090,9 +1090,10 @@ export const PipVaultWrapped: React.FC<PipVaultWrappedProps> = ({
         >
           <ProLockOverlay
             locked
+            variant="full"
             title={`Unlock ${stats.monthYearLabel} Wrapped`}
-            description="Get your cinematic monthly story recap with equity growth, best trade spotlight, calendar heatmap, and shareable summary card on PipVault Pro."
-            minHeightClass="min-h-[380px]"
+            description="Monthly equity story, best trade spotlight, and shareable recap."
+            minHeightClass="min-h-[300px] sm:min-h-[340px]"
             onUpgrade={() => {
               onClose();
               onNavigateCheckout?.();

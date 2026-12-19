@@ -17,7 +17,7 @@ import {
   shouldAutoLaunchAppTour,
 } from './components/onboarding/AppSpotlightTour';
 import { PENDING_THEME_PICKER_KEY } from './utils/onboardingAutoFill';
-import { resolveActivePlaybookSetups } from './config/planLimits';
+import { isProPlan, resolveActivePlaybookSetups } from './config/planLimits';
 import {
   LegalDocumentPage,
   LegalPageType,
@@ -770,6 +770,7 @@ function PipVaultWorkspace({
   const [psychLogs, setPsychLogs] = useState(repository.getPsychologyLogs());
   const [journals, setJournals] = useState(repository.getJournals());
   const [metadata, setMetadata] = useState(repository.getMetadata());
+  const [entitlementReady, setEntitlementReady] = useState(repository.isEntitlementReady());
   const [syncStatus, setSyncStatus] = useState(repository.getSyncStatus());
   const [accountPurgeState, setAccountPurgeState] = useState<AccountPurgeState | null>(() =>
     repository.getAccountPurgeState()
@@ -807,6 +808,7 @@ function PipVaultWorkspace({
       setPsychLogs(repository.getPsychologyLogs());
       setJournals(repository.getJournals());
       setMetadata(repository.getMetadata());
+      setEntitlementReady(repository.isEntitlementReady());
       setSyncStatus(repository.getSyncStatus());
       setIsPrivacyMode(repository.getPrivacyMode());
       setAccountPurgeState(repository.getAccountPurgeState());
@@ -857,10 +859,7 @@ function PipVaultWorkspace({
       hasPendingCheckoutIntent());
 
   const isAuthenticatedNonGuest = Boolean(metadata.isLoggedIn && !metadata.isGuest);
-  const isProActiveForOnboarding =
-    String(metadata.plan || '').toLowerCase() === 'pro' ||
-    String(metadata.plan || '').toLowerCase() === 'elite' ||
-    ['active', 'trialing'].includes(String(metadata.subscriptionStatus || '').toLowerCase());
+  const isProActiveForOnboarding = isProPlan(metadata, entitlementReady);
   const shouldShowOnboardingForSignedIn =
     isAuthenticatedNonGuest && metadata.onboardingCompleted === false && !accountPurgeState;
 

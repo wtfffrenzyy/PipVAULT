@@ -452,9 +452,6 @@ export function readCachedTraderProfile(uid?: string): CachedTraderProfile | nul
       onboardingCompleted: Boolean(parsed.onboardingCompleted),
       leaderboardOptIn:
         parsed.leaderboardOptIn === undefined ? true : Boolean(parsed.leaderboardOptIn),
-      plan: parsed.plan === 'pro' || parsed.plan === 'elite' ? parsed.plan : parsed.plan === 'free' ? 'free' : undefined,
-      subscriptionStatus:
-        typeof parsed.subscriptionStatus === 'string' ? parsed.subscriptionStatus : undefined,
       updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
     };
   } catch {
@@ -468,8 +465,6 @@ export function syncTraderProfileCacheFromCloud(uid: string, profile: UserProfil
     profile.handle ||
       profile.onboardingCompleted ||
       typeof profile.leaderboardOptIn === 'boolean' ||
-      profile.plan ||
-      profile.subscriptionStatus ||
       (Array.isArray(profile.styles) && profile.styles.length > 0) ||
       (Array.isArray(profile.markets) && profile.markets.length > 0) ||
       (Array.isArray(profile.edges) && profile.edges.length > 0) ||
@@ -498,8 +493,6 @@ export function syncTraderProfileCacheFromCloud(uid: string, profile: UserProfil
     onboardingCompleted: Boolean(profile.onboardingCompleted),
     leaderboardOptIn:
       profile.leaderboardOptIn === undefined ? true : Boolean(profile.leaderboardOptIn),
-    plan: profile.plan === 'pro' || profile.plan === 'elite' ? profile.plan : profile.plan === 'free' ? 'free' : undefined,
-    subscriptionStatus: profile.subscriptionStatus,
     updatedAt: new Date().toISOString(),
   });
 

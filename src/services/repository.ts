@@ -124,6 +124,7 @@ import {
   parseScreenshotIdFromRef,
   primeMediaCache,
 } from '../utils/mediaCache';
+import { clearStaleEntitlementStorageKeys } from '../config/planLimits';
 
 export interface AccountPurgeState {
   status: 'purging' | 'needs_reauth';
@@ -207,6 +208,25 @@ export class LocalRepository {
   private accountPurgeState: AccountPurgeState | null = null;
   private pendingRestoreNotice: string | null = null;
   private loginStatusBanner: LoginStatusBanner | null = null;
+  private entitlementReady = false;
+  private inFlightProfileRefresh: Promise<{
+    plan: 'free' | 'pro' | 'elite';
+    subscriptionStatus?: string;
+  } | null> | null = null;
+
+  public isEntitlementReady(): boolean {
+    return this.entitlementReady;
+  }
+
+  private stripEntitlementFieldsForCache(meta: AppMetadata): AppMetadata {
+    const safe: AppMetadata = { ...meta };
+    delete safe.plan;
+    delete safe.subscriptionStatus;
+    delete safe.nextBillingDate;
+    delete safe.cancelAtNextBillingDate;
+    delete safe.billingUpdatedAt;
+    return safe;
+  }
 
   private getEffectiveScopeId(): string | null {
     if (this.metadata.isGuest) return 'guest';
@@ -1170,6 +1190,7 @@ export class LocalRepository {
 
   private hydrateCachedSessionOnStartup() {
     if (typeof window === 'undefined') return;
+    clearStaleEntitlementStorageKeys();
     try {
       let cachedUid = localStorage.getItem(LAST_ACTIVE_UID_KEY);
       if (!cachedUid) {
@@ -1269,14 +1290,10 @@ export class LocalRepository {
             : cachedProfile?.leaderboardOptIn !== undefined
               ? Boolean(cachedProfile.leaderboardOptIn)
               : true,
-        plan:
-          localUserData?.metadata?.plan ||
-          cachedProfile?.plan ||
-          'free',
-        subscriptionStatus:
-          localUserData?.metadata?.subscriptionStatus ||
-          cachedProfile?.subscriptionStatus,
+        plan: 'free',
+        subscriptionStatus: undefined,
       };
+      this.entitlementReady = false;
       this.syncState = isFirebaseConfigured ? 'synced' : 'offline';
     } catch {
       // Ignore startup cache hydration errors and let auth listener resolve cleanly
@@ -1448,7 +1465,10 @@ export class LocalRepository {
       userEmail: '',
       userAvatar: '',
       privacyMode: guestPrivacy,
+      plan: 'free',
+      subscriptionStatus: undefined,
     };
+    this.entitlementReady = true;
     this.syncState = 'offline';
     this.saveToLocalOnly();
   }
@@ -1892,14 +1912,10 @@ export class LocalRepository {
               : cachedProfile?.leaderboardOptIn !== undefined
                 ? Boolean(cachedProfile.leaderboardOptIn)
                 : true,
-          plan:
-            localUserData?.metadata?.plan ||
-            cachedProfile?.plan ||
-            'free',
-          subscriptionStatus:
-            localUserData?.metadata?.subscriptionStatus ||
-            cachedProfile?.subscriptionStatus,
+          plan: 'free',
+          subscriptionStatus: undefined,
         };
+        this.entitlementReady = !isFirebaseConfigured;
         // Strictly in-memory on cache-fresh fast path; run targeted cleanup sweep if needed
         const hadUnpurgedDemoCheck = !isDemoPurgedFlagSet(uid);
         this.reconcileAllTradesRiskAndR({ persistToFirestore: false });
@@ -1909,6 +1925,9 @@ export class LocalRepository {
         this.lastLoginWasBrandNewUser = false;
         this.syncState = isFirebaseConfigured ? 'synced' : 'offline';
         this.notify();
+        if (isFirebaseConfigured) {
+          void this.refreshUserProfile();
+        }
         void this.runStartupCleanupSweep(uid, {
           forceSubcollectionScan: hadUnpurgedDemoCheck,
           awaitCloud: false,
@@ -1992,14 +2011,16 @@ export class LocalRepository {
                 ? Boolean(cachedProfileFallback.leaderboardOptIn)
                 : true,
         plan:
-          existingCloudProfile?.plan ||
-          localUserData?.metadata?.plan ||
-          cachedProfileFallback?.plan ||
-          'free',
+          !profileReadOffline &&
+          existingCloudProfile &&
+          (String(existingCloudProfile.plan || '').toLowerCase() === 'pro' ||
+            String(existingCloudProfile.plan || '').toLowerCase() === 'elite')
+            ? (String(existingCloudProfile.plan).toLowerCase() as 'pro' | 'elite')
+            : 'free',
         subscriptionStatus:
-          existingCloudProfile?.subscriptionStatus ||
-          localUserData?.metadata?.subscriptionStatus ||
-          cachedProfileFallback?.subscriptionStatus,
+          !profileReadOffline && existingCloudProfile
+            ? existingCloudProfile.subscriptionStatus
+            : undefined,
         dodoCustomerId: existingCloudProfile?.dodoCustomerId,
         dodoSubscriptionId: existingCloudProfile?.dodoSubscriptionId,
         nextBillingDate: existingCloudProfile?.nextBillingDate,
@@ -2008,6 +2029,7 @@ export class LocalRepository {
         billingDetails:
           existingCloudProfile?.billingDetails ?? localUserData?.metadata?.billingDetails,
       };
+      this.entitlementReady = Boolean(isFirebaseConfigured && !profileReadOffline);
       this.hasHydratedFromAuth = true;
 
       const permanentlyInitialized =
@@ -2269,7 +2291,10 @@ export class LocalRepository {
       privacyMode: false,
       leaderboardOptIn: false,
       plan: 'free',
+      subscriptionStatus: undefined,
     };
+    this.entitlementReady = true;
+    this.inFlightProfileRefresh = null;
     this.syncState = 'offline';
     this.notify();
   }
@@ -2291,32 +2316,74 @@ export class LocalRepository {
   } | null> {
     const uid = this.currentUid || auth?.currentUser?.uid;
     if (!uid || !isFirebaseConfigured || this.metadata.isGuest) return null;
-    try {
-      const { profile, offline } = await loadUserProfileWithStatus(uid);
-      if (offline || !profile) return null;
-      syncTraderProfileCacheFromCloud(uid, profile);
-      const nextPlan: 'free' | 'pro' | 'elite' =
-        profile.plan === 'pro' || profile.plan === 'elite' ? profile.plan : 'free';
-      this.metadata = {
-        ...this.metadata,
-        plan: nextPlan,
-        subscriptionStatus: profile.subscriptionStatus,
-        dodoCustomerId: profile.dodoCustomerId,
-        dodoSubscriptionId: profile.dodoSubscriptionId,
-        nextBillingDate: profile.nextBillingDate,
-        cancelAtNextBillingDate: profile.cancelAtNextBillingDate,
-        billingUpdatedAt: profile.billingUpdatedAt,
-        billingDetails: profile.billingDetails ?? this.metadata.billingDetails,
-      };
-      this.saveToLocalOnly({ markSyncedNow: false });
-      this.notify();
-      return {
-        plan: nextPlan,
-        subscriptionStatus: profile.subscriptionStatus,
-      };
-    } catch {
-      return null;
+    if (this.inFlightProfileRefresh) {
+      return this.inFlightProfileRefresh;
     }
+    const promise = (async () => {
+      try {
+        const { profile, offline } = await loadUserProfileWithStatus(uid);
+        if (offline) {
+          this.entitlementReady = false;
+          this.metadata = {
+            ...this.metadata,
+            plan: 'free',
+            subscriptionStatus: undefined,
+          };
+          this.notify();
+          return null;
+        }
+        if (!profile) {
+          this.entitlementReady = true;
+          this.metadata = {
+            ...this.metadata,
+            plan: 'free',
+            subscriptionStatus: undefined,
+            nextBillingDate: undefined,
+            cancelAtNextBillingDate: undefined,
+            billingUpdatedAt: undefined,
+          };
+          this.notify();
+          return { plan: 'free' as const, subscriptionStatus: undefined };
+        }
+        syncTraderProfileCacheFromCloud(uid, profile);
+        const normalizedPlan = String(profile.plan || '').trim().toLowerCase();
+        const nextPlan: 'free' | 'pro' | 'elite' =
+          normalizedPlan === 'pro' || normalizedPlan === 'elite'
+            ? (normalizedPlan as 'pro' | 'elite')
+            : 'free';
+        this.entitlementReady = true;
+        this.metadata = {
+          ...this.metadata,
+          plan: nextPlan,
+          subscriptionStatus: profile.subscriptionStatus,
+          dodoCustomerId: profile.dodoCustomerId,
+          dodoSubscriptionId: profile.dodoSubscriptionId,
+          nextBillingDate: profile.nextBillingDate,
+          cancelAtNextBillingDate: profile.cancelAtNextBillingDate,
+          billingUpdatedAt: profile.billingUpdatedAt,
+          billingDetails: profile.billingDetails ?? this.metadata.billingDetails,
+        };
+        this.saveToLocalOnly({ markSyncedNow: false });
+        this.notify();
+        return {
+          plan: nextPlan,
+          subscriptionStatus: profile.subscriptionStatus,
+        };
+      } catch {
+        this.entitlementReady = false;
+        this.metadata = {
+          ...this.metadata,
+          plan: 'free',
+          subscriptionStatus: undefined,
+        };
+        this.notify();
+        return null;
+      } finally {
+        this.inFlightProfileRefresh = null;
+      }
+    })();
+    this.inFlightProfileRefresh = promise;
+    return promise;
   }
 
   public async saveBillingDetails(details: BillingDetails): Promise<void> {
@@ -2429,7 +2496,7 @@ export class LocalRepository {
       psychLogs: this.psychLogs,
       journals: this.journals,
       disciplineLogs: this.disciplineLogs,
-      metadata: this.metadata,
+      metadata: this.stripEntitlementFieldsForCache(this.metadata),
       initialized: this.isWorkspaceInitialized || true,
       updatedAt: new Date().toISOString(),
     };
@@ -2550,7 +2617,8 @@ export class LocalRepository {
   }
 
   public updateMetadata(meta: Partial<AppMetadata>) {
-    this.metadata = { ...this.metadata, ...meta };
+    const safeMeta = this.stripEntitlementFieldsForCache(meta as AppMetadata);
+    this.metadata = { ...this.metadata, ...safeMeta };
     this.persistUserData();
   }
 

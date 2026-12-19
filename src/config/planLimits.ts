@@ -137,7 +137,44 @@ export type PlanLike =
   | null
   | undefined;
 
-export function isProPlan(profile: PlanLike): boolean {
+export const STALE_ENTITLEMENT_STORAGE_KEYS: readonly string[] = [
+  'plan',
+  'subscriptionStatus',
+  'subscription_status',
+  'isPro',
+  'isProUser',
+  'isProActive',
+  'tier',
+  'proUnlocked',
+  'pro_unlocked',
+  'pipvault_plan',
+  'pipvault_is_pro',
+  'pv_plan',
+  'pv_is_pro',
+  'pv_tier',
+  'pv_entitlement',
+  'pv_subscription_status',
+];
+
+/**
+ * Actively removes any legacy or manually injected plan/Pro override keys from
+ * localStorage and sessionStorage so reopening the browser can never spoof Pro access.
+ */
+export function clearStaleEntitlementStorageKeys(): void {
+  if (typeof window === 'undefined') return;
+  for (const store of [window.localStorage, window.sessionStorage]) {
+    try {
+      for (const key of STALE_ENTITLEMENT_STORAGE_KEYS) {
+        store.removeItem(key);
+      }
+    } catch {
+      // Ignore storage access errors (private browsing / quota / disabled storage)
+    }
+  }
+}
+
+export function isProPlan(profile: PlanLike, entitlementReady = true): boolean {
+  if (entitlementReady !== true) return false;
   if (!profile) return false;
   const plan = String(profile.plan || '').trim().toLowerCase();
   if (plan === 'pro' || plan === 'elite') return true;
@@ -145,12 +182,12 @@ export function isProPlan(profile: PlanLike): boolean {
   return status === 'active' || status === 'trialing';
 }
 
-export function getPlanTier(profile: PlanLike): PlanTier {
-  return isProPlan(profile) ? 'pro' : 'free';
+export function getPlanTier(profile: PlanLike, entitlementReady = true): PlanTier {
+  return isProPlan(profile, entitlementReady) ? 'pro' : 'free';
 }
 
-export function getPlanLimits(profile: PlanLike): PlanLimitsConfig {
-  return PLAN_LIMITS[getPlanTier(profile)];
+export function getPlanLimits(profile: PlanLike, entitlementReady = true): PlanLimitsConfig {
+  return PLAN_LIMITS[getPlanTier(profile, entitlementReady)];
 }
 
 export function countActiveAccounts(accounts: Account[]): number {

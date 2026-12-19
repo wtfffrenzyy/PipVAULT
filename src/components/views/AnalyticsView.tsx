@@ -440,12 +440,13 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
       {/* ==================== ROWS 2–8: ADVANCED ANALYTICS (PRO) ==================== */}
       <div className="pv-analytics-lock-shell">
         <ProLockOverlay
-          locked={!isPro}
+          locked={isPro !== true}
+          variant="full"
           title="Unlock Full Institutional Analytics"
-          description="Core P&L, Total RR, equity curve, and win rate stay free. Upgrade to PipVault Pro ($6.99/mo) for edge radar, session breakdowns, heatmaps, and 12-week performance matrix."
+          description="Edge radar, session breakdowns, heatmaps, and 12-week matrix."
           onUpgrade={onNavigateCheckout}
-          className="space-y-4"
-          minHeightClass="min-h-[380px]"
+          className="max-h-[460px] sm:max-h-[500px]"
+          minHeightClass="min-h-[320px] sm:min-h-[360px]"
         >
         <div className="space-y-4">
           {/* ==================== ROWS 2–3: WIN QUALITY, EDGE MATHS & 6-POINT EDGE RADAR ==================== */}

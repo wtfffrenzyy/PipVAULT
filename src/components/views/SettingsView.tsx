@@ -389,8 +389,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const isCloudSignedIn = Boolean(metadata.isLoggedIn && !metadata.isGuest);
   const currentTrades = trades || repository.getTrades();
 
-  const isCustomBgActive = bgType === 'custom' && Boolean(customImageUrl);
-  const isVideoBgActive = bgType === 'video' && Boolean(customVideoUrl);
+  const isCustomBgActive = isPro === true && bgType === 'custom' && Boolean(customImageUrl);
+  const isVideoBgActive = isPro === true && bgType === 'video' && Boolean(customVideoUrl);
   const isMediaBgActive = isCustomBgActive || isVideoBgActive;
   const isDefaultBgActive = !isMediaBgActive;
 
@@ -867,13 +867,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   const normalizedPlan = String(metadata.plan || '').trim().toLowerCase();
-  const normalizedSubStatus = String(metadata.subscriptionStatus || '').trim().toLowerCase();
-  const isProPlan =
-    normalizedPlan === 'pro' ||
-    normalizedPlan === 'elite' ||
-    normalizedSubStatus === 'active' ||
-    normalizedSubStatus === 'trialing';
-  const planTierLabel = normalizedPlan === 'elite' ? 'Elite' : isProPlan ? 'Pro' : 'Free';
+  const isProPlan = isPro === true;
+  const planTierLabel = isProPlan && normalizedPlan === 'elite' ? 'Elite' : isProPlan ? 'Pro' : 'Free';
 
   const subscriptionStatusLabel = useMemo(() => {
     const raw = (metadata.subscriptionStatus || '').trim().toLowerCase();
@@ -1696,11 +1691,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               />
 
               <ProLockOverlay
-                locked={!isPro}
-                compact
-                title="Custom Photo & Video Backgrounds"
-                description="Upgrade to PipVault Pro ($6.99/mo) to upload custom photo or looping video backgrounds."
-                minHeightClass="min-h-[175px]"
+                locked={isPro !== true}
+                variant="compact"
+                title="Custom Backgrounds"
+                description="Upload custom photo or looping video backgrounds on Pro."
+                minHeightClass="min-h-[228px]"
                 onUpgrade={onNavigateCheckout}
               >
               <div className="bgs" id="bgs">

@@ -7,6 +7,7 @@ import {
   type User,
 } from '../services/firebase';
 import { repository } from '../services/repository';
+import { clearStaleEntitlementStorageKeys, isProPlan } from '../config/planLimits';
 import type { SubscriptionPlan } from '../types';
 
 export interface ResolvedAuthSnapshot {
@@ -14,6 +15,7 @@ export interface ResolvedAuthSnapshot {
   isAuthenticated: boolean;
   plan: SubscriptionPlan;
   isProActive: boolean;
+  entitlementReady: boolean;
 }
 
 export interface AuthContextValue {
@@ -22,15 +24,25 @@ export interface AuthContextValue {
   isAuthenticated: boolean;
   plan: SubscriptionPlan;
   isProActive: boolean;
+  entitlementReady: boolean;
   waitForAuthResolution: () => Promise<ResolvedAuthSnapshot>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-function resolvePlanFromMetadata(): SubscriptionPlan {
-  const raw = repository.getMetadata().plan;
-  if (raw === 'pro' || raw === 'elite') return raw;
-  return 'free';
+function resolveVerifiedEntitlement(): {
+  plan: SubscriptionPlan;
+  isProActive: boolean;
+  entitlementReady: boolean;
+} {
+  const ready = repository.isEntitlementReady();
+  const meta = repository.getMetadata();
+  if (!ready || !isProPlan(meta, true)) {
+    return { plan: 'free', isProActive: false, entitlementReady: ready };
+  }
+  const raw = String(meta.plan || '').trim().toLowerCase();
+  const plan: SubscriptionPlan = raw === 'elite' ? 'elite' : 'pro';
+  return { plan, isProActive: true, entitlementReady: true };
 }
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -40,7 +52,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [authLoading, setAuthLoading] = useState<boolean>(() =>
     Boolean(isFirebaseConfigured && auth && !auth.currentUser)
   );
-  const [plan, setPlan] = useState<SubscriptionPlan>(() => resolvePlanFromMetadata());
+  const [entitlement, setEntitlement] = useState(() => resolveVerifiedEntitlement());
   const [repoLoggedIn, setRepoLoggedIn] = useState<boolean>(() => {
     const meta = repository.getMetadata();
     return Boolean(meta.isLoggedIn && !meta.isGuest);
@@ -52,9 +64,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   authLoadingRef.current = authLoading;
 
   useEffect(() => {
+    clearStaleEntitlementStorageKeys();
+
     const syncRepoState = () => {
       const meta = repository.getMetadata();
-      setPlan(resolvePlanFromMetadata());
+      setEntitlement(resolveVerifiedEntitlement());
       setRepoLoggedIn(Boolean(meta.isLoggedIn && !meta.isGuest));
     };
 
@@ -81,7 +95,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (firebaseUser) {
           void repository.refreshUserProfile().then(() => {
             if (isMounted) {
-              setPlan(resolvePlanFromMetadata());
+              setEntitlement(resolveVerifiedEntitlement());
             }
           });
         } else {
@@ -92,6 +106,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (!isMounted) return;
         authLoadingRef.current = false;
         setAuthLoading(false);
+        setEntitlement({ plan: 'free', isProActive: false, entitlementReady: false });
       }
     );
 
@@ -115,7 +130,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const isAuthenticated = isFirebaseConfigured
     ? Boolean(user) || (authLoading && repoLoggedIn)
     : repoLoggedIn;
-  const isProActive = plan === 'pro' || plan === 'elite';
+  const { plan, isProActive, entitlementReady } = entitlement;
 
   const waitForAuthResolution = useCallback(async (): Promise<ResolvedAuthSnapshot> => {
     const readyUser = isFirebaseConfigured
@@ -133,7 +148,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await repository.refreshUserProfile().catch(() => null);
     }
 
-    const nextPlan = resolvePlanFromMetadata();
+    const next = resolveVerifiedEntitlement();
     const meta = repository.getMetadata();
     const nextAuth = isFirebaseConfigured
       ? Boolean(readyUser)
@@ -142,8 +157,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return {
       user: readyUser,
       isAuthenticated: nextAuth,
-      plan: nextPlan,
-      isProActive: nextPlan === 'pro' || nextPlan === 'elite',
+      plan: next.plan,
+      isProActive: next.isProActive,
+      entitlementReady: next.entitlementReady,
     };
   }, []);
 
@@ -154,9 +170,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       isAuthenticated,
       plan,
       isProActive,
+      entitlementReady,
       waitForAuthResolution,
     }),
-    [user, authLoading, isAuthenticated, plan, isProActive, waitForAuthResolution]
+    [user, authLoading, isAuthenticated, plan, isProActive, entitlementReady, waitForAuthResolution]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

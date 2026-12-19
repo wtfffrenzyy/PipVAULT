@@ -617,9 +617,10 @@ export const AiCoachView: React.FC<AiCoachViewProps> = ({
         <div className="w-full max-w-4xl">
           <ProLockOverlay
             locked
+            variant="full"
             title="Unlock PipSurgeon AI Coach"
-            description="Get ruthless trade audits, tilt & revenge-size detection, and 20 daily institutional coaching prompts with PipVault Pro ($6.99/mo)."
-            minHeightClass="min-h-[420px]"
+            description="Trade audits, tilt detection, and 20 daily coaching prompts."
+            minHeightClass="min-h-[320px] sm:min-h-[380px]"
             onUpgrade={onNavigateCheckout}
           >
             <div className="p-6 sm:p-10 space-y-6 rounded-2xl border border-slate-900/10 dark:border-white/10 bg-white/80 dark:bg-[#0b1310]/80">

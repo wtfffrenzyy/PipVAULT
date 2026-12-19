@@ -5548,6 +5548,200 @@ html[data-bg-mode="custom"]:not(.dark) .pv-analytics-surface {
   position: relative;
   overflow: hidden;
   border-radius: 16px;
+  isolation: isolate;
+}
+
+/* ============================================================================
+ * PipVault ProLockOverlay & ProUpgradeInlineBanner (60fps, Zero Stacking Leaks)
+ * - Dark Mode: obsidian-glass (#0b1510 / rgba(11, 21, 16, 0.94)), 1px emerald hairline
+ * - Light Mode: solid opaque #FFFFFF card, sharp 1px slate border, crisp #16A34A CTA
+ * ============================================================================ */
+.pv-pro-lock-shell {
+  position: relative;
+  overflow: hidden;
+  border-radius: 16px;
+  isolation: isolate;
+}
+
+.pv-pro-lock-scrim {
+  background: rgba(4, 10, 7, 0.56);
+}
+
+.pv-pro-lock-card {
+  background: rgba(11, 21, 16, 0.94);
+  border: 1px solid rgba(79, 211, 126, 0.24);
+  border-radius: 16px;
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(238, 246, 241, 0.06);
+}
+
+.pv-pro-lock-inline {
+  background: rgba(11, 21, 16, 0.94);
+  border: 1px solid rgba(79, 211, 126, 0.24);
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.34),
+    inset 0 1px 0 rgba(238, 246, 241, 0.06);
+}
+
+.pv-pro-lock-icon-badge {
+  width: 36px;
+  height: 36px;
+  border-radius: 9999px;
+  background: rgba(79, 211, 126, 0.1);
+  border: 1px solid rgba(79, 211, 126, 0.28);
+  color: #4fd37e;
+}
+
+.pv-pro-lock-pill {
+  padding: 2px 8px;
+  border-radius: 9999px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #4fd37e;
+  background: rgba(79, 211, 126, 0.1);
+  border: 1px solid rgba(79, 211, 126, 0.22);
+}
+
+.pv-pro-lock-title {
+  color: #eef6f1;
+}
+
+.pv-pro-lock-subtitle {
+  color: #8aa095;
+}
+
+.pv-pro-lock-note {
+  color: #6e857a;
+}
+
+.pv-pro-lock-cta {
+  background: #4fd37e;
+  color: #04120a;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  transition:
+    background-color 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pv-pro-lock-cta:hover {
+  background: #5ee08c;
+}
+
+.pv-pro-lock-cta:active {
+  transform: translate3d(0, 0.5px, 0);
+}
+
+/* Light Mode — Solid opaque crisp card & high-contrast green CTA */
+:is(.light, [data-theme="light"]):not(.pv-wrap) .pv-pro-lock-scrim,
+.light .pv-pro-lock-scrim {
+  background: rgba(248, 250, 252, 0.62);
+}
+
+:is(.light, [data-theme="light"]):not(.pv-wrap) .pv-pro-lock-card,
+.light .pv-pro-lock-card {
+  background: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.08);
+}
+
+:is(.light, [data-theme="light"]):not(.pv-wrap) .pv-pro-lock-inline,
+.light .pv-pro-lock-inline {
+  background: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06);
+}
+
+:is(.light, [data-theme="light"]):not(.pv-wrap) .pv-pro-lock-icon-badge,
+.light .pv-pro-lock-icon-badge {
+  background: #dcfce7;
+  border: 1px solid rgba(21, 128, 61, 0.22);
+  color: #15803d;
+}
+
+:is(.light, [data-theme="light"]):not(.pv-wrap) .pv-pro-lock-pill,
+.light .pv-pro-lock-pill {
+  background: #dcfce7;
+  border: 1px solid rgba(21, 128, 61, 0.22);
+  color: #15803d;
+}
+
+:is(.light, [data-theme="light"]):not(.pv-wrap) .pv-pro-lock-title,
+.light .pv-pro-lock-title {
+  color: #0f172a;
+}
+
+:is(.light, [data-theme="light"]):not(.pv-wrap) .pv-pro-lock-subtitle,
+.light .pv-pro-lock-subtitle {
+  color: #475569;
+}
+
+:is(.light, [data-theme="light"]):not(.pv-wrap) .pv-pro-lock-note,
+.light .pv-pro-lock-note {
+  color: #64748b;
+}
+
+:is(.light, [data-theme="light"]):not(.pv-wrap) .pv-pro-lock-cta,
+.light .pv-pro-lock-cta {
+  background: #16a34a !important;
+  color: #ffffff !important;
+  border: 1px solid #15803d !important;
+}
+
+:is(.light, [data-theme="light"]):not(.pv-wrap) .pv-pro-lock-cta:hover,
+.light .pv-pro-lock-cta:hover {
+  background: #15803d !important;
+}
+
+/* Keep Monthly Wrap locked modal always in crisp obsidian-glass dark theme even when app is in Light Mode */
+.pv-wrap .pv-pro-lock-scrim {
+  background: rgba(4, 10, 7, 0.56) !important;
+}
+
+.pv-wrap .pv-pro-lock-card {
+  background: rgba(11, 21, 16, 0.94) !important;
+  border: 1px solid rgba(79, 211, 126, 0.24) !important;
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(238, 246, 241, 0.06) !important;
+}
+
+.pv-wrap .pv-pro-lock-icon-badge {
+  background: rgba(79, 211, 126, 0.1) !important;
+  border: 1px solid rgba(79, 211, 126, 0.28) !important;
+  color: #4fd37e !important;
+}
+
+.pv-wrap .pv-pro-lock-pill {
+  background: rgba(79, 211, 126, 0.1) !important;
+  border: 1px solid rgba(79, 211, 126, 0.22) !important;
+  color: #4fd37e !important;
+}
+
+.pv-wrap .pv-pro-lock-title {
+  color: #eef6f1 !important;
+}
+
+.pv-wrap .pv-pro-lock-subtitle {
+  color: #8aa095 !important;
+}
+
+.pv-wrap .pv-pro-lock-note {
+  color: #6e857a !important;
+}
+
+.pv-wrap .pv-pro-lock-cta {
+  background: #4fd37e !important;
+  color: #04120a !important;
+  border-color: transparent !important;
+}
+
+.pv-wrap .pv-pro-lock-cta:hover {
+  background: #5ee08c !important;
 }
 
 /* Respect explicit compositor-safe hover transitions on Analytics rows */

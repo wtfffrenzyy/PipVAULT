@@ -30,7 +30,7 @@ export const UnifiedScreenshotUploader: React.FC<UnifiedScreenshotUploaderProps>
   onChange,
   compact = false,
   maxScreenshots,
-  isPro = true,
+  isPro = false,
   onUpgrade,
 }) => {
   const effectiveMax =

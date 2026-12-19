@@ -626,17 +626,18 @@ export async function loadUserProfileWithStatus(
   }
   try {
     const userRef = doc(db, 'users', uid);
-    const snap = await getDoc(userRef);
+    const snap = await getDocFromServer(userRef);
     if (snap.exists()) {
       return { profile: snap.data() as UserProfile, offline: false };
     }
     return { profile: null, offline: false };
   } catch (error) {
     if (isFirestoreOfflineError(error)) {
-      console.warn(`[Firestore] Profile read skipped while offline (${path}).`);
+      console.warn(`[Firestore] Server profile read unavailable (${path}); failing closed to Free.`);
       return { profile: null, offline: true };
     }
     handleFirestoreError(error, OperationType.GET, path);
+    return { profile: null, offline: true };
   }
 }
 

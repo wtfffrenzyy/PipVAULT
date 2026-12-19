@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { LiquidGlassBackground } from './LiquidGlassBackground';
 import { useAppearance } from '../context/AppearanceContext';
+import { useAuth } from '../contexts/AuthContext';
 import { captureVideoPosterFromElement } from '../utils/localMediaStore';
 
 interface GlobalBackgroundLayerProps {
@@ -339,12 +340,13 @@ MemoizedBgVideo.displayName = 'MemoizedBgVideo';
 
 export const GlobalBackgroundLayer: React.FC<GlobalBackgroundLayerProps> = React.memo(
   ({ theme, isNegativePnL = false, className = '!-z-10' }) => {
+    const { isProActive } = useAuth();
     const { bgType, customImageUrl, customVideoUrl, tuning, reportVideoPoster } = useAppearance();
 
-    const isVideoActive = bgType === 'video' && Boolean(customVideoUrl);
-    const isImageActive = bgType === 'custom' && Boolean(customImageUrl);
+    const isVideoActive = isProActive && bgType === 'video' && Boolean(customVideoUrl);
+    const isImageActive = isProActive && bgType === 'custom' && Boolean(customImageUrl);
 
-    // Strict untouched stock background whenever Default is selected (or no custom media exists)
+    // Strict untouched stock background whenever Default is selected (or user is not Pro / no custom media exists)
     if (!isVideoActive && !isImageActive) {
       return (
         <LiquidGlassBackground
