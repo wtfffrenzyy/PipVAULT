@@ -1,18 +1,29 @@
 /**
- * Local-only IndexedDB media store (ZERO Firestore / Firebase Storage reads or writes).
- * Fixed overwrite keys ensure device storage never grows across repeated uploads.
+ * Video validation & in-memory poster capture helpers + one-time purge for legacy
+ * Custom Background local caches (`localStorage`, `sessionStorage`, IndexedDB).
+ *
+ * Custom Background images are strictly cloud-only (Firebase Storage + Firestore metadata)
+ * and NEVER written to or loaded from browser local storage or IndexedDB.
  */
-const LOCAL_MEDIA_DB_NAME = 'pipvault_local_media_db';
-const LOCAL_MEDIA_DB_VERSION = 1;
-const LOCAL_MEDIA_STORE = 'media_blobs';
+const LEGACY_LOCAL_MEDIA_DB_NAME = 'pipvault_local_media_db';
+const LEGACY_MEDIA_DB_NAME = 'pipvault_media_db';
 
-const KEY_CUSTOM_BG_IMAGE = 'custom_bg_image';
-const KEY_CUSTOM_BG_VIDEO = 'custom_bg_video';
+const LEGACY_EXACT_STORAGE_KEYS = [
+  'pipvault_appearance_v1',
+  'pipvault_appearance_settings_v1',
+  'pv_appearance_settings_v1',
+];
 
-// Legacy DB fallback so existing users keep their previously uploaded custom photo
-const LEGACY_DB_NAME = 'pipvault_media_db';
-const LEGACY_STORE_NAME = 'backgrounds';
-const LEGACY_IMAGE_KEY = 'custom_bg';
+const LEGACY_KEY_PATTERN = /(custom_?bg|wallpaper|background_?(image|url|data)|bg_?(image|url|data))/i;
+
+const TUNING_STORAGE_KEY = 'pv_appearance_tuning_v1';
+const SAFE_LOCAL_TUNING_FIELDS = new Set([
+  'themeMode',
+  'snowfall',
+  'ambientEffect',
+  'videoSoundEnabled',
+  'videoVolume',
+]);
 
 export const MAX_VIDEO_BYTES = 35 * 1024 * 1024; // 35 MB
 export const ALLOWED_VIDEO_MIME_TYPES = new Set([
@@ -22,182 +33,91 @@ export const ALLOWED_VIDEO_MIME_TYPES = new Set([
 ]);
 const ALLOWED_VIDEO_EXTENSIONS = /\.(mp4|webm|mov)$/i;
 
-function openLocalMediaDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    if (typeof window === 'undefined' || !('indexedDB' in window)) {
-      reject(new Error('IndexedDB is unavailable in this browser.'));
-      return;
-    }
-
-    const request = window.indexedDB.open(LOCAL_MEDIA_DB_NAME, LOCAL_MEDIA_DB_VERSION);
-
-    request.onupgradeneeded = () => {
-      const db = request.result;
-      if (!db.objectStoreNames.contains(LOCAL_MEDIA_STORE)) {
-        db.createObjectStore(LOCAL_MEDIA_STORE);
-      }
-    };
-
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () =>
-      reject(request.error ?? new Error('Failed to open local media storage.'));
-  });
-}
-
-async function putBlob(key: string, blob: Blob): Promise<void> {
-  const db = await openLocalMediaDb();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(LOCAL_MEDIA_STORE, 'readwrite');
-    tx.objectStore(LOCAL_MEDIA_STORE).put(blob, key);
-    tx.oncomplete = () => {
-      db.close();
+function deleteIndexedDbByName(name: string): Promise<void> {
+  if (typeof window === 'undefined' || !('indexedDB' in window)) {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    try {
+      const req = window.indexedDB.deleteDatabase(name);
+      req.onsuccess = () => resolve();
+      req.onerror = () => resolve();
+      req.onblocked = () => resolve();
+    } catch {
       resolve();
-    };
-    tx.onerror = () => {
-      db.close();
-      reject(tx.error ?? new Error('Failed to save local media blob.'));
-    };
-    tx.onabort = () => {
-      db.close();
-      reject(tx.error ?? new Error('Local media save was aborted.'));
-    };
+    }
   });
 }
 
-async function getBlob(key: string): Promise<Blob | null> {
+function purgeWebStorage(storage: Storage | undefined): void {
+  if (!storage) return;
   try {
-    const db = await openLocalMediaDb();
-    return await new Promise<Blob | null>((resolve, reject) => {
-      const tx = db.transaction(LOCAL_MEDIA_STORE, 'readonly');
-      const req = tx.objectStore(LOCAL_MEDIA_STORE).get(key);
-      req.onsuccess = () => {
-        resolve(req.result instanceof Blob ? req.result : null);
-      };
-      req.onerror = () => reject(req.error ?? new Error('Failed to read local media blob.'));
-      tx.oncomplete = () => db.close();
-      tx.onerror = () => db.close();
-    });
-  } catch {
-    return null;
-  }
-}
-
-async function deleteBlob(key: string): Promise<void> {
-  try {
-    const db = await openLocalMediaDb();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(LOCAL_MEDIA_STORE, 'readwrite');
-      tx.objectStore(LOCAL_MEDIA_STORE).delete(key);
-      tx.oncomplete = () => {
-        db.close();
-        resolve();
-      };
-      tx.onerror = () => {
-        db.close();
-        reject(tx.error ?? new Error('Failed to delete local media blob.'));
-      };
-    });
-  } catch {
-    // Best-effort cleanup
-  }
-}
-
-async function readLegacyCustomImage(): Promise<Blob | null> {
-  if (typeof window === 'undefined' || !('indexedDB' in window)) return null;
-  try {
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const req = window.indexedDB.open(LEGACY_DB_NAME, 1);
-      req.onupgradeneeded = () => {
-        const upgradeDb = req.result;
-        if (!upgradeDb.objectStoreNames.contains(LEGACY_STORE_NAME)) {
-          upgradeDb.createObjectStore(LEGACY_STORE_NAME);
-        }
-      };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error ?? new Error('Legacy media DB open failed.'));
-    });
-
-    return await new Promise<Blob | null>((resolve) => {
-      if (!db.objectStoreNames.contains(LEGACY_STORE_NAME)) {
-        db.close();
-        resolve(null);
-        return;
-      }
-      const tx = db.transaction(LEGACY_STORE_NAME, 'readonly');
-      const req = tx.objectStore(LEGACY_STORE_NAME).get(LEGACY_IMAGE_KEY);
-      req.onsuccess = () => resolve(req.result instanceof Blob ? req.result : null);
-      req.onerror = () => resolve(null);
-      tx.oncomplete = () => db.close();
-      tx.onerror = () => db.close();
-    });
-  } catch {
-    return null;
-  }
-}
-
-async function deleteLegacyCustomImage(): Promise<void> {
-  if (typeof window === 'undefined' || !('indexedDB' in window)) return;
-  try {
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const req = window.indexedDB.open(LEGACY_DB_NAME, 1);
-      req.onupgradeneeded = () => {
-        const upgradeDb = req.result;
-        if (!upgradeDb.objectStoreNames.contains(LEGACY_STORE_NAME)) {
-          upgradeDb.createObjectStore(LEGACY_STORE_NAME);
-        }
-      };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error ?? new Error('Legacy media DB open failed.'));
-    });
-
-    if (!db.objectStoreNames.contains(LEGACY_STORE_NAME)) {
-      db.close();
-      return;
+    for (const key of LEGACY_EXACT_STORAGE_KEYS) {
+      storage.removeItem(key);
     }
 
-    await new Promise<void>((resolve) => {
-      const tx = db.transaction(LEGACY_STORE_NAME, 'readwrite');
-      tx.objectStore(LEGACY_STORE_NAME).delete(LEGACY_IMAGE_KEY);
-      tx.oncomplete = () => {
-        db.close();
-        resolve();
-      };
-      tx.onerror = () => {
-        db.close();
-        resolve();
-      };
-    });
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < storage.length; i += 1) {
+      const key = storage.key(i);
+      if (key && LEGACY_KEY_PATTERN.test(key)) {
+        keysToRemove.push(key);
+      }
+    }
+    for (const key of keysToRemove) {
+      storage.removeItem(key);
+    }
+
+    // Strip any legacy custom background tuning keys from pv_appearance_tuning_v1
+    const rawTuning = storage.getItem(TUNING_STORAGE_KEY);
+    if (rawTuning) {
+      try {
+        const parsed = JSON.parse(rawTuning);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          const cleaned: Record<string, unknown> = {};
+          let strippedAny = false;
+          for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+            if (SAFE_LOCAL_TUNING_FIELDS.has(k)) {
+              cleaned[k] = v;
+            } else {
+              strippedAny = true;
+            }
+          }
+          if (strippedAny) {
+            if (Object.keys(cleaned).length > 0) {
+              storage.setItem(TUNING_STORAGE_KEY, JSON.stringify(cleaned));
+            } else {
+              storage.removeItem(TUNING_STORAGE_KEY);
+            }
+          }
+        } else {
+          storage.removeItem(TUNING_STORAGE_KEY);
+        }
+      } catch {
+        storage.removeItem(TUNING_STORAGE_KEY);
+      }
+    }
   } catch {
-    // Best-effort cleanup
+    // Ignore storage restriction / privacy mode errors
   }
 }
 
-// ----------------------------------------------------------------------------
-// Custom Image Helpers (Fixed Overwrite Key: custom_bg_image)
-// ----------------------------------------------------------------------------
-
-export async function saveCustomBgImage(blob: Blob): Promise<void> {
-  await putBlob(KEY_CUSTOM_BG_IMAGE, blob);
-}
-
-export async function loadCustomBgImage(): Promise<Blob | null> {
-  const existing = await getBlob(KEY_CUSTOM_BG_IMAGE);
-  if (existing) return existing;
-
-  const legacy = await readLegacyCustomImage();
-  if (legacy) {
-    void putBlob(KEY_CUSTOM_BG_IMAGE, legacy).catch(() => {});
-    return legacy;
-  }
-  return null;
-}
-
-export async function deleteCustomBgImage(): Promise<void> {
-  await Promise.all([deleteBlob(KEY_CUSTOM_BG_IMAGE), deleteLegacyCustomImage()]);
+/**
+ * Lightweight one-time purge removing any legacy Custom Background images, URLs,
+ * base64 data URLs, preset IDs, or tuning overrides from localStorage, sessionStorage,
+ * and wallpaper-only IndexedDB databases so Free users cannot bypass Pro locally.
+ */
+export async function purgeLegacyCustomBackgroundCache(): Promise<void> {
+  if (typeof window === 'undefined') return;
+  purgeWebStorage(window.localStorage);
+  purgeWebStorage(window.sessionStorage);
+  await Promise.all([
+    deleteIndexedDbByName(LEGACY_LOCAL_MEDIA_DB_NAME),
+    deleteIndexedDbByName(LEGACY_MEDIA_DB_NAME),
+  ]);
 }
 
 // ----------------------------------------------------------------------------
-// Custom Video Helpers (Fixed Overwrite Key: custom_bg_video)
+// In-Memory Video Validation & Poster Capture (ZERO IndexedDB persistence)
 // ----------------------------------------------------------------------------
 
 export function validateVideoBackgroundFile(file: File): string | null {
@@ -214,22 +134,6 @@ export function validateVideoBackgroundFile(file: File): string | null {
   }
 
   return null;
-}
-
-export async function saveCustomBgVideo(file: File): Promise<void> {
-  const validationError = validateVideoBackgroundFile(file);
-  if (validationError) {
-    throw new Error(validationError);
-  }
-  await putBlob(KEY_CUSTOM_BG_VIDEO, file);
-}
-
-export async function loadCustomBgVideo(): Promise<Blob | null> {
-  return getBlob(KEY_CUSTOM_BG_VIDEO);
-}
-
-export async function deleteCustomBgVideo(): Promise<void> {
-  await deleteBlob(KEY_CUSTOM_BG_VIDEO);
 }
 
 const POSTER_MAX_WIDTH = 480;
@@ -265,7 +169,7 @@ export function captureVideoPosterFromElement(video: HTMLVideoElement): string |
 
 /**
  * Captures ONE lightweight static JPEG poster thumbnail (width ~480px, quality 0.72)
- * for a local video Blob URL, then immediately destroys the temporary video decoder
+ * for an active video Blob URL, then immediately destroys the temporary video decoder
  * so Settings previews NEVER run a second live hardware video decoder.
  */
 export function captureVideoPosterThumbnail(videoUrl: string): Promise<string | null> {
@@ -273,7 +177,6 @@ export function captureVideoPosterThumbnail(videoUrl: string): Promise<string | 
     return Promise.resolve(null);
   }
 
-  // Fast path: reuse the already-playing background <video> if it has the same src & decoded frame
   const activeBgVideo = document.querySelector<HTMLVideoElement>('video[data-pv-bg-video="true"]');
   if (activeBgVideo && activeBgVideo.getAttribute('src') === videoUrl && activeBgVideo.readyState >= 2) {
     const direct = captureVideoPosterFromElement(activeBgVideo);
@@ -346,4 +249,3 @@ export function captureVideoPosterThumbnail(videoUrl: string): Promise<string | 
     }
   });
 }
-

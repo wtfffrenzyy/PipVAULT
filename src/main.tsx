@@ -9,10 +9,11 @@ import { PreferencesProvider } from './contexts/PreferencesContext';
 import { NotificationProvider } from './contexts/NotificationContext';
 import { AuthProvider } from './contexts/AuthContext';
 import {
+  DEFAULT_APPEARANCE_TUNING,
   applyAppearanceTuning,
   detectDocumentThemeMode,
-  loadAppearanceTuning,
 } from './utils/appearanceTuning';
+import { purgeLegacyCustomBackgroundCache } from './utils/localMediaStore';
 
 if (typeof document !== 'undefined') {
   const path = window.location.pathname.replace(/\/+$/, '').toLowerCase();
@@ -40,8 +41,9 @@ if (typeof document !== 'undefined') {
     html.style.colorScheme = 'dark';
   } else {
     document.documentElement.setAttribute('data-pv-surface', 'app');
-    applyAppearanceTuning(loadAppearanceTuning(), detectDocumentThemeMode());
+    applyAppearanceTuning(DEFAULT_APPEARANCE_TUNING, detectDocumentThemeMode(), 'default');
   }
+  void purgeLegacyCustomBackgroundCache();
 }
 
 // Intercept benign browser/iframe lifecycle and popup closure exceptions

@@ -340,13 +340,14 @@ MemoizedBgVideo.displayName = 'MemoizedBgVideo';
 
 export const GlobalBackgroundLayer: React.FC<GlobalBackgroundLayerProps> = React.memo(
   ({ theme, isNegativePnL = false, className = '!-z-10' }) => {
-    const { isProActive } = useAuth();
+    const { isProActive, entitlementReady } = useAuth();
     const { bgType, customImageUrl, customVideoUrl, tuning, reportVideoPoster } = useAppearance();
 
-    const isVideoActive = isProActive && bgType === 'video' && Boolean(customVideoUrl);
-    const isImageActive = isProActive && bgType === 'custom' && Boolean(customImageUrl);
+    const canRenderCustomBg = entitlementReady && isProActive;
+    const isVideoActive = canRenderCustomBg && bgType === 'video' && Boolean(customVideoUrl);
+    const isImageActive = canRenderCustomBg && bgType === 'custom' && Boolean(customImageUrl);
 
-    // Strict untouched stock background whenever Default is selected (or user is not Pro / no custom media exists)
+    // Strict untouched stock background whenever Default is selected (or user is not verified Pro / no custom media exists)
     if (!isVideoActive && !isImageActive) {
       return (
         <LiquidGlassBackground
@@ -371,7 +372,7 @@ export const GlobalBackgroundLayer: React.FC<GlobalBackgroundLayerProps> = React
           transform: 'translate3d(0, 0, 0)',
         }}
       >
-        {/* Layer 1: Custom Local Video (Memoized GPU-isolated) or Static Image Wallpaper */}
+        {/* Layer 1: Session Video (Memoized GPU-isolated) or Cloud Static Image Wallpaper */}
         {isVideoActive && customVideoUrl ? (
           <MemoizedBgVideo
             src={customVideoUrl}
@@ -386,6 +387,8 @@ export const GlobalBackgroundLayer: React.FC<GlobalBackgroundLayerProps> = React
             }`}
           >
             <img
+              data-pv-bg-image="true"
+              crossOrigin="anonymous"
               src={customImageUrl!}
               alt=""
               decoding="async"

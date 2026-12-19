@@ -584,7 +584,13 @@ export function loadAppearanceTuning(): AppearanceTuning {
     const raw = window.localStorage.getItem(APPEARANCE_TUNING_STORAGE_KEY);
     if (!raw) return { ...DEFAULT_APPEARANCE_TUNING };
     const parsed = JSON.parse(raw) as Partial<AppearanceTuning>;
-    return sanitizeAppearanceTuning(parsed);
+    // Never load custom background blur/dim/grade/framing/radius/finish from localStorage.
+    return sanitizeAppearanceTuning({
+      snowfall: parsed?.snowfall,
+      ambientEffect: parsed?.ambientEffect,
+      videoSoundEnabled: parsed?.videoSoundEnabled,
+      videoVolume: parsed?.videoVolume,
+    });
   } catch {
     return { ...DEFAULT_APPEARANCE_TUNING };
   }
@@ -593,10 +599,30 @@ export function loadAppearanceTuning(): AppearanceTuning {
 export function saveAppearanceTuning(tuning: AppearanceTuning): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(
-      APPEARANCE_TUNING_STORAGE_KEY,
-      JSON.stringify(sanitizeAppearanceTuning(tuning))
-    );
+    const safe = sanitizeAppearanceTuning(tuning);
+    let existingThemeMode: string | undefined;
+    const rawExisting = window.localStorage.getItem(APPEARANCE_TUNING_STORAGE_KEY);
+    if (rawExisting) {
+      try {
+        const parsed = JSON.parse(rawExisting) as Record<string, unknown>;
+        if (parsed?.themeMode === 'dark' || parsed?.themeMode === 'light') {
+          existingThemeMode = parsed.themeMode;
+        }
+      } catch {
+        // ignore corrupt cache
+      }
+    }
+    // Persist ONLY non-Pro ambient/audio prefs + themeMode — NEVER custom background settings.
+    const safePayload: Record<string, unknown> = {
+      snowfall: safe.snowfall,
+      ambientEffect: safe.ambientEffect,
+      videoSoundEnabled: safe.videoSoundEnabled,
+      videoVolume: safe.videoVolume,
+    };
+    if (existingThemeMode) {
+      safePayload.themeMode = existingThemeMode;
+    }
+    window.localStorage.setItem(APPEARANCE_TUNING_STORAGE_KEY, JSON.stringify(safePayload));
   } catch {
     // Ignore private mode / storage quota errors
   }

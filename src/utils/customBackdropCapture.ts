@@ -9,7 +9,6 @@ import {
   resolveEffectiveCardAlpha,
   ThemeMode,
 } from './appearanceTuning';
-import { loadCustomBgImage } from './localMediaStore';
 
 export interface LiveExportAppearanceState {
   theme: ThemeMode;
@@ -25,8 +24,6 @@ export interface LiveExportAppearanceState {
   uiModeLabel: string;
 }
 
-const APPEARANCE_SETTINGS_KEY = 'pipvault_appearance_settings_v1';
-
 function detectActiveBgMediaType(): ActiveBgMediaType {
   if (typeof document !== 'undefined') {
     const root = document.documentElement;
@@ -37,20 +34,6 @@ function detectActiveBgMediaType(): ActiveBgMediaType {
       if (type === 'image' || type === 'custom') return 'image';
     }
     if (mode === 'default') return 'default';
-  }
-  if (typeof window !== 'undefined') {
-    try {
-      const raw =
-        window.localStorage.getItem(APPEARANCE_SETTINGS_KEY) ||
-        window.localStorage.getItem('pv_appearance_settings_v1');
-      if (raw) {
-        const parsed = JSON.parse(raw) as { bgType?: string };
-        if (parsed.bgType === 'video') return 'video';
-        if (parsed.bgType === 'custom' || parsed.bgType === 'image') return 'image';
-      }
-    } catch {
-      // Ignore storage errors
-    }
   }
   return 'default';
 }
@@ -276,23 +259,8 @@ function buildFallbackGradientBackdrop(
   }
 }
 
-async function loadImageFromBlob(blob: Blob): Promise<HTMLImageElement> {
-  const url = URL.createObjectURL(blob);
-  try {
-    return await new Promise<HTMLImageElement>((resolve, reject) => {
-      const img = new Image();
-      img.decoding = 'async';
-      img.onload = () => resolve(img);
-      img.onerror = (err) => reject(err);
-      img.src = url;
-    });
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
-
 /**
- * Bakes the user's Custom Image (from IndexedDB `pipvault_local_media_db`) or live Custom Video
+ * Bakes the user's live Custom Image (`img[data-pv-bg-image="true"]`) or live Custom Video
  * frame (`MemoizedBgVideo`) onto an A4 canvas with exact cover framing, zoom, posX/posY, filters,
  * and readability veil. Returns `null` when Default Mode is active.
  */
@@ -319,28 +287,13 @@ export async function captureCustomBackdropDataUrl(
 
   if (bgMediaType === 'image') {
     try {
-      // 1. Prefer reading directly from IndexedDB (`pipvault_local_media_db`) for crisp full resolution
-      const blob = await loadCustomBgImage();
-      if (blob) {
-        const img = await loadImageFromBlob(blob);
-        drawCoverMediaToCanvas(
-          ctx,
-          img,
-          img.naturalWidth || img.width,
-          img.naturalHeight || img.height,
-          targetWidth,
-          targetHeight,
-          tuning,
-          theme
+      // Draw strictly from the live rendered background <img> (cloud HTTPS URL; never localStorage/IndexedDB)
+      const liveImg =
+        document.querySelector<HTMLImageElement>('img[data-pv-bg-image="true"]') ||
+        Array.from(document.querySelectorAll<HTMLImageElement>('img')).find(
+          (el) => el.complete && el.naturalWidth > 200 && el.src.startsWith('https://')
         );
-        return canvas.toDataURL('image/jpeg', 0.9);
-      }
-
-      // 2. Fallback to any live background <img> currently in DOM
-      const liveImg = Array.from(document.querySelectorAll<HTMLImageElement>('img')).find(
-        (el) => el.complete && el.naturalWidth > 200 && el.src.startsWith('blob:')
-      );
-      if (liveImg) {
+      if (liveImg && liveImg.complete && liveImg.naturalWidth > 0) {
         drawCoverMediaToCanvas(
           ctx,
           liveImg,

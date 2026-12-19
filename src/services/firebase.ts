@@ -67,6 +67,7 @@ import {
   deleteObject,
   uploadBytes,
   getDownloadURL,
+  listAll,
 } from 'firebase/storage';
 import provisionedFirebaseConfig from '../../firebase-applet-config.json';
 import { filterOutTombstoned } from '../utils/firebaseCache';
@@ -974,6 +975,183 @@ export async function uploadScreenshotToFirebaseStorage(
   } catch (err) {
     console.warn('[Storage] Direct screenshot upload unavailable, using lazy Firestore doc:', err);
     return null;
+  }
+}
+
+export interface CloudAppearanceBackgroundMeta {
+  originalBytes: number;
+  compressedBytes: number;
+  width: number;
+  height: number;
+  mimeType: string;
+  updatedAt: string;
+}
+
+export interface CloudAppearanceSettings {
+  bgType: 'default' | 'custom';
+  customBackgroundUrl: string | null;
+  customBackgroundPath: string | null;
+  customBackgroundMeta: CloudAppearanceBackgroundMeta | null;
+  tuning?: Record<string, unknown> | null;
+  updatedAt?: string;
+}
+
+/**
+ * Uploads a compressed Pro custom background image strictly to
+ * `users/{uid}/backgrounds/bg_<timestamp>.<ext>` with immutable 1-year cache headers.
+ * Never falls back to localStorage or IndexedDB.
+ */
+export async function uploadCustomBackgroundToStorage(
+  uid: string,
+  blob: Blob,
+  mimeType: string = 'image/webp'
+): Promise<{ url: string; path: string }> {
+  if (!isFirebaseConfigured || !uid || !resolvedFirebaseConfig.storageBucket) {
+    throw new Error('Cloud storage is not configured for this workspace.');
+  }
+  if (!(await ensureAuthTokenReadyForFirestore())) {
+    throw new Error('Please sign in again to upload your custom background.');
+  }
+
+  const ext = mimeType === 'image/jpeg' ? 'jpg' : 'webp';
+  const filePath = `users/${uid}/backgrounds/bg_${Date.now()}.${ext}`;
+  const storage = getStorage(app);
+  const fileRef = storageRef(storage, filePath);
+
+  await uploadBytes(fileRef, blob, {
+    contentType: mimeType === 'image/jpeg' ? 'image/jpeg' : 'image/webp',
+    cacheControl: 'public, max-age=31536000, immutable',
+  });
+
+  const url = await getDownloadURL(fileRef);
+  if (!url.startsWith('https://')) {
+    throw new Error('Cloud storage returned an invalid background URL.');
+  }
+
+  return { url, path: filePath };
+}
+
+/**
+ * Deletes old custom background files under `users/{uid}/backgrounds/*`.
+ * Preserves `keepPath` when replacing an active wallpaper so uploads remain atomic.
+ */
+export async function deleteCustomBackgroundFilesFromStorage(
+  uid: string,
+  options?: { specificPath?: string | null; keepPath?: string | null }
+): Promise<void> {
+  if (!isFirebaseConfigured || !uid || !resolvedFirebaseConfig.storageBucket) return;
+  const prefix = `users/${uid}/backgrounds/`;
+  const keepPath = options?.keepPath || null;
+
+  try {
+    const storage = getStorage(app);
+    const pathsToDelete = new Set<string>();
+
+    if (options?.specificPath && options.specificPath.startsWith(prefix) && options.specificPath !== keepPath) {
+      pathsToDelete.add(options.specificPath);
+    }
+
+    try {
+      const folderRef = storageRef(storage, `users/${uid}/backgrounds`);
+      const listed = await listAll(folderRef);
+      for (const itemRef of listed.items) {
+        if (itemRef.fullPath.startsWith(prefix) && itemRef.fullPath !== keepPath) {
+          pathsToDelete.add(itemRef.fullPath);
+        }
+      }
+    } catch (listErr: any) {
+      const code = String(listErr?.code || '');
+      if (code !== 'storage/object-not-found') {
+        console.warn('[Storage] Skipping background folder listing cleanup:', listErr);
+      }
+    }
+
+    await Promise.allSettled(
+      Array.from(pathsToDelete).map(async (path) => {
+        try {
+          await deleteObject(storageRef(storage, path));
+        } catch (err: any) {
+          const code = String(err?.code || '');
+          if (code !== 'storage/object-not-found') {
+            console.warn('[Storage] Skipping old background cleanup:', path, err);
+          }
+        }
+      })
+    );
+  } catch (err) {
+    console.warn('[Storage] Storage unavailable for background cleanup:', err);
+  }
+}
+
+/**
+ * Reads the cloud-only appearance settings document (`users/{uid}/settings/appearance`).
+ * Strictly called once per verified Pro session (never polled, never called for Free users).
+ */
+export async function loadCloudAppearanceSettings(
+  uid: string
+): Promise<CloudAppearanceSettings | null> {
+  const path = `users/${uid}/settings/appearance`;
+  if (!isFirebaseConfigured || !uid || isBrowserOffline() || !(await ensureAuthTokenReadyForFirestore())) {
+    return null;
+  }
+  try {
+    const snap = await getDoc(doc(db, 'users', uid, 'settings', 'appearance'));
+    if (!snap.exists()) return null;
+    const raw = snap.data() as Partial<CloudAppearanceSettings>;
+    const rawUrl = typeof raw.customBackgroundUrl === 'string' ? raw.customBackgroundUrl.trim() : '';
+    const safeUrl = rawUrl.startsWith('https://') ? rawUrl : null;
+    const rawPath = typeof raw.customBackgroundPath === 'string' ? raw.customBackgroundPath.trim() : '';
+    const safePath = rawPath.startsWith(`users/${uid}/backgrounds/`) ? rawPath : null;
+    const bgType: 'default' | 'custom' = raw.bgType === 'custom' && safeUrl ? 'custom' : 'default';
+
+    return {
+      bgType,
+      customBackgroundUrl: safeUrl,
+      customBackgroundPath: safePath,
+      customBackgroundMeta:
+        raw.customBackgroundMeta && typeof raw.customBackgroundMeta === 'object'
+          ? (raw.customBackgroundMeta as CloudAppearanceBackgroundMeta)
+          : null,
+      tuning: raw.tuning && typeof raw.tuning === 'object' ? (raw.tuning as Record<string, unknown>) : null,
+      updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : undefined,
+    };
+  } catch (error) {
+    if (isFirestoreOfflineError(error)) {
+      return null;
+    }
+    console.warn(`[Firestore] Failed to read ${path}:`, error);
+    return null;
+  }
+}
+
+/**
+ * Saves tiny custom background metadata & tuning to `users/{uid}/settings/appearance`.
+ * Never stores base64 image payloads in Firestore.
+ */
+export async function saveCloudAppearanceSettings(
+  uid: string,
+  settings: Partial<CloudAppearanceSettings>
+): Promise<void> {
+  const path = `users/${uid}/settings/appearance`;
+  if (!isFirebaseConfigured || !uid || isBrowserOffline() || !(await ensureAuthTokenReadyForFirestore())) {
+    throw new Error('You appear to be offline. Reconnect to save your background.');
+  }
+
+  const nextUrl = settings.customBackgroundUrl;
+  if (typeof nextUrl === 'string' && nextUrl.length > 0 && !nextUrl.startsWith('https://')) {
+    throw new Error('Invalid cloud background URL.');
+  }
+
+  const payload = sanitizeForFirestore({
+    ...settings,
+    updatedAt: new Date().toISOString(),
+  });
+
+  try {
+    await setDoc(doc(db, 'users', uid, 'settings', 'appearance'), payload, { merge: true });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+    throw error;
   }
 }
 

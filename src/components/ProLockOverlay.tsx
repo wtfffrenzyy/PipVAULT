@@ -42,6 +42,18 @@ export const ProLockOverlay: React.FC<ProLockOverlayProps> = ({
   showCancelNote = true,
   children,
 }) => {
+  const previewRef = React.useRef<HTMLDivElement | null>(null);
+
+  React.useEffect(() => {
+    const el = previewRef.current;
+    if (!el) return;
+    if (locked) {
+      el.setAttribute('inert', '');
+    } else {
+      el.removeAttribute('inert');
+    }
+  }, [locked]);
+
   if (!locked) {
     return <>{children}</>;
   }
@@ -49,7 +61,7 @@ export const ProLockOverlay: React.FC<ProLockOverlayProps> = ({
   const resolvedVariant: ProLockVariant = variant ?? (compact ? 'compact' : 'full');
   const isCompact = resolvedVariant === 'compact';
   const resolvedMinHeight =
-    minHeightClass ?? (isCompact ? 'min-h-[220px]' : 'min-h-[296px] sm:min-h-[320px]');
+    minHeightClass ?? (isCompact ? 'min-h-[212px]' : 'min-h-[296px] sm:min-h-[320px]');
   const resolvedCta =
     ctaLabel ?? (isCompact ? 'Unlock with Pro' : 'Upgrade to Pro · $6.99/mo');
 
@@ -67,6 +79,7 @@ export const ProLockOverlay: React.FC<ProLockOverlayProps> = ({
           onUpgrade={onUpgrade}
         />
         <div
+          ref={previewRef}
           aria-hidden="true"
           className="relative overflow-hidden rounded-2xl isolate pointer-events-none select-none min-w-0 max-w-full"
           style={{ opacity: 0.45, filter: blurContent ? 'blur(4px)' : undefined }}
@@ -81,10 +94,11 @@ export const ProLockOverlay: React.FC<ProLockOverlayProps> = ({
     <div
       className={`pv-pro-lock-shell relative overflow-hidden rounded-2xl isolate min-w-0 max-w-full ${resolvedMinHeight} ${className}`}
     >
-      {/* Static blurred preview layer (strictly inert, no horizontal overflow) */}
+      {/* Layer 1: Static blurred preview layer (flow-safe grid-area: 1/1, inert, no overflow) */}
       <div
+        ref={previewRef}
         aria-hidden="true"
-        className="pointer-events-none select-none w-full h-full min-w-0 max-w-full overflow-hidden"
+        className="pv-pro-lock-preview pointer-events-none select-none w-full min-w-0 max-w-full overflow-hidden"
         style={
           blurContent
             ? {
@@ -99,16 +113,15 @@ export const ProLockOverlay: React.FC<ProLockOverlayProps> = ({
         {children}
       </div>
 
-      {/* Scrim + centered obsidian-glass / solid Light Mode lock card strictly at z-10 */}
-      <div
-        className={`pv-pro-lock-scrim absolute inset-0 z-10 flex items-center justify-center ${
-          isCompact ? 'p-3' : 'p-4 sm:p-5'
-        }`}
-      >
+      {/* Layer 2: Theme-aware scrim (flow-safe grid-area: 1/1) */}
+      <div aria-hidden="true" className="pv-pro-lock-scrim pointer-events-none" />
+
+      {/* Layer 3: Centered obsidian-glass / solid Light Mode lock card (flow-safe grid-area: 1/1) */}
+      <div className="pv-pro-lock-card-layer flex items-center justify-center">
         <div
           className={`pv-pro-lock-card w-full min-w-0 flex flex-col items-center text-center ${
             isCompact
-              ? 'max-w-[300px] px-4 py-3.5 gap-2'
+              ? 'max-w-[320px] px-4 py-4 gap-2.5'
               : 'max-w-[340px] px-5 py-6 sm:px-6 sm:py-7 gap-3'
           }`}
         >
@@ -126,12 +139,12 @@ export const ProLockOverlay: React.FC<ProLockOverlayProps> = ({
           <div className="space-y-1 min-w-0 max-w-full">
             <h3
               className={`pv-pro-lock-title font-semibold tracking-tight leading-snug ${
-                isCompact ? 'text-[14.5px] sm:text-[15px] line-clamp-1' : 'text-[15.5px] sm:text-[16px]'
+                isCompact ? 'text-[14.5px] sm:text-[15px]' : 'text-[15.5px] sm:text-[16px]'
               }`}
             >
               {title}
             </h3>
-            <p className="pv-pro-lock-subtitle text-[12.5px] sm:text-[13px] leading-[1.45] max-w-[280px] mx-auto line-clamp-2">
+            <p className="pv-pro-lock-subtitle text-[12.5px] sm:text-[13px] leading-[1.45] max-w-[280px] mx-auto">
               {description}
             </p>
           </div>

@@ -5,6 +5,10 @@ import {
   loadEmailAdminConfig,
 } from '../../_firebaseAdmin.js';
 import { sendProWelcomeEmail } from '../../_welcomeEmail.js';
+import {
+  extractPaymentFailureDetails,
+  resolveDodoEnvironment,
+} from './_helpers.js';
 
 const SESSION_ID_REGEX = /^cks_[a-zA-Z0-9_-]{8,80}$/;
 const PAYMENT_ID_REGEX = /^pay_[a-zA-Z0-9_-]{6,80}$/;
@@ -16,13 +20,10 @@ const FAILED_STATUSES = new Set(['failed', 'cancelled', 'canceled', 'declined', 
 function createDodoClient() {
   const apiKey = process.env.DODO_PAYMENTS_API_KEY?.trim();
   if (!apiKey) return null;
-  const envMode =
-    process.env.DODO_PAYMENTS_ENV?.trim().toLowerCase() === 'live'
-      ? 'live_mode'
-      : 'test_mode';
+  const dodoEnv = resolveDodoEnvironment(apiKey);
   return new DodoPayments({
     bearerToken: apiKey,
-    environment: envMode,
+    environment: dodoEnv.environment,
   });
 }
 
@@ -123,6 +124,9 @@ export async function verifyDodoPaymentOrSubscription({
   let isGuestMeta = false;
   let nextBillingDate = '';
   let cancelAtNextBillingDate;
+  let failureErrorCode = '';
+  let failureErrorMessage = '';
+  let failureRetryAttempt = null;
   let foundAny = false;
 
   const mergeInfo = (obj) => {
@@ -134,6 +138,15 @@ export async function verifyDodoPaymentOrSubscription({
     if (info.isGuestMeta) isGuestMeta = true;
   };
 
+  const mergeFailureInfo = (obj) => {
+    const details = extractPaymentFailureDetails(obj);
+    if (!failureErrorCode && details.errorCode) failureErrorCode = details.errorCode;
+    if (!failureErrorMessage && details.errorMessage) failureErrorMessage = details.errorMessage;
+    if (failureRetryAttempt === null && details.retryAttempt !== null) {
+      failureRetryAttempt = details.retryAttempt;
+    }
+  };
+
   if (SESSION_ID_REGEX.test(sessionId)) {
     try {
       const session = await client.checkoutSessions.retrieve(sessionId);
@@ -141,6 +154,7 @@ export async function verifyDodoPaymentOrSubscription({
         foundAny = true;
         rawStatuses.push(session.payment_status);
         mergeInfo(session);
+        mergeFailureInfo(session);
         if (!resolvedPaymentId && typeof session.payment_id === 'string' && session.payment_id.trim()) {
           resolvedPaymentId = session.payment_id.trim();
         }
@@ -160,6 +174,7 @@ export async function verifyDodoPaymentOrSubscription({
         foundAny = true;
         rawStatuses.push(payment.status);
         mergeInfo(payment);
+        mergeFailureInfo(payment);
         if (
           !resolvedSubscriptionId &&
           typeof payment.subscription_id === 'string' &&
@@ -254,6 +269,9 @@ export async function verifyDodoPaymentOrSubscription({
       resolvedPaymentId = '';
       nextBillingDate = '';
       cancelAtNextBillingDate = undefined;
+      failureErrorCode = '';
+      failureErrorMessage = '';
+      failureRetryAttempt = null;
 
       if (bestSub) {
         rawStatuses.push(bestSub.status);
@@ -271,6 +289,7 @@ export async function verifyDodoPaymentOrSubscription({
       if (bestPayment) {
         rawStatuses.push(bestPayment.status);
         mergeInfo(bestPayment);
+        mergeFailureInfo(bestPayment);
         if (typeof bestPayment.payment_id === 'string') {
           resolvedPaymentId = bestPayment.payment_id.trim();
         }
@@ -299,11 +318,22 @@ export async function verifyDodoPaymentOrSubscription({
       isGuestMeta: false,
       nextBillingDate: null,
       cancelAtNextBillingDate: undefined,
+      errorCode: null,
       emailMatched: false,
     };
   }
 
   const { status, rawStatus } = normalizeDodoStatus(rawStatuses);
+  if (status === 'failed') {
+    console.error('[Dodo Payment Failed]', {
+      paymentId: resolvedPaymentId || null,
+      errorCode: failureErrorCode || null,
+      errorMessage: failureErrorMessage || null,
+      retryAttempt: failureRetryAttempt,
+      rawStatus,
+    });
+  }
+
   return {
     configured: true,
     foundAny: true,
@@ -318,6 +348,7 @@ export async function verifyDodoPaymentOrSubscription({
     isGuestMeta,
     nextBillingDate: nextBillingDate || null,
     cancelAtNextBillingDate,
+    errorCode: failureErrorCode || null,
     emailMatched,
   };
 }
@@ -423,6 +454,7 @@ export default async function handler(req, res) {
       paymentId: verification.paymentId,
       subscriptionId: verification.subscriptionId,
       customerEmail: verification.customerEmail,
+      errorCode: verification.errorCode || null,
       isProSynced,
     });
   } catch (err) {

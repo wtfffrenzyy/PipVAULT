@@ -26,6 +26,8 @@ import { useAuth } from '../contexts/AuthContext';
 import { repository } from '../services/repository';
 import {
   clearPendingCheckoutMeta,
+  isSafeDodoCheckoutUrl,
+  mapDodoErrorCodeToMessage,
   openCustomerBillingPortal,
   pollForProPlanActivation,
   readPendingCheckoutMeta,
@@ -154,6 +156,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     if (typeof window === 'undefined') {
       return {
         shouldVerifyReturn: false,
+        wasCancelled: false,
         emailFromUrl: '',
         sessionIdFromUrl: '',
         paymentIdFromUrl: '',
@@ -167,7 +170,8 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       .getAll('status')
       .map((s) => s.trim().toLowerCase())
       .filter(Boolean);
-    const checkoutReturn = sp.get('checkout_return') === '1';
+    const checkoutReturn = sp.get('checkout_return') === '1' || sp.get('returned') === '1';
+    const wasCancelled = sp.get('cancelled') === '1' && !checkoutReturn;
     const paymentIdFromUrl = (sp.get('payment_id') || sp.get('paymentId') || '').trim();
     const subscriptionIdFromUrl = (
       sp.get('subscription_id') ||
@@ -179,16 +183,19 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     const rawPromo = (sp.get('promo') || '').trim().toUpperCase();
     const initialPromo = rawPromo === 'NONE' ? '' : SANTA65_CODE;
 
-    const shouldVerifyReturn = Boolean(
-      checkoutReturn ||
-        paymentIdFromUrl ||
-        subscriptionIdFromUrl ||
-        sessionIdFromUrl ||
-        statusHints.length > 0
-    );
+    const shouldVerifyReturn =
+      !wasCancelled &&
+      Boolean(
+        checkoutReturn ||
+          paymentIdFromUrl ||
+          subscriptionIdFromUrl ||
+          sessionIdFromUrl ||
+          statusHints.length > 0
+      );
 
     return {
       shouldVerifyReturn,
+      wasCancelled,
       emailFromUrl,
       sessionIdFromUrl,
       paymentIdFromUrl,
@@ -202,6 +209,8 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isOpeningPortal, setIsOpeningPortal] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const [lastCheckoutUrl, setLastCheckoutUrl] = useState<string | null>(null);
+  const [checkoutStatusHint, setCheckoutStatusHint] = useState<string | null>(null);
 
   // Discount code state (pre-applied SANTA65)
   const [appliedDiscountCode, setAppliedDiscountCode] = useState<string>(
@@ -373,6 +382,23 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     [isAuthenticated, onOpenApp]
   );
 
+  // Surface soft notice when returning from ?cancelled=1
+  const cancelHandledRef = useRef(false);
+  useEffect(() => {
+    if (!initialUrlContext.wasCancelled || cancelHandledRef.current) return;
+    cancelHandledRef.current = true;
+    clearPendingCheckoutMeta();
+    setToast({
+      type: 'info',
+      message: 'Checkout was cancelled before payment completed. No Pro charge was made.',
+    });
+    try {
+      window.history.replaceState({}, '', '/checkout');
+    } catch {
+      // Ignore history API restrictions
+    }
+  }, [initialUrlContext.wasCancelled]);
+
   // Always verify Dodo return parameters server-side (never trust ?status=success blindly)
   const returnHandledRef = useRef(false);
   useEffect(() => {
@@ -430,9 +456,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         }
 
         if (res.status === 'failed') {
-          failAndShowCard(
-            "Your card or UPI payment couldn't be verified. No Pro charge was completed."
-          );
+          failAndShowCard(mapDodoErrorCodeToMessage(res.errorCode));
           return;
         }
 
@@ -696,7 +720,12 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     }, 180);
   };
 
-  const launchCheckoutSession = async () => {
+  const openDirectCheckoutUrl = (url: string) => {
+    if (!isSafeDodoCheckoutUrl(url)) return;
+    window.location.assign(url);
+  };
+
+  const launchCheckoutSession = async (opts?: { skipOverlay?: boolean }) => {
     if (isSubmitting || paymentMethod !== 'card_upi') return;
 
     const validation = validateBillingForm();
@@ -712,6 +741,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
 
     setIsSubmitting(true);
     setCheckoutError(null);
+    setCheckoutStatusHint(null);
     setToast(null);
 
     if (isAuthenticated) {
@@ -725,46 +755,71 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     const result = await startProOverlayCheckout(
       validation.payload,
       {
+        onOpened: () => {
+          setIsSubmitting(false);
+        },
+        onStatusChange: (msg) => {
+          setCheckoutStatusHint(msg);
+        },
         onStatusToast: (nextToast) => {
           setToast(nextToast);
         },
         onVerifying: () => {
           setIsSubmitting(false);
           setCheckoutError(null);
+          setCheckoutStatusHint(null);
           setCheckoutStage('verifying');
           window.scrollTo({ top: 0, behavior: 'smooth' });
         },
         onSuccess: (verifiedPayload) => {
+          setCheckoutStatusHint(null);
           finalizeVerifiedSuccess(verifiedPayload, buyerEmail);
         },
-        onError: (msg) => {
+        onError: (msg, details) => {
           setIsSubmitting(false);
-          setCheckoutError(msg);
+          setCheckoutStatusHint(null);
+          if (details?.checkoutUrl && isSafeDodoCheckoutUrl(details.checkoutUrl)) {
+            setLastCheckoutUrl(details.checkoutUrl);
+          } else if (details?.errorCode === 'SESSION_EXPIRED') {
+            setLastCheckoutUrl(null);
+          }
+          const safeMsg =
+            details?.errorCode ? mapDodoErrorCodeToMessage(details.errorCode, msg) : msg;
+          setCheckoutError(safeMsg);
           setFailedPaymentMessage(
-            msg || "Your card or UPI payment couldn't be verified. No Pro charge was completed."
+            safeMsg || "Your card or UPI payment couldn't be verified. No Pro charge was completed."
           );
           setCheckoutStage('failed');
-          setToast({ type: 'error', message: msg });
+          setToast({ type: 'error', message: safeMsg });
           window.scrollTo({ top: 0, behavior: 'smooth' });
         },
         onClose: () => {
           setIsSubmitting(false);
+          setCheckoutStatusHint(null);
         },
       },
       {
         discountCode: appliedDiscountCode || '',
+        skipOverlay: Boolean(opts?.skipOverlay),
       }
     );
+
+    if (result.checkoutUrl && isSafeDodoCheckoutUrl(result.checkoutUrl)) {
+      setLastCheckoutUrl(result.checkoutUrl);
+    }
 
     if (!result.started) {
       const errorMsg =
         result.error || 'Unable to start Dodo Payments checkout. Please try again.';
       setIsSubmitting(false);
+      setCheckoutStatusHint(null);
       setCheckoutError(errorMsg);
       setToast({
         type: 'error',
         message: errorMsg,
       });
+    } else if (opts?.skipOverlay) {
+      setIsSubmitting(false);
     }
   };
 
@@ -1008,23 +1063,40 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
             <p className="mt-3 text-[14.5px] leading-relaxed text-[#cbd5e1]">
               {failedPaymentMessage}
             </p>
-            <div className="mt-7 flex flex-col sm:flex-row gap-3">
-              <button
-                type="button"
-                onClick={handleTryAgainFromFailed}
-                data-testid="checkout-failed-try-again"
-                className="pv-checkout-cta-solid flex-1 min-h-[50px] inline-flex items-center justify-center gap-2 px-6 py-3 text-[15px] cursor-pointer"
-              >
-                <RefreshCw className="w-4 h-4" aria-hidden="true" />
-                <span>Try Again</span>
-              </button>
-              <button
-                type="button"
-                onClick={onNavigatePricing}
-                className="sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-[16px] text-[14px] font-semibold bg-[#07100c] hover:bg-[#112a1e]/70 text-[#eef6f1] border border-white/[0.12] transition-colors cursor-pointer"
-              >
-                <span>Back to Pricing</span>
-              </button>
+            <div className="mt-7 flex flex-col gap-3">
+              {lastCheckoutUrl && (
+                <button
+                  type="button"
+                  onClick={() => openDirectCheckoutUrl(lastCheckoutUrl)}
+                  data-testid="checkout-failed-open-direct"
+                  className="pv-checkout-cta-solid w-full min-h-[50px] inline-flex items-center justify-center gap-2 px-6 py-3 text-[15px] cursor-pointer"
+                >
+                  <span>Open Secure Checkout Page</span>
+                  <ExternalLink className="w-4 h-4" aria-hidden="true" />
+                </button>
+              )}
+              <div className="flex flex-col sm:flex-row gap-3">
+                <button
+                  type="button"
+                  onClick={handleTryAgainFromFailed}
+                  data-testid="checkout-failed-try-again"
+                  className={`${
+                    lastCheckoutUrl
+                      ? 'flex-1 min-h-[48px] rounded-[16px] text-[14px] font-semibold bg-[#07100c] hover:bg-[#112a1e]/70 text-[#eef6f1] border border-white/[0.12] transition-colors'
+                      : 'pv-checkout-cta-solid flex-1 min-h-[50px] text-[15px]'
+                  } inline-flex items-center justify-center gap-2 px-6 py-3 cursor-pointer`}
+                >
+                  <RefreshCw className="w-4 h-4" aria-hidden="true" />
+                  <span>Try Again</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onNavigatePricing}
+                  className="sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-[16px] text-[14px] font-semibold bg-[#07100c] hover:bg-[#112a1e]/70 text-[#eef6f1] border border-white/[0.12] transition-colors cursor-pointer"
+                >
+                  <span>Back to Pricing</span>
+                </button>
+              </div>
             </div>
           </div>
         ) : checkoutStage === 'success' && paymentSuccessState !== null ? (
@@ -1845,7 +1917,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
 
                     {form.country === 'IN' && (
                       <p className="mt-3 text-[12px] text-[#8aa095]">
-                        INR pricing with UPI Collect, UPI Intent &amp; Indian cards enabled for India.
+                        INR pricing with UPI Intent &amp; Indian cards enabled for India.
                       </p>
                     )}
                   </div>
@@ -1870,7 +1942,18 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                     </ul>
                   </div>
 
-                  {/* Inline Checkout Error + Try Again */}
+                  {/* 3DS / Bank Verification Status Hint */}
+                  {checkoutStatusHint && (
+                    <div
+                      role="status"
+                      className="mt-5 rounded-2xl bg-[#07100c] border border-[#4fd37e]/35 p-3 text-left flex items-center gap-2.5"
+                    >
+                      <Loader2 className="w-4 h-4 text-[#4fd37e] animate-spin shrink-0" />
+                      <span className="text-[12.5px] text-[#eef6f1]">{checkoutStatusHint}</span>
+                    </div>
+                  )}
+
+                  {/* Inline Checkout Error + Fallback / Try Again */}
                   {checkoutError && (
                     <div
                       role="alert"
@@ -1882,15 +1965,26 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                           <p className="text-[12.5px] text-[#ffb3bd] leading-relaxed">
                             {checkoutError}
                           </p>
-                          <button
-                            type="button"
-                            disabled={isSubmitting}
-                            onClick={() => void launchCheckoutSession()}
-                            className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#ff5a6e]/15 hover:bg-[#ff5a6e]/25 text-[#eef6f1] border border-[#ff5a6e]/40 text-[12px] font-semibold transition-colors cursor-pointer"
-                          >
-                            <RefreshCw className="w-3 h-3" />
-                            <span>Try Again</span>
-                          </button>
+                          <div className="mt-2.5 flex flex-wrap gap-2">
+                            {lastCheckoutUrl && (
+                              <button
+                                type="button"
+                                onClick={() => openDirectCheckoutUrl(lastCheckoutUrl)}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#4fd37e]/18 hover:bg-[#4fd37e]/28 text-[#eef6f1] border border-[#4fd37e]/45 text-[12px] font-semibold transition-colors cursor-pointer"
+                              >
+                                <span>Open Secure Checkout Page →</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              disabled={isSubmitting}
+                              onClick={() => void launchCheckoutSession()}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#ff5a6e]/15 hover:bg-[#ff5a6e]/25 text-[#eef6f1] border border-[#ff5a6e]/40 text-[12px] font-semibold transition-colors cursor-pointer"
+                            >
+                              <RefreshCw className="w-3 h-3" />
+                              <span>Try Again</span>
+                            </button>
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -1899,27 +1993,45 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                   {/* Primary CTA matching .cta.solid */}
                   <div className="mt-5">
                     {paymentMethod === 'card_upi' ? (
-                      <button
-                        type="submit"
-                        form="pv-checkout-form"
-                        disabled={isSubmitting}
-                        data-testid="checkout-continue-btn"
-                        className="pv-checkout-cta-solid w-full min-h-[54px] px-6 py-3.5 disabled:opacity-75 disabled:cursor-wait flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#86f0be]"
-                      >
-                        {isSubmitting ? (
-                          <>
-                            <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                            <span>Opening payment window...</span>
-                          </>
-                        ) : (
-                          <>
-                            <span>
-                              Continue to Payment — ${finalMonthlyPrice.toFixed(2)}/mo
-                            </span>
-                            <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                          </>
-                        )}
-                      </button>
+                      <>
+                        <button
+                          type="submit"
+                          form="pv-checkout-form"
+                          disabled={isSubmitting}
+                          data-testid="checkout-continue-btn"
+                          className="pv-checkout-cta-solid w-full min-h-[54px] px-6 py-3.5 disabled:opacity-75 disabled:cursor-wait flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#86f0be]"
+                        >
+                          {isSubmitting ? (
+                            <>
+                              <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                              <span>Opening payment window...</span>
+                            </>
+                          ) : (
+                            <>
+                              <span>
+                                Continue to Payment — ${finalMonthlyPrice.toFixed(2)}/mo
+                              </span>
+                              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                            </>
+                          )}
+                        </button>
+                        <div className="mt-2.5 text-center">
+                          <button
+                            type="button"
+                            disabled={isSubmitting}
+                            onClick={() => {
+                              if (lastCheckoutUrl) {
+                                openDirectCheckoutUrl(lastCheckoutUrl);
+                              } else {
+                                void launchCheckoutSession({ skipOverlay: true });
+                              }
+                            }}
+                            className="text-[12px] text-[#8aa095] hover:text-[#4fd37e] underline-offset-4 hover:underline transition-colors cursor-pointer disabled:opacity-50"
+                          >
+                            Having trouble with the popup? Continue on Dodo checkout →
+                          </button>
+                        </div>
+                      </>
                     ) : (
                       <a
                         href={cryptoMailtoHref}

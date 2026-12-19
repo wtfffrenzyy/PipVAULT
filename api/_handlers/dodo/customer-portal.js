@@ -7,20 +7,10 @@ import {
   verifyCallerToken,
 } from '../../_firebaseAdmin.js';
 
-function getRequestOrigin(req) {
-  const hostHeader = req?.headers?.['x-forwarded-host'] || req?.headers?.host;
-  const protoHeader = req?.headers?.['x-forwarded-proto'] || 'https';
-  const host = Array.isArray(hostHeader) ? hostHeader[0] : hostHeader;
-  const proto = Array.isArray(protoHeader) ? protoHeader[0] : protoHeader;
-  if (typeof host === 'string' && host.trim()) {
-    const cleanHost = host.split(',')[0].trim();
-    const cleanProto = typeof proto === 'string' ? proto.split(',')[0].trim() : 'https';
-    if (cleanHost && !cleanHost.includes('0.0.0.0')) {
-      return `${cleanProto === 'http' ? 'http' : 'https'}://${cleanHost}`;
-    }
-  }
-  return getSafeAppOrigin();
-}
+import {
+  buildSafeCheckoutOrigin,
+  resolveDodoEnvironment,
+} from './_helpers.js';
 
 export default async function handler(req, res) {
   res.setHeader?.('Cache-Control', 'no-store');
@@ -78,17 +68,13 @@ export default async function handler(req, res) {
     return;
   }
 
-  const envMode =
-    process.env.DODO_PAYMENTS_ENV?.trim().toLowerCase() === 'live'
-      ? 'live_mode'
-      : 'test_mode';
-
-  const appOrigin = getRequestOrigin(req) || getSafeAppOrigin();
+  const dodoEnv = resolveDodoEnvironment(apiKey);
+  const appOrigin = buildSafeCheckoutOrigin(req, getSafeAppOrigin);
 
   try {
     const client = new DodoPayments({
       bearerToken: apiKey,
-      environment: envMode,
+      environment: dodoEnv.environment,
     });
 
     const portalSession = await client.customers.customerPortal.create(dodoCustomerId, {

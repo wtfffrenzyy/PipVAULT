@@ -51,6 +51,7 @@ import {
   CommunityPlatformIcon,
 } from '../../constants/communityLinks';
 import { useAppearance } from '../../context/AppearanceContext';
+import { useAuth } from '../../contexts/AuthContext';
 import {
   ATMOSPHERE_PRESETS,
   BG_GRADE_PRESETS,
@@ -359,9 +360,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const previewDragRafRef = useRef<number | null>(null);
   const pendingDragPosRef = useRef<{ bgPosX: number; bgPosY: number } | null>(null);
 
+  const { entitlementReady } = useAuth();
   const {
     bgType,
     customImageUrl,
+    compressionSummary,
     customVideoUrl,
     customVideoPosterUrl,
     tuning,
@@ -389,8 +392,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const isCloudSignedIn = Boolean(metadata.isLoggedIn && !metadata.isGuest);
   const currentTrades = trades || repository.getTrades();
 
-  const isCustomBgActive = isPro === true && bgType === 'custom' && Boolean(customImageUrl);
-  const isVideoBgActive = isPro === true && bgType === 'video' && Boolean(customVideoUrl);
+  const canUseCustomBg = entitlementReady && isPro === true;
+  const isCustomBgActive = canUseCustomBg && bgType === 'custom' && Boolean(customImageUrl);
+  const isVideoBgActive = canUseCustomBg && bgType === 'video' && Boolean(customVideoUrl);
   const isMediaBgActive = isCustomBgActive || isVideoBgActive;
   const isDefaultBgActive = !isMediaBgActive;
 
@@ -758,16 +762,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+    if (!canUseCustomBg) {
+      navigateToCheckout(onNavigateCheckout);
+      return;
+    }
     const ok = await uploadCustomBackground(file);
-    if (ok) showToast('Custom photo applied');
+    if (ok) showToast('Custom wallpaper synced');
   };
 
   const handleVideoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+    if (!canUseCustomBg) {
+      navigateToCheckout(onNavigateCheckout);
+      return;
+    }
     const ok = await uploadCustomVideo(file);
-    if (ok) showToast('Video background active');
+    if (ok) showToast('Session video active');
   };
 
 
@@ -1604,20 +1616,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
               </div>
 
-              {/* Background Picker: Default, Photo & Local Video */}
-              <div className="f">
-                <span>
-                  Background
+              {/* Custom Background Header (strictly outside and above locked preview) */}
+              <div className="f mb-3">
+                <span className="min-w-0">
+                  <span className="inline-flex items-center gap-2">
+                    <span>Custom Background</span>
+                    {!canUseCustomBg && (
+                      <span className="pv-pro-lock-pill inline-flex items-center justify-center shrink-0">
+                        PRO
+                      </span>
+                    )}
+                  </span>
                   <small>
                     {isVideoBgActive
-                      ? 'Video background active'
+                      ? 'Session video background active'
                       : isCustomBgActive
-                        ? 'Custom photo active'
-                        : 'Original PipVault canvas'}
+                        ? 'Cloud-synced WebP wallpaper active'
+                        : 'Upload a WebP HD wallpaper or session video'}
                   </small>
                 </span>
-                <div className="flex items-center gap-3">
-                  {isVideoBgActive && (
+                <div className="flex items-center gap-3 shrink-0">
+                  {canUseCustomBg && isVideoBgActive && (
                     <button
                       type="button"
                       disabled={isProcessingVideo}
@@ -1630,7 +1649,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       Remove Video
                     </button>
                   )}
-                  {isCustomBgActive && (
+                  {canUseCustomBg && isCustomBgActive && (
                     <button
                       type="button"
                       disabled={isProcessingImage}
@@ -1643,7 +1662,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       Remove Photo
                     </button>
                   )}
-                  {isDefaultBgActive && customVideoUrl && (
+                  {canUseCustomBg && isDefaultBgActive && customVideoUrl && (
                     <button
                       type="button"
                       disabled={isProcessingVideo}
@@ -1656,7 +1675,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       Remove Video
                     </button>
                   )}
-                  {isDefaultBgActive && !customVideoUrl && customImageUrl && (
+                  {canUseCustomBg && isDefaultBgActive && !customVideoUrl && customImageUrl && (
                     <button
                       type="button"
                       disabled={isProcessingImage}
@@ -1691,13 +1710,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               />
 
               <ProLockOverlay
-                locked={isPro !== true}
+                locked={!canUseCustomBg}
                 variant="compact"
                 title="Custom Backgrounds"
-                description="Upload custom photo or looping video backgrounds on Pro."
-                minHeightClass="min-h-[228px]"
+                description="Upload cloud-synced WebP wallpapers or session video backgrounds on Pro."
+                minHeightClass="min-h-[212px]"
                 onUpgrade={onNavigateCheckout}
               >
+              {canUseCustomBg ? (
               <div className="bgs" id="bgs">
                 {/* Option 1: Default (Untouched Stock PipVault Background) */}
                 <button
@@ -1720,10 +1740,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </span>
                 </button>
 
-                {/* Option 2: Photo (Upload / Change / Select IndexedDB Image) */}
+                {/* Option 2: Photo (Cloud-synced WebP HD Upload) */}
                 <button
                   type="button"
-                  disabled={isProcessingImage || !isPro}
+                  disabled={isProcessingImage}
                   className={`up${isCustomBgActive ? ' on' : ''}`}
                   style={
                     customImageUrl
@@ -1739,10 +1759,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       : undefined
                   }
                   onClick={() => {
-                    if (!isPro) {
-                      navigateToCheckout(onNavigateCheckout);
-                      return;
-                    }
                     clearUploadError();
                     if (customImageUrl && !isCustomBgActive) {
                       setBgType('custom');
@@ -1755,7 +1771,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   {isProcessingImage ? (
                     <>
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      <span>Saving…</span>
+                      <span>Uploading…</span>
                     </>
                   ) : customImageUrl ? (
                     <span>{isCustomBgActive ? 'Change photo' : 'Photo'}</span>
@@ -1767,10 +1783,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   )}
                 </button>
 
-                {/* Option 3: Video Background (Upload / Change / Select IndexedDB Video) */}
+                {/* Option 3: Video Background (Session-only Pro playback) */}
                 <button
                   type="button"
-                  disabled={isProcessingVideo || !isPro}
+                  disabled={isProcessingVideo}
                   className={`up${isVideoBgActive ? ' on' : ''}`}
                   style={
                     customVideoUrl
@@ -1784,14 +1800,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       : undefined
                   }
                   onClick={() => {
-                    if (!isPro) {
-                      navigateToCheckout(onNavigateCheckout);
-                      return;
-                    }
                     clearUploadError();
                     if (customVideoUrl && !isVideoBgActive) {
                       setBgType('video');
-                      showToast('Video background active');
+                      showToast('Session video active');
                     } else {
                       bgVideoInputRef.current?.click();
                     }
@@ -1829,7 +1841,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   {isProcessingVideo ? (
                     <>
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      <span>Saving…</span>
+                      <span>Loading…</span>
                     </>
                   ) : customVideoUrl ? (
                     <span>{isVideoBgActive ? 'Change video' : 'Video'}</span>
@@ -1841,18 +1853,48 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   )}
                 </button>
               </div>
+              ) : (
+              /* Neutral placeholder tiles while locked — never expose custom image/video URLs */
+              <div className="bgs" aria-hidden="true">
+                <button
+                  type="button"
+                  disabled
+                  tabIndex={-1}
+                  className="on"
+                  style={{
+                    background:
+                      theme === 'dark'
+                        ? 'radial-gradient(ellipse 75% 70% at 24% 0%, rgba(16, 185, 129, 0.2), transparent 68%), #070909'
+                        : 'radial-gradient(ellipse 75% 70% at 24% 0%, rgba(16, 185, 129, 0.12), transparent 70%), #F4F7F6',
+                    color: theme === 'dark' ? '#f1f5f3' : '#0f172a',
+                  }}
+                >
+                  <span>Default</span>
+                </button>
+                <button type="button" disabled tabIndex={-1} className="up">
+                  <SvgIcon name="upload" />
+                  <span>Photo</span>
+                </button>
+                <button type="button" disabled tabIndex={-1} className="up">
+                  <Film className="w-3.5 h-3.5" />
+                  <span>Video</span>
+                </button>
+              </div>
+              )}
               </ProLockOverlay>
 
-              <div className="flex items-center justify-between gap-2 -mt-1">
+              <div className="flex flex-wrap items-center justify-between gap-2 mt-2.5">
                 <span className="text-[11px] ap-helper-text" style={{ color: 'var(--muted)' }}>
-                  Best results: 720p/1080p MP4 under 15MB (35MB max) · Stored locally
+                  {canUseCustomBg && compressionSummary
+                    ? compressionSummary
+                    : 'Cloud-synced WebP HD · Pro only'}
                 </span>
                 {isVideoBgActive && (
                   <span
                     className="text-[10.5px] font-medium shrink-0"
                     style={{ color: 'var(--acc-text, var(--acc))' }}
                   >
-                    MP4 / WebM / MOV
+                    Session-only · MP4 / WebM / MOV
                   </span>
                 )}
               </div>
@@ -2782,15 +2824,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </>
               )}
 
-              {/* Local Storage Footer */}
+              {/* Storage Footer */}
               <div
                 className="flex items-center justify-between gap-3 pt-2"
                 style={{ borderTop: '1px solid var(--line)' }}
               >
                 <span className="text-[11.5px]" style={{ color: 'var(--muted)' }}>
-                  Saved locally on this device · 0 cloud usage
+                  Wallpapers cloud-synced (WebP HD · Pro) · Ambient effects saved locally
                 </span>
-                {(customImageUrl || customVideoUrl) && (
+                {canUseCustomBg && (customImageUrl || customVideoUrl) && (
                   <button
                     type="button"
                     disabled={!isCustomized || isProcessingImage || isProcessingVideo}

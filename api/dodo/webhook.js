@@ -6,6 +6,10 @@ import {
   loadEmailAdminConfig,
 } from '../_firebaseAdmin.js';
 import { sendProWelcomeEmail } from '../_welcomeEmail.js';
+import {
+  extractPaymentFailureDetails,
+  resolveDodoEnvironment,
+} from '../_handlers/dodo/_helpers.js';
 
 export const config = {
   api: {
@@ -128,17 +132,14 @@ export default async function handler(req, res) {
   }
 
   const headers = normalizeHeaders(req.headers);
-  const envMode =
-    process.env.DODO_PAYMENTS_ENV?.trim().toLowerCase() === 'live'
-      ? 'live_mode'
-      : 'test_mode';
+  const dodoEnv = resolveDodoEnvironment(process.env.DODO_PAYMENTS_API_KEY?.trim());
 
   let event;
   try {
     const client = new DodoPayments({
       bearerToken: process.env.DODO_PAYMENTS_API_KEY?.trim() || 'wh_verify_only',
       webhookKey,
-      environment: envMode,
+      environment: dodoEnv.environment,
     });
     event = client.webhooks.unwrap(rawBody, {
       headers: {
@@ -220,6 +221,7 @@ export default async function handler(req, res) {
     let shouldActivatePro = false;
     let shouldSendWelcomeEmail = false;
     let inactiveStatusToApply = null;
+    let failedErrorCode = null;
 
     if (eventType === 'subscription.active') {
       shouldActivatePro = true;
@@ -233,6 +235,15 @@ export default async function handler(req, res) {
         shouldActivatePro = true;
         shouldSendWelcomeEmail = true;
       }
+    } else if (eventType === 'payment.failed') {
+      const failure = extractPaymentFailureDetails(data);
+      failedErrorCode = failure.errorCode || null;
+      console.error('[Dodo Payment Failed]', {
+        paymentId: failure.paymentId || paymentIdFromData || null,
+        errorCode: failure.errorCode || null,
+        errorMessage: failure.errorMessage || null,
+        retryAttempt: failure.retryAttempt,
+      });
     } else if (eventType === 'subscription.updated') {
       const status = String(data.status || '').toLowerCase();
       if (status === 'active') {
@@ -356,6 +367,7 @@ export default async function handler(req, res) {
         eventId: eventDocId,
         eventType,
         firebaseUid: resolvedUid,
+        ...(failedErrorCode ? { errorCode: failedErrorCode } : {}),
         status: 'processed',
         processedAt: nowIso,
       },

@@ -1,0 +1,38 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    function isPro(userId) {
+      let userData = firestore.get(/databases/ai-studio-pipvault-89f9f23b-2f3c-45ee-8d19-79cb933ecdd3/documents/users/$(userId)).data;
+      return userData != null && (
+        ('plan' in userData && userData.plan in ['pro', 'PRO', 'elite', 'ELITE']) ||
+        ('subscriptionStatus' in userData && userData.subscriptionStatus in ['active', 'trialing'])
+      );
+    }
+
+    // Default deny
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    // Pro-only Custom Background wallpapers (compressed Full HD WebP or JPEG fallback, <= 700 KB)
+    match /users/{userId}/backgrounds/{fileName} {
+      allow read: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && isPro(userId)
+        && fileName.matches('^bg_[0-9]+\\.(webp|jpg)$')
+        && request.resource.size <= 700 * 1024
+        && request.resource.contentType in ['image/webp', 'image/jpeg'];
+      allow delete: if isOwner(userId);
+    }
+
+    // Existing trade screenshots (strictly isolated per owner)
+    match /users/{userId}/screenshots/{fileName} {
+      allow read, create, update, delete: if isOwner(userId);
+    }
+  }
+}

@@ -9,6 +9,13 @@ import React, {
 } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import {
+  CloudAppearanceBackgroundMeta,
+  deleteCustomBackgroundFilesFromStorage,
+  loadCloudAppearanceSettings,
+  saveCloudAppearanceSettings,
+  uploadCustomBackgroundToStorage,
+} from '../services/firebase';
+import {
   ActiveBgMediaType,
   AppearanceTuning,
   DEFAULT_APPEARANCE_TUNING,
@@ -24,157 +31,79 @@ import {
   saveAppearanceTuning,
 } from '../utils/appearanceTuning';
 import {
+  compressBackgroundImage,
+  formatBytesCompact,
+  formatCompressionSummary,
+} from '../utils/compressBackground';
+import {
   captureVideoPosterThumbnail,
-  deleteCustomBgImage,
-  deleteCustomBgVideo,
-  loadCustomBgImage,
-  loadCustomBgVideo,
-  saveCustomBgImage,
-  saveCustomBgVideo,
+  purgeLegacyCustomBackgroundCache,
   validateVideoBackgroundFile,
 } from '../utils/localMediaStore';
 
 export type BackgroundType = 'default' | 'custom' | 'video';
 
-interface PersistedAppearanceSettings {
-  bgType: BackgroundType;
-  blur: number;
-  overlayOpacity: number;
+const CLOUD_TUNING_KEYS: Array<keyof AppearanceTuning> = [
+  'bgBlur',
+  'bgDim',
+  'bgVignette',
+  'bgGrade',
+  'cardFinish',
+  'cardRadius',
+  'bgMotion',
+  'bgPosition',
+  'bgPosX',
+  'bgPosY',
+  'bgZoom',
+  'bgBrightness',
+  'bgContrast',
+  'bgSaturation',
+];
+
+function extractCloudTuning(tuning: AppearanceTuning): Record<string, unknown> {
+  const safe = sanitizeAppearanceTuning(tuning);
+  const payload: Record<string, unknown> = {};
+  for (const key of CLOUD_TUNING_KEYS) {
+    payload[key] = safe[key];
+  }
+  return payload;
 }
 
-const STORAGE_KEY = 'pipvault_appearance_v1';
-const MAX_IMAGE_WIDTH = 1920;
-
-const DEFAULT_SETTINGS: PersistedAppearanceSettings = {
-  bgType: 'default',
-  blur: DEFAULT_APPEARANCE_TUNING.bgBlur,
-  overlayOpacity: 50,
-};
-
-function readStoredSettings(): PersistedAppearanceSettings {
-  if (typeof window === 'undefined') return DEFAULT_SETTINGS;
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_SETTINGS;
-    const parsed = JSON.parse(raw) as Partial<PersistedAppearanceSettings>;
-    const validBgType: BackgroundType =
-      parsed.bgType === 'video'
-        ? 'video'
-        : parsed.bgType === 'custom'
-          ? 'custom'
-          : 'default';
-
-    return {
-      bgType: validBgType,
-      blur: clampNumber(
-        typeof parsed.blur === 'number' ? parsed.blur : DEFAULT_SETTINGS.blur,
-        0,
-        20
-      ),
-      overlayOpacity: clampNumber(
-        typeof parsed.overlayOpacity === 'number'
-          ? parsed.overlayOpacity
-          : DEFAULT_SETTINGS.overlayOpacity,
-        5,
-        82
-      ),
-    };
-  } catch {
-    return DEFAULT_SETTINGS;
-  }
+function mergeNonProTuning(prev: AppearanceTuning): AppearanceTuning {
+  return sanitizeAppearanceTuning({
+    ...DEFAULT_APPEARANCE_TUNING,
+    snowfall: prev.snowfall,
+    ambientEffect: prev.ambientEffect,
+    videoSoundEnabled: prev.videoSoundEnabled,
+    videoVolume: prev.videoVolume,
+  });
 }
 
-function writeStoredSettings(settings: PersistedAppearanceSettings): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
-  } catch {
-    // Ignore storage quota / private mode failures
-  }
+function isNonProOnlyPatch(patch: Partial<AppearanceTuning>): boolean {
+  const keys = Object.keys(patch) as Array<keyof AppearanceTuning>;
+  if (keys.length === 0) return true;
+  return keys.every(
+    (k) =>
+      k === 'snowfall' ||
+      k === 'ambientEffect' ||
+      k === 'videoSoundEnabled' ||
+      k === 'videoVolume'
+  );
 }
 
-async function compressImageFile(file: File): Promise<Blob> {
-  let width = 0;
-  let height = 0;
-  let drawSource: CanvasImageSource | null = null;
-  let cleanup: (() => void) | null = null;
-
-  if (typeof createImageBitmap === 'function') {
-    try {
-      const bitmap = await createImageBitmap(file);
-      width = bitmap.width;
-      height = bitmap.height;
-      drawSource = bitmap;
-      cleanup = () => bitmap.close();
-    } catch {
-      // Fall back to HTMLImageElement decoding below
-    }
+function formatSummaryFromMeta(meta: CloudAppearanceBackgroundMeta | null): string | null {
+  if (!meta || !Number.isFinite(meta.originalBytes) || !Number.isFinite(meta.compressedBytes)) {
+    return null;
   }
-
-  if (!drawSource) {
-    const tempUrl = URL.createObjectURL(file);
-    try {
-      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-        const image = new Image();
-        image.onload = () => resolve(image);
-        image.onerror = () => reject(new Error('Could not decode image file.'));
-        image.src = tempUrl;
-      });
-      width = img.naturalWidth || img.width;
-      height = img.naturalHeight || img.height;
-      drawSource = img;
-      cleanup = () => URL.revokeObjectURL(tempUrl);
-    } catch (err) {
-      URL.revokeObjectURL(tempUrl);
-      throw err;
-    }
-  }
-
-  try {
-    if (!width || !height) {
-      throw new Error('Selected image has invalid dimensions.');
-    }
-
-    const scale = width > MAX_IMAGE_WIDTH ? MAX_IMAGE_WIDTH / width : 1;
-    const targetWidth = Math.max(1, Math.round(width * scale));
-    const targetHeight = Math.max(1, Math.round(height * scale));
-
-    const canvas = document.createElement('canvas');
-    canvas.width = targetWidth;
-    canvas.height = targetHeight;
-
-    const ctx = canvas.getContext('2d');
-    if (!ctx) {
-      throw new Error('Canvas rendering context is unavailable.');
-    }
-
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(drawSource, 0, 0, targetWidth, targetHeight);
-
-    const exportBlob = (mime: string, quality: number) =>
-      new Promise<Blob | null>((resolve) => {
-        canvas.toBlob((blob) => resolve(blob), mime, quality);
-      });
-
-    let blob = await exportBlob('image/webp', 0.8);
-    if (!blob || blob.type !== 'image/webp') {
-      blob = await exportBlob('image/jpeg', 0.8);
-    }
-
-    if (!blob) {
-      throw new Error('Could not compress selected image.');
-    }
-
-    return blob;
-  } finally {
-    cleanup?.();
-  }
+  const formatLabel = meta.mimeType === 'image/webp' ? 'WebP' : 'JPG';
+  return `${formatBytesCompact(meta.originalBytes)} → ${formatBytesCompact(meta.compressedBytes)} · ${formatLabel} HD`;
 }
 
 export interface AppearanceContextValue {
   bgType: BackgroundType;
   customImageUrl: string | null;
+  customBackgroundMeta: CloudAppearanceBackgroundMeta | null;
+  compressionSummary: string | null;
   customVideoUrl: string | null;
   customVideoPosterUrl: string | null;
   blur: number;
@@ -205,12 +134,17 @@ export interface AppearanceContextValue {
 const AppearanceContext = createContext<AppearanceContextValue | null>(null);
 
 export const AppearanceProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { isProActive } = useAuth();
-  const [settings, setSettings] = useState<PersistedAppearanceSettings>(() =>
-    readStoredSettings()
-  );
+  const { user, isProActive, entitlementReady } = useAuth();
+  const uid = user?.uid ?? null;
+  const canUseCustomBg = Boolean(entitlementReady && isProActive && uid);
+
+  const [bgType, setBgTypeState] = useState<BackgroundType>('default');
   const [tuning, setTuning] = useState<AppearanceTuning>(() => loadAppearanceTuning());
   const [customImageUrl, setCustomImageUrl] = useState<string | null>(null);
+  const [customBackgroundPath, setCustomBackgroundPath] = useState<string | null>(null);
+  const [customBackgroundMeta, setCustomBackgroundMeta] =
+    useState<CloudAppearanceBackgroundMeta | null>(null);
+  const [compressionSummary, setCompressionSummary] = useState<string | null>(null);
   const [customVideoUrl, setCustomVideoUrl] = useState<string | null>(null);
   const [customVideoPosterUrl, setCustomVideoPosterUrl] = useState<string | null>(null);
   const [isProcessingImage, setIsProcessingImage] = useState(false);
@@ -218,24 +152,30 @@ export const AppearanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => detectDocumentThemeMode());
   const [surfaceMode, setSurfaceMode] = useState<'app' | 'landing'>(() =>
-    typeof document !== 'undefined' && document.documentElement.getAttribute('data-pv-surface') === 'landing'
+    typeof document !== 'undefined' &&
+    document.documentElement.getAttribute('data-pv-surface') === 'landing'
       ? 'landing'
       : 'app'
   );
 
-  const activeImageUrlRef = useRef<string | null>(null);
   const activeVideoUrlRef = useRef<string | null>(null);
   const posterVideoUrlRef = useRef<string | null>(null);
   const tuningRef = useRef<AppearanceTuning>(tuning);
   tuningRef.current = tuning;
+  const customBgPathRef = useRef<string | null>(null);
+  customBgPathRef.current = customBackgroundPath;
+  const bgTypeRef = useRef<BackgroundType>(bgType);
+  bgTypeRef.current = bgType;
 
-  const replaceImageObjectUrl = useCallback((nextUrl: string | null) => {
-    if (activeImageUrlRef.current && activeImageUrlRef.current !== nextUrl) {
-      URL.revokeObjectURL(activeImageUrlRef.current);
-    }
-    activeImageUrlRef.current = nextUrl;
-    setCustomImageUrl(nextUrl);
-  }, []);
+  const canUseCustomBgRef = useRef<boolean>(canUseCustomBg);
+  canUseCustomBgRef.current = canUseCustomBg;
+  const uidRef = useRef<string | null>(uid);
+  uidRef.current = uid;
+
+  // Strictly one cloud read per verified Pro uid session
+  const loadedCloudUidRef = useRef<string | null>(null);
+  const hasLoadedCloudRef = useRef<boolean>(false);
+  const saveTuningTimerRef = useRef<number | null>(null);
 
   const replaceVideoObjectUrl = useCallback((nextUrl: string | null) => {
     if (activeVideoUrlRef.current && activeVideoUrlRef.current !== nextUrl) {
@@ -247,6 +187,43 @@ export const AppearanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     setCustomVideoUrl(nextUrl);
   }, []);
 
+  const clearPendingTuningSave = useCallback(() => {
+    if (saveTuningTimerRef.current !== null) {
+      window.clearTimeout(saveTuningTimerRef.current);
+      saveTuningTimerRef.current = null;
+    }
+  }, []);
+
+  const scheduleCloudTuningSave = useCallback(
+    (nextTuning: AppearanceTuning) => {
+      if (!canUseCustomBgRef.current || !uidRef.current || !hasLoadedCloudRef.current) return;
+      clearPendingTuningSave();
+      const targetUid = uidRef.current;
+      saveTuningTimerRef.current = window.setTimeout(() => {
+        saveTuningTimerRef.current = null;
+        if (!canUseCustomBgRef.current || uidRef.current !== targetUid) return;
+        void saveCloudAppearanceSettings(targetUid, {
+          tuning: extractCloudTuning(nextTuning),
+        }).catch((err) => {
+          console.warn('[Appearance] Failed to sync tuning to cloud:', err);
+        });
+      }, 900);
+    },
+    [clearPendingTuningSave]
+  );
+
+  const clearInMemoryCustomBackground = useCallback(() => {
+    clearPendingTuningSave();
+    replaceVideoObjectUrl(null);
+    setCustomImageUrl(null);
+    setCustomBackgroundPath(null);
+    setCustomBackgroundMeta(null);
+    setCompressionSummary(null);
+    setBgTypeState('default');
+    setUploadError(null);
+    setTuning((prev) => mergeNonProTuning(prev));
+  }, [clearPendingTuningSave, replaceVideoObjectUrl]);
+
   const reportVideoPoster = useCallback((videoUrl: string, posterDataUrl: string) => {
     if (!videoUrl || !posterDataUrl) return;
     if (activeVideoUrlRef.current !== videoUrl) return;
@@ -255,7 +232,19 @@ export const AppearanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     setCustomVideoPosterUrl(posterDataUrl);
   }, []);
 
-  // Track <html> dark/light class & surface mutations so theme-aware CSS variables always stay in sync
+  // One-time safe cleanup of any legacy localStorage / sessionStorage / IndexedDB wallpaper caches
+  useEffect(() => {
+    void purgeLegacyCustomBackgroundCache();
+    return () => {
+      clearPendingTuningSave();
+      if (activeVideoUrlRef.current) {
+        URL.revokeObjectURL(activeVideoUrlRef.current);
+        activeVideoUrlRef.current = null;
+      }
+    };
+  }, [clearPendingTuningSave]);
+
+  // Track <html> dark/light class & surface mutations so theme-aware CSS variables stay in sync
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const root = document.documentElement;
@@ -276,52 +265,69 @@ export const AppearanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     return () => observer.disconnect();
   }, []);
 
-  // Load saved local image & video blobs from IndexedDB on mount (ZERO Firestore reads)
+  // Strict fail-closed lifecycle: clear on logout/switch/downgrade/unverified,
+  // and fetch cloud appearance metadata strictly ONCE per verified Pro session.
   useEffect(() => {
+    if (!uid || !entitlementReady || !isProActive) {
+      loadedCloudUidRef.current = null;
+      hasLoadedCloudRef.current = false;
+      clearInMemoryCustomBackground();
+      return;
+    }
+
+    if (loadedCloudUidRef.current === uid) {
+      return;
+    }
+
+    // Account switched to a new verified Pro uid — clear previous user's media immediately
+    clearInMemoryCustomBackground();
+    loadedCloudUidRef.current = uid;
+    hasLoadedCloudRef.current = false;
+
     let cancelled = false;
-
     void (async () => {
-      const [imageBlob, videoBlob] = await Promise.all([
-        loadCustomBgImage(),
-        loadCustomBgVideo(),
-      ]);
-      if (cancelled) return;
+      const cloud = await loadCloudAppearanceSettings(uid);
+      if (cancelled || loadedCloudUidRef.current !== uid) return;
+      if (!canUseCustomBgRef.current || uidRef.current !== uid) return;
 
-      if (imageBlob) {
-        replaceImageObjectUrl(URL.createObjectURL(imageBlob));
-      }
-      if (videoBlob) {
-        replaceVideoObjectUrl(URL.createObjectURL(videoBlob));
+      if (cloud) {
+        const safeUrl =
+          cloud.customBackgroundUrl && cloud.customBackgroundUrl.startsWith('https://')
+            ? cloud.customBackgroundUrl
+            : null;
+        const safeMeta = cloud.customBackgroundMeta ?? null;
+
+        setCustomImageUrl(safeUrl);
+        setCustomBackgroundPath(safeUrl ? cloud.customBackgroundPath : null);
+        setCustomBackgroundMeta(safeUrl ? safeMeta : null);
+        setCompressionSummary(safeUrl ? formatSummaryFromMeta(safeMeta) : null);
+        setBgTypeState(cloud.bgType === 'custom' && safeUrl ? 'custom' : 'default');
+
+        if (cloud.tuning && typeof cloud.tuning === 'object') {
+          setTuning((prev) =>
+            sanitizeAppearanceTuning({
+              ...DEFAULT_APPEARANCE_TUNING,
+              ...(cloud.tuning as Partial<AppearanceTuning>),
+              snowfall: prev.snowfall,
+              ambientEffect: prev.ambientEffect,
+              videoSoundEnabled: prev.videoSoundEnabled,
+              videoVolume: prev.videoVolume,
+            })
+          );
+        }
       }
 
-      setSettings((prev) => {
-        if (prev.bgType === 'video' && !videoBlob) {
-          return { ...prev, bgType: imageBlob ? 'custom' : 'default' };
-        }
-        if (prev.bgType === 'custom' && !imageBlob) {
-          return { ...prev, bgType: 'default' };
-        }
-        return prev;
-      });
+      hasLoadedCloudRef.current = true;
     })();
 
     return () => {
       cancelled = true;
-      if (activeImageUrlRef.current) {
-        URL.revokeObjectURL(activeImageUrlRef.current);
-        activeImageUrlRef.current = null;
-      }
-      if (activeVideoUrlRef.current) {
-        URL.revokeObjectURL(activeVideoUrlRef.current);
-        activeVideoUrlRef.current = null;
-      }
     };
-  }, [replaceImageObjectUrl, replaceVideoObjectUrl]);
+  }, [uid, entitlementReady, isProActive, clearInMemoryCustomBackground]);
 
-  // Capture ONE lightweight static JPEG poster (<=480px) whenever a video blob URL loads
-  // (skipped automatically if the active background <video> already reported its frame)
+  // Capture ONE lightweight static JPEG poster (<=480px) whenever a session video URL loads
   useEffect(() => {
-    if (!customVideoUrl) return;
+    if (!canUseCustomBg || !customVideoUrl) return;
     if (posterVideoUrlRef.current === customVideoUrl) return;
 
     let cancelled = false;
@@ -340,22 +346,18 @@ export const AppearanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [customVideoUrl]);
+  }, [canUseCustomBg, customVideoUrl]);
 
-  // Persist lightweight settings and tuning strictly to localStorage (ZERO Firestore writes)
-  useEffect(() => {
-    writeStoredSettings(settings);
-  }, [settings]);
-
+  // Persist ONLY non-Pro ambient/audio prefs to localStorage (ZERO custom background state)
   useEffect(() => {
     saveAppearanceTuning(tuning);
   }, [tuning]);
 
-  const effectiveBgType: BackgroundType = !isProActive
+  const effectiveBgType: BackgroundType = !canUseCustomBg
     ? 'default'
-    : settings.bgType === 'video' && Boolean(customVideoUrl)
+    : bgType === 'video' && Boolean(customVideoUrl)
       ? 'video'
-      : settings.bgType === 'custom' && Boolean(customImageUrl)
+      : bgType === 'custom' && Boolean(customImageUrl)
         ? 'custom'
         : 'default';
 
@@ -365,7 +367,7 @@ export const AppearanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const effectiveMediaTypeRef = useRef<ActiveBgMediaType>(effectiveMediaType);
   effectiveMediaTypeRef.current = effectiveMediaType;
 
-  // Apply strict Default vs Custom CSS variables & attributes on boot, tuning changes, bg switches, and theme toggles
+  // Apply strict Default vs Custom CSS variables & attributes
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const root = document.documentElement;
@@ -378,23 +380,48 @@ export const AppearanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     applyAppearanceTuning(tuning, themeMode, effectiveMediaType);
   }, [tuning, effectiveMediaType, themeMode, surfaceMode]);
 
-  const setBgType = useCallback((bgType: BackgroundType) => {
+  const setBgType = useCallback((nextType: BackgroundType) => {
     setUploadError(null);
-    setSettings((prev) => ({ ...prev, bgType }));
+    if (nextType !== 'default' && !canUseCustomBgRef.current) {
+      return;
+    }
+    setBgTypeState(nextType);
+    if (canUseCustomBgRef.current && uidRef.current && hasLoadedCloudRef.current && nextType !== 'video') {
+      void saveCloudAppearanceSettings(uidRef.current, {
+        bgType: nextType === 'custom' ? 'custom' : 'default',
+      }).catch((err) => {
+        console.warn('[Appearance] Failed to persist background mode:', err);
+      });
+    }
   }, []);
 
-  const updateTuning = useCallback((patch: Partial<AppearanceTuning>) => {
-    setTuning((prev) => {
-      const nextPatch =
-        patch.snowfall !== undefined && patch.ambientEffect === undefined
-          ? { ...patch, ambientEffect: normalizeAmbientEffect(patch.snowfall) }
-          : patch;
-      return sanitizeAppearanceTuning({ ...prev, ...nextPatch });
-    });
-  }, []);
+  const updateTuning = useCallback(
+    (patch: Partial<AppearanceTuning>) => {
+      const nonProOnly = isNonProOnlyPatch(patch);
+      if (!nonProOnly && !canUseCustomBgRef.current) {
+        return;
+      }
+
+      setTuning((prev) => {
+        const nextPatch =
+          patch.snowfall !== undefined && patch.ambientEffect === undefined
+            ? { ...patch, ambientEffect: normalizeAmbientEffect(patch.snowfall) }
+            : patch;
+        const next = sanitizeAppearanceTuning({ ...prev, ...nextPatch });
+        if (!nonProOnly) {
+          scheduleCloudTuningSave(next);
+        }
+        return next;
+      });
+    },
+    [scheduleCloudTuningSave]
+  );
 
   const previewTuningCss = useCallback(
     (patch: Partial<AppearanceTuning>, overrideTheme?: ThemeMode) => {
+      if (!isNonProOnlyPatch(patch) && !canUseCustomBgRef.current) {
+        return;
+      }
       const merged = sanitizeAppearanceTuning({ ...tuningRef.current, ...patch });
       applyAppearanceTuning(
         merged,
@@ -405,17 +432,31 @@ export const AppearanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     []
   );
 
-  const setBlur = useCallback((blur: number) => {
-    const safeBlur = clampNumber(Math.round(blur), 0, 20);
-    setSettings((prev) => ({ ...prev, blur: safeBlur }));
-    setTuning((prev) => sanitizeAppearanceTuning({ ...prev, bgBlur: safeBlur }));
-  }, []);
+  const setBlur = useCallback(
+    (blur: number) => {
+      if (!canUseCustomBgRef.current) return;
+      const safeBlur = clampNumber(Math.round(blur), 0, 20);
+      setTuning((prev) => {
+        const next = sanitizeAppearanceTuning({ ...prev, bgBlur: safeBlur });
+        scheduleCloudTuningSave(next);
+        return next;
+      });
+    },
+    [scheduleCloudTuningSave]
+  );
 
-  const setOverlayOpacity = useCallback((overlayOpacity: number) => {
-    const safePct = clampNumber(Math.round(overlayOpacity), 5, 82);
-    setSettings((prev) => ({ ...prev, overlayOpacity: safePct }));
-    setTuning((prev) => sanitizeAppearanceTuning({ ...prev, bgDim: safePct / 100 }));
-  }, []);
+  const setOverlayOpacity = useCallback(
+    (overlayOpacity: number) => {
+      if (!canUseCustomBgRef.current) return;
+      const safePct = clampNumber(Math.round(overlayOpacity), 5, 82);
+      setTuning((prev) => {
+        const next = sanitizeAppearanceTuning({ ...prev, bgDim: safePct / 100 });
+        scheduleCloudTuningSave(next);
+        return next;
+      });
+    },
+    [scheduleCloudTuningSave]
+  );
 
   const setVideoSoundEnabled = useCallback((enabled: boolean) => {
     setTuning((prev) => sanitizeAppearanceTuning({ ...prev, videoSoundEnabled: enabled }));
@@ -436,14 +477,11 @@ export const AppearanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   }, []);
 
   const resetTuningToDefault = useCallback(() => {
-    const defaults = { ...DEFAULT_APPEARANCE_TUNING };
+    if (!canUseCustomBgRef.current) return;
+    clearPendingTuningSave();
+    const defaults = mergeNonProTuning(tuningRef.current);
     setTuning(defaults);
-    setSettings((prev) => ({
-      ...prev,
-      bgType: 'default',
-      blur: defaults.bgBlur,
-      overlayOpacity: 50,
-    }));
+    setBgTypeState('default');
     if (typeof window !== 'undefined') {
       try {
         window.dispatchEvent(
@@ -454,55 +492,122 @@ export const AppearanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       }
     }
     applyAppearanceTuning(defaults, detectDocumentThemeMode(), 'default');
+    if (uidRef.current && hasLoadedCloudRef.current) {
+      void saveCloudAppearanceSettings(uidRef.current, {
+        bgType: 'default',
+        tuning: extractCloudTuning(defaults),
+      }).catch((err) => {
+        console.warn('[Appearance] Failed to reset cloud tuning:', err);
+      });
+    }
+  }, [clearPendingTuningSave]);
+
+  const uploadCustomBackground = useCallback(async (file: File): Promise<boolean> => {
+    setUploadError(null);
+    const activeUid = uidRef.current;
+    if (!canUseCustomBgRef.current || !activeUid) {
+      setUploadError('Custom backgrounds require an active PipVault Pro subscription.');
+      return false;
+    }
+
+    setIsProcessingImage(true);
+    try {
+      const compressed = await compressBackgroundImage(file, {
+        softTargetBytes: 300 * 1024,
+        hardCeilingBytes: 600 * 1024,
+      });
+
+      const prevPath = customBgPathRef.current;
+      const uploaded = await uploadCustomBackgroundToStorage(
+        activeUid,
+        compressed.blob,
+        compressed.mimeType
+      );
+
+      // Re-verify session & Pro entitlement before committing metadata
+      if (!canUseCustomBgRef.current || uidRef.current !== activeUid) {
+        await deleteCustomBackgroundFilesFromStorage(activeUid, {
+          specificPath: uploaded.path,
+        });
+        return false;
+      }
+
+      const meta: CloudAppearanceBackgroundMeta = {
+        originalBytes: compressed.originalBytes,
+        compressedBytes: compressed.compressedBytes,
+        width: compressed.width,
+        height: compressed.height,
+        mimeType: compressed.mimeType,
+        updatedAt: new Date().toISOString(),
+      };
+
+      await saveCloudAppearanceSettings(activeUid, {
+        bgType: 'custom',
+        customBackgroundUrl: uploaded.url,
+        customBackgroundPath: uploaded.path,
+        customBackgroundMeta: meta,
+        tuning: extractCloudTuning(tuningRef.current),
+      });
+
+      // Clean up old Storage wallpaper(s) only after new upload & metadata write succeed
+      void deleteCustomBackgroundFilesFromStorage(activeUid, {
+        specificPath: prevPath,
+        keepPath: uploaded.path,
+      });
+
+      setCustomImageUrl(uploaded.url);
+      setCustomBackgroundPath(uploaded.path);
+      setCustomBackgroundMeta(meta);
+      setCompressionSummary(formatCompressionSummary(compressed));
+      setBgTypeState('custom');
+      hasLoadedCloudRef.current = true;
+      return true;
+    } catch (err) {
+      const message =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Unable to upload custom background. Try a different JPG, PNG, or WebP file.';
+      setUploadError(message);
+      return false;
+    } finally {
+      setIsProcessingImage(false);
+    }
   }, []);
-
-  const uploadCustomBackground = useCallback(
-    async (file: File): Promise<boolean> => {
-      setUploadError(null);
-
-      const allowedTypes = ['image/png', 'image/jpeg', 'image/webp'];
-      if (file.type && !allowedTypes.includes(file.type)) {
-        setUploadError('Please upload a PNG, JPG, or WebP image.');
-        return false;
-      }
-
-      if (file.size > 25 * 1024 * 1024) {
-        setUploadError('Image is too large. Please choose a file under 25 MB.');
-        return false;
-      }
-
-      setIsProcessingImage(true);
-      try {
-        const compressedBlob = await compressImageFile(file);
-        await saveCustomBgImage(compressedBlob);
-        const nextUrl = URL.createObjectURL(compressedBlob);
-        replaceImageObjectUrl(nextUrl);
-        setSettings((prev) => ({ ...prev, bgType: 'custom' }));
-        return true;
-      } catch (err) {
-        const message =
-          err instanceof Error && err.message
-            ? err.message
-            : 'Unable to process image. Try a different PNG, JPG, or WebP file.';
-        setUploadError(message);
-        return false;
-      } finally {
-        setIsProcessingImage(false);
-      }
-    },
-    [replaceImageObjectUrl]
-  );
 
   const clearCustomBackground = useCallback(async () => {
     setUploadError(null);
-    await deleteCustomBgImage();
-    replaceImageObjectUrl(null);
-    setSettings((prev) => (prev.bgType === 'custom' ? { ...prev, bgType: 'default' } : prev));
-  }, [replaceImageObjectUrl]);
+    const activeUid = uidRef.current;
+    const prevPath = customBgPathRef.current;
 
+    setCustomImageUrl(null);
+    setCustomBackgroundPath(null);
+    setCustomBackgroundMeta(null);
+    setCompressionSummary(null);
+    setBgTypeState((prev) => (prev === 'custom' ? 'default' : prev));
+
+    if (!activeUid) return;
+
+    await Promise.allSettled([
+      deleteCustomBackgroundFilesFromStorage(activeUid, { specificPath: prevPath }),
+      canUseCustomBgRef.current
+        ? saveCloudAppearanceSettings(activeUid, {
+            bgType: 'default',
+            customBackgroundUrl: null,
+            customBackgroundPath: null,
+            customBackgroundMeta: null,
+          })
+        : Promise.resolve(),
+    ]);
+  }, []);
+
+  // Session-only video background for Pro users (zero IndexedDB / localStorage persistence)
   const uploadCustomVideo = useCallback(
     async (file: File): Promise<boolean> => {
       setUploadError(null);
+      if (!canUseCustomBgRef.current || !uidRef.current) {
+        setUploadError('Custom video backgrounds require an active PipVault Pro subscription.');
+        return false;
+      }
 
       const validationError = validateVideoBackgroundFile(file);
       if (validationError) {
@@ -512,16 +617,15 @@ export const AppearanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
       setIsProcessingVideo(true);
       try {
-        await saveCustomBgVideo(file);
         const nextUrl = URL.createObjectURL(file);
         replaceVideoObjectUrl(nextUrl);
-        setSettings((prev) => ({ ...prev, bgType: 'video' }));
+        setBgTypeState('video');
         return true;
       } catch (err) {
         const message =
           err instanceof Error && err.message
             ? err.message
-            : 'Unable to save video locally. Try an MP4, WebM, or MOV under 35MB.';
+            : 'Unable to load selected video. Try an MP4, WebM, or MOV under 35MB.';
         setUploadError(message);
         return false;
       } finally {
@@ -533,20 +637,27 @@ export const AppearanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const clearCustomVideo = useCallback(async () => {
     setUploadError(null);
-    await deleteCustomBgVideo();
     replaceVideoObjectUrl(null);
     setTuning((prev) => sanitizeAppearanceTuning({ ...prev, videoSoundEnabled: false }));
-    setSettings((prev) => (prev.bgType === 'video' ? { ...prev, bgType: 'default' } : prev));
+    setBgTypeState((prev) => (prev === 'video' ? 'default' : prev));
   }, [replaceVideoObjectUrl]);
 
   const resetAppearance = useCallback(async () => {
     setUploadError(null);
-    await Promise.all([deleteCustomBgImage(), deleteCustomBgVideo()]);
-    replaceImageObjectUrl(null);
+    clearPendingTuningSave();
+    const activeUid = uidRef.current;
+    const prevPath = customBgPathRef.current;
+    const wasPro = canUseCustomBgRef.current;
+
     replaceVideoObjectUrl(null);
+    setCustomImageUrl(null);
+    setCustomBackgroundPath(null);
+    setCustomBackgroundMeta(null);
+    setCompressionSummary(null);
     const defaults = { ...DEFAULT_APPEARANCE_TUNING };
     setTuning(defaults);
-    setSettings({ ...DEFAULT_SETTINGS });
+    setBgTypeState('default');
+
     if (typeof window !== 'undefined') {
       try {
         window.dispatchEvent(
@@ -557,7 +668,22 @@ export const AppearanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       }
     }
     applyAppearanceTuning(defaults, detectDocumentThemeMode(), 'default');
-  }, [replaceImageObjectUrl, replaceVideoObjectUrl]);
+
+    if (activeUid) {
+      await Promise.allSettled([
+        deleteCustomBackgroundFilesFromStorage(activeUid, { specificPath: prevPath }),
+        wasPro
+          ? saveCloudAppearanceSettings(activeUid, {
+              bgType: 'default',
+              customBackgroundUrl: null,
+              customBackgroundPath: null,
+              customBackgroundMeta: null,
+              tuning: extractCloudTuning(defaults),
+            })
+          : Promise.resolve(),
+      ]);
+    }
+  }, [clearPendingTuningSave, replaceVideoObjectUrl]);
 
   const clearUploadError = useCallback(() => {
     setUploadError(null);
@@ -565,19 +691,21 @@ export const AppearanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const isTuningCustomized = !isTuningDefault(tuning) || effectiveBgType !== 'default';
   const isCustomized =
-    settings.bgType !== DEFAULT_SETTINGS.bgType ||
-    Boolean(customImageUrl) ||
-    Boolean(customVideoUrl) ||
+    effectiveBgType !== 'default' ||
+    Boolean(canUseCustomBg && customImageUrl) ||
+    Boolean(canUseCustomBg && customVideoUrl) ||
     !isTuningDefault(tuning);
 
   const effectiveDimPct = Math.round(resolveEffectiveBgDim(tuning, themeMode) * 100);
 
   const value = useMemo<AppearanceContextValue>(
     () => ({
-      bgType: settings.bgType,
-      customImageUrl,
-      customVideoUrl,
-      customVideoPosterUrl,
+      bgType: canUseCustomBg ? bgType : 'default',
+      customImageUrl: canUseCustomBg ? customImageUrl : null,
+      customBackgroundMeta: canUseCustomBg ? customBackgroundMeta : null,
+      compressionSummary: canUseCustomBg ? compressionSummary : null,
+      customVideoUrl: canUseCustomBg ? customVideoUrl : null,
+      customVideoPosterUrl: canUseCustomBg ? customVideoPosterUrl : null,
       blur: tuning.bgBlur,
       overlayOpacity: effectiveDimPct,
       tuning,
@@ -603,11 +731,14 @@ export const AppearanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       clearUploadError,
     }),
     [
-      settings.bgType,
-      tuning,
+      canUseCustomBg,
+      bgType,
       customImageUrl,
+      customBackgroundMeta,
+      compressionSummary,
       customVideoUrl,
       customVideoPosterUrl,
+      tuning,
       effectiveDimPct,
       isProcessingImage,
       isProcessingVideo,

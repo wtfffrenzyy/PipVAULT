@@ -5557,14 +5557,36 @@ html[data-bg-mode="custom"]:not(.dark) .pv-analytics-surface {
  * - Light Mode: solid opaque #FFFFFF card, sharp 1px slate border, crisp #16A34A CTA
  * ============================================================================ */
 .pv-pro-lock-shell {
+  display: grid;
   position: relative;
   overflow: hidden;
   border-radius: 16px;
   isolation: isolate;
 }
 
+.pv-pro-lock-preview {
+  grid-area: 1 / 1;
+  z-index: 1;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  align-self: stretch;
+}
+
 .pv-pro-lock-scrim {
-  background: rgba(4, 10, 7, 0.56);
+  grid-area: 1 / 1;
+  z-index: 2;
+  background: rgba(4, 10, 7, 0.58);
+}
+
+.pv-pro-lock-card-layer {
+  grid-area: 1 / 1;
+  z-index: 3;
+  align-self: center;
+  justify-self: center;
+  width: calc(100% - 28px);
+  max-width: 340px;
+  margin: 18px 14px;
 }
 
 .pv-pro-lock-card {

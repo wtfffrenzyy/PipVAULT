@@ -155,11 +155,65 @@ service cloud.firestore {
       return !incoming().diff(existing()).affectedKeys().hasAny(protectedBillingFields());
     }
 
+    function customBackgroundProfileFields() {
+      return [
+        'customBackgroundUrl',
+        'customBackgroundPath',
+        'customBackgroundMeta',
+        'customBg'
+      ];
+    }
+
+    function isValidAppearanceHttpsUrl(url) {
+      return url == null || (
+        url is string
+        && url.size() <= 2048
+        && url.matches('^https://.*')
+      );
+    }
+
+    function isValidAppearanceStoragePath(path, userId) {
+      return path == null || (
+        path is string
+        && path.size() <= 512
+        && path.matches('^users/' + userId + '/backgrounds/bg_[0-9]+\\.(webp|jpg)$')
+      );
+    }
+
+    function isAppearanceCustomFieldsCleared(data) {
+      return (!('bgType' in data) || data.bgType == 'default')
+        && (!('customBackgroundUrl' in data) || data.customBackgroundUrl == null)
+        && (!('customBackgroundPath' in data) || data.customBackgroundPath == null)
+        && (!('customBackgroundMeta' in data) || data.customBackgroundMeta == null);
+    }
+
+    function isAppearanceCustomFieldsClearedOrUntouched() {
+      return !incoming().diff(existing()).affectedKeys().hasAny([
+        'bgType',
+        'customBackgroundUrl',
+        'customBackgroundPath',
+        'customBackgroundMeta',
+        'tuning'
+      ]) || isAppearanceCustomFieldsCleared(incoming());
+    }
+
+    function isValidAppearancePayload(userId) {
+      return (!('bgType' in incoming()) || incoming().bgType in ['default', 'custom'])
+        && (!('customBackgroundUrl' in incoming()) || isValidAppearanceHttpsUrl(incoming().customBackgroundUrl))
+        && (!('customBackgroundPath' in incoming()) || isValidAppearanceStoragePath(incoming().customBackgroundPath, userId));
+    }
+
     // User profile documents - strictly isolated per Firebase UID
     match /users/{userId} {
       allow get: if isOwner(userId) && isValidId(userId);
-      allow create: if isOwner(userId) && isValidId(userId) && isBillingFieldsUntouchedOnCreate();
-      allow update: if isOwner(userId) && isValidId(userId) && isBillingFieldsUntouchedOnUpdate();
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isBillingFieldsUntouchedOnCreate()
+        && !incoming().keys().hasAny(customBackgroundProfileFields());
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isBillingFieldsUntouchedOnUpdate()
+        && !incoming().diff(existing()).affectedKeys().hasAny(customBackgroundProfileFields());
       allow delete: if isOwner(userId) && isValidId(userId);
 
       // Server-owned AI Coach daily quota ledger (clients may read, never write/reset)
@@ -169,12 +223,26 @@ service cloud.firestore {
         allow create, update, delete: if false;
       }
 
+      // Cloud-only Pro custom background metadata & tuning (strictly fail-closed for Free users)
+      match /settings/appearance {
+        allow get: if isOwner(userId) && isValidId(userId);
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidAppearancePayload(userId)
+          && (isPro(userId) || isAppearanceCustomFieldsCleared(incoming()));
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidAppearancePayload(userId)
+          && (isPro(userId) || isAppearanceCustomFieldsClearedOrUntouched());
+        allow delete: if isOwner(userId) && isValidId(userId);
+      }
+
       // User-isolated subcollections (workspace data, trades, accounts, playbooks, notes, mindsetLogs, goals, settings, screenshots)
       match /{subcollection}/{docId} {
         allow list: if isOwner(userId) && isValidId(userId) && isAllowedUserSubcollection(subcollection);
         allow get: if isOwner(userId) && isValidId(userId) && isValidId(docId) && isAllowedUserSubcollection(subcollection);
-        allow create: if isOwner(userId) && isValidId(userId) && isValidId(docId) && isAllowedUserSubcollection(subcollection) && subcollection != 'coachUsage';
-        allow update: if isOwner(userId) && isValidId(userId) && isValidId(docId) && isAllowedUserSubcollection(subcollection) && subcollection != 'coachUsage';
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(docId) && isAllowedUserSubcollection(subcollection) && subcollection != 'coachUsage' && !(subcollection == 'settings' && docId == 'appearance');
+        allow update: if isOwner(userId) && isValidId(userId) && isValidId(docId) && isAllowedUserSubcollection(subcollection) && subcollection != 'coachUsage' && !(subcollection == 'settings' && docId == 'appearance');
         allow delete: if isOwner(userId) && isValidId(userId) && isValidId(docId) && isAllowedUserSubcollection(subcollection) && subcollection != 'coachUsage';
       }
     }

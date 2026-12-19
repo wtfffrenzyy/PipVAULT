@@ -6,26 +6,17 @@ import {
   loadEmailAdminConfig,
   verifyCallerToken,
 } from '../../_firebaseAdmin.js';
+import {
+  buildSafeCheckoutOrigin,
+  extractDodoErrorInfo,
+  mapCreateCheckoutErrorToClient,
+  resolveDodoEnvironment,
+} from './_helpers.js';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ISO_COUNTRY_REGEX = /^[A-Z]{2}$/;
 const E164_PHONE_REGEX = /^\+[1-9]\d{6,14}$/;
 const ALLOWED_DISCOUNT_CODES = new Set(['SANTA65']);
-
-function getRequestOrigin(req) {
-  const hostHeader = req?.headers?.['x-forwarded-host'] || req?.headers?.host;
-  const protoHeader = req?.headers?.['x-forwarded-proto'] || 'https';
-  const host = Array.isArray(hostHeader) ? hostHeader[0] : hostHeader;
-  const proto = Array.isArray(protoHeader) ? protoHeader[0] : protoHeader;
-  if (typeof host === 'string' && host.trim()) {
-    const cleanHost = host.split(',')[0].trim();
-    const cleanProto = typeof proto === 'string' ? proto.split(',')[0].trim() : 'https';
-    if (cleanHost && !cleanHost.includes('0.0.0.0')) {
-      return `${cleanProto === 'http' ? 'http' : 'https'}://${cleanHost}`;
-    }
-  }
-  return getSafeAppOrigin();
-}
 
 function cleanString(value, maxLen = 160) {
   if (typeof value !== 'string') return '';
@@ -161,16 +152,13 @@ export default async function handler(req, res) {
 
   const formattedPhone = phoneInput ? normalizePhoneE164(phoneInput, country) : '';
   if (phoneInput && !formattedPhone) {
-    res.status(400).json({
-      error: 'Please enter a valid phone number including country code (e.g. +91 9876543210).',
+    console.warn('[api/dodo/create-checkout] Omitting invalid phone_number from checkout payload:', {
+      country,
+      phoneLength: phoneInput.length,
     });
-    return;
   }
 
-  const envMode =
-    process.env.DODO_PAYMENTS_ENV?.trim().toLowerCase() === 'live'
-      ? 'live_mode'
-      : 'test_mode';
+  const dodoEnv = resolveDodoEnvironment(apiKey);
 
   let customerEmail = emailInput || caller?.email || '';
   let customerName = fullNameInput || caller?.displayName || '';
@@ -197,14 +185,27 @@ export default async function handler(req, res) {
 
   const finalEmail = (customerEmail || emailInput).trim().toLowerCase();
   const finalName = (customerName || fullNameInput || finalEmail).trim();
-  const appOrigin = getRequestOrigin(req) || getSafeAppOrigin();
+  const appOrigin = buildSafeCheckoutOrigin(req, getSafeAppOrigin);
   const isIndia = country === 'IN';
   const isGuestCheckout = !caller?.uid;
+  const allowedPaymentMethodTypes = isIndia
+    ? ['credit', 'debit', 'upi_intent']
+    : ['credit', 'debit'];
+  const returnUrl = `${appOrigin}/checkout?checkout_return=1&returned=1&email=${encodeURIComponent(finalEmail)}`;
+  const cancelUrl = `${appOrigin}/checkout?cancelled=1`;
+
+  const billingAddress = {
+    ...(street ? { street } : {}),
+    ...(city ? { city } : {}),
+    ...(state ? { state } : {}),
+    country,
+    ...(zipcode ? { zipcode } : {}),
+  };
 
   try {
     const client = new DodoPayments({
       bearerToken: apiKey,
-      environment: envMode,
+      environment: dodoEnv.environment,
     });
 
     const sessionPayload = {
@@ -219,13 +220,7 @@ export default async function handler(req, res) {
         name: finalName,
         ...(formattedPhone ? { phone_number: formattedPhone } : {}),
       },
-      billing_address: {
-        street,
-        city,
-        state,
-        country,
-        zipcode,
-      },
+      billing_address: billingAddress,
       ...(appliedDiscountCode ? { discount_codes: [appliedDiscountCode] } : {}),
       feature_flags: {
         single_page: true,
@@ -236,10 +231,10 @@ export default async function handler(req, res) {
       ...(isIndia
         ? {
             billing_currency: 'INR',
-            allowed_payment_method_types: ['upi_collect', 'upi_intent', 'credit', 'debit'],
+            allowed_payment_method_types: allowedPaymentMethodTypes,
           }
         : {
-            allowed_payment_method_types: ['credit', 'debit', 'apple_pay', 'google_pay'],
+            allowed_payment_method_types: allowedPaymentMethodTypes,
           }),
       metadata: {
         ...(caller?.uid ? { firebaseUid: caller.uid } : {}),
@@ -249,7 +244,8 @@ export default async function handler(req, res) {
         discountCode: appliedDiscountCode,
         plan: 'pro',
       },
-      return_url: `${appOrigin}/checkout?checkout_return=1&email=${encodeURIComponent(finalEmail)}`,
+      return_url: returnUrl,
+      cancel_url: cancelUrl,
       customization: {
         theme: 'dark',
         show_order_details: true,
@@ -269,10 +265,36 @@ export default async function handler(req, res) {
       },
     };
 
+    // Note: Keep discounted INR/USD subscription charges above Dodo's minimum (₹5 INR / $1 USD equiv).
+    console.info('[api/dodo/create-checkout] Creating checkout session:', {
+      mode: dodoEnv.mode,
+      environment: dodoEnv.environment,
+      keyPrefix: dodoEnv.keyPrefix,
+      productId: proProductId,
+      country,
+      billingCurrency: isIndia ? 'INR' : 'default',
+      allowedPaymentMethodTypes,
+      discountCode: appliedDiscountCode || null,
+      hasPhoneNumber: Boolean(formattedPhone),
+      hasStreet: Boolean(street),
+      hasCity: Boolean(city),
+      hasState: Boolean(state),
+      hasZipcode: Boolean(zipcode),
+      isGuestCheckout,
+      returnOrigin: appOrigin,
+    });
+
     const session = await client.checkoutSessions.create(sessionPayload);
 
     if (!session?.checkout_url) {
-      res.status(502).json({ error: 'Unable to start checkout session.' });
+      console.error('[api/dodo/create-checkout] Dodo returned session without checkout_url:', {
+        mode: dodoEnv.mode,
+        sessionId: session?.session_id || null,
+      });
+      res.status(502).json({
+        code: 'MISSING_CHECKOUT_URL',
+        error: 'Unable to start checkout session.',
+      });
       return;
     }
 
@@ -281,10 +303,24 @@ export default async function handler(req, res) {
       session_id: session.session_id,
       checkoutUrl: session.checkout_url,
       sessionId: session.session_id,
+      mode: dodoEnv.mode,
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Unable to create checkout session.';
-    console.error('[api/dodo/create-checkout] Checkout session error:', message);
-    res.status(502).json({ error: 'Unable to initialize checkout. Please try again.' });
+    const errInfo = extractDodoErrorInfo(err);
+    console.error('[api/dodo/create-checkout] Checkout session error:', {
+      mode: dodoEnv.mode,
+      environment: dodoEnv.environment,
+      status: errInfo.status,
+      code: errInfo.code || null,
+      message: errInfo.message,
+      country,
+      billingCurrency: isIndia ? 'INR' : 'default',
+      allowedPaymentMethodTypes,
+    });
+    const safeError = mapCreateCheckoutErrorToClient(errInfo);
+    res.status(safeError.status).json({
+      code: safeError.code,
+      error: safeError.error,
+    });
   }
 }
