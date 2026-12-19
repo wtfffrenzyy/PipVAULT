@@ -671,7 +671,7 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
               setAssetFilter(e.target.value);
               setCurrentPage(1);
             }}
-            className="h-8 bg-white/[0.025] border border-white/[0.05] rounded-lg px-2.5 text-xs text-[#8B989E] focus:outline-none focus:border-[var(--acc)]"
+            className="h-9 bg-white/90 dark:bg-white/[0.025] border border-slate-900/[0.10] dark:border-white/[0.05] rounded-xl px-2.5 text-xs text-slate-700 dark:text-[#8B989E] focus:outline-none focus:border-[var(--acc)]"
           >
             <option value="ALL">All Assets</option>
             <option value="Forex">Forex</option>
@@ -687,7 +687,7 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
               setDirectionFilter(e.target.value);
               setCurrentPage(1);
             }}
-            className="h-8 bg-white/[0.025] border border-white/[0.05] rounded-lg px-2.5 text-xs text-[#8B989E] focus:outline-none focus:border-[var(--acc)]"
+            className="h-9 bg-white/90 dark:bg-white/[0.025] border border-slate-900/[0.10] dark:border-white/[0.05] rounded-xl px-2.5 text-xs text-slate-700 dark:text-[#8B989E] focus:outline-none focus:border-[var(--acc)]"
           >
             <option value="ALL">All Sides</option>
             <option value="BUY">BUY</option>
@@ -700,7 +700,7 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
               setSessionFilter(e.target.value);
               setCurrentPage(1);
             }}
-            className="h-8 bg-white/[0.025] border border-white/[0.05] rounded-lg px-2.5 text-xs text-[#8B989E] focus:outline-none focus:border-[var(--acc)]"
+            className="h-9 bg-white/90 dark:bg-white/[0.025] border border-slate-900/[0.10] dark:border-white/[0.05] rounded-xl px-2.5 text-xs text-slate-700 dark:text-[#8B989E] focus:outline-none focus:border-[var(--acc)]"
           >
             <option value="ALL">All Sessions</option>
             <option value="London">London</option>
@@ -715,7 +715,7 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
               setTagFilter(e.target.value);
               setCurrentPage(1);
             }}
-            className="h-8 bg-white/[0.025] border border-white/[0.05] rounded-lg px-2.5 text-xs text-[#8B989E] focus:outline-none focus:border-[var(--acc)]"
+            className="h-9 bg-white/90 dark:bg-white/[0.025] border border-slate-900/[0.10] dark:border-white/[0.05] rounded-xl px-2.5 text-xs text-slate-700 dark:text-[#8B989E] focus:outline-none focus:border-[var(--acc)]"
           >
             <option value="ALL">
               All Tags {allUniqueTags.length > 0 ? `(${allUniqueTags.length})` : ''}
@@ -731,7 +731,7 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
             <button
               type="button"
               onClick={resetFilters}
-              className="h-8 inline-flex items-center gap-1.5 px-2.5 rounded-lg text-xs text-[#94a3b8] hover:text-white hover:bg-white/[0.05] transition-colors cursor-pointer ml-auto"
+              className="h-9 inline-flex items-center justify-center gap-1.5 px-3 rounded-xl text-xs text-slate-600 hover:text-slate-900 hover:bg-slate-900/[0.05] dark:text-[#94a3b8] dark:hover:text-white dark:hover:bg-white/[0.05] transition-colors cursor-pointer ml-auto"
             >
               <RotateCcw className="w-3 h-3" />
               <span>Reset filters</span>

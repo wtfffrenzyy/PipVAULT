@@ -1319,15 +1319,15 @@ html[data-bg-mode="default"].light:not([data-pv-surface="landing"]) {
   --pv-grade-accent-soft: rgba(5, 150, 105, 0.11);
   --pv-grade-accent-border: rgba(5, 150, 105, 0.30);
   --pv-grade-accent-text: #047857;
-  background-color: #f2f6f5;
-  color: #0b1310;
+  background-color: #f3f6f5;
+  color: #0f172a;
 }
 
 html[data-bg-mode="default"][data-theme-mode="light"]:not([data-pv-surface="landing"]) body,
 html[data-bg-mode="default"].light:not([data-pv-surface="landing"]) body {
-  background-color: #f2f6f5 !important;
+  background-color: #f3f6f5 !important;
   background-image: none !important;
-  color: #0b1310;
+  color: #0f172a;
 }
 
 html[data-bg-mode="default"][data-theme-mode="light"]:not([data-pv-surface="landing"]) .pv-glass-card:not(.pv-top-deck):not(.pv-bottom-nav):not(.pv-popup-surface):not(.pv-locked-frost):not(.pv-quick-box):not(.pv-dark-isolated):not(.command-rail),
@@ -1342,13 +1342,15 @@ html[data-bg-mode="default"].light:not([data-pv-surface="landing"]) .glass-card:
 html[data-bg-mode="default"].light:not([data-pv-surface="landing"]) .pv-s2-root .glass:not(.pv-top-deck):not(.pv-bottom-nav):not(.pv-popup-surface):not(.pv-locked-frost):not(.pv-quick-box),
 html[data-bg-mode="default"].light:not([data-pv-surface="landing"]) .pv-glass-tile:not(.pv-top-deck):not(.pv-bottom-nav):not(.pv-popup-surface):not(.pv-locked-frost):not(.pv-quick-box),
 html[data-bg-mode="default"].light:not([data-pv-surface="landing"]) .ps-composer-shell:not(.pv-top-deck):not(.pv-bottom-nav):not(.pv-popup-surface):not(.pv-locked-frost):not(.pv-quick-box) {
-  background-color: rgba(255, 255, 255, 0.88) !important;
+  background-color: rgba(255, 255, 255, 0.90) !important;
   background-image: none !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
   border: 1px solid rgba(15, 23, 42, 0.085) !important;
-  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05) !important;
-  color: #0b1310;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 4px 20px rgba(15, 23, 42, 0.05) !important;
+  color: #0f172a;
 }
 
 html[data-bg-mode="default"][data-theme-mode="light"]:not([data-pv-surface="landing"]) .pv-glass-subtile,
@@ -1357,9 +1359,10 @@ html[data-bg-mode="default"][data-theme-mode="light"]:not([data-pv-surface="land
 html[data-bg-mode="default"].light:not([data-pv-surface="landing"]) .pv-glass-subtile,
 html[data-bg-mode="default"].light:not([data-pv-surface="landing"]) .pv-s2-root .ap-group,
 html[data-bg-mode="default"].light:not([data-pv-surface="landing"]) .pv-s2-root .exp {
-  background-color: rgba(255, 255, 255, 0.58) !important;
+  background-color: rgba(248, 250, 252, 0.78) !important;
   background-image: none !important;
-  border-color: rgba(15, 23, 42, 0.085) !important;
+  border-color: rgba(15, 23, 42, 0.08) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
 }
 
 html[data-bg-mode="default"][data-theme-mode="light"]:not([data-pv-surface="landing"]) .pv-s2-root,
@@ -3095,51 +3098,54 @@ button.pv-vr-folder-btn[data-active="true"] .pv-vr-folder-count {
   opacity: 1;
 }
 
-/* Light Mode VaultRoom Folders Buttons */
+/* Light Mode VaultRoom Folders Buttons — Soft Frosted Pills matching native PipVault feel */
 html:not(.dark) button.pv-vr-folder-btn,
 html[data-theme-mode="light"] button.pv-vr-folder-btn {
-  background-color: #FFFFFF !important;
-  border: 1px solid rgba(15, 23, 42, 0.14) !important;
+  background-color: rgba(255, 255, 255, 0.90) !important;
+  border: 1px solid rgba(15, 23, 42, 0.09) !important;
   color: #0F172A !important;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 2px 8px rgba(15, 23, 42, 0.04) !important;
 }
 
 html:not(.dark) .pv-popup-surface button.pv-vr-folder-btn,
 html[data-theme-mode="light"] .pv-popup-surface button.pv-vr-folder-btn {
-  background-color: #F8FAFC !important;
+  background-color: rgba(248, 250, 252, 0.92) !important;
 }
 
 html:not(.dark) button.pv-vr-folder-btn.pv-vr-folder-add-btn,
 html[data-theme-mode="light"] button.pv-vr-folder-btn.pv-vr-folder-add-btn {
   border-style: dashed !important;
-  border-color: rgba(15, 23, 42, 0.24) !important;
+  border-color: rgba(15, 23, 42, 0.18) !important;
+  color: #475569 !important;
 }
 
 html:not(.dark) button.pv-vr-folder-btn:hover:not(:disabled),
 html[data-theme-mode="light"] button.pv-vr-folder-btn:hover:not(:disabled) {
-  background-color: #F1F5F9 !important;
-  border-color: rgba(15, 23, 42, 0.24) !important;
+  background-color: rgba(241, 245, 249, 0.96) !important;
+  border-color: rgba(15, 23, 42, 0.16) !important;
   color: #0F172A !important;
 }
 
 html:not(.dark) button.pv-vr-folder-btn.pv-vr-folder-add-btn:hover:not(:disabled),
 html[data-theme-mode="light"] button.pv-vr-folder-btn.pv-vr-folder-add-btn:hover:not(:disabled) {
-  border-color: #16A34A !important;
+  border-color: rgba(5, 150, 105, 0.45) !important;
   color: #15803D !important;
 }
 
 html:not(.dark) button.pv-vr-folder-btn[data-active="true"],
 html[data-theme-mode="light"] button.pv-vr-folder-btn[data-active="true"] {
-  background-color: #DCFCE7 !important;
-  border: 1px solid #16A34A !important;
+  background-color: rgba(5, 150, 105, 0.11) !important;
+  border: 1px solid rgba(5, 150, 105, 0.36) !important;
   color: #15803D !important;
   font-weight: 600 !important;
 }
 
 html:not(.dark) button.pv-vr-folder-btn[data-active="true"]:hover:not(:disabled),
 html[data-theme-mode="light"] button.pv-vr-folder-btn[data-active="true"]:hover:not(:disabled) {
-  background-color: #BBF7D0 !important;
-  border-color: #15803D !important;
+  background-color: rgba(5, 150, 105, 0.16) !important;
+  border-color: rgba(5, 150, 105, 0.48) !important;
 }
 
 html:not(.dark) button.pv-vr-folder-btn[data-active="true"] .pv-vr-folder-count,
@@ -4960,57 +4966,47 @@ html[data-bg-mode="custom"]:not([data-pv-surface="landing"]):not([data-bg-grade=
 }
 
 /* ============================================================================
- * 19. LIGHT MODE SOLID CARD BUTTON SYSTEM (/app ONLY)
- * - Strictly scoped to html[data-pv-surface="app"][data-theme-mode="light"]
- * - Zero Dark Mode changes, zero Landing / Pricing / Checkout / Onboarding impact
- * - Zero backdrop-filter additions, zero transition: all (60fps compositor-safe)
+ * 19. UNIFIED SOFT LIGHT MODE BUTTON SYSTEM & HARMONIOUS CORNERS (/app ONLY)
+ * - Strictly scoped to Light Mode (Dark Mode stays 100% untouched)
+ * - Soft frosted elevated white surfaces, delicate hairlines, inner highlights
+ * - Zero heavy stacked backdrop-filter on scrolling controls, zero transition: all
  * ============================================================================ */
 
-/* Preserve Dark Mode appearance for inline Remove Video/Photo buttons */
-.pv-inline-danger-btn {
-  color: #f87171;
-  background: none;
-  border: 0;
-  padding: 0;
-}
-
-/* 19.1 Light Mode Button Surface Tokens */
 html[data-pv-surface="app"][data-theme-mode="light"] {
-  --lm-btn-bg: #FFFFFF;
-  --lm-btn-bg-nested: #F8FAFC;
-  --lm-btn-bg-hover: #F1F5F9;
-  --lm-btn-bg-active: #E2E8F0;
-  --lm-btn-bg-disabled: #F1F5F9;
-  --lm-btn-border: rgba(15, 23, 42, 0.14);
-  --lm-btn-border-hover: rgba(15, 23, 42, 0.24);
-  --lm-btn-border-disabled: rgba(15, 23, 42, 0.10);
+  --lm-btn-bg: rgba(255, 255, 255, 0.90);
+  --lm-btn-bg-nested: rgba(248, 250, 252, 0.92);
+  --lm-btn-bg-hover: rgba(241, 245, 249, 0.96);
+  --lm-btn-bg-active: #E8EEF0;
+  --lm-btn-bg-disabled: rgba(241, 245, 249, 0.85);
+  --lm-btn-border: rgba(15, 23, 42, 0.09);
+  --lm-btn-border-hover: rgba(15, 23, 42, 0.16);
+  --lm-btn-border-disabled: rgba(15, 23, 42, 0.07);
   --lm-btn-text: #0F172A;
-  --lm-btn-text-muted: #334155;
+  --lm-btn-text-muted: #475569;
   --lm-btn-text-disabled: rgba(15, 23, 42, 0.38);
-  --lm-btn-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
-  --lm-btn-ring: 0 0 0 2px rgba(22, 163, 74, 0.35);
-  --lm-btn-accent-bg: #059669;
-  --lm-btn-accent-hover: #047857;
-  --lm-btn-accent-border: #047857;
+  --lm-btn-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 3px rgba(15, 23, 42, 0.045);
+  --lm-btn-ring: 0 0 0 2px rgba(22, 163, 74, 0.32);
+  --lm-btn-accent-bg: #16A34A;
+  --lm-btn-accent-hover: #15803D;
+  --lm-btn-accent-border: rgba(21, 128, 61, 0.85);
   --lm-btn-accent-fg: #FFFFFF;
-  --lm-btn-soft-bg: #ECFDF5;
-  --lm-btn-soft-hover: #D1FAE5;
-  --lm-btn-soft-border: rgba(5, 150, 105, 0.36);
-  --lm-btn-soft-text: #047857;
-  --lm-btn-danger-bg: #FEE2E2;
-  --lm-btn-danger-hover: #FECACA;
-  --lm-btn-danger-border: rgba(220, 38, 38, 0.34);
+  --lm-btn-soft-bg: rgba(22, 163, 74, 0.10);
+  --lm-btn-soft-hover: rgba(22, 163, 74, 0.16);
+  --lm-btn-soft-border: rgba(21, 128, 61, 0.28);
+  --lm-btn-soft-text: #15803D;
+  --lm-btn-danger-bg: rgba(239, 68, 68, 0.10);
+  --lm-btn-danger-hover: rgba(239, 68, 68, 0.16);
+  --lm-btn-danger-border: rgba(220, 38, 38, 0.24);
   --lm-btn-danger-text: #B91C1C;
   --lm-btn-danger-solid: #DC2626;
   --lm-btn-danger-solid-hover: #B91C1C;
-  --lm-btn-tray-bg: #EDF2F0;
+  --lm-btn-tray-bg: rgba(15, 23, 42, 0.045);
 }
 
-/* 19.2 Solid Card Secondary, Ghost, Outline, Icon & Dropdown Trigger Buttons */
+/* 19.1 Soft Frosted Secondary, Utility & Dropdown Trigger Buttons */
 html[data-pv-surface="app"][data-theme-mode="light"] :is(
   button.pv-glass-btn,
   a.pv-glass-btn,
-  button.pv-glass-icon,
   button.pv-topbar-pill,
   button.pv-inline-back-btn,
   button.pv-inline-close-btn,
@@ -5020,30 +5016,18 @@ html[data-pv-surface="app"][data-theme-mode="light"] :is(
   .pv-s2-root button.ap-preset-btn,
   .pv-s2-root button.ap-sound-pill,
   .pv-s2-root button.ap-ghost-reset,
-  .pv-s2-root button.ib,
-  button[class^="bg-white/"],
-  button[class*=" bg-white/"],
-  button[class^="bg-slate-900/[0.0"],
-  button[class*=" bg-slate-900/[0.0"],
-  button[class^="border-white/"],
-  button[class*=" border-white/"],
-  button[class^="bg-transparent"],
-  button[class*=" bg-transparent"]
-):not(.pv-dark-isolated):not(.pv-dark-isolated *):not(.pv-wrap):not(.pv-wrap *):not([data-pv-robo-fab-btn="true"]):not([data-pv-robo-fab="true"] button):not([role="switch"]):not(.pv-toggle-switch):not(.sw):not(.pv-top-nav-btn):not(.pv-seg-active):not(.pv-more-tile):not(.pv-more-row):not(.pv-hub-card):not(.pv-pref-seg-btn):not(.pv-market-seg-btn):not(.btn-primary-obsidian):not(.pv-glass-btn-primary):not(.pv-grade-cta-btn):not(.pv-grade-soft-btn):not(.pv-inline-danger-btn):not(.pv-lb-btn.primary):not(.pv-lb-btn.mint):not([data-active="true"]):not(.on):not([class^="bg-emerald-500"]):not([class*=" bg-emerald-500"]):not([class^="bg-emerald-600"]):not([class*=" bg-emerald-600"]):not([class^="bg-emerald-700"]):not([class*=" bg-emerald-700"]):not([class^="bg-[#059669]"]):not([class*=" bg-[#059669]"]):not([class^="bg-[#10B981]"]):not([class*=" bg-[#10B981]"]):not([class^="bg-[#4fd37e]"]):not([class*=" bg-[#4fd37e]"]):not([class^="bg-[#e5e5e5]"]):not([class*=" bg-[#e5e5e5]"]):not([class^="bg-red-500"]):not([class*=" bg-red-500"]):not([class^="bg-red-600"]):not([class*=" bg-red-600"]):not([class^="bg-rose-500"]):not([class*=" bg-rose-500"]):not([class^="bg-rose-600"]):not([class*=" bg-rose-600"]):not([class^="bg-amber-500"]):not([class*=" bg-amber-500"]):not([class~="bg-slate-900"]):not([class^="bg-[var(--acc"]):not([class*=" bg-[var(--acc"]):not(.pv-bottom-nav button):not(.pv-seg-tray button):not(.pv-analytics-pill-tray button):not(.seg button):not(.ap-seg-full button):not(.ap-mini-seg button):not(.pv-pref-seg button):not(.pv-market-seg button):not(.bgs button) {
-  background-color: var(--lm-btn-bg) !important;
-  border: 1px solid var(--lm-btn-border) !important;
-  color: var(--lm-btn-text) !important;
-  box-shadow: var(--lm-btn-shadow) !important;
-  opacity: 1 !important;
-  transition:
-    background-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
-    color 150ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 150ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+  .pv-s2-root button.ib
+):not(.pv-dark-isolated):not(.pv-dark-isolated *):not(.pv-wrap):not(.pv-wrap *):not([data-pv-robo-fab-btn="true"]):not([data-pv-robo-fab="true"] button):not([role="switch"]):not(.pv-toggle-switch):not(.sw):not(.pv-top-nav-btn):not(.pv-seg-active):not(.pv-more-tile):not(.pv-more-row):not(.pv-hub-card):not(.pv-pref-seg-btn):not(.pv-market-seg-btn):not(.btn-primary-obsidian):not(.pv-glass-btn-primary):not(.pv-grade-cta-btn):not(.pv-grade-soft-btn):not(.pv-lb-btn.primary):not(.pv-lb-btn.mint):not([data-active="true"]):not(.on):not([class^="bg-emerald-500"]):not([class*=" bg-emerald-500"]):not([class^="bg-emerald-600"]):not([class*=" bg-emerald-600"]):not([class^="bg-red-500"]):not([class*=" bg-red-500"]):not([class^="bg-red-600"]):not([class*=" bg-red-600"]):not([class^="bg-rose-500"]):not([class*=" bg-rose-500"]):not([class^="bg-rose-600"]):not([class*=" bg-rose-600"]):not([class^="bg-[var(--acc"]):not([class*=" bg-[var(--acc"]):not(.pv-bottom-nav button):not(.pv-seg-tray button):not(.pv-analytics-pill-tray button):not(.seg button):not(.ap-seg-full button):not(.ap-mini-seg button):not(.pv-pref-seg button):not(.pv-market-seg button):not(.bgs button) {
+  background-color: var(--lm-btn-bg);
+  border: 1px solid var(--lm-btn-border);
+  color: var(--lm-btn-text);
+  box-shadow: var(--lm-btn-shadow);
+  transition-property: background-color, border-color, color, transform, opacity;
+  transition-duration: 160ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Distinguish buttons nested inside white/light parent cards (#F8FAFC on #FFFFFF) */
+/* Softly distinguish buttons nested inside elevated white cards */
 html[data-pv-surface="app"][data-theme-mode="light"] :is(
   .pv-glass-card,
   .glass-card,
@@ -5059,7 +5043,6 @@ html[data-pv-surface="app"][data-theme-mode="light"] :is(
 ) :is(
   button.pv-glass-btn,
   a.pv-glass-btn,
-  button.pv-glass-icon,
   button.pv-inline-back-btn,
   button.pv-inline-close-btn,
   button.pv-pref-lang-btn,
@@ -5067,37 +5050,17 @@ html[data-pv-surface="app"][data-theme-mode="light"] :is(
   .pv-s2-root button.ap-pill,
   .pv-s2-root button.ap-preset-btn,
   .pv-s2-root button.ap-sound-pill,
-  .pv-s2-root button.ap-ghost-reset,
-  button[class^="bg-white/"],
-  button[class*=" bg-white/"],
-  button[class^="bg-slate-900/[0.0"],
-  button[class*=" bg-slate-900/[0.0"],
-  button[class^="border-white/"],
-  button[class*=" border-white/"],
-  button[class^="bg-transparent"],
-  button[class*=" bg-transparent"]
-):not(.pv-dark-isolated):not(.pv-dark-isolated *):not(.pv-wrap):not(.pv-wrap *):not([data-pv-robo-fab-btn="true"]):not([data-pv-robo-fab="true"] button):not([role="switch"]):not(.pv-toggle-switch):not(.sw):not(.pv-top-nav-btn):not(.pv-seg-active):not(.pv-more-tile):not(.pv-more-row):not(.pv-hub-card):not(.pv-pref-seg-btn):not(.pv-market-seg-btn):not(.btn-primary-obsidian):not(.pv-glass-btn-primary):not(.pv-grade-cta-btn):not(.pv-grade-soft-btn):not(.pv-inline-danger-btn):not(.pv-lb-btn.primary):not(.pv-lb-btn.mint):not([data-active="true"]):not(.on):not([class^="bg-emerald-500"]):not([class*=" bg-emerald-500"]):not([class^="bg-emerald-600"]):not([class*=" bg-emerald-600"]):not([class^="bg-emerald-700"]):not([class*=" bg-emerald-700"]):not([class^="bg-[#059669]"]):not([class*=" bg-[#059669]"]):not([class^="bg-[#10B981]"]):not([class*=" bg-[#10B981]"]):not([class^="bg-[#4fd37e]"]):not([class*=" bg-[#4fd37e]"]):not([class^="bg-[#e5e5e5]"]):not([class*=" bg-[#e5e5e5]"]):not([class^="bg-red-500"]):not([class*=" bg-red-500"]):not([class^="bg-red-600"]):not([class*=" bg-red-600"]):not([class^="bg-rose-500"]):not([class*=" bg-rose-500"]):not([class^="bg-rose-600"]):not([class*=" bg-rose-600"]):not([class^="bg-amber-500"]):not([class*=" bg-amber-500"]):not([class~="bg-slate-900"]):not([class^="bg-[var(--acc"]):not([class*=" bg-[var(--acc"]):not(.pv-bottom-nav button):not(.pv-seg-tray button):not(.pv-analytics-pill-tray button):not(.seg button):not(.ap-seg-full button):not(.ap-mini-seg button):not(.pv-pref-seg button):not(.pv-market-seg button):not(.bgs button) {
-  background-color: var(--lm-btn-bg-nested) !important;
-  border-color: var(--lm-btn-border) !important;
-  color: var(--lm-btn-text) !important;
+  .pv-s2-root button.ap-ghost-reset
+):not(.pv-dark-isolated):not(.pv-dark-isolated *):not(.pv-wrap):not(.pv-wrap *):not([data-pv-robo-fab-btn="true"]):not([data-pv-robo-fab="true"] button):not([role="switch"]):not(.pv-toggle-switch):not(.sw):not(.pv-top-nav-btn):not(.pv-seg-active):not(.btn-primary-obsidian):not(.pv-glass-btn-primary):not(.pv-grade-cta-btn):not(.pv-grade-soft-btn):not(.pv-lb-btn.primary):not(.pv-lb-btn.mint):not([data-active="true"]):not(.on):not([class^="bg-emerald-500"]):not([class*=" bg-emerald-500"]):not([class^="bg-emerald-600"]):not([class*=" bg-emerald-600"]):not([class^="bg-red-500"]):not([class*=" bg-red-500"]):not([class^="bg-red-600"]):not([class*=" bg-red-600"]):not([class^="bg-rose-500"]):not([class*=" bg-rose-500"]):not([class^="bg-rose-600"]):not([class*=" bg-rose-600"]):not([class^="bg-[var(--acc"]):not([class*=" bg-[var(--acc"]) {
+  background-color: var(--lm-btn-bg-nested);
+  border-color: var(--lm-btn-border);
+  color: var(--lm-btn-text);
 }
 
-/* Strip floating backdrop-blur from small scrolling buttons in Light Mode for 60fps */
-html[data-pv-surface="app"][data-theme-mode="light"] :is(
-  button.pv-glass-btn,
-  button.pv-glass-icon,
-  button.pv-topbar-pill,
-  button.pv-lb-btn
-):not(.pv-dark-isolated):not(.pv-dark-isolated *):not(.pv-wrap):not(.pv-wrap *) {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-}
-
-/* Hover / Active / Focus-visible states for solid Light Mode card buttons */
+/* Smooth hover / active / focus-visible feedback */
 html[data-pv-surface="app"][data-theme-mode="light"] :is(
   button.pv-glass-btn,
   a.pv-glass-btn,
-  button.pv-glass-icon,
   button.pv-topbar-pill,
   button.pv-inline-back-btn,
   button.pv-inline-close-btn,
@@ -5107,24 +5070,15 @@ html[data-pv-surface="app"][data-theme-mode="light"] :is(
   .pv-s2-root button.ap-preset-btn,
   .pv-s2-root button.ap-sound-pill,
   .pv-s2-root button.ap-ghost-reset,
-  .pv-s2-root button.ib,
-  button[class^="bg-white/"],
-  button[class*=" bg-white/"],
-  button[class^="bg-slate-900/[0.0"],
-  button[class*=" bg-slate-900/[0.0"],
-  button[class^="border-white/"],
-  button[class*=" border-white/"],
-  button[class^="bg-transparent"],
-  button[class*=" bg-transparent"]
-):hover:not(:disabled):not([aria-disabled="true"]):not(.pv-dark-isolated):not(.pv-dark-isolated *):not(.pv-wrap):not(.pv-wrap *):not([data-pv-robo-fab-btn="true"]):not([data-pv-robo-fab="true"] button):not([role="switch"]):not(.pv-toggle-switch):not(.sw):not(.pv-top-nav-btn):not(.pv-seg-active):not(.btn-primary-obsidian):not(.pv-glass-btn-primary):not(.pv-grade-cta-btn):not(.pv-grade-soft-btn):not(.pv-inline-danger-btn):not(.pv-lb-btn.primary):not(.pv-lb-btn.mint):not([data-active="true"]):not(.on):not([class^="bg-emerald-500"]):not([class*=" bg-emerald-500"]):not([class^="bg-emerald-600"]):not([class*=" bg-emerald-600"]):not([class^="bg-red-500"]):not([class*=" bg-red-500"]):not([class^="bg-red-600"]):not([class*=" bg-red-600"]):not([class^="bg-rose-500"]):not([class*=" bg-rose-500"]):not([class^="bg-rose-600"]):not([class*=" bg-rose-600"]):not([class^="bg-[#e5e5e5]"]):not([class*=" bg-[#e5e5e5]"]):not([class^="bg-[var(--acc"]):not([class*=" bg-[var(--acc"]):not(.pv-bottom-nav button):not(.pv-seg-tray button):not(.pv-analytics-pill-tray button):not(.seg button):not(.ap-seg-full button):not(.ap-mini-seg button):not(.pv-pref-seg button):not(.pv-market-seg button):not(.bgs button) {
-  background-color: var(--lm-btn-bg-hover) !important;
-  border-color: var(--lm-btn-border-hover) !important;
-  color: var(--lm-btn-text) !important;
+  .pv-s2-root button.ib
+):hover:not(:disabled):not([aria-disabled="true"]):not(.pv-dark-isolated):not(.pv-dark-isolated *):not(.pv-wrap):not(.pv-wrap *):not([data-pv-robo-fab-btn="true"]):not([data-pv-robo-fab="true"] button):not([role="switch"]):not(.pv-toggle-switch):not(.sw):not(.pv-top-nav-btn):not(.pv-seg-active):not(.btn-primary-obsidian):not(.pv-glass-btn-primary):not(.pv-grade-cta-btn):not(.pv-grade-soft-btn):not(.pv-lb-btn.primary):not(.pv-lb-btn.mint):not([data-active="true"]):not(.on) {
+  background-color: var(--lm-btn-bg-hover);
+  border-color: var(--lm-btn-border-hover);
+  color: var(--lm-btn-text);
 }
 
 html[data-pv-surface="app"][data-theme-mode="light"] :is(
   button.pv-glass-btn,
-  button.pv-glass-icon,
   button.pv-topbar-pill,
   button.pv-inline-back-btn,
   button.pv-inline-close-btn,
@@ -5135,8 +5089,8 @@ html[data-pv-surface="app"][data-theme-mode="light"] :is(
   .pv-s2-root button.ap-sound-pill,
   .pv-s2-root button.ib
 ):active:not(:disabled):not([aria-disabled="true"]):not(.pv-dark-isolated):not(.pv-dark-isolated *):not(.pv-wrap):not(.pv-wrap *):not(.btn-primary-obsidian):not(.pv-glass-btn-primary):not(.pv-grade-cta-btn):not(.pv-lb-btn.primary) {
-  background-color: var(--lm-btn-bg-active) !important;
-  transform: translate3d(0, 0.5px, 0) !important;
+  background-color: var(--lm-btn-bg-active);
+  transform: translate3d(0, 0.5px, 0);
 }
 
 html[data-pv-surface="app"][data-theme-mode="light"] :is(
@@ -5144,51 +5098,11 @@ html[data-pv-surface="app"][data-theme-mode="light"] :is(
   a.pv-glass-btn,
   [role="tab"]
 ):focus-visible:not(.pv-dark-isolated):not(.pv-dark-isolated *):not(.pv-wrap):not(.pv-wrap *) {
-  outline: none !important;
-  box-shadow: var(--lm-btn-ring) !important;
+  outline: none;
+  box-shadow: var(--lm-btn-ring);
 }
 
-/* 19.3 Cardless Bare Icon Buttons inside headers, trade rows, modals, drawers */
-html[data-pv-surface="app"][data-theme-mode="light"] button:is(
-  [class*="hover:bg-slate-900/"],
-  [class*="hover:bg-white/"],
-  [class*="hover:bg-red-500/"],
-  [class*="hover:bg-rose-500/"],
-  [class*="hover:bg-[var(--acc-soft)]"]
-):is(
-  [class~="p-1"],
-  [class~="p-1.5"],
-  [class~="p-2"],
-  [class*="w-7 h-7"],
-  [class*="w-8 h-8"],
-  [class*="w-9 h-9"],
-  [class*="h-8 w-8"],
-  [class*="h-9 w-9"]
-):not(.pv-dark-isolated):not(.pv-dark-isolated *):not(.pv-wrap):not(.pv-wrap *):not([role="switch"]):not(.pv-toggle-switch):not(.sw):not(.pv-top-nav-btn):not(.pv-bottom-nav button):not(.pv-seg-tray button):not(.btn-primary-obsidian):not(.pv-glass-btn-primary):not([class^="bg-emerald-500"]):not([class*=" bg-emerald-500"]):not([class^="bg-emerald-600"]):not([class*=" bg-emerald-600"]):not([class^="bg-red-500"]):not([class*=" bg-red-500"]):not([class^="bg-red-600"]):not([class*=" bg-red-600"]):not([class^="bg-rose-500"]):not([class*=" bg-rose-500"]):not([class^="bg-rose-600"]):not([class*=" bg-rose-600"]) {
-  background-color: var(--lm-btn-bg-nested) !important;
-  border: 1px solid var(--lm-btn-border) !important;
-  color: var(--lm-btn-text) !important;
-  box-shadow: var(--lm-btn-shadow) !important;
-  transition:
-    background-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
-    color 150ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 150ms cubic-bezier(0.22, 1, 0.36, 1) !important;
-}
-
-/* Preserve red hover cue on delete/trash icon buttons */
-html[data-pv-surface="app"][data-theme-mode="light"] button:is(
-  [class*="hover:text-red-"],
-  [class*="hover:text-rose-"],
-  [class*="hover:bg-red-500/"],
-  [class*="hover:bg-rose-500/"]
-):hover:not(:disabled):not(.pv-dark-isolated *):not(.pv-wrap *) {
-  background-color: var(--lm-btn-danger-bg) !important;
-  border-color: var(--lm-btn-danger-border) !important;
-  color: var(--lm-btn-danger-text) !important;
-}
-
-/* Inline SVG icons inside Light Mode card buttons inherit crisp currentColor */
+/* Icons inherit crisp currentColor in Light Mode */
 html[data-pv-surface="app"][data-theme-mode="light"] :is(
   button.pv-glass-btn,
   button.pv-glass-icon,
@@ -5196,35 +5110,11 @@ html[data-pv-surface="app"][data-theme-mode="light"] :is(
   button.pv-inline-back-btn,
   button.pv-inline-close-btn,
   button.pv-lb-btn
-):not(.pv-dark-isolated):not(.pv-dark-isolated *):not(.pv-wrap):not(.pv-wrap *):not(.btn-primary-obsidian):not(.pv-glass-btn-primary):not(.pv-grade-cta-btn):not(.pv-lb-btn.primary):not(.pv-grade-soft-btn):not(.pv-lb-btn.mint):not([class*="bg-emerald-500"]):not([class*="bg-emerald-600"]):not([class*="bg-red-500"]):not([class*="bg-red-600"]):not([class*="bg-rose-500"]):not([class*="bg-rose-600"]) svg:not([data-preserve-fill="true"]):not([class*="text-emerald"]):not([class*="text-red"]):not([class*="text-rose"]):not([class*="text-amber"]):not([class*="text-[var(--acc"]):not([class*="text-sky"]) {
+):not(.pv-dark-isolated *):not(.pv-wrap *):not(.btn-primary-obsidian):not(.pv-glass-btn-primary):not(.pv-grade-cta-btn):not(.pv-lb-btn.primary):not(.pv-grade-soft-btn):not(.pv-lb-btn.mint) svg:not([data-preserve-fill="true"]):not([class*="text-emerald"]):not([class*="text-red"]):not([class*="text-rose"]):not([class*="text-amber"]):not([class*="text-[var(--acc"]):not([class*="text-sky"]) {
   color: currentColor;
 }
 
-html[data-pv-surface="app"][data-theme-mode="light"] :is(
-  button.pv-glass-btn,
-  button.pv-glass-icon,
-  button.pv-topbar-pill,
-  button.pv-inline-back-btn,
-  button.pv-inline-close-btn
-):not(.pv-dark-isolated *):not(.pv-wrap *):not(.btn-primary-obsidian):not(.pv-glass-btn-primary):not([class*="bg-emerald-500"]):not([class*="bg-emerald-600"]):not([class*="bg-red-500"]):not([class*="bg-red-600"]) svg[stroke="white"],
-html[data-pv-surface="app"][data-theme-mode="light"] :is(
-  button.pv-glass-btn,
-  button.pv-glass-icon,
-  button.pv-topbar-pill,
-  button.pv-inline-back-btn,
-  button.pv-inline-close-btn
-):not(.pv-dark-isolated *):not(.pv-wrap *):not(.btn-primary-obsidian):not(.pv-glass-btn-primary):not([class*="bg-emerald-500"]):not([class*="bg-emerald-600"]):not([class*="bg-red-500"]):not([class*="bg-red-600"]) svg[stroke="#fff"],
-html[data-pv-surface="app"][data-theme-mode="light"] :is(
-  button.pv-glass-btn,
-  button.pv-glass-icon,
-  button.pv-topbar-pill,
-  button.pv-inline-back-btn,
-  button.pv-inline-close-btn
-):not(.pv-dark-isolated *):not(.pv-wrap *):not(.btn-primary-obsidian):not(.pv-glass-btn-primary):not([class*="bg-emerald-500"]):not([class*="bg-emerald-600"]):not([class*="bg-red-500"]):not([class*="bg-red-600"]) svg[stroke="#eef6f1"] {
-  stroke: currentColor !important;
-}
-
-/* 19.4 Opaque Segmented Control Trays, Pills & Active Indicators */
+/* 19.2 Soft Segmented Control Trays & Active Indicators */
 html[data-pv-surface="app"][data-theme-mode="light"] :is(
   .pv-seg-tray,
   .pv-analytics-pill-tray,
@@ -5236,51 +5126,22 @@ html[data-pv-surface="app"][data-theme-mode="light"] :is(
   div.command-dock,
   div.pv-glass-btn.inline-flex
 ):not(.pv-dark-isolated):not(.pv-dark-isolated *):not(.pv-wrap):not(.pv-wrap *) {
-  background-color: var(--lm-btn-tray-bg) !important;
-  border: 1px solid var(--lm-btn-border) !important;
-  box-shadow: inset 0 1px 1px rgba(15, 23, 42, 0.04) !important;
-  opacity: 1 !important;
+  background-color: var(--lm-btn-tray-bg);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: inset 0 1px 1px rgba(15, 23, 42, 0.03);
 }
 
-/* Top bar dock buttons & sliding-pill tray buttons */
-html[data-pv-surface="app"][data-theme-mode="light"] :is(
-  .pv-seg-tray button:not(.pv-seg-active),
-  .pv-analytics-pill-tray button:not(.pv-seg-active):not([data-active="true"]),
-  .pv-pref-seg button:not([data-active="true"]),
-  .pv-market-seg button:not([data-active="true"]),
-  .pv-s2-root .seg button:not(.on),
-  .pv-s2-root .ap-seg-full button:not(.on),
-  .pv-s2-root .ap-mini-seg button:not(.on),
-  .command-dock .pv-top-nav-btn:not([aria-current="page"])
-):not(.pv-dark-isolated *):not(.pv-wrap *) {
-  color: var(--lm-btn-text-muted) !important;
-}
-
-html[data-pv-surface="app"][data-theme-mode="light"] :is(
-  .pv-seg-tray button:not(.pv-seg-active),
-  .pv-analytics-pill-tray button:not(.pv-seg-active):not([data-active="true"]),
-  .pv-s2-root .seg button:not(.on),
-  .pv-s2-root .ap-seg-full button:not(.on),
-  .pv-s2-root .ap-mini-seg button:not(.on),
-  .command-dock .pv-top-nav-btn:not([aria-current="page"])
-):hover:not(.pv-dark-isolated *):not(.pv-wrap *) {
-  background-color: rgba(255, 255, 255, 0.85) !important;
-  color: var(--lm-btn-text) !important;
-}
-
-/* Active state for topbar nav pill */
 html[data-pv-surface="app"][data-theme-mode="light"] .command-dock .command-active-pill {
-  background-color: #FFFFFF !important;
-  border: 1px solid rgba(15, 23, 42, 0.14) !important;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08) !important;
+  background-color: rgba(255, 255, 255, 0.96);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
 }
 
 html[data-pv-surface="app"][data-theme-mode="light"] .command-dock .pv-top-nav-btn[aria-current="page"] {
-  color: #0F172A !important;
-  font-weight: 600 !important;
+  color: #0F172A;
+  font-weight: 600;
 }
 
-/* Solid Emerald active segmented buttons & non-sliding active pills */
 html[data-pv-surface="app"][data-theme-mode="light"] :is(
   .pv-s2-root .seg button.on,
   .pv-s2-root .ap-seg-full button.on,
@@ -5290,10 +5151,10 @@ html[data-pv-surface="app"][data-theme-mode="light"] :is(
   .pv-s2-root .ap-sound-pill.on,
   .pv-pref-lang-btn[data-active="true"]
 ):not(.pv-dark-isolated *):not(.pv-wrap *) {
-  background-color: var(--lm-btn-accent-bg) !important;
-  border: 1px solid var(--lm-btn-accent-border) !important;
-  color: var(--lm-btn-accent-fg) !important;
-  box-shadow: 0 1px 3px rgba(5, 150, 105, 0.28) !important;
+  background-color: var(--lm-btn-accent-bg);
+  border: 1px solid var(--lm-btn-accent-border);
+  color: var(--lm-btn-accent-fg);
+  box-shadow: 0 2px 8px rgba(22, 163, 74, 0.22);
 }
 
 html[data-pv-surface="app"][data-theme-mode="light"] :is(
@@ -5301,46 +5162,26 @@ html[data-pv-surface="app"][data-theme-mode="light"] :is(
   .pv-analytics-pill-tray button.pv-seg-active,
   .pv-analytics-pill-tray button[data-active="true"]
 ):not(.pv-dark-isolated *):not(.pv-wrap *) {
-  color: var(--lm-btn-accent-fg) !important;
+  color: var(--lm-btn-accent-fg);
 }
 
 html[data-pv-surface="app"][data-theme-mode="light"] .pv-seg-tray .glass-pill-indicator {
-  background-color: var(--lm-btn-accent-bg) !important;
-  border: 1px solid var(--lm-btn-accent-border) !important;
-  box-shadow: 0 1px 3px rgba(5, 150, 105, 0.28) !important;
+  background-color: var(--lm-btn-accent-bg);
+  border: 1px solid var(--lm-btn-accent-border);
+  box-shadow: 0 2px 8px rgba(22, 163, 74, 0.22);
 }
 
-/* Mobile "More" Sheet tiles & rows — fully opaque solid cards in Light Mode */
-html[data-pv-surface="app"][data-theme-mode="light"] :is(.pv-more-tile, .pv-more-row):not(.pv-more-active) {
-  background-color: var(--lm-btn-bg) !important;
-  border: 1px solid var(--lm-btn-border) !important;
-  color: var(--lm-btn-text) !important;
-  box-shadow: var(--lm-btn-shadow) !important;
-  opacity: 1 !important;
-}
-
-html[data-pv-surface="app"][data-theme-mode="light"] :is(.pv-more-tile, .pv-more-row):not(.pv-more-active):hover {
-  background-color: var(--lm-btn-bg-hover) !important;
-  border-color: var(--lm-btn-border-hover) !important;
-}
-
-html[data-pv-surface="app"][data-theme-mode="light"] :is(.pv-more-tile, .pv-more-row).pv-more-active {
-  background-color: var(--lm-btn-soft-bg) !important;
-  border: 1px solid var(--lm-btn-soft-border) !important;
-  color: var(--lm-btn-soft-text) !important;
-}
-
-/* 19.5 Preserve Semantic Primary, Soft Emerald & Destructive Buttons */
+/* 19.3 Soft Primary, Soft Emerald & Destructive Buttons */
 html[data-pv-surface="app"][data-theme-mode="light"] :is(
   button.btn-primary-obsidian,
   button.pv-glass-btn-primary,
   button.pv-grade-cta-btn,
   button.pv-lb-btn.primary
 ):not(.pv-dark-isolated *):not(.pv-wrap *) {
-  background-color: var(--lm-btn-accent-bg) !important;
-  border: 1px solid var(--lm-btn-accent-border) !important;
-  color: var(--lm-btn-accent-fg) !important;
-  box-shadow: 0 2px 6px rgba(5, 150, 105, 0.24) !important;
+  background-color: var(--lm-btn-accent-bg);
+  border: 1px solid var(--lm-btn-accent-border);
+  color: var(--lm-btn-accent-fg);
+  box-shadow: 0 2px 10px rgba(22, 163, 74, 0.22);
 }
 
 html[data-pv-surface="app"][data-theme-mode="light"] :is(
@@ -5349,7 +5190,7 @@ html[data-pv-surface="app"][data-theme-mode="light"] :is(
   button.pv-grade-cta-btn,
   button.pv-lb-btn.primary
 ):hover:not(:disabled):not(.pv-dark-isolated *):not(.pv-wrap *) {
-  background-color: var(--lm-btn-accent-hover) !important;
+  background-color: var(--lm-btn-accent-hover);
 }
 
 html[data-pv-surface="app"][data-theme-mode="light"] :is(
@@ -5358,173 +5199,98 @@ html[data-pv-surface="app"][data-theme-mode="light"] :is(
   button.pv-grade-cta-btn *,
   button.pv-lb-btn.primary *
 ):not(.pv-dark-isolated *):not(.pv-wrap *) {
-  color: var(--lm-btn-accent-fg) !important;
+  color: var(--lm-btn-accent-fg);
 }
 
 html[data-pv-surface="app"][data-theme-mode="light"] :is(
   button.pv-grade-soft-btn,
-  button.pv-lb-btn.mint,
-  button[class^="bg-emerald-500/1"],
-  button[class*=" bg-emerald-500/1"],
-  button[class^="bg-emerald-600/1"],
-  button[class*=" bg-emerald-600/1"],
-  button[class^="bg-[var(--acc-soft)]"],
-  button[class*=" bg-[var(--acc-soft)]"]
+  button.pv-lb-btn.mint
 ):not(.pv-dark-isolated *):not(.pv-wrap *):not(.pv-seg-active) {
-  background-color: var(--lm-btn-soft-bg) !important;
-  border: 1px solid var(--lm-btn-soft-border) !important;
-  color: var(--lm-btn-soft-text) !important;
-  box-shadow: var(--lm-btn-shadow) !important;
+  background-color: var(--lm-btn-soft-bg);
+  border: 1px solid var(--lm-btn-soft-border);
+  color: var(--lm-btn-soft-text);
 }
 
-html[data-pv-surface="app"][data-theme-mode="light"] :is(
-  button.pv-grade-soft-btn,
-  button.pv-lb-btn.mint,
-  button[class^="bg-emerald-500/1"],
-  button[class*=" bg-emerald-500/1"],
-  button[class^="bg-emerald-600/1"],
-  button[class*=" bg-emerald-600/1"],
-  button[class^="bg-[var(--acc-soft)]"],
-  button[class*=" bg-[var(--acc-soft)]"]
-):hover:not(:disabled):not(.pv-dark-isolated *):not(.pv-wrap *):not(.pv-seg-active) {
-  background-color: var(--lm-btn-soft-hover) !important;
-  border-color: rgba(5, 150, 105, 0.5) !important;
+/* Soft harmonious Light Mode More sheet tiles */
+html[data-pv-surface="app"][data-theme-mode="light"] :is(.pv-more-tile, .pv-more-row):not(.pv-more-active) {
+  background-color: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(15, 23, 42, 0.085);
+  color: #0F172A;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 2px 10px rgba(15, 23, 42, 0.04);
 }
 
-/* Destructive / Danger buttons in Light Mode (space-boundary safe so hover:bg-red-500/10 icon buttons never stay pink) */
-html[data-pv-surface="app"][data-theme-mode="light"] :is(
-  button.pv-inline-danger-btn,
-  button[class^="bg-red-500/1"],
-  button[class*=" bg-red-500/1"],
-  button[class^="bg-rose-500/1"],
-  button[class*=" bg-rose-500/1"]
-):not(.pv-dark-isolated *):not(.pv-wrap *) {
-  background-color: var(--lm-btn-danger-bg) !important;
-  border: 1px solid var(--lm-btn-danger-border) !important;
-  color: var(--lm-btn-danger-text) !important;
-  box-shadow: var(--lm-btn-shadow) !important;
-  transition:
-    background-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
-    color 150ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+html[data-pv-surface="app"][data-theme-mode="light"] :is(.pv-more-tile, .pv-more-row):not(.pv-more-active):hover {
+  background-color: rgba(241, 245, 249, 0.96);
+  border-color: rgba(15, 23, 42, 0.14);
 }
 
-/* Give previously bare inline text buttons (Remove Video / Remove Photo) crisp pill geometry in Light Mode */
-html[data-pv-surface="app"][data-theme-mode="light"] button.pv-inline-danger-btn:not(.pv-dark-isolated *):not(.pv-wrap *) {
-  padding: 5px 10px !important;
-  border-radius: 10px !important;
+html[data-pv-surface="app"][data-theme-mode="light"] :is(.pv-more-tile, .pv-more-row).pv-more-active {
+  background-color: var(--lm-btn-soft-bg);
+  border: 1px solid var(--lm-btn-soft-border);
+  color: var(--lm-btn-soft-text);
 }
 
-html[data-pv-surface="app"][data-theme-mode="light"] :is(
-  button.pv-inline-danger-btn,
-  button[class^="bg-red-500/1"],
-  button[class*=" bg-red-500/1"],
-  button[class^="bg-rose-500/1"],
-  button[class*=" bg-rose-500/1"]
-):hover:not(:disabled):not(.pv-dark-isolated *):not(.pv-wrap *) {
-  background-color: var(--lm-btn-danger-hover) !important;
-  border-color: rgba(220, 38, 38, 0.5) !important;
+/* Soft border-radius harmonization on primary UI primitives (never breaks Dark Mode layout) */
+.pv-glass-btn,
+.pv-topbar-pill,
+.pv-inline-back-btn,
+.pv-inline-close-btn,
+.pv-pref-lang-btn,
+.pv-lb-btn {
+  border-radius: 12px;
 }
 
-html[data-pv-surface="app"][data-theme-mode="light"] button:is(
-  [class^="bg-red-600"],
-  [class*=" bg-red-600"],
-  [class^="bg-rose-600"],
-  [class*=" bg-rose-600"],
-  [class^="bg-[#dc2626]"],
-  [class*=" bg-[#dc2626]"],
-  [class^="bg-[#DC2626]"],
-  [class*=" bg-[#DC2626]"]
-):not([class^="bg-red-600/1"]):not([class*=" bg-red-600/1"]):not([class^="bg-rose-600/1"]):not([class*=" bg-rose-600/1"]):not(.pv-dark-isolated *):not(.pv-wrap *) {
-  background-color: var(--lm-btn-danger-solid) !important;
-  border: 1px solid var(--lm-btn-danger-solid-hover) !important;
-  color: #FFFFFF !important;
-}
-
-html[data-pv-surface="app"][data-theme-mode="light"] button:is(
-  [class^="bg-red-600"],
-  [class*=" bg-red-600"],
-  [class^="bg-rose-600"],
-  [class*=" bg-rose-600"],
-  [class^="bg-[#dc2626]"],
-  [class*=" bg-[#dc2626]"],
-  [class^="bg-[#DC2626]"],
-  [class*=" bg-[#DC2626]"]
-):hover:not(:disabled):not([class^="bg-red-600/1"]):not([class*=" bg-red-600/1"]):not([class^="bg-rose-600/1"]):not([class*=" bg-rose-600/1"]):not(.pv-dark-isolated *):not(.pv-wrap *) {
-  background-color: var(--lm-btn-danger-solid-hover) !important;
-}
-
-/* 19.6 Muted Opaque Disabled / Locked Buttons (never disappear into white cards or wallpapers) */
-html[data-pv-surface="app"][data-theme-mode="light"] button:is(:disabled, [aria-disabled="true"]):not(.pv-dark-isolated):not(.pv-dark-isolated *):not(.pv-wrap):not(.pv-wrap *):not([role="switch"]):not(.pv-toggle-switch):not(.sw) {
-  background-color: var(--lm-btn-bg-disabled) !important;
-  border-color: var(--lm-btn-border-disabled) !important;
-  color: var(--lm-btn-text-disabled) !important;
-  box-shadow: none !important;
-  opacity: 0.92 !important;
-  cursor: not-allowed !important;
-}
-
-html[data-pv-surface="app"][data-theme-mode="light"] button:is(:disabled, [aria-disabled="true"]):not(.pv-dark-isolated *):not(.pv-wrap *):not([role="switch"]) * {
-  color: var(--lm-btn-text-disabled) !important;
-}
-
-/* 19.7 Custom Background Safety — keep buttons 100% solid opaque over busy wallpapers */
-html[data-pv-surface="app"][data-theme-mode="light"][data-bg-mode="custom"] :is(
-  button.pv-glass-btn,
-  button.pv-glass-icon,
-  button.pv-topbar-pill,
-  button.pv-lb-btn,
-  .pv-s2-root button.ap-pill,
-  .pv-s2-root button.ap-preset-btn,
-  .pv-s2-root button.ap-sound-pill
-):not(.pv-dark-isolated):not(.pv-dark-isolated *):not(.pv-wrap):not(.pv-wrap *):not(.btn-primary-obsidian):not(.pv-glass-btn-primary):not(.pv-grade-cta-btn):not(.pv-grade-soft-btn):not(.pv-lb-btn.primary):not(.pv-lb-btn.mint):not(.on):not(:disabled) {
-  background-color: var(--lm-btn-bg) !important;
-  border-color: var(--lm-btn-border) !important;
-  color: var(--lm-btn-text) !important;
-  opacity: 1 !important;
+.pv-glass-card,
+.pv-popup-surface,
+.pv-locked-frost {
+  border-radius: 16px;
 }
 
 /* ============================================================================
- * 20. ANALYTICS HD UNIFORM CARD SYSTEM (Strictly Scoped to .pv-analytics-root)
- * - Crisp rounded-2xl (16px) card containers for EVERY section in Dark & Light
+ * 20. ANALYTICS CARD SYSTEM (Strictly Scoped to .pv-analytics-root)
+ * - Dark Mode: preserves existing obsidian glass feel untouched
+ * - Light Mode: soft frosted white card matching PipVault's native feel
  * - Zero heavy nested backdrop-filter blur inside scrolling Analytics cards
- * - Compositor-safe explicit 150ms transitions (no transition: all)
- * - Zero changes to Light Mode button system (Section 19) or other views
+ * - Compositor-safe explicit 160ms transitions (no transition: all)
  * ============================================================================ */
 
 .pv-analytics-surface {
   position: relative;
-  border-radius: 16px;
+  border-radius: 18px;
   border: 1px solid rgba(255, 255, 255, 0.09);
   background-color: rgba(13, 24, 19, 0.94);
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
   transition:
-    border-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
-    background-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+    border-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .pv-analytics-surface:hover {
   border-color: rgba(79, 211, 126, 0.22);
 }
 
-/* Light Mode: crisp solid white card surface with sharp hairline border */
+/* Light Mode: soft frosted elevated white card mirroring Dark Mode's depth */
 html[data-theme-mode="light"] .pv-analytics-surface,
 html.light .pv-analytics-surface,
 html:not(.dark) .pv-analytics-surface {
-  background-color: #FFFFFF;
-  border: 1px solid rgba(15, 23, 42, 0.12);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+  background-color: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(15, 23, 42, 0.085);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 4px 20px rgba(15, 23, 42, 0.05);
 }
 
 html[data-theme-mode="light"] .pv-analytics-surface:hover,
 html.light .pv-analytics-surface:hover,
 html:not(.dark) .pv-analytics-surface:hover {
-  border-color: rgba(15, 23, 42, 0.20);
+  border-color: rgba(15, 23, 42, 0.14);
 }
 
-/* Keep crisp HD opaque surfaces even when a Custom Background wallpaper is active */
+/* Custom Background wallpaper support */
 html[data-bg-mode="custom"][data-theme-mode="dark"] .pv-analytics-surface,
 html[data-bg-mode="custom"].dark .pv-analytics-surface {
   background-color: rgba(13, 24, 19, 0.92);
@@ -5534,33 +5300,33 @@ html[data-bg-mode="custom"].dark .pv-analytics-surface {
 html[data-bg-mode="custom"][data-theme-mode="light"] .pv-analytics-surface,
 html[data-bg-mode="custom"].light .pv-analytics-surface,
 html[data-bg-mode="custom"]:not(.dark) .pv-analytics-surface {
-  background-color: #FFFFFF;
-  border-color: rgba(15, 23, 42, 0.14);
+  background-color: rgba(255, 255, 255, 0.90);
+  border-color: rgba(15, 23, 42, 0.10);
 }
 
-/* Razor-sharp HD typography inside card containers (clear legacy open-flow text-shadow) */
+/* Crisp typography inside Analytics cards */
 .pv-analytics-root .pv-analytics-surface :is(h1, h2, h3, h4, .font-mono, .tabular-nums, [class*="text-emerald"], [class*="text-[#2ee6a6]"], [class*="text-rose"], [class*="text-red"]) {
   text-shadow: none !important;
 }
 
-/* Clip ProLockOverlay blurred previews cleanly inside rounded-2xl card corners */
+/* Clip ProLockOverlay blurred previews cleanly inside rounded card corners */
 .pv-analytics-root .pv-analytics-lock-shell {
   position: relative;
   overflow: hidden;
-  border-radius: 16px;
+  border-radius: 18px;
   isolation: isolate;
 }
 
 /* ============================================================================
  * PipVault ProLockOverlay & ProUpgradeInlineBanner (60fps, Zero Stacking Leaks)
- * - Dark Mode: obsidian-glass (#0b1510 / rgba(11, 21, 16, 0.94)), 1px emerald hairline
- * - Light Mode: solid opaque #FFFFFF card, sharp 1px slate border, crisp #16A34A CTA
+ * - Dark Mode: untouched obsidian-glass (#0b1510 / rgba(11, 21, 16, 0.94))
+ * - Light Mode: soft frosted white card mirroring Dark Mode's depth & softness
  * ============================================================================ */
 .pv-pro-lock-shell {
   display: grid;
   position: relative;
   overflow: hidden;
-  border-radius: 16px;
+  border-radius: 18px;
   isolation: isolate;
 }
 
@@ -5592,7 +5358,7 @@ html[data-bg-mode="custom"]:not(.dark) .pv-analytics-surface {
 .pv-pro-lock-card {
   background: rgba(11, 21, 16, 0.94);
   border: 1px solid rgba(79, 211, 126, 0.24);
-  border-radius: 16px;
+  border-radius: 18px;
   box-shadow:
     0 12px 32px rgba(0, 0, 0, 0.45),
     inset 0 1px 0 rgba(238, 246, 241, 0.06);
@@ -5601,6 +5367,7 @@ html[data-bg-mode="custom"]:not(.dark) .pv-analytics-surface {
 .pv-pro-lock-inline {
   background: rgba(11, 21, 16, 0.94);
   border: 1px solid rgba(79, 211, 126, 0.24);
+  border-radius: 18px;
   box-shadow:
     0 8px 24px rgba(0, 0, 0, 0.34),
     inset 0 1px 0 rgba(238, 246, 241, 0.06);
@@ -5644,10 +5411,10 @@ html[data-bg-mode="custom"]:not(.dark) .pv-analytics-surface {
   background: #4fd37e;
   color: #04120a;
   border: 1px solid transparent;
-  border-radius: 10px;
+  border-radius: 12px;
   transition:
-    background-color 140ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
+    background-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .pv-pro-lock-cta:hover {
@@ -5658,36 +5425,40 @@ html[data-bg-mode="custom"]:not(.dark) .pv-analytics-surface {
   transform: translate3d(0, 0.5px, 0);
 }
 
-/* Light Mode — Solid opaque crisp card & high-contrast green CTA */
+/* Light Mode — Soft frosted white card with delicate border & high-contrast emerald CTA */
 :is(.light, [data-theme="light"]):not(.pv-wrap) .pv-pro-lock-scrim,
 .light .pv-pro-lock-scrim {
-  background: rgba(248, 250, 252, 0.62);
+  background: rgba(243, 246, 245, 0.64);
 }
 
 :is(.light, [data-theme="light"]):not(.pv-wrap) .pv-pro-lock-card,
 .light .pv-pro-lock-card {
-  background: #ffffff;
-  border: 1px solid rgba(15, 23, 42, 0.14);
-  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.08);
+  background: rgba(255, 255, 255, 0.93);
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 12px 32px rgba(15, 23, 42, 0.08);
 }
 
 :is(.light, [data-theme="light"]):not(.pv-wrap) .pv-pro-lock-inline,
 .light .pv-pro-lock-inline {
-  background: #ffffff;
-  border: 1px solid rgba(15, 23, 42, 0.14);
-  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06);
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.94),
+    0 6px 20px rgba(15, 23, 42, 0.055);
 }
 
 :is(.light, [data-theme="light"]):not(.pv-wrap) .pv-pro-lock-icon-badge,
 .light .pv-pro-lock-icon-badge {
-  background: #dcfce7;
+  background: rgba(22, 163, 74, 0.10);
   border: 1px solid rgba(21, 128, 61, 0.22);
   color: #15803d;
 }
 
 :is(.light, [data-theme="light"]):not(.pv-wrap) .pv-pro-lock-pill,
 .light .pv-pro-lock-pill {
-  background: #dcfce7;
+  background: rgba(22, 163, 74, 0.10);
   border: 1px solid rgba(21, 128, 61, 0.22);
   color: #15803d;
 }
@@ -5711,7 +5482,8 @@ html[data-bg-mode="custom"]:not(.dark) .pv-analytics-surface {
 .light .pv-pro-lock-cta {
   background: #16a34a !important;
   color: #ffffff !important;
-  border: 1px solid #15803d !important;
+  border: 1px solid rgba(21, 128, 61, 0.85) !important;
+  box-shadow: 0 2px 10px rgba(22, 163, 74, 0.22);
 }
 
 :is(.light, [data-theme="light"]):not(.pv-wrap) .pv-pro-lock-cta:hover,

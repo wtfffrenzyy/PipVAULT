@@ -198,6 +198,11 @@ export type PlanLike =
       AppMetadata,
       | 'plan'
       | 'tier'
+      | 'subscriptionTier'
+      | 'membership'
+      | 'activePlan'
+      | 'accessLevel'
+      | 'subscription'
       | 'planStatus'
       | 'subscriptionStatus'
       | 'manualPlanOverride'
@@ -228,8 +233,14 @@ export const STALE_ENTITLEMENT_STORAGE_KEYS: readonly string[] = [
   'cancelledAt',
   'downgradedAt',
   'manualPlanOverride',
+  'subscription',
+  'subscriptionTier',
   'subscriptionStatus',
   'subscription_status',
+  'membership',
+  'activePlan',
+  'accessLevel',
+  'dodoSubscriptionId',
   'isPro',
   'isProUser',
   'isProActive',
@@ -240,10 +251,16 @@ export const STALE_ENTITLEMENT_STORAGE_KEYS: readonly string[] = [
   'proUnlocked',
   'pro_unlocked',
   'pipvault_plan',
+  'pipvault_tier',
   'pipvault_is_pro',
+  'pipvault_subscription',
   'pv_plan',
   'pv_is_pro',
   'pv_tier',
+  'pv_active_plan',
+  'pv_access_level',
+  'pv_membership',
+  'pv_subscription',
   'pv_entitlement',
   'pv_subscription_status',
 ];

@@ -28,6 +28,7 @@ import {
 } from '../utils/accountHelpers';
 import { useDockOnlyMode } from '../hooks/useDockOnlyMode';
 import { useLanguage } from '../contexts/LanguageContext';
+import { useAuth } from '../contexts/AuthContext';
 import { MarketBadge } from './MarketSegmentedControl';
 import { getAccountMarketType } from '../utils/marketEngine';
 import { resolveUserPlan } from '../lib/plan';
@@ -84,6 +85,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
   onForceFreshSync,
 }) => {
   const { t } = useLanguage();
+  const { entitlementReady } = useAuth();
   const isDockOnly = useDockOnlyMode();
   const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false);
   const [isArchivedGroupOpen, setIsArchivedGroupOpen] = useState(false);
@@ -176,7 +178,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
           whileHover={{ scale: 1.02 }}
           whileTap={{ scale: 0.98 }}
           onClick={() => setActiveView('overview')}
-          className="flex items-center cursor-pointer shrink-0 rounded-lg focus-visible:outline-none"
+          className="flex items-center cursor-pointer shrink-0 rounded-xl focus-visible:outline-none"
           title="PipVault Overview"
         >
           <PipVaultLogo size="md" showWordmark />
@@ -262,7 +264,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
                                 <MarketBadge marketType={getAccountMarketType(acc)} />
                                 {stageLabel && (
                                   <span
-                                    className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-semibold uppercase tracking-wider border shrink-0 ${
+                                    className={`px-1.5 py-0.5 rounded-full text-[9px] font-mono font-semibold uppercase tracking-wider border shrink-0 ${
                                       stageLabel === 'Funded'
                                         ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
                                         : 'bg-slate-900/[0.05] dark:bg-white/[0.06] text-slate-700 dark:text-slate-300 border-slate-900/[0.12] dark:border-white/[0.12]'
@@ -272,7 +274,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
                                   </span>
                                 )}
                                 {isBt && (
-                                  <span className="px-1.5 py-0.5 rounded text-[9px] font-mono uppercase tracking-wider bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-400/25 shrink-0">
+                                  <span className="px-1.5 py-0.5 rounded-full text-[9px] font-mono uppercase tracking-wider bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-400/25 shrink-0">
                                     Backtest
                                   </span>
                                 )}
@@ -335,7 +337,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
                                       <span className="truncate text-slate-900 dark:text-[#f5f7fa] max-w-[130px]">
                                         {acc.name}
                                       </span>
-                                      <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-semibold uppercase tracking-wider bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 shrink-0">
+                                      <span className="px-1.5 py-0.5 rounded-full text-[9px] font-mono font-semibold uppercase tracking-wider bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 shrink-0">
                                         PASSED · READ-ONLY
                                       </span>
                                     </div>
@@ -434,7 +436,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
           onClick={onOpenCommandPalette}
           aria-label="Search"
           title="Search"
-          className="pv-topbar-pill pv-glass-icon flex h-8 w-8 items-center justify-center rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.03] hover:bg-slate-900/[0.07] dark:hover:bg-white/[0.05] border border-slate-900/[0.10] dark:border-white/[0.06] hover:border-slate-900/[0.18] dark:hover:border-white/[0.12] text-slate-700 dark:text-[#8B989E] hover:text-slate-900 dark:hover:text-[#F8FAFC] transition-colors flex-shrink-0 cursor-pointer"
+          className="pv-topbar-pill pv-glass-icon flex h-9 w-9 items-center justify-center rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.03] hover:bg-slate-900/[0.07] dark:hover:bg-white/[0.05] border border-slate-900/[0.10] dark:border-white/[0.06] hover:border-slate-900/[0.18] dark:hover:border-white/[0.12] text-slate-700 dark:text-[#8B989E] hover:text-slate-900 dark:hover:text-[#F8FAFC] transition-colors flex-shrink-0 cursor-pointer"
         >
           <Search className="w-[15px] h-[15px] shrink-0" />
         </motion.button>
@@ -596,6 +598,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
                         {displayName}
                       </span>
                       {(() => {
+                        if (!entitlementReady) return null;
                         const resolved = resolveUserPlan(metadata);
                         if (!resolved.isPaid) return null;
                         return (

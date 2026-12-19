@@ -992,7 +992,7 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setGoalsTab('profit')}
-                  className={`min-h-[38px] px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  className={`min-h-[38px] px-3 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                     goalsTab === 'profit'
                       ? 'pv-seg-active bg-emerald-600 text-white preserve-white'
                       : 'text-slate-600 dark:text-slate-300 hover:text-[#0b1310] dark:hover:text-white'
@@ -1009,7 +1009,7 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setGoalsTab('discipline')}
-                  className={`min-h-[38px] px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  className={`min-h-[38px] px-3 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                     goalsTab === 'discipline'
                       ? 'pv-seg-active bg-emerald-600 text-white preserve-white'
                       : 'text-slate-600 dark:text-slate-300 hover:text-[#0b1310] dark:hover:text-white'
@@ -1109,7 +1109,7 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
                                 setDisciplineDraft(noteText);
                               }}
                               aria-label={`Edit discipline note`}
-                              className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded-lg text-slate-500 dark:text-slate-400 hover:text-[#0b1310] dark:hover:text-white hover:bg-slate-900/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                              className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded-xl text-slate-500 dark:text-slate-400 hover:text-[#0b1310] dark:hover:text-white hover:bg-slate-900/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
                             >
                               <Pencil className="w-3.5 h-3.5" />
                             </button>
@@ -1124,7 +1124,7 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
                                 })
                               }
                               aria-label={`Delete discipline note`}
-                              className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded-lg text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                              className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded-xl text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -1226,7 +1226,7 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
                           type="button"
                           onClick={() => openEditGoalModal(goal)}
                           aria-label="Edit profit target"
-                          className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded-lg text-slate-500 dark:text-slate-400 hover:text-[#0b1310] dark:hover:text-white hover:bg-slate-900/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                          className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded-xl text-slate-500 dark:text-slate-400 hover:text-[#0b1310] dark:hover:text-white hover:bg-slate-900/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
                         >
                           <Pencil className="w-3.5 h-3.5" />
                         </button>
@@ -1245,7 +1245,7 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
                             })
                           }
                           aria-label="Delete profit target"
-                          className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded-lg text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                          className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded-xl text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -1323,7 +1323,7 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
             <button
               type="button"
               onClick={() => setStudyMode('chart')}
-              className={`min-h-[38px] px-3.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+              className={`min-h-[38px] px-3.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
                 studyMode === 'chart'
                   ? 'pv-seg-active bg-emerald-600 text-white'
                   : 'text-slate-600 dark:text-slate-300'
@@ -1334,7 +1334,7 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
             <button
               type="button"
               onClick={() => setStudyMode('trade')}
-              className={`min-h-[38px] px-3.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+              className={`min-h-[38px] px-3.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
                 studyMode === 'trade'
                   ? 'pv-seg-active bg-emerald-600 text-white'
                   : 'text-slate-600 dark:text-slate-300'
@@ -1442,7 +1442,7 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
                 type="button"
                 onClick={() => setSearchQuery('')}
                 aria-label="Clear search"
-                className="absolute right-2 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:text-[#0b1310] dark:hover:text-white cursor-pointer"
+                className="absolute right-2 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] flex items-center justify-center rounded-xl text-slate-400 hover:text-[#0b1310] dark:hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1751,7 +1751,7 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
                     <button
                       type="button"
                       onClick={() => handleGoalModeSwitch('profit')}
-                      className={`min-h-[40px] rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                      className={`min-h-[40px] rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                         goalMode === 'profit'
                           ? 'bg-emerald-600 text-white preserve-white shadow-sm'
                           : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
@@ -1763,7 +1763,7 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
                     <button
                       type="button"
                       onClick={() => handleGoalModeSwitch('discipline')}
-                      className={`min-h-[40px] rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                      className={`min-h-[40px] rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                         goalMode === 'discipline'
                           ? 'bg-emerald-600 text-white preserve-white shadow-sm'
                           : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'

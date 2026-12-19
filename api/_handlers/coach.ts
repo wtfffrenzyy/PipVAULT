@@ -270,22 +270,65 @@ async function isUserProServerSide(
       fields?: {
         plan?: { stringValue?: unknown };
         tier?: { stringValue?: unknown };
+        subscriptionTier?: { stringValue?: unknown };
+        membership?: { stringValue?: unknown };
+        activePlan?: { stringValue?: unknown };
+        accessLevel?: { stringValue?: unknown };
+        subscription?: {
+          stringValue?: unknown;
+          mapValue?: { fields?: Record<string, { stringValue?: unknown; timestampValue?: unknown }> };
+        };
         planStatus?: { stringValue?: unknown };
         subscriptionStatus?: { stringValue?: unknown };
         manualPlanOverride?: { booleanValue?: unknown };
         planSource?: { stringValue?: unknown };
+        planUpdatedAt?: { stringValue?: unknown; timestampValue?: unknown };
         planExpiresAt?: { stringValue?: unknown; timestampValue?: unknown };
         currentPeriodEnd?: { stringValue?: unknown; timestampValue?: unknown };
         expiresAt?: { stringValue?: unknown; timestampValue?: unknown };
+        cancelledAt?: { stringValue?: unknown; timestampValue?: unknown };
+        downgradedAt?: { stringValue?: unknown; timestampValue?: unknown };
       };
     };
+    const subField = doc?.fields?.subscription;
+    const subFields = subField?.mapValue?.fields;
+    const parsedSubscription =
+      typeof subField?.stringValue === 'string'
+        ? subField.stringValue
+        : subFields
+          ? {
+              plan: subFields.plan?.stringValue,
+              tier: subFields.tier?.stringValue,
+              subscriptionTier: subFields.subscriptionTier?.stringValue,
+              status: subFields.status?.stringValue,
+              subscriptionStatus: subFields.subscriptionStatus?.stringValue,
+              planExpiresAt:
+                subFields.planExpiresAt?.stringValue ?? subFields.planExpiresAt?.timestampValue,
+              currentPeriodEnd:
+                subFields.currentPeriodEnd?.stringValue ??
+                subFields.currentPeriodEnd?.timestampValue,
+              expiresAt: subFields.expiresAt?.stringValue ?? subFields.expiresAt?.timestampValue,
+              cancelledAt:
+                subFields.cancelledAt?.stringValue ?? subFields.cancelledAt?.timestampValue,
+              downgradedAt:
+                subFields.downgradedAt?.stringValue ?? subFields.downgradedAt?.timestampValue,
+              updatedAt: subFields.updatedAt?.stringValue ?? subFields.updatedAt?.timestampValue,
+            }
+          : undefined;
     return isUserProActive({
       plan: doc?.fields?.plan?.stringValue,
       tier: doc?.fields?.tier?.stringValue,
+      subscriptionTier: doc?.fields?.subscriptionTier?.stringValue,
+      membership: doc?.fields?.membership?.stringValue,
+      activePlan: doc?.fields?.activePlan?.stringValue,
+      accessLevel: doc?.fields?.accessLevel?.stringValue,
+      subscription: parsedSubscription,
       planStatus: doc?.fields?.planStatus?.stringValue,
       subscriptionStatus: doc?.fields?.subscriptionStatus?.stringValue,
       manualPlanOverride: doc?.fields?.manualPlanOverride?.booleanValue,
       planSource: doc?.fields?.planSource?.stringValue,
+      planUpdatedAt:
+        doc?.fields?.planUpdatedAt?.stringValue ?? doc?.fields?.planUpdatedAt?.timestampValue,
       planExpiresAt:
         doc?.fields?.planExpiresAt?.stringValue ?? doc?.fields?.planExpiresAt?.timestampValue,
       currentPeriodEnd:
@@ -293,6 +336,10 @@ async function isUserProServerSide(
         doc?.fields?.currentPeriodEnd?.timestampValue,
       expiresAt:
         doc?.fields?.expiresAt?.stringValue ?? doc?.fields?.expiresAt?.timestampValue,
+      cancelledAt:
+        doc?.fields?.cancelledAt?.stringValue ?? doc?.fields?.cancelledAt?.timestampValue,
+      downgradedAt:
+        doc?.fields?.downgradedAt?.stringValue ?? doc?.fields?.downgradedAt?.timestampValue,
     });
   } catch {
     return false;

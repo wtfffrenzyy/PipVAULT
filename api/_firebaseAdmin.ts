@@ -457,42 +457,135 @@ export function hasAdminPlanOverride(
   return source === 'admin';
 }
 
+const SERVER_INACTIVE_SUB_STATUSES = new Set([
+  'expired',
+  'failed',
+  'on_hold',
+  'past_due',
+  'paused',
+  'revoked',
+]);
+
+function firstServerString(...values: unknown[]): string {
+  for (const val of values) {
+    if (typeof val === 'string') {
+      const cleaned = val.trim().toLowerCase();
+      if (cleaned) return cleaned;
+    }
+  }
+  return '';
+}
+
 export function resolveServerUserPlan(
   userData: Record<string, unknown> | null | undefined,
   nowMs: number = Date.now()
 ): 'free' | 'pro' | 'lifetime' | 'elite' {
   if (!userData || typeof userData !== 'object') return 'free';
-  const planField = typeof userData.plan === 'string' ? userData.plan.trim().toLowerCase() : '';
-  const tierField = typeof userData.tier === 'string' ? userData.tier.trim().toLowerCase() : '';
-  const rawPlan = planField || tierField;
 
-  // 1. Admin Override Wins First — ignore status, expiry, cancelledAt, role, or email.
+  // 1. Admin Override Wins First — ignore Dodo IDs, legacy fields, status, expiry, cancelledAt, role, or email.
   if (hasAdminPlanOverride(userData)) {
-    if (rawPlan === 'pro' || rawPlan === 'lifetime' || rawPlan === 'elite' || rawPlan === 'free') {
-      return rawPlan;
+    const rawOverride = firstServerString(
+      userData.plan,
+      userData.tier,
+      userData.subscriptionTier
+    );
+    if (
+      rawOverride === 'pro' ||
+      rawOverride === 'lifetime' ||
+      rawOverride === 'elite' ||
+      rawOverride === 'free'
+    ) {
+      return rawOverride;
     }
     return 'free';
   }
 
-  // 2. Normal automated billing users
+  // 2. Normal automated billing users (safe legacy field & subscription shape handling)
+  const subRaw = userData.subscription;
+  const subObj =
+    subRaw && typeof subRaw === 'object' && !Array.isArray(subRaw)
+      ? (subRaw as Record<string, unknown>)
+      : null;
+  const subStr = typeof subRaw === 'string' ? subRaw : null;
+
+  const rawPlan = firstServerString(
+    userData.plan,
+    userData.tier,
+    userData.subscriptionTier,
+    userData.membership,
+    userData.activePlan,
+    userData.accessLevel,
+    subObj?.plan,
+    subObj?.tier,
+    subObj?.subscriptionTier,
+    subStr
+  );
+
   if (rawPlan === 'free') return 'free';
   if (rawPlan === 'lifetime') return 'lifetime';
 
-  const isExpired = [userData.planExpiresAt, userData.currentPeriodEnd, userData.expiresAt].some(
-    (candidate) => {
-      const ms = parseAdminTimestampMs(candidate);
-      return ms !== null && ms <= nowMs;
+  const expiryCandidates = [
+    userData.planExpiresAt,
+    userData.currentPeriodEnd,
+    userData.expiresAt,
+    subObj?.planExpiresAt,
+    subObj?.currentPeriodEnd,
+    subObj?.expiresAt,
+  ];
+  let latestExpiryMs: number | null = null;
+  let isExpired = false;
+  for (const candidate of expiryCandidates) {
+    const ms = parseAdminTimestampMs(candidate);
+    if (ms !== null) {
+      if (latestExpiryMs === null || ms > latestExpiryMs) {
+        latestExpiryMs = ms;
+      }
+      if (ms <= nowMs) {
+        isExpired = true;
+      }
     }
-  );
-
-  if (rawPlan === 'pro' || rawPlan === 'elite') {
-    return isExpired ? 'free' : rawPlan;
   }
 
-  const status = String(userData.subscriptionStatus ?? userData.planStatus ?? '')
-    .trim()
-    .toLowerCase();
-  if ((status === 'active' || status === 'trialing') && !isExpired) {
+  const status = firstServerString(
+    userData.subscriptionStatus,
+    userData.planStatus,
+    subObj?.status,
+    subObj?.subscriptionStatus,
+    rawPlan === 'pro' || rawPlan === 'elite' ? '' : subStr
+  );
+
+  const cancelledAtMs = parseAdminTimestampMs(userData.cancelledAt ?? subObj?.cancelledAt);
+  const downgradedAtMs = parseAdminTimestampMs(userData.downgradedAt ?? subObj?.downgradedAt);
+  const updatedAtMs = parseAdminTimestampMs(userData.planUpdatedAt ?? subObj?.updatedAt);
+  const hasFuturePeriodEnd = latestExpiryMs !== null && latestExpiryMs > nowMs;
+  const isInactiveStatus = SERVER_INACTIVE_SUB_STATUSES.has(status);
+  const isCancelledWithoutFuturePeriod = status === 'cancelled' && !hasFuturePeriodEnd;
+  const isCancelledFlagExpired =
+    cancelledAtMs !== null &&
+    !hasFuturePeriodEnd &&
+    (updatedAtMs === null || cancelledAtMs >= updatedAtMs);
+  const isDowngradedAfterUpdate =
+    downgradedAtMs !== null && (updatedAtMs === null || downgradedAtMs >= updatedAtMs);
+
+  if (rawPlan === 'pro' || rawPlan === 'elite') {
+    if (
+      isExpired ||
+      isInactiveStatus ||
+      isCancelledWithoutFuturePeriod ||
+      isCancelledFlagExpired ||
+      isDowngradedAfterUpdate
+    ) {
+      return 'free';
+    }
+    return rawPlan;
+  }
+
+  if (
+    (status === 'active' || status === 'trialing') &&
+    !isExpired &&
+    !isCancelledFlagExpired &&
+    !isDowngradedAfterUpdate
+  ) {
     return 'pro';
   }
   return 'free';
@@ -660,11 +753,11 @@ export async function activateProInFirestore(
 
   const shouldSkipForAdminOverride =
     hasAdminOverride &&
-    (isEventOlderOrSameAsAdmin ||
-      (params.respectManualOverride === true &&
-        (isSameRecordedPayment ||
-          hasNoNewPaymentId ||
-          (adminUpdatedMs !== null && incomingEventMs === null))));
+    (params.respectManualOverride === true ||
+      isEventOlderOrSameAsAdmin ||
+      isSameRecordedPayment ||
+      hasNoNewPaymentId ||
+      (adminUpdatedMs !== null && incomingEventMs === null));
 
   if (shouldSkipForAdminOverride) {
     console.info('[api/_firebaseAdmin] Skipping Pro activation — admin plan override active:', {

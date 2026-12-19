@@ -263,6 +263,11 @@ export interface AppMetadata {
   leaderboardOptIn?: boolean;
   plan?: SubscriptionPlan;
   tier?: string;
+  subscriptionTier?: string;
+  membership?: string;
+  activePlan?: string;
+  accessLevel?: string;
+  subscription?: string | Record<string, unknown> | null;
   planStatus?: string;
   manualPlanOverride?: boolean;
   planSource?: string;

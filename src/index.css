@@ -88,17 +88,17 @@ html:not(.dark),
 [data-theme="light"],
 .light {
   color-scheme: light;
-  --bg-app: #F4F7F6;
-  --bg-sidebar: rgba(255, 255, 255, 0.80);
-  --bg-card: rgba(255, 255, 255, 0.84);
+  --bg-app: #F3F6F5;
+  --bg-sidebar: rgba(255, 255, 255, 0.86);
+  --bg-card: rgba(255, 255, 255, 0.90);
   --bg-card-solid: #ffffff;
-  --bg-input: #EDF2F0;
+  --bg-input: #EEF2F1;
   --bg-hover: rgba(15, 23, 42, 0.045);
   --bg-active: rgba(15, 23, 42, 0.08);
 
-  --border-subtle: rgba(15, 23, 42, 0.08);
+  --border-subtle: rgba(15, 23, 42, 0.085);
   --border-focus: var(--acc-border, rgba(5, 150, 105, 0.30));
-  --border-specular: rgba(255, 255, 255, 0.96);
+  --border-specular: rgba(255, 255, 255, 0.94);
 
   --text-primary: #0F172A;
   --text-heading: #0F172A;
@@ -4091,7 +4091,9 @@ textarea:not(.ps-composer-input):not([class*="border-red"]):focus {
   overflow: hidden;
   pointer-events: none;
   user-select: none;
-  z-index: 1;
+  /* Sit cleanly above page sections (main z-10, onboarding shell z-2)
+     and safely below sticky headers (z-30/40), toasts (z-50), and modals (z-70+). */
+  z-index: 12;
   contain: strict;
   transform: translateZ(0);
 }
@@ -4109,6 +4111,11 @@ textarea:not(.ps-composer-input):not([class*="border-red"]):focus {
   will-change: transform;
   animation: pvGpuSnowfall var(--sf-duration, 14s) linear infinite;
   animation-delay: var(--sf-delay, 0s);
+}
+
+html.light .pv-gpu-flake,
+[data-theme="light"] .pv-gpu-flake {
+  background: rgba(71, 85, 105, 0.44);
 }
 
 @media (max-width: 768px) {

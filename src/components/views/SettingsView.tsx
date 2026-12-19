@@ -1314,7 +1314,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <span
                     className={`inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-mono font-semibold border shrink-0 ${
                       isProPlan
-                        ? metadata.cancelAtNextBillingDate
+                        ? metadata.cancelAtNextBillingDate && !isManualOverride
                           ? 'bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/25'
                           : 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/25'
                         : 'bg-slate-500/10 text-slate-600 dark:text-slate-300 border-slate-500/20'
@@ -1705,7 +1705,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         void clearCustomVideo();
                         showToast('Video removed');
                       }}
-                      className="pv-inline-danger-btn text-[11.5px] font-medium cursor-pointer disabled:opacity-45"
+                      className="text-[11.5px] font-medium text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 transition-colors cursor-pointer disabled:opacity-45"
                     >
                       Remove Video
                     </button>
@@ -1718,7 +1718,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         void clearCustomBackground();
                         showToast('Custom photo removed');
                       }}
-                      className="pv-inline-danger-btn text-[11.5px] font-medium cursor-pointer disabled:opacity-45"
+                      className="text-[11.5px] font-medium text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 transition-colors cursor-pointer disabled:opacity-45"
                     >
                       Remove Photo
                     </button>
@@ -1731,7 +1731,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         void clearCustomVideo();
                         showToast('Video removed');
                       }}
-                      className="pv-inline-danger-btn text-[11.5px] font-medium cursor-pointer disabled:opacity-45"
+                      className="text-[11.5px] font-medium text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 transition-colors cursor-pointer disabled:opacity-45"
                     >
                       Remove Video
                     </button>
@@ -1744,7 +1744,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         void clearCustomBackground();
                         showToast('Custom photo removed');
                       }}
-                      className="pv-inline-danger-btn text-[11.5px] font-medium cursor-pointer disabled:opacity-45"
+                      className="text-[11.5px] font-medium text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 transition-colors cursor-pointer disabled:opacity-45"
                     >
                       Remove Photo
                     </button>
@@ -3279,7 +3279,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <span
                       className={`inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-mono font-semibold border shrink-0 ${
                         isProPlan
-                          ? metadata.cancelAtNextBillingDate
+                          ? metadata.cancelAtNextBillingDate && !isManualOverride
                             ? 'bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/25'
                             : 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/25'
                           : 'bg-slate-500/10 text-slate-600 dark:text-slate-300 border-slate-500/20'
@@ -3297,7 +3297,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           ? 'One-time · Lifetime access'
                           : formattedNextBillingDate
                             ? `${metadata.cancelAtNextBillingDate ? 'Ends' : 'Renews'} ${formattedNextBillingDate}`
-                            : metadata.manualPlanOverride === true
+                            : isManualOverride
                               ? `${planTierLabel} · Active`
                               : '$6.99/mo · Active'
                         : 'Starter · $0/forever'}

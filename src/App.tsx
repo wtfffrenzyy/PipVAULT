@@ -67,6 +67,7 @@ import { AiCoachView } from './components/views/AiCoachView';
 import { RiskCalculatorView } from './components/views/RiskCalculatorView';
 import type { RiskCalculatorPrefill } from './components/RiskCalculatorPanel';
 import { GlobalBackgroundLayer } from './components/GlobalBackgroundLayer';
+import { SnowfallOverlay } from './components/SnowfallOverlay';
 import { PipSurgeonCompanion } from './components/PipSurgeonCompanion';
 import { useAppearance } from './context/AppearanceContext';
 import { useLanguage } from './contexts/LanguageContext';
@@ -1687,6 +1688,9 @@ function PipVaultWorkspace({
         isNegativePnL={isTodayPnLNegative}
         className="!z-0"
       />
+      {tuning.snowfall !== 'off' && (
+        <SnowfallOverlay mode={tuning.snowfall} theme={theme} />
+      )}
 
       <CountUpReadyProvider canAnimate={canAnimateCountUp}>
       {/* One-Time First-Signup Theme Picker (Dark Mode · Snow) */}

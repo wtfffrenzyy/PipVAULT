@@ -234,12 +234,19 @@ export class LocalRepository {
       return {
         plan: 'free',
         tier: undefined,
+        subscriptionTier: undefined,
+        membership: undefined,
+        activePlan: undefined,
+        accessLevel: undefined,
+        subscription: undefined,
         planStatus: undefined,
         manualPlanOverride: undefined,
         planSource: undefined,
         planUpdatedAt: undefined,
         planVersion: undefined,
         subscriptionStatus: undefined,
+        dodoCustomerId: undefined,
+        dodoSubscriptionId: undefined,
         nextBillingDate: undefined,
         currentPeriodEnd: undefined,
         planExpiresAt: undefined,
@@ -254,8 +261,18 @@ export class LocalRepository {
     return {
       plan: resolved.plan,
       tier: typeof profile.tier === 'string' ? profile.tier : undefined,
+      subscriptionTier:
+        typeof profile.subscriptionTier === 'string' ? profile.subscriptionTier : undefined,
+      membership: typeof profile.membership === 'string' ? profile.membership : undefined,
+      activePlan: typeof profile.activePlan === 'string' ? profile.activePlan : undefined,
+      accessLevel: typeof profile.accessLevel === 'string' ? profile.accessLevel : undefined,
+      subscription:
+        typeof profile.subscription === 'string' ||
+        (profile.subscription && typeof profile.subscription === 'object' && !Array.isArray(profile.subscription))
+          ? profile.subscription
+          : undefined,
       planStatus: typeof profile.planStatus === 'string' ? profile.planStatus : undefined,
-      manualPlanOverride: profile.manualPlanOverride === true ? true : false,
+      manualPlanOverride: resolved.isManualOverride ? true : profile.manualPlanOverride === true,
       planSource: typeof profile.planSource === 'string' ? profile.planSource : undefined,
       planUpdatedAt: profile.planUpdatedAt,
       planVersion:
@@ -280,12 +297,19 @@ export class LocalRepository {
     const safe: AppMetadata = { ...meta };
     delete safe.plan;
     delete safe.tier;
+    delete safe.subscriptionTier;
+    delete safe.membership;
+    delete safe.activePlan;
+    delete safe.accessLevel;
+    delete safe.subscription;
     delete safe.planStatus;
     delete safe.manualPlanOverride;
     delete safe.planSource;
     delete safe.planUpdatedAt;
     delete safe.planVersion;
     delete safe.subscriptionStatus;
+    delete safe.dodoCustomerId;
+    delete safe.dodoSubscriptionId;
     delete safe.nextBillingDate;
     delete safe.currentPeriodEnd;
     delete safe.planExpiresAt;
@@ -2575,6 +2599,7 @@ export class LocalRepository {
   }
 
   private saveToLocalOnly(options?: { markSyncedNow?: boolean }) {
+    clearStaleEntitlementStorageKeys();
     const scopeId = this.getEffectiveScopeId();
     if (scopeId) {
       this.stripTombstonedEntities(scopeId);

@@ -3,6 +3,11 @@ export type ActivePlanTier = 'free' | 'pro' | 'lifetime' | 'elite';
 export interface PlanDocLike {
   plan?: string | null;
   tier?: string | null;
+  subscriptionTier?: string | null;
+  membership?: string | null;
+  activePlan?: string | null;
+  accessLevel?: string | null;
+  subscription?: string | Record<string, unknown> | null;
   planStatus?: string | null;
   subscriptionStatus?: string | null;
   manualPlanOverride?: boolean | null;
@@ -41,9 +46,30 @@ const VALID_PLAN_TIERS: ReadonlySet<string> = new Set([
   'elite',
 ]);
 
+const INACTIVE_SUB_STATUSES: ReadonlySet<string> = new Set([
+  'expired',
+  'failed',
+  'on_hold',
+  'past_due',
+  'paused',
+  'revoked',
+]);
+
+function readCleanString(raw: unknown): string {
+  return typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+}
+
+function firstNonEmptyString(...values: unknown[]): string {
+  for (const val of values) {
+    const cleaned = readCleanString(val);
+    if (cleaned) return cleaned;
+  }
+  return '';
+}
+
 function normalizePlanString(raw: unknown): ActivePlanTier | null {
-  if (typeof raw !== 'string') return null;
-  const cleaned = raw.trim().toLowerCase();
+  const cleaned = readCleanString(raw);
+  if (!cleaned) return null;
   if (VALID_PLAN_TIERS.has(cleaned)) {
     return cleaned as ActivePlanTier;
   }
@@ -55,10 +81,7 @@ export function isManualPlanOverride(
 ): boolean {
   if (!userDoc || typeof userDoc !== 'object') return false;
   if (userDoc.manualPlanOverride === true) return true;
-  const source = typeof userDoc.planSource === 'string'
-    ? userDoc.planSource.trim().toLowerCase()
-    : '';
-  return source === 'admin';
+  return readCleanString(userDoc.planSource) === 'admin';
 }
 
 function parseExpiryTimestampMs(value: unknown): number | null {
@@ -94,12 +117,23 @@ function parseExpiryTimestampMs(value: unknown): number | null {
   return null;
 }
 
-function isAutomatedBillingExpired(userDoc: PlanDocLike, nowMs: number): boolean {
-  const candidates = [
-    userDoc.planExpiresAt,
-    userDoc.currentPeriodEnd,
-    userDoc.expiresAt,
-  ];
+function getLatestExpiryTimestampMs(
+  candidates: readonly unknown[]
+): number | null {
+  let found: number | null = null;
+  for (const candidate of candidates) {
+    const ms = parseExpiryTimestampMs(candidate);
+    if (ms !== null && (found === null || ms > found)) {
+      found = ms;
+    }
+  }
+  return found;
+}
+
+function isAutomatedBillingExpired(
+  candidates: readonly unknown[],
+  nowMs: number
+): boolean {
   for (const candidate of candidates) {
     const ms = parseExpiryTimestampMs(candidate);
     if (ms !== null && ms <= nowMs) {
@@ -160,16 +194,18 @@ function buildResolvedPlan(
  * Strict precedence:
  * 1. Admin override wins FIRST:
  *    If `manualPlanOverride === true` OR `planSource === "admin"`, normalize
- *    `plan ?? tier ?? "free"` to `"free" | "pro" | "lifetime" | "elite"` and
- *    RETURN IMMEDIATELY. Ignore `subscriptionStatus`, missing `dodoSubscriptionId`,
- *    past expiry dates, `cancelledAt`, `downgradedAt`, or `role: "admin"`/email.
+ *    `String(plan ?? tier ?? subscriptionTier ?? "free").trim().toLowerCase()` to
+ *    `"free" | "pro" | "lifetime" | "elite"` and RETURN IMMEDIATELY — ignoring
+ *    Dodo IDs, legacy fields, expiry timestamps, `cancelledAt`, `downgradedAt`,
+ *    `role: "admin"` bypasses, or cached `localStorage` values.
  * 2. Normal automated billing users (no admin override):
+ *    - Safely handles legacy shapes (`subscriptionTier`, `membership`,
+ *      `activePlan`, `accessLevel`, and `subscription` as string or object).
  *    - Explicit `"free"` returns `"free"`.
  *    - Explicit `"lifetime"` returns `"lifetime"` (never expires).
- *    - Explicit `"pro"` / `"elite"` respects expiry dates (`planExpiresAt`,
- *      `currentPeriodEnd`, `expiresAt`).
- *    - When both `plan` and `tier` are missing, falls back to
- *      `subscriptionStatus === "active" | "trialing"` -> `"pro"`, else `"free"`.
+ *    - Explicit `"pro"` / `"elite"` respects expiry dates and inactive/cancelled statuses.
+ *    - When no explicit plan string is present, falls back to active/trialing
+ *      subscription status -> `"pro"`, else `"free"`.
  */
 export function resolveUserPlan(
   userDoc: PlanDocLike | null | undefined,
@@ -179,20 +215,38 @@ export function resolveUserPlan(
     return buildResolvedPlan('free', null, false);
   }
 
-  const planField =
-    typeof userDoc.plan === 'string' ? userDoc.plan.trim().toLowerCase() : '';
-  const tierField =
-    typeof userDoc.tier === 'string' ? userDoc.tier.trim().toLowerCase() : '';
-  const rawPlan = planField || tierField;
-  const adminOverride = isManualPlanOverride(userDoc);
-
-  // 1. Admin Override Wins First — return immediately regardless of billing fields.
-  if (adminOverride) {
-    const normalized = normalizePlanString(rawPlan) ?? 'free';
+  // 1. Admin Override Wins First — return immediately regardless of billing or legacy fields.
+  if (isManualPlanOverride(userDoc)) {
+    const rawOverride = firstNonEmptyString(
+      userDoc.plan,
+      userDoc.tier,
+      userDoc.subscriptionTier
+    );
+    const normalized = normalizePlanString(rawOverride || 'free') ?? 'free';
     return buildResolvedPlan(normalized, userDoc, true);
   }
 
-  // 2. Normal Automated Billing Users
+  // 2. Normal Automated Billing Users (with safe legacy field & subscription shape handling)
+  const subRaw = userDoc.subscription;
+  const subObj =
+    subRaw && typeof subRaw === 'object' && !Array.isArray(subRaw)
+      ? (subRaw as Record<string, unknown>)
+      : null;
+  const subStr = typeof subRaw === 'string' ? subRaw : null;
+
+  const rawPlan = firstNonEmptyString(
+    userDoc.plan,
+    userDoc.tier,
+    userDoc.subscriptionTier,
+    userDoc.membership,
+    userDoc.activePlan,
+    userDoc.accessLevel,
+    subObj?.plan,
+    subObj?.tier,
+    subObj?.subscriptionTier,
+    subStr
+  );
+
   const explicitPlan = normalizePlanString(rawPlan);
   if (explicitPlan === 'free') {
     return buildResolvedPlan('free', userDoc, false);
@@ -200,20 +254,58 @@ export function resolveUserPlan(
   if (explicitPlan === 'lifetime') {
     return buildResolvedPlan('lifetime', userDoc, false);
   }
+
+  const expiryCandidates = [
+    userDoc.planExpiresAt,
+    userDoc.currentPeriodEnd,
+    userDoc.expiresAt,
+    subObj?.planExpiresAt,
+    subObj?.currentPeriodEnd,
+    subObj?.expiresAt,
+  ];
+  const latestExpiryMs = getLatestExpiryTimestampMs(expiryCandidates);
+  const expired = isAutomatedBillingExpired(expiryCandidates, nowMs);
+
+  const status = firstNonEmptyString(
+    userDoc.subscriptionStatus,
+    userDoc.planStatus,
+    subObj?.status,
+    subObj?.subscriptionStatus,
+    explicitPlan ? '' : subStr
+  );
+
+  const cancelledAtMs = parseExpiryTimestampMs(userDoc.cancelledAt ?? subObj?.cancelledAt);
+  const downgradedAtMs = parseExpiryTimestampMs(userDoc.downgradedAt ?? subObj?.downgradedAt);
+  const updatedAtMs = parseExpiryTimestampMs(userDoc.planUpdatedAt ?? subObj?.updatedAt);
+  const hasFuturePeriodEnd = latestExpiryMs !== null && latestExpiryMs > nowMs;
+  const isInactiveStatus = INACTIVE_SUB_STATUSES.has(status);
+  const isCancelledWithoutFuturePeriod = status === 'cancelled' && !hasFuturePeriodEnd;
+  const isCancelledFlagExpired =
+    cancelledAtMs !== null &&
+    !hasFuturePeriodEnd &&
+    (updatedAtMs === null || cancelledAtMs >= updatedAtMs);
+  const isDowngradedAfterUpdate =
+    downgradedAtMs !== null && (updatedAtMs === null || downgradedAtMs >= updatedAtMs);
+
   if (explicitPlan === 'pro' || explicitPlan === 'elite') {
-    if (isAutomatedBillingExpired(userDoc, nowMs)) {
+    if (
+      expired ||
+      isInactiveStatus ||
+      isCancelledWithoutFuturePeriod ||
+      isCancelledFlagExpired ||
+      isDowngradedAfterUpdate
+    ) {
       return buildResolvedPlan('free', userDoc, false);
     }
     return buildResolvedPlan(explicitPlan, userDoc, false);
   }
 
-  // Legacy automated billing fallback when both plan and tier are absent
-  const status = String(userDoc.subscriptionStatus ?? userDoc.planStatus ?? '')
-    .trim()
-    .toLowerCase();
+  // Legacy automated billing fallback when no explicit plan string exists
   if (
     (status === 'active' || status === 'trialing') &&
-    !isAutomatedBillingExpired(userDoc, nowMs)
+    !expired &&
+    !isCancelledFlagExpired &&
+    !isDowngradedAfterUpdate
   ) {
     return buildResolvedPlan('pro', userDoc, false);
   }

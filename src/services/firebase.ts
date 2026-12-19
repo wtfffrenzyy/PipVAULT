@@ -515,6 +515,11 @@ export interface UserProfile {
   permanentDeleteAt?: Timestamp | { seconds: number; nanoseconds?: number } | string | number | null;
   plan?: 'free' | 'pro' | 'lifetime' | 'elite';
   tier?: string;
+  subscriptionTier?: string;
+  membership?: string;
+  activePlan?: string;
+  accessLevel?: string;
+  subscription?: string | Record<string, unknown> | null;
   planStatus?: string;
   manualPlanOverride?: boolean;
   planSource?: string;
@@ -678,25 +683,68 @@ export function subscribeToUserProfile(
   const path = `users/${cleanUid}`;
   const userRef = doc(db, 'users', cleanUid);
 
-  return onSnapshot(
-    userRef,
-    (snap) => {
-      if (snap.exists()) {
-        onUpdate({ profile: snap.data() as UserProfile, offline: false });
-      } else {
-        onUpdate({ profile: null, offline: false });
-      }
-    },
-    (error) => {
-      if (isFirestoreOfflineError(error)) {
-        console.warn(`[Firestore] Live profile listener offline (${path}); failing closed to Free.`);
-        onUpdate({ profile: null, offline: true });
-        return;
-      }
-      console.warn(`[Firestore] Live profile listener error (${path}):`, error);
-      onUpdate({ profile: null, offline: true });
+  let disposed = false;
+  let retryCount = 0;
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  let currentUnsub: (() => void) | null = null;
+  const MAX_RETRY_DELAY_MS = 30_000;
+
+  const clearRetryTimer = () => {
+    if (retryTimer !== null) {
+      clearTimeout(retryTimer);
+      retryTimer = null;
     }
-  );
+  };
+
+  const attachListener = () => {
+    if (disposed) return;
+    currentUnsub?.();
+    currentUnsub = onSnapshot(
+      userRef,
+      (snap) => {
+        if (disposed) return;
+        retryCount = 0;
+        clearRetryTimer();
+        if (snap.exists()) {
+          onUpdate({ profile: snap.data() as UserProfile, offline: false });
+        } else {
+          // Keep listener alive so once users/{uid} is created (e.g. by admin),
+          // onSnapshot fires automatically with the new plan.
+          onUpdate({ profile: null, offline: false });
+        }
+      },
+      (error) => {
+        if (disposed) return;
+        if (isFirestoreOfflineError(error)) {
+          console.warn(`[Firestore] Live profile listener offline (${path}); retrying.`);
+        } else {
+          console.warn(`[Firestore] Live profile listener error (${path}); retrying:`, error);
+        }
+        onUpdate({ profile: null, offline: true });
+
+        // Firestore terminates a listener after invoking its error callback.
+        // Re-attach with bounded exponential backoff so transient auth/network
+        // errors never permanently disconnect plan updates for this session.
+        currentUnsub = null;
+        clearRetryTimer();
+        const delayMs = Math.min(MAX_RETRY_DELAY_MS, 2000 * Math.pow(2, Math.min(retryCount, 4)));
+        retryCount += 1;
+        retryTimer = setTimeout(() => {
+          retryTimer = null;
+          attachListener();
+        }, delayMs);
+      }
+    );
+  };
+
+  attachListener();
+
+  return () => {
+    disposed = true;
+    clearRetryTimer();
+    currentUnsub?.();
+    currentUnsub = null;
+  };
 }
 
 /**

@@ -1,7 +1,7 @@
 import { DodoPayments, type CheckoutEvent } from 'dodopayments-checkout';
 import { repository } from './repository';
 import { auth, getCurrentUserIdToken } from './firebase';
-import { isProPlan } from '../config/planLimits';
+import { isManualPlanOverride, isProPlan } from '../config/planLimits';
 import type { BillingDetails } from '../types';
 
 export const PENDING_CHECKOUT_META_KEY = 'pv_pending_checkout';
@@ -509,6 +509,9 @@ export async function pollForProPlanActivation(options?: {
 
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     const refreshed = await repository.refreshUserProfile();
+    if (isManualPlanOverride(refreshed)) {
+      return isMetadataPro(refreshed);
+    }
     if (isMetadataPro(refreshed)) {
       return true;
     }

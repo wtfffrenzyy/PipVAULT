@@ -1894,7 +1894,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                     <div className="space-y-3" role="radiogroup" aria-label="Payment method">
                       {/* Option 1: UPI / Debit / Credit Card */}
                       <label
-                        className={`block rounded-2xl p-4 border transition-all cursor-pointer ${
+                        className={`block rounded-2xl p-4 border transition-colors cursor-pointer ${
                           paymentMethod === 'card_upi'
                             ? 'bg-[#112a1e] border-[#4fd37e]'
                             : 'bg-[#07100c] border-white/[0.1] hover:border-white/[0.2]'
