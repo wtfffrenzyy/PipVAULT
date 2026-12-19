@@ -10,6 +10,10 @@ import dodoCreateCheckoutHandler from './_handlers/dodo/create-checkout.js';
 import dodoCustomerPortalHandler from './_handlers/dodo/customer-portal.js';
 import dodoSessionStatusHandler from './_handlers/dodo/session-status.js';
 import sendMagicLinkHandler from './_handlers/auth/send-magic-link.js';
+import mt5TokenHandler from './_handlers/mt5/token.js';
+import mt5StatusHandler from './_handlers/mt5/status.js';
+import mt5PingHandler from './_handlers/mt5/ping.js';
+import mt5SyncHandler from './_handlers/mt5/sync.js';
 
 function resolveApiRoute(req) {
   let raw = '';
@@ -74,6 +78,18 @@ export default async function handler(req, res) {
 
       case 'auth/send-magic-link':
         return await sendMagicLinkHandler(req, res);
+
+      case 'mt5/token':
+        return await mt5TokenHandler(req, res);
+
+      case 'mt5/status':
+        return await mt5StatusHandler(req, res);
+
+      case 'mt5/ping':
+        return await mt5PingHandler(req, res);
+
+      case 'mt5/sync':
+        return await mt5SyncHandler(req, res);
 
       case 'health':
         if ((req?.method || 'GET').toUpperCase() !== 'GET') {

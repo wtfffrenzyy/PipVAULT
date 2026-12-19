@@ -31,6 +31,7 @@ import { CountUpText } from '../CountUpText';
 import { sanitizeDecimalInput, parseDecimalOrNull } from '../../utils/decimalInput';
 import { buildAdvancedPhaseAccount, getNextPropPhase } from '../../config/propFirmPresets';
 import { PropAccountPresetModal } from '../PropAccountPresetModal';
+import { ReadOnlyArchiveBanner } from '../ReadOnlyArchiveBanner';
 import { getTodayLocalDateStr, isSameLocalDay } from '../../utils/localDate';
 import { NoAccountEmptyState } from '../NoAccountEmptyState';
 
@@ -43,6 +44,7 @@ interface PropFirmViewProps {
   onSavePlan?: (updatedPlan: TradingPlan) => void | Promise<{ success: boolean; error?: string }>;
   onOpenAddAccount?: () => void;
   onSelectAccount?: (accountId: string) => void;
+  theme?: 'dark' | 'light';
 }
 
 const KILLZONE_OPTIONS: SessionName[] = ['Asia', 'London', 'New York', 'Overlap'];
@@ -73,6 +75,7 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({
   onSavePlan,
   onOpenAddAccount,
   onSelectAccount,
+  theme = 'dark',
 }) => {
   const isReadOnly = isAccountReadOnly(account);
   const isPrimary = !primaryAccountId || account.id === primaryAccountId;
@@ -460,33 +463,13 @@ export const PropFirmView: React.FC<PropFirmViewProps> = ({
       className="pv-prop-desk-root p-4 sm:p-6 lg:p-7 space-y-5 sm:space-y-6 max-w-7xl mx-auto font-sans text-[#0F172A] dark:text-[#f5f7fa]"
     >
       {isReadOnly && (
-        <motion.div
-          variants={itemVariants}
-          className="pv-glass-card rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.08] px-4 py-3 flex flex-wrap items-center justify-between gap-3"
-        >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0 text-emerald-500">
-              <Lock className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <div className="text-xs font-bold text-[#0F172A] dark:text-white">
-                Phase 1 Passed · Archived (View-Only)
-              </div>
-              <div className="text-[11px] text-[#475569] dark:text-[#94a3b8]">
-                Phase parameters, targets, and trading plan rules are locked for historical preservation.
-              </div>
-            </div>
-          </div>
-          {account.promotedToAccountId && onSelectAccount && (
-            <button
-              type="button"
-              onClick={() => onSelectAccount(account.promotedToAccountId!)}
-              className="pv-grade-soft-btn shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <span>Open Phase 2</span>
-              <ArrowUpRight className="w-3.5 h-3.5" />
-            </button>
-          )}
+        <motion.div variants={itemVariants}>
+          <ReadOnlyArchiveBanner
+            account={account}
+            theme={theme}
+            subtitle="Phase parameters, targets, and trading plan rules are locked for historical preservation."
+            onSelectAccount={onSelectAccount}
+          />
         </motion.div>
       )}
       {/* Top Banner — Account Overview & Edit Parameters */}

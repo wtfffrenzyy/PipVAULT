@@ -6,7 +6,7 @@ import { calculateSetupStats } from '../../utils/calculations';
 import { generateUUID } from '../../utils/uuid';
 import { ConfirmDeleteModal } from '../ConfirmDeleteModal';
 import { containerVariants, itemVariants } from '../../utils/motionVariants';
-import { PLAN_LIMITS } from '../../config/planLimits';
+import { DEFAULT_PLAYBOOK_SETUP_NAME, PLAN_LIMITS } from '../../config/planLimits';
 import { ProUpgradeInlineBanner } from '../ProLockOverlay';
 
 interface SetupsViewProps {
@@ -159,7 +159,7 @@ export const SetupsView: React.FC<SetupsViewProps> = React.memo(({
         <div className="flex items-center gap-3 flex-shrink-0">
           {!isPro && (
             <span className="text-xs font-mono text-slate-600 dark:text-[#94a3b8]">
-              {setups.length} / {maxSetups} setups
+              Free Plan · {DEFAULT_PLAYBOOK_SETUP_NAME}
             </span>
           )}
           <motion.button
@@ -173,10 +173,10 @@ export const SetupsView: React.FC<SetupsViewProps> = React.memo(({
         </div>
       </motion.div>
 
-      {!isPro && (atSetupLimit || showLimitPrompt) && (
+      {!isPro && showLimitPrompt && (
         <ProUpgradeInlineBanner
-          title={`Free plan includes ${maxSetups} Playbook setups (${setups.length} / ${maxSetups})`}
-          description="Your existing setups remain editable and viewable. Upgrade to PipVault Pro ($6.99/mo) for unlimited playbook models."
+          title={`Free Plan includes ${DEFAULT_PLAYBOOK_SETUP_NAME} (${maxSetups} setup)`}
+          description="Upgrade to PipVault Pro ($6.99/mo) to create unlimited custom playbook setups."
           onUpgrade={onNavigateCheckout}
         />
       )}
@@ -189,7 +189,7 @@ export const SetupsView: React.FC<SetupsViewProps> = React.memo(({
         >
           <h3 className="text-base font-bold text-[#F8FAFC]">No Playbook Setups Defined Yet</h3>
           <p className="text-xs text-[#8B989E] max-w-md mx-auto">
-            Define your core trading setups (e.g. Liquidity Sweep, Fair Value Gap, Breakout) with rules to track their win rate performance.
+            Define your core trading setups with rules to track their win rate performance.
           </p>
           <motion.button
             whileHover={{ scale: 1.02 }}
@@ -328,7 +328,7 @@ export const SetupsView: React.FC<SetupsViewProps> = React.memo(({
                   <input
                     type="text"
                     required
-                    placeholder="e.g. Liquidity Sweep + FVG, Judas Swing"
+                    placeholder="e.g. Liquidity Sweep, NY Open Model"
                     value={name}
                     onChange={(e) => {
                       setName(e.target.value);

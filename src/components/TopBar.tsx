@@ -20,7 +20,12 @@ import { ActiveView, Account, SyncStatus, AppMetadata } from '../types';
 import { PipVaultLogo } from './PipVaultLogo';
 import { PRIMARY_TOP_NAV, NAV_ITEM_LABEL_KEYS } from './CommandRails';
 import { EASE_OBSIDIAN, SPRING_SNAPPY } from '../utils/motionVariants';
-import { isBacktestAccount, isAccountArchived, isAccountReadOnly } from '../utils/accountHelpers';
+import {
+  isBacktestAccount,
+  isAccountArchived,
+  isAccountReadOnly,
+  getAccountStageLabel,
+} from '../utils/accountHelpers';
 import { useDockOnlyMode } from '../hooks/useDockOnlyMode';
 import { useLanguage } from '../contexts/LanguageContext';
 import { MarketBadge } from './MarketSegmentedControl';
@@ -80,6 +85,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
   const { t } = useLanguage();
   const isDockOnly = useDockOnlyMode();
   const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false);
+  const [isArchivedGroupOpen, setIsArchivedGroupOpen] = useState(false);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [avatarLoadError, setAvatarLoadError] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
@@ -232,6 +238,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
                       .map((acc) => {
                         const isSelected = acc.id === activeAccount?.id;
                         const isBt = isBacktestAccount(acc);
+                        const stageLabel = isBt ? null : getAccountStageLabel(acc);
                         return (
                           <button
                             key={acc.id}
@@ -247,9 +254,22 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
                             }`}
                           >
                             <div className="min-w-0">
-                              <div className="flex items-center gap-1.5 min-w-0">
-                                <span className="truncate text-slate-900 dark:text-[#f5f7fa]">{acc.name}</span>
+                              <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                                <span className="truncate text-slate-900 dark:text-[#f5f7fa] max-w-[130px]">
+                                  {acc.name}
+                                </span>
                                 <MarketBadge marketType={getAccountMarketType(acc)} />
+                                {stageLabel && (
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-semibold uppercase tracking-wider border shrink-0 ${
+                                      stageLabel === 'Funded'
+                                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                                        : 'bg-slate-900/[0.05] dark:bg-white/[0.06] text-slate-700 dark:text-slate-300 border-slate-900/[0.12] dark:border-white/[0.12]'
+                                    }`}
+                                  >
+                                    {stageLabel}
+                                  </span>
+                                )}
                                 {isBt && (
                                   <span className="px-1.5 py-0.5 rounded text-[9px] font-mono uppercase tracking-wider bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-400/25 shrink-0">
                                     Backtest
@@ -257,7 +277,6 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
                                 )}
                               </div>
                               <div className="text-[11px] text-slate-600 dark:text-[#94a3b8] font-mono tabular-nums mt-0.5">
-                                {acc.propPhase ? `${acc.propPhase} · ` : ''}
                                 {acc.type} · {acc.currency} {acc.initialBalance.toLocaleString()}
                               </div>
                             </div>
@@ -268,55 +287,71 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
                         );
                       })}
 
-                    {accounts.some((a) => isAccountArchived(a)) && (
-                      <>
-                        <div className="px-3.5 pt-2.5 pb-1 mt-1 border-t border-slate-900/[0.08] dark:border-white/[0.08] flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-[#64748b]">
-                          <span>Archived</span>
-                          <span className="inline-flex items-center gap-1 font-medium normal-case">
-                            <Lock className="w-2.5 h-2.5" /> View-Only
-                          </span>
+                    {(() => {
+                      const archivedList = accounts.filter((a) => isAccountArchived(a));
+                      if (archivedList.length === 0) return null;
+                      return (
+                        <div className="mt-1 border-t border-slate-900/[0.08] dark:border-white/[0.08]">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setIsArchivedGroupOpen((prev) => !prev);
+                            }}
+                            aria-expanded={isArchivedGroupOpen}
+                            className="w-full px-3.5 py-2 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:text-[#94a3b8] hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.04] cursor-pointer"
+                          >
+                            <span className="inline-flex items-center gap-1.5">
+                              <Lock className="w-2.5 h-2.5 text-emerald-600 dark:text-emerald-400" />
+                              <span>Archived Evals ({archivedList.length})</span>
+                            </span>
+                            <ChevronDown
+                              className={`w-3.5 h-3.5 transition-transform duration-150 ${
+                                isArchivedGroupOpen ? 'rotate-180' : 'rotate-0'
+                              }`}
+                            />
+                          </button>
+                          {isArchivedGroupOpen &&
+                            archivedList.map((acc) => {
+                              const isSelected = acc.id === activeAccount?.id;
+                              return (
+                                <button
+                                  key={acc.id}
+                                  type="button"
+                                  onClick={() => {
+                                    onSelectAccount(acc);
+                                    setIsAccountMenuOpen(false);
+                                  }}
+                                  className={`w-full text-left px-3.5 py-2.5 text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                                    isSelected
+                                      ? 'bg-slate-900/[0.06] dark:bg-white/[0.06] text-slate-900 dark:text-white font-semibold'
+                                      : 'text-slate-600 dark:text-[#94a3b8] hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.04] hover:text-slate-900 dark:hover:text-white'
+                                  }`}
+                                >
+                                  <div className="min-w-0">
+                                    <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                                      <Lock className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                      <span className="truncate text-slate-900 dark:text-[#f5f7fa] max-w-[130px]">
+                                        {acc.name}
+                                      </span>
+                                      <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-semibold uppercase tracking-wider bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 shrink-0">
+                                        PASSED · READ-ONLY
+                                      </span>
+                                    </div>
+                                    <div className="text-[11px] text-slate-600 dark:text-[#94a3b8] font-mono tabular-nums mt-0.5">
+                                      {acc.propPhase || acc.type} · {acc.currency}{' '}
+                                      {acc.initialBalance.toLocaleString()}
+                                    </div>
+                                  </div>
+                                  {isSelected && (
+                                    <CheckCircle2 className="w-4 h-4 text-[var(--acc)] flex-shrink-0" />
+                                  )}
+                                </button>
+                              );
+                            })}
                         </div>
-                        {accounts
-                          .filter((a) => isAccountArchived(a))
-                          .map((acc) => {
-                            const isSelected = acc.id === activeAccount?.id;
-                            return (
-                              <button
-                                key={acc.id}
-                                type="button"
-                                onClick={() => {
-                                  onSelectAccount(acc);
-                                  setIsAccountMenuOpen(false);
-                                }}
-                                className={`w-full text-left px-3.5 py-2.5 text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer opacity-85 hover:opacity-100 ${
-                                  isSelected
-                                    ? 'bg-slate-900/[0.06] dark:bg-white/[0.06] text-slate-900 dark:text-white font-semibold'
-                                    : 'text-slate-600 dark:text-[#94a3b8] hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.04] hover:text-slate-900 dark:hover:text-white'
-                                }`}
-                              >
-                                <div className="min-w-0">
-                                  <div className="flex items-center gap-1.5 min-w-0">
-                                    <Lock className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                                    <span className="truncate text-slate-900 dark:text-[#f5f7fa]">
-                                      {acc.name}
-                                    </span>
-                                    <span className="px-1.5 py-0.5 rounded text-[9px] font-mono uppercase tracking-wider bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 shrink-0">
-                                      Passed
-                                    </span>
-                                  </div>
-                                  <div className="text-[11px] text-slate-600 dark:text-[#94a3b8] font-mono tabular-nums mt-0.5">
-                                    {acc.propPhase || acc.type} · View-Only · {acc.currency}{' '}
-                                    {acc.initialBalance.toLocaleString()}
-                                  </div>
-                                </div>
-                                {isSelected && (
-                                  <CheckCircle2 className="w-4 h-4 text-[var(--acc)] flex-shrink-0" />
-                                )}
-                              </button>
-                            );
-                          })}
-                      </>
-                    )}
+                      );
+                    })()}
                   </div>
                 </motion.div>
               )}

@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   RefreshCw,
   AlertCircle,
@@ -9,7 +9,6 @@ import {
   ArrowRight,
   Eye,
   EyeOff,
-  KeyRound,
   Clock,
   ShieldAlert,
   Mail,
@@ -21,9 +20,6 @@ import { PipVaultLogo } from './PipVaultLogo';
 import { repository, LoginStatusBanner } from '../services/repository';
 import { EASE_OBSIDIAN } from '../utils/motionVariants';
 
-const REQUIRED_ACCESS_CODE = 'VAULT26';
-const INVALID_ACCESS_CODE_MSG =
-  'Invalid access code. Enter a valid PipVault invite code to continue.';
 const EMAIL_FORMAT_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const RESET_COOLDOWN_SECONDS = 45;
 
@@ -56,7 +52,6 @@ export const LoginGate: React.FC<LoginGateProps> = ({
   onNavigateLegal,
   onNavigateHome,
 }) => {
-  const [accessCode, setAccessCode] = useState('');
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
   const [isResetMode, setIsResetMode] = useState(false);
   const [fullName, setFullName] = useState('');
@@ -72,14 +67,10 @@ export const LoginGate: React.FC<LoginGateProps> = ({
     null
   );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [accessCodeError, setAccessCodeError] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
-
-  const accessCodeInputRef = useRef<HTMLInputElement>(null);
 
   const isDark = theme === 'dark';
   const isBusy = loadingProvider !== null;
-  const isAccessCodeValid = accessCode.trim().toUpperCase() === REQUIRED_ACCESS_CODE;
 
   useEffect(() => {
     if (resetCooldown <= 0) return;
@@ -105,20 +96,7 @@ export const LoginGate: React.FC<LoginGateProps> = ({
     return cleaned;
   };
 
-  const validateAccessCodeGate = (): boolean => {
-    if (!isAccessCodeValid) {
-      setAccessCodeError(INVALID_ACCESS_CODE_MSG);
-      setErrorMsg(null);
-      setInfoMsg(null);
-      accessCodeInputRef.current?.focus();
-      return false;
-    }
-    setAccessCodeError(null);
-    return true;
-  };
-
   const handleGoogleSignIn = async () => {
-    if (!validateAccessCodeGate()) return;
 
     setLoadingProvider('google');
     setErrorMsg(null);
@@ -169,7 +147,6 @@ export const LoginGate: React.FC<LoginGateProps> = ({
 
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!validateAccessCodeGate()) return;
 
     const trimmedEmail = email.trim();
     const trimmedName = fullName.trim();
@@ -233,7 +210,6 @@ export const LoginGate: React.FC<LoginGateProps> = ({
     setResetSuccessEmail(null);
     setErrorMsg(null);
     setInfoMsg(null);
-    setAccessCodeError(null);
     setIsResetMode(true);
   };
 
@@ -429,89 +405,7 @@ export const LoginGate: React.FC<LoginGateProps> = ({
             </motion.div>
           )}
 
-          {/* 2. Mandatory Access Code Field */}
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <label
-                htmlFor="pipvault-access-code"
-                className={`text-[11px] font-semibold uppercase tracking-wider ${
-                  isDark ? 'text-[#94A3B8]' : 'text-slate-600'
-                }`}
-              >
-                Access Code
-              </label>
-              {isAccessCodeValid && (
-                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-400">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  Unlocked
-                </span>
-              )}
-            </div>
-
-            <div className="relative">
-              <KeyRound
-                className={`w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none transition-colors ${
-                  isAccessCodeValid
-                    ? 'text-emerald-400'
-                    : accessCodeError
-                    ? 'text-red-400'
-                    : 'text-[#64748B]'
-                }`}
-              />
-              <input
-                ref={accessCodeInputRef}
-                id="pipvault-access-code"
-                type="text"
-                autoComplete="off"
-                spellCheck={false}
-                value={accessCode}
-                onChange={(e) => {
-                  const next = e.target.value;
-                  setAccessCode(next);
-                  if (accessCodeError && next.trim().toUpperCase() === REQUIRED_ACCESS_CODE) {
-                    setAccessCodeError(null);
-                  } else if (accessCodeError) {
-                    setAccessCodeError(null);
-                  }
-                }}
-                placeholder="Enter access code..."
-                className={`w-full h-11 pl-10 pr-10 rounded-xl text-sm font-mono tracking-wider uppercase outline-none transition-colors ${
-                  isDark
-                    ? 'text-[#F8FAFC] placeholder:text-[#64748B] placeholder:font-sans placeholder:normal-case placeholder:tracking-normal bg-white/[0.03]'
-                    : 'text-[#0f172a] placeholder:text-[#64748b] placeholder:font-sans placeholder:normal-case placeholder:tracking-normal bg-white/75'
-                } ${
-                  isAccessCodeValid
-                    ? 'border border-emerald-500/50 focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/20'
-                    : accessCodeError
-                    ? 'border border-red-500/55 focus:border-red-400 focus:ring-2 focus:ring-red-500/20'
-                    : isDark
-                    ? 'border border-white/[0.08] focus:border-emerald-500/50 focus:ring-2 focus:ring-emerald-500/20'
-                    : 'border border-slate-300/80 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20'
-                }`}
-              />
-              {isAccessCodeValid && (
-                <CheckCircle2
-                  aria-hidden="true"
-                  className="w-4 h-4 text-emerald-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                />
-              )}
-            </div>
-
-            {accessCodeError && (
-              <motion.p
-                initial={{ opacity: 0, y: -3 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.16, ease: EASE_OBSIDIAN }}
-                role="alert"
-                className="text-xs text-red-400 flex items-start gap-1.5 pt-1 leading-relaxed"
-              >
-                <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                <span>{accessCodeError}</span>
-              </motion.p>
-            )}
-          </div>
-
-          {/* 3. High-Contrast Google Sign-In Button */}
+          {/* 2. High-Contrast Google Sign-In Button */}
           <motion.button
             type="button"
             id="google-signin-main-button"

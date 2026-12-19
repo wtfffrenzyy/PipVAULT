@@ -1,4 +1,8 @@
 import { Trade, Account, Setup, TradingPlan, Goal, JournalEntry, PsychologyLog } from '../types';
+import {
+  DEFAULT_PLAYBOOK_SETUP_NAME,
+  createDefaultPlaybookSetup,
+} from '../config/planLimits';
 
 export function createDefaultPrimaryAccount(): Account {
   return {
@@ -19,46 +23,7 @@ export function createDefaultPrimaryAccount(): Account {
 }
 
 export function createStarterSetups(): Setup[] {
-  return [
-    {
-      id: 'setup_liq_sweep',
-      name: 'Liquidity Sweep',
-      description: 'Sweep of prior session high/low followed by displacement and confirmation.',
-      rules: [
-        'Identify clear buy-side or sell-side resting liquidity',
-        'Wait for sweep and M5 market structure shift',
-        'Enter on retest with minimum 1:2 R:R',
-      ],
-    },
-    {
-      id: 'setup_fvg',
-      name: 'FVG Retest',
-      description: 'Continuation entry from an aligned Fair Value Gap in the direction of HTF order flow.',
-      rules: [
-        'Confirm H1/H4 bias alignment',
-        'Wait for price to tap 50% of imbalance',
-        'Invalidation placed cleanly beyond swing structure',
-      ],
-    },
-    {
-      id: 'setup_mss',
-      name: 'MSS Continuation',
-      description: 'Market structure shift during London or New York killzone with volume expansion.',
-      rules: [
-        'Trade strictly inside London or NY killzone',
-        'Avoid entries 15 minutes before high-impact red folder news',
-      ],
-    },
-    {
-      id: 'setup_breakout',
-      name: 'Session Breakout',
-      description: 'Clean range expansion out of Asian or pre-NY consolidation.',
-      rules: [
-        'Wait for candle close outside range boundary',
-        'Confirm clean retest before scaling in',
-      ],
-    },
-  ];
+  return [createDefaultPlaybookSetup()];
 }
 
 export const sampleAccounts: Account[] = [createDefaultPrimaryAccount()];
@@ -70,7 +35,7 @@ export const sampleTradingPlan: TradingPlan = {
   maxTradesPerDay: 3,
   maxLossesPerDay: 2,
   allowedSessions: ['London', 'New York'],
-  allowedSetups: ['Liquidity Sweep', 'FVG Retest', 'MSS Continuation', 'Session Breakout'],
+  allowedSetups: [DEFAULT_PLAYBOOK_SETUP_NAME],
   riskRules: [
     'Max 1% risk per trade on Main Account',
     'Max 3 trades per day',

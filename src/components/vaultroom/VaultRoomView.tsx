@@ -7,7 +7,6 @@ import {
   ExternalLink,
   FileText,
   FolderPlus,
-  LayoutGrid,
   Link2,
   Pencil,
   Plus,
@@ -256,7 +255,6 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
   const [studyLog, setStudyLog] = useState<VaultStudyLog>(() => readVaultStudyLog());
 
   // Workspace view controls
-  const [activeTab, setActiveTab] = useState<'notes' | 'boards'>('notes');
   const [activeFolder, setActiveFolder] = useState<string>('All');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -511,7 +509,6 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
         writeVaultNotes(next);
         return next;
       });
-      setActiveTab('notes');
       onNotify?.('Note saved to VaultRoom.', 'success');
     }
     setNoteModalOpen(false);
@@ -560,7 +557,6 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
       setActiveFolder(
         allFolders.find((f) => f.toLowerCase() === trimmed.toLowerCase()) || trimmed
       );
-      setActiveTab('notes');
       setNewFolderName('');
       setFolderModalOpen(false);
       return;
@@ -569,7 +565,6 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
     setCustomFolders(next);
     writeVaultCustomFolders(next);
     setActiveFolder(trimmed);
-    setActiveTab('notes');
     setNewFolderName('');
     setFolderModalOpen(false);
     onNotify?.(`Folder "${trimmed}" created.`, 'success');
@@ -1390,13 +1385,13 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
         </form>
       </section>
 
-      {/* E. HORIZONTAL FOLDER BAR + INLINE SEARCH + NOTES / BOARDS STREAM */}
+      {/* E. HORIZONTAL FOLDER BAR + INLINE SEARCH + NOTES STREAM */}
       <section className="space-y-4">
         {/* Horizontal Folder Rail (NO duplicate inner sidebar) */}
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center justify-between gap-3 min-w-0">
           <div className="flex items-center gap-2 overflow-x-auto pv-no-scrollbar py-0.5 min-w-0 flex-1">
             {(['All', ...allFolders] as string[]).map((folderName) => {
-              const isSelected = activeTab === 'notes' && activeFolder === folderName;
+              const isSelected = activeFolder === folderName;
               const label = folderName === 'All' ? t('vr.all') : folderName;
               const count =
                 folderName === 'All'
@@ -1407,18 +1402,14 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
                 <button
                   key={folderName}
                   type="button"
-                  onClick={() => {
-                    setActiveTab('notes');
-                    setActiveFolder(folderName);
-                  }}
-                  className={`inline-flex items-center gap-2 min-h-[40px] px-3.5 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
-                    isSelected
-                      ? 'border-emerald-600/45 dark:border-emerald-400/40 bg-emerald-500/[0.13] text-emerald-800 dark:text-emerald-300 font-semibold'
-                      : 'border-slate-900/10 dark:border-white/10 bg-white/55 dark:bg-white/[0.03] text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-white/[0.08]'
-                  }`}
+                  data-active={isSelected ? 'true' : 'false'}
+                  onClick={() => setActiveFolder(folderName)}
+                  className="pv-vr-folder-btn inline-flex items-center gap-2 min-h-[40px] px-3.5 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <span>{label}</span>
-                  <span className="font-mono text-[11px] opacity-70 tabular-nums">{count}</span>
+                  <span className="pv-vr-folder-count font-mono text-[11px] tabular-nums">
+                    {count}
+                  </span>
                 </button>
               );
             })}
@@ -1426,23 +1417,10 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
             <button
               type="button"
               onClick={() => setFolderModalOpen(true)}
-              className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 border border-dashed border-slate-900/20 dark:border-white/20 text-slate-600 dark:text-slate-300 hover:border-emerald-600/50 dark:hover:border-emerald-400/50 hover:text-emerald-700 dark:hover:text-emerald-300 transition-colors cursor-pointer"
+              className="pv-vr-folder-btn pv-vr-folder-add-btn inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <FolderPlus className="w-3.5 h-3.5" />
+              <FolderPlus className="w-3.5 h-3.5 shrink-0" />
               <span>+ {t('vr.folder')}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('boards')}
-              className={`inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
-                activeTab === 'boards'
-                  ? 'border-emerald-600/45 dark:border-emerald-400/40 bg-emerald-500/[0.13] text-emerald-800 dark:text-emerald-300 font-semibold'
-                  : 'border-slate-900/10 dark:border-white/10 bg-white/55 dark:bg-white/[0.03] text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-white/[0.08]'
-              }`}
-            >
-              <LayoutGrid className="w-3.5 h-3.5" />
-              <span>{t('vr.boards')}</span>
             </button>
           </div>
         </div>
@@ -1472,29 +1450,12 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
           </div>
         )}
 
-        {/* Notes Stream or Boards Coming-Soon View */}
-        {activeTab === 'boards' ? (
-          <div
-            data-pv-reveal=""
-            data-pv-reveal-stagger="0"
-            className="pv-glass-card pv-roundable-card rounded-2xl border border-slate-900/10 dark:border-white/[0.08] px-6 py-14 text-center flex flex-col items-center justify-center gap-3"
-          >
-            <div className="w-12 h-12 rounded-2xl border border-emerald-600/25 dark:border-emerald-400/25 bg-emerald-500/[0.09] flex items-center justify-center text-emerald-700 dark:text-emerald-400">
-              <LayoutGrid className="w-5 h-5" />
-            </div>
-            <h2 className="text-base sm:text-lg font-semibold text-[#0b1310] dark:text-white">
-              {t('vr.boards')}
-            </h2>
-            <p className="text-sm text-slate-600 dark:text-slate-300 max-w-md leading-relaxed">
-              {t('vr.boardsSoon')}
-            </p>
-          </div>
-        ) : (
-          <div
-            data-pv-reveal=""
-            data-pv-reveal-stagger="0"
-            className="pv-glass-card pv-roundable-card rounded-2xl border border-slate-900/10 dark:border-white/[0.08] overflow-hidden"
-          >
+        {/* Notes Stream */}
+        <div
+          data-pv-reveal=""
+          data-pv-reveal-stagger="0"
+          className="pv-glass-card pv-roundable-card rounded-2xl border border-slate-900/10 dark:border-white/[0.08] overflow-hidden"
+        >
             {/* Hairline Stream Header */}
             <div className="px-5 py-3.5 border-b border-slate-900/10 dark:border-white/[0.07] flex items-center justify-between gap-2">
               <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400 tabular-nums">
@@ -1617,9 +1578,8 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
                   );
                 })}
               </ul>
-            )}
-          </div>
-        )}
+          )}
+        </div>
       </section>
 
       {/* FULLSCREEN STILLNESS OVERLAY */}
@@ -1968,7 +1928,7 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
                   type="button"
                   onClick={() => setFolderModalOpen(false)}
                   aria-label="Close modal"
-                  className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded-xl text-slate-500 hover:text-[#0b1310] dark:hover:text-white cursor-pointer"
+                  className="pv-vr-folder-btn min-w-[38px] min-h-[38px] flex items-center justify-center rounded-xl cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -1989,7 +1949,7 @@ export const VaultRoomView: React.FC<VaultRoomViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setFolderModalOpen(false)}
-                    className="min-h-[44px] px-4 rounded-xl text-sm font-medium border border-slate-900/12 dark:border-white/12 text-slate-700 dark:text-slate-300 cursor-pointer"
+                    className="pv-vr-folder-btn min-h-[44px] px-4 rounded-xl text-sm font-medium cursor-pointer"
                   >
                     {t('vr.cancel')}
                   </button>

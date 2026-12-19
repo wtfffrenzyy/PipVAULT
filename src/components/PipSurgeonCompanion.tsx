@@ -2183,6 +2183,7 @@ export const PipSurgeonCompanion: React.FC<PipSurgeonCompanionProps> = ({
         >
           <button
             type="button"
+            data-pv-robo-fab-btn="true"
             onClick={handleTapRobot}
             tabIndex={isOffscreenHidden ? -1 : 0}
             aria-label="Open PipSurgeon"

@@ -40,6 +40,7 @@ import {
 import { useLanguage } from '../../contexts/LanguageContext';
 import { usePreferences } from '../../contexts/PreferencesContext';
 import { NoAccountEmptyState } from '../NoAccountEmptyState';
+import { ReadOnlyArchiveBanner } from '../ReadOnlyArchiveBanner';
 import { navigateToCheckout } from '../../config/planLimits';
 
 interface TradesViewProps {
@@ -520,36 +521,15 @@ export const TradesView: React.FC<TradesViewProps> = React.memo(({
       animate="show"
       className="py-4 sm:py-6 lg:py-7 space-y-4 sm:space-y-5 w-full min-w-0 font-sans text-[#f8fafc] relative"
     >
-      {isReadOnly && (
-        <motion.div
-          variants={itemVariants}
-          className="pv-glass-card rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.08] px-4 py-3 flex flex-wrap items-center justify-between gap-3"
-        >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0 text-emerald-400">
-              <Lock className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <div className="text-xs font-bold text-[#0F172A] dark:text-white">
-                Phase 1 Passed · Archived (View-Only)
-              </div>
-              <div className="text-[11px] text-[#475569] dark:text-[#94a3b8]">
-                Trade logging, MT5 import, edits, and deletions are disabled on archived Phase 1 accounts.
-              </div>
-            </div>
-          </div>
-          {account?.promotedToAccountId &&
-            accounts.some((a) => a.id === account.promotedToAccountId) &&
-            onSelectAccount && (
-              <button
-                type="button"
-                onClick={() => onSelectAccount(account.promotedToAccountId!)}
-                className="pv-grade-soft-btn shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <span>Open Phase 2</span>
-                <ArrowUpRight className="w-3.5 h-3.5" />
-              </button>
-            )}
+      {isReadOnly && account && (
+        <motion.div variants={itemVariants}>
+          <ReadOnlyArchiveBanner
+            account={account}
+            accounts={accounts}
+            theme={theme}
+            subtitle="Historical trades and stats are preserved. Adding, editing, deleting, and importing trades are disabled."
+            onSelectAccount={onSelectAccount}
+          />
         </motion.div>
       )}
       {/* Unified Filter & Actions Ribbon */}

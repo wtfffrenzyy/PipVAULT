@@ -1,11 +1,20 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
-import { Plus, Trash2, AlertTriangle, CheckCircle2, Radio, Pencil, X, Sparkles, Lock, ArrowUpRight } from 'lucide-react';
+import { Plus, Trash2, AlertTriangle, CheckCircle2, Radio, Pencil, X, Sparkles, Lock, ArrowUpRight, ChevronDown, Trophy } from 'lucide-react';
 import { Account, AccountType } from '../../types';
 import { generateUUID } from '../../utils/uuid';
 import { formatCurrency } from '../../utils/calculations';
-import { mapAccountTypeToCategory, isAccountArchived, isAccountReadOnly } from '../../utils/accountHelpers';
+import {
+  mapAccountTypeToCategory,
+  isAccountArchived,
+  isAccountReadOnly,
+  getAccountStageLabel,
+  getLinkedNextAccount,
+  getLinkedParentAccount,
+} from '../../utils/accountHelpers';
+import { isEvaluationAccount } from '../../utils/evalProgression';
+import { getNextPropPhase } from '../../config/propFirmPresets';
 import { ConfirmDeleteModal } from '../ConfirmDeleteModal';
 import { AnimatedGlassNumber } from '../AnimatedGlassNumber';
 import { SpotlightCard } from '../SpotlightCard';
@@ -63,6 +72,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
   const [accountToDelete, setAccountToDelete] = useState<Account | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
   const [isPropPresetOpen, setIsPropPresetOpen] = useState(false);
+  const [showArchivedSection, setShowArchivedSection] = useState(false);
 
   // Edit Account Modal (.pv-popup-surface)
   const [editingAccount, setEditingAccount] = useState<Account | null>(null);
@@ -71,6 +81,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
   const [editMarketType, setEditMarketType] = useState<MarketType>('forex');
   const [editInitialBalance, setEditInitialBalance] = useState('');
   const [editError, setEditError] = useState<string | null>(null);
+  const [confirmAdvanceOpen, setConfirmAdvanceOpen] = useState(false);
 
   useEffect(() => {
     if (!editingAccount) return;
@@ -89,6 +100,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
     setEditMarketType(getAccountMarketType(acc));
     setEditInitialBalance(String(acc.initialBalance ?? 0));
     setEditError(null);
+    setConfirmAdvanceOpen(false);
   };
 
   const handleSaveEdit = (e: React.FormEvent) => {
@@ -218,9 +230,19 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
               <span>{t('nav.mt5Sync')}</span>
             </button>
           )}
-          <span className="text-xs font-mono text-[#475569] dark:text-[#94a3b8]">
-            {activeAccountCount} / {maxActiveAccounts} account{maxActiveAccounts === 1 ? '' : 's'}
-          </span>
+          {(() => {
+            const archivedCount = accounts.filter((a) => isAccountArchived(a)).length;
+            return (
+              <span className="text-xs font-mono text-[#475569] dark:text-[#94a3b8]">
+                {activeAccountCount} / {maxActiveAccounts} active
+                {archivedCount > 0 ? (
+                  <span className="text-[#64748b] dark:text-[#64748b]">
+                    {' '}· {archivedCount} archived
+                  </span>
+                ) : null}
+              </span>
+            );
+          })()}
         </div>
       </SpotlightCard>
 
@@ -247,10 +269,9 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
               const isActive = acc.id === activeAccount.id;
               const isReadOnly = isAccountReadOnly(acc);
               const accMarket = getAccountMarketType(acc);
-              const promotedTarget =
-                acc.promotedToAccountId && accounts.some((a) => a.id === acc.promotedToAccountId)
-                  ? acc.promotedToAccountId
-                  : null;
+              const stageLabel = getAccountStageLabel(acc);
+              const nextLink = getLinkedNextAccount(acc, accounts);
+              const parentAccount = getLinkedParentAccount(acc, accounts);
 
               return (
                 <SpotlightCard
@@ -272,10 +293,21 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
                         {acc.type}
                       </span>
                       <MarketBadge marketType={accMarket} />
+                      {stageLabel && !isReadOnly && (
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold border ${
+                            stageLabel === 'Funded'
+                              ? 'bg-emerald-500/12 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                              : 'bg-slate-900/[0.05] dark:bg-white/[0.06] border-slate-900/[0.12] dark:border-white/[0.12] text-[#334155] dark:text-[#cbd5e1]'
+                          }`}
+                        >
+                          {stageLabel}
+                        </span>
+                      )}
                       {isReadOnly && (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/12 border border-emerald-500/30 text-[10px] font-mono font-semibold text-emerald-700 dark:text-emerald-300">
                           <Lock className="w-2.5 h-2.5" />
-                          <span>Passed · View-Only</span>
+                          <span>PASSED · READ-ONLY</span>
                         </span>
                       )}
                     </div>
@@ -334,20 +366,39 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
                     )}
                   </div>
 
-                  {promotedTarget && (
+                  {nextLink && (
                     <div className="relative z-10 mt-3 pt-2.5 border-t border-slate-900/[0.06] dark:border-white/[0.06] flex items-center justify-between gap-2">
                       <span className="text-[11px] text-[#475569] dark:text-[#94a3b8]">
-                        Promoted to Phase 2
+                        {nextLink.isFunded ? 'Promoted to Funded' : 'Promoted to Next Phase'}
                       </span>
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          onSelectAccount(promotedTarget);
+                          onSelectAccount(nextLink.id);
                         }}
                         className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
                       >
-                        <span>Open Phase 2</span>
+                        <span>{nextLink.label}</span>
+                        <ArrowUpRight className="w-3 h-3" />
+                      </button>
+                    </div>
+                  )}
+
+                  {!nextLink && parentAccount && !isReadOnly && (
+                    <div className="relative z-10 mt-3 pt-2.5 border-t border-slate-900/[0.06] dark:border-white/[0.06] flex items-center justify-between gap-2">
+                      <span className="text-[11px] text-[#475569] dark:text-[#94a3b8] truncate">
+                        From {parentAccount.propPhase || 'Eval'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSelectAccount(parentAccount.id);
+                        }}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer whitespace-nowrap"
+                      >
+                        <span>View Passed Eval</span>
                         <ArrowUpRight className="w-3 h-3" />
                       </button>
                     </div>
@@ -369,21 +420,35 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
 
                 {archivedAccounts.length > 0 && (
                   <div className="space-y-3 pt-1">
-                    <div className="flex items-center justify-between gap-2 px-1">
-                      <div className="flex items-center gap-1.5 text-[11px] font-mono font-bold uppercase tracking-[0.14em] text-[#475569] dark:text-[#94a3b8]">
-                        <Lock className="w-3.5 h-3.5 text-emerald-500" />
-                        <span>Archived · View-Only ({archivedAccounts.length})</span>
-                      </div>
-                      <span className="text-[11px] text-[#64748b] dark:text-[#64748b]">
-                        Completed challenges locked from new edits
-                      </span>
-                    </div>
-                    <motion.div
-                      variants={containerVariants}
-                      className="grid grid-cols-1 md:grid-cols-2 gap-4"
+                    <button
+                      type="button"
+                      onClick={() => setShowArchivedSection((prev) => !prev)}
+                      aria-expanded={showArchivedSection}
+                      className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-slate-900/[0.12] dark:border-white/[0.08] bg-white dark:bg-[#0d1813] text-[#0F172A] dark:text-[#eef6f1] cursor-pointer"
                     >
-                      {archivedAccounts.map(renderAccountCard)}
-                    </motion.div>
+                      <div className="flex items-center gap-2 text-[11px] font-mono font-bold uppercase tracking-[0.12em]">
+                        <Lock className="w-3.5 h-3.5 text-emerald-500" />
+                        <span>Archived Evals ({archivedAccounts.length})</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="hidden sm:inline text-[11px] text-[#475569] dark:text-[#8aa095]">
+                          Excluded from active limits
+                        </span>
+                        <ChevronDown
+                          className={`w-4 h-4 text-[#475569] dark:text-[#8aa095] transition-transform duration-150 ${
+                            showArchivedSection ? 'rotate-180' : 'rotate-0'
+                          }`}
+                        />
+                      </div>
+                    </button>
+                    {showArchivedSection && (
+                      <motion.div
+                        variants={containerVariants}
+                        className="grid grid-cols-1 md:grid-cols-2 gap-4"
+                      >
+                        {archivedAccounts.map(renderAccountCard)}
+                      </motion.div>
+                    )}
                   </div>
                 )}
               </>
@@ -657,6 +722,74 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
                         />
                       </div>
                     </div>
+
+                    {editingAccount &&
+                      isEvaluationAccount(editingAccount) &&
+                      !isAccountReadOnly(editingAccount) &&
+                      (() => {
+                        const nextPhase = getNextPropPhase(editingAccount);
+                        if (!nextPhase) return null;
+                        const isToFunded = nextPhase === 'Funded' || nextPhase === 'Instant';
+                        return (
+                          <div className="rounded-xl p-3 border border-emerald-500/25 bg-emerald-500/[0.06] space-y-2.5">
+                            <div className="flex items-start gap-2">
+                              <Trophy className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                              <div className="min-w-0">
+                                <div className="text-[11.5px] font-bold text-[#0F172A] dark:text-[#eef6f1]">
+                                  Broker passed this evaluation?
+                                </div>
+                                <p className="text-[11px] text-[#475569] dark:text-[#8aa095] leading-snug mt-0.5">
+                                  Archives this account as read-only and creates your linked{' '}
+                                  <strong>{isToFunded ? 'Funded' : nextPhase}</strong> account
+                                  without using an extra active slot.
+                                </p>
+                              </div>
+                            </div>
+
+                            {!confirmAdvanceOpen ? (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmAdvanceOpen(true)}
+                                className="w-full min-h-[34px] px-3 rounded-lg text-[11.5px] font-semibold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer transition-colors"
+                              >
+                                Mark Passed → Advance Account
+                              </button>
+                            ) : (
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const res = repository.advanceEvaluationAccount(
+                                      editingAccount.id,
+                                      { forceManual: true }
+                                    );
+                                    if (!res.success) {
+                                      setEditError(res.error || 'Could not advance account.');
+                                      setConfirmAdvanceOpen(false);
+                                      return;
+                                    }
+                                    setConfirmAdvanceOpen(false);
+                                    setEditingAccount(null);
+                                    if (res.targetAccountId) {
+                                      onSelectAccount(res.targetAccountId);
+                                    }
+                                  }}
+                                  className="flex-1 min-h-[34px] px-3 rounded-lg text-[11.5px] font-semibold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+                                >
+                                  Confirm Advance to {isToFunded ? 'Funded' : nextPhase}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmAdvanceOpen(false)}
+                                  className="min-h-[34px] px-3 rounded-lg text-[11.5px] font-semibold bg-white dark:bg-[#13231b] border border-slate-900/[0.14] dark:border-white/[0.12] text-[#0F172A] dark:text-[#eef6f1] cursor-pointer"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
 
                     <div className="flex items-center justify-end gap-2 pt-2">
                       <button

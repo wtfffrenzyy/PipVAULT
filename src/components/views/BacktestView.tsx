@@ -1,36 +1,20 @@
 import React from 'react';
-import { ProLockOverlay } from '../ProLockOverlay';
 
 interface BacktestViewProps {
+  /** Retained for caller compatibility; Backtesting is reserved for Elite across all plans. */
   isPro?: boolean;
   onNavigateCheckout?: () => void;
 }
 
-export const BacktestView: React.FC<BacktestViewProps> = ({
-  isPro = false,
-  onNavigateCheckout,
-}) => {
-  const comingSoonContent = (
-    <div className="min-h-[calc(100dvh-120px)] w-full flex items-center justify-center">
-      <h1 className="text-3xl sm:text-5xl font-semibold tracking-tight bg-clip-text text-transparent coming-soon-gradient-text select-none">
-        Coming Soon
-      </h1>
-    </div>
-  );
-
-  if (isPro) {
-    return comingSoonContent;
-  }
-
+export const BacktestView: React.FC<BacktestViewProps> = () => {
   return (
-    <ProLockOverlay
-      locked
-      title="Backtesting Workspace"
-      description="Backtesting is a PipVault Pro feature currently in active development. Upgrade to Pro for early access when it launches."
-      minHeightClass="min-h-[calc(100dvh-120px)]"
-      onUpgrade={onNavigateCheckout}
-    >
-      {comingSoonContent}
-    </ProLockOverlay>
+    <div className="min-h-[calc(100dvh-120px)] w-full px-4 flex flex-col items-center justify-center gap-3 text-center">
+      <h1 className="text-3xl sm:text-5xl font-semibold tracking-tight bg-clip-text text-transparent coming-soon-gradient-text select-none">
+        Coming soon
+      </h1>
+      <p className="text-[13.5px] sm:text-[15px] font-medium tracking-[0.01em] coming-soon-subtitle">
+        Included in <span className="coming-soon-elite font-semibold">Elite</span>, not Pro
+      </p>
+    </div>
   );
 };

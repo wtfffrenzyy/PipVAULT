@@ -17,6 +17,7 @@ import {
   shouldAutoLaunchAppTour,
 } from './components/onboarding/AppSpotlightTour';
 import { PENDING_THEME_PICKER_KEY } from './utils/onboardingAutoFill';
+import { resolveActivePlaybookSetups } from './config/planLimits';
 import {
   LegalDocumentPage,
   LegalPageType,
@@ -247,7 +248,11 @@ function PipVaultWorkspace({
   const tradeOutcomeTimerRef = useRef<number | null>(null);
   const [isZenMode, setIsZenMode] = useState(false);
   const [isPrivacyMode, setIsPrivacyMode] = useState<boolean>(() => repository.getPrivacyMode());
-  const [toast, setToast] = useState<{ type: 'info' | 'success' | 'error'; message: string } | null>(null);
+  const [toast, setToast] = useState<{
+    type: 'info' | 'success' | 'error';
+    message: string;
+    action?: { label: string; onClick: () => void };
+  } | null>(null);
   const lastPromotionToastTsRef = useRef<number>(0);
   const pushNotificationRef = useRef(pushNotification);
   pushNotificationRef.current = pushNotification;
@@ -457,6 +462,11 @@ function PipVaultWorkspace({
 
   const handleOpenSettingsProfile = useCallback(() => {
     setSettingsSectionRequest({ section: 'profile', nonce: Date.now() });
+    handleNavigateView('settings');
+  }, [handleNavigateView]);
+
+  const handleOpenSettingsMt5Sync = useCallback(() => {
+    setSettingsSectionRequest({ section: 'broker-sync', nonce: Date.now() });
     handleNavigateView('settings');
   }, [handleNavigateView]);
 
@@ -751,6 +761,7 @@ function PipVaultWorkspace({
   const [accounts, setAccounts] = useState<Account[]>(repository.getAccounts());
   const [activeAccount, setActiveAccount] = useState<Account>(repository.getActiveAccount());
   const [setups, setSetups] = useState(repository.getSetups());
+  const visibleSetups = useMemo(() => resolveActivePlaybookSetups(setups), [setups]);
   const [plan, setPlan] = useState(repository.getTradingPlan());
   const [plansByAccount, setPlansByAccount] = useState<Record<string, TradingPlan>>(() =>
     repository.getTradingPlansByAccount()
@@ -804,15 +815,32 @@ function PipVaultWorkspace({
 
     const unsubscribePromo = repository.onPhasePromotion((evt) => {
       lastPromotionToastTsRef.current = Date.now();
+      const sourceAcc = evt.sourceAccount || evt.phase1Account;
+      const targetAcc = evt.targetAccount || evt.phase2Account;
+      const isFunded = Boolean(evt.isFunded || targetAcc.stage === 'funded' || targetAcc.propPhase === 'Funded');
+      const nextLabel = isFunded ? 'Funded Account' : evt.targetPhase || 'Phase 2';
+
       setToast({
         type: 'success',
-        message: `Phase 1 passed on "${evt.phase1Account.name}"! Archived (View-Only) & switched to "${evt.phase2Account.name}" ($0 P&L).`,
+        message: isFunded
+          ? `Funded unlocked! "${sourceAcc.name}" archived as read-only & created "${targetAcc.name}".`
+          : `${sourceAcc.propPhase || 'Phase 1'} passed on "${sourceAcc.name}"! Archived & switched to "${targetAcc.name}".`,
+        action: {
+          label: isFunded ? 'Switch to Funded Account →' : `Open ${nextLabel} →`,
+          onClick: () => {
+            repository.setActiveAccount(targetAcc.id);
+            setActiveAccount(targetAcc);
+            setToast(null);
+          },
+        },
       });
       pushNotificationRef.current({
         category: 'trade',
-        title: 'Phase 1 Passed · Promoted to Phase 2',
-        message: `${evt.phase1Account.name} hit its Phase 1 profit target and is now archived as view-only. Active workspace switched to ${evt.phase2Account.name} starting fresh at $0 P&L.`,
-        sourceLabel: evt.phase2Account.name,
+        title: isFunded
+          ? 'Evaluation Passed · Funded Account Created'
+          : `${sourceAcc.propPhase || 'Phase 1'} Passed · Promoted to ${nextLabel}`,
+        message: `${sourceAcc.name} hit its profit target and is now archived as read-only. Linked ${nextLabel} "${targetAcc.name}" starts fresh at $0 P&L.`,
+        sourceLabel: targetAcc.name,
         bookmarkable: true,
       });
     });
@@ -944,7 +972,7 @@ function PipVaultWorkspace({
       } catch {
         return;
       }
-      const picked = pickSaidByYouReminder(trades, setups, activePlan);
+      const picked = pickSaidByYouReminder(trades, visibleSetups, activePlan);
       if (picked.sourceLabel.startsWith('Sample')) return;
       try {
         window.sessionStorage.setItem(SAID_BY_YOU_SESSION_KEY, '1');
@@ -969,7 +997,7 @@ function PipVaultWorkspace({
     notifPrefs.inAppEnabled,
     notifPrefs.saidByYou,
     trades,
-    setups,
+    visibleSetups,
     activePlan,
     pushNotification,
   ]);
@@ -1754,7 +1782,16 @@ function PipVaultWorkspace({
               ) : (
                 <RefreshCw className="w-4 h-4 text-slate-600 dark:text-[#94a3b8] animate-spin flex-shrink-0" />
               )}
-              <span>{toast.message}</span>
+              <span className="min-w-0">{toast.message}</span>
+              {toast.action && (
+                <button
+                  type="button"
+                  onClick={toast.action.onClick}
+                  className="shrink-0 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold cursor-pointer whitespace-nowrap"
+                >
+                  {toast.action.label}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setToast(null)}
@@ -1834,6 +1871,7 @@ function PipVaultWorkspace({
                 <OverviewView
                   trades={activeAccountTrades}
                   account={activeAccount}
+                  accounts={accounts}
                   primaryAccountId={primaryAccountId}
                   plan={activePlan}
                   psychLogs={psychLogs}
@@ -1847,6 +1885,7 @@ function PipVaultWorkspace({
                   onNavigatePropPlan={() => handleNavigateView('prop-firm')}
                   onOpenAddAccount={() => handleOpenAddAccount('first')}
                   onSelectAccount={handleSelectAccount}
+                  onNavigateMt5Setup={handleOpenSettingsMt5Sync}
                   onOverviewRoboContextChange={setOverviewRoboCtx}
                   wrappedTrigger={wrappedTrigger}
                   resetTabSignal={overviewResetTick}
@@ -1913,7 +1952,7 @@ function PipVaultWorkspace({
                   accounts={accounts}
                   allTrades={trades}
                   plan={activePlan}
-                  setups={setups}
+                  setups={visibleSetups}
                   isLoggedIn={metadata.isLoggedIn}
                   isPrivacyMode={isPrivacyMode}
                   isPro={isProActiveForOnboarding}
@@ -1991,7 +2030,7 @@ function PipVaultWorkspace({
 
               {activeView === 'setups' && (
                 <SetupsView
-                  setups={setups}
+                  setups={visibleSetups}
                   trades={trades}
                   onAddSetup={(s) => repository.addSetup(s)}
                   onUpdateSetup={(s) => repository.updateSetup(s)}
@@ -2024,6 +2063,7 @@ function PipVaultWorkspace({
                   onSavePlan={(updated) => repository.updateTradingPlan(updated, activeAccount.id)}
                   onOpenAddAccount={() => handleOpenAddAccount('first')}
                   onSelectAccount={handleSelectAccount}
+                  theme={theme}
                 />
               )}
 
@@ -2149,7 +2189,7 @@ function PipVaultWorkspace({
                   activeAccountTrades={activeAccountTrades}
                   accounts={accounts}
                   activeAccount={activeAccount}
-                  setups={setups}
+                  setups={visibleSetups}
                   plan={activePlan}
                   isPrivacyMode={isPrivacyMode}
                   onTogglePrivacyMode={handleTogglePrivacyMode}
@@ -2349,7 +2389,7 @@ function PipVaultWorkspace({
         account={activeAccount}
         accounts={accounts}
         allTrades={trades}
-        setups={setups}
+        setups={visibleSetups}
         isPro={isProActiveForOnboarding}
         onNavigateCheckout={onNavigateCheckout}
         onSaveTrade={handleSaveTrade}
@@ -2365,7 +2405,7 @@ function PipVaultWorkspace({
             trades={trades}
             accounts={accounts}
             activeAccount={activeAccount}
-            setups={setups}
+            setups={visibleSetups}
             journals={journals}
             isPrivacyMode={isPrivacyMode}
             isZenMode={isZenMode}
@@ -2436,7 +2476,7 @@ function PipVaultWorkspace({
       <EditTradeModal
         trade={editingTrade}
         accounts={accounts}
-        setups={setups}
+        setups={visibleSetups}
         isPro={isProActiveForOnboarding}
         onNavigateCheckout={onNavigateCheckout}
         onClose={() => setEditingTrade(null)}

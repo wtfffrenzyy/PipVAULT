@@ -52,6 +52,8 @@ import {
   parseLocalDate,
 } from '../../utils/localDate';
 import { NoAccountEmptyState } from '../NoAccountEmptyState';
+import { OverviewMt5Banner } from '../mt5/OverviewMt5Banner';
+import { ReadOnlyArchiveBanner } from '../ReadOnlyArchiveBanner';
 
 const overviewTabVariants = {
   hidden: { opacity: 0, y: 8 },
@@ -75,6 +77,7 @@ const overviewTabVariants = {
 interface OverviewViewProps {
   trades: Trade[];
   account: Account;
+  accounts?: Account[];
   primaryAccountId?: string;
   plan?: TradingPlan;
   psychLogs?: PsychologyLog[];
@@ -87,6 +90,7 @@ interface OverviewViewProps {
   onNavigatePropPlan?: () => void;
   onOpenAddAccount?: () => void;
   onSelectAccount?: (accountId: string) => void;
+  onNavigateMt5Setup?: () => void;
   theme?: 'dark' | 'light';
   isPrivacyMode?: boolean;
   onTogglePrivacyMode?: () => void;
@@ -959,6 +963,7 @@ const RecentExecutionRow = React.memo<RecentExecutionRowProps>(
 export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
   trades,
   account,
+  accounts = [],
   primaryAccountId,
   plan,
   onSelectTrade,
@@ -968,6 +973,7 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
   onNavigatePropPlan,
   onOpenAddAccount,
   onSelectAccount,
+  onNavigateMt5Setup,
   theme,
   isPrivacyMode = false,
   onTogglePrivacyMode,
@@ -1213,33 +1219,45 @@ export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
       className="pt-4 sm:pt-6 lg:pt-7 pb-36 md:pb-24 space-y-5 sm:space-y-6 w-full min-w-0 font-sans text-[#f8fafc]"
     >
       {isReadOnly && (
-        <motion.div
-          variants={itemVariants}
-          className="pv-glass-card rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.08] px-4 py-3 flex flex-wrap items-center justify-between gap-3"
-        >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0 text-emerald-400">
-              <Lock className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <div className="text-xs font-bold text-[#0F172A] dark:text-white">
-                Phase 1 Passed · Archived (View-Only)
-              </div>
-              <div className="text-[11px] text-[#475569] dark:text-[#94a3b8]">
-                Historical metrics and execution logs are preserved for review. Adding, editing, or deleting trades is locked.
-              </div>
-            </div>
-          </div>
-          {account.promotedToAccountId && onSelectAccount && (
+        <motion.div variants={itemVariants}>
+          <ReadOnlyArchiveBanner
+            account={account}
+            accounts={accounts}
+            theme={theme}
+            subtitle="Historical trades and stats are preserved and cannot be edited."
+            onSelectAccount={onSelectAccount}
+          />
+        </motion.div>
+      )}
+      {!isReadOnly &&
+        account.createdFromEval &&
+        (account.parentAccountId || account.promotedFromAccountId) &&
+        onSelectAccount && (
+          <motion.div variants={itemVariants} className="flex justify-end -mb-2">
             <button
               type="button"
-              onClick={() => onSelectAccount(account.promotedToAccountId!)}
-              className="pv-grade-soft-btn shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+              onClick={() =>
+                onSelectAccount((account.parentAccountId || account.promotedFromAccountId)!)
+              }
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer border ${
+                theme === 'light'
+                  ? 'bg-white hover:bg-slate-50 text-[#0F172A] border-slate-900/[0.14]'
+                  : 'bg-[#0d1813] hover:bg-[#13231b] text-[#8aa095] hover:text-[#eef6f1] border-[rgba(79,211,126,0.2)]'
+              }`}
             >
-              <span>Open Phase 2</span>
-              <ArrowUpRight className="w-3.5 h-3.5" />
+              <span>View Passed Eval</span>
+              <ArrowUpRight className="w-3 h-3" />
             </button>
-          )}
+          </motion.div>
+        )}
+      {onNavigateMt5Setup && !isReadOnly && (
+        <motion.div variants={itemVariants}>
+          <OverviewMt5Banner
+            account={account}
+            theme={theme}
+            isReadOnly={isReadOnly}
+            onConnectClick={onNavigateMt5Setup}
+          />
         </motion.div>
       )}
       {/* Top Control Ribbon: View Tabs + Timeframe / Filter */}

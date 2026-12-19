@@ -59,6 +59,7 @@ import {
   persistReconciledTradesBatchToFirestore,
   persistWorkspaceAndScreenshotsBatchToFirestore,
   upsertMt5TradesBatchToFirestore,
+  commitAccountTransitionBatch,
   syncOwnLeaderboardEntryToFirestore,
   waitForFirebaseAuthReady,
   UserWorkspaceData,
@@ -71,10 +72,7 @@ import {
   isAccountReadOnly,
   MAX_BACKTEST_ACCOUNTS,
 } from '../utils/accountHelpers';
-import {
-  isEligibleTwoStepPhase1PresetAccount,
-  buildPhase2PromotedAccount,
-} from '../config/propFirmPresets';
+import { buildEvalTransitionPlan } from '../utils/evalProgression';
 import { generateUUID } from '../utils/uuid';
 import { buildUserLeaderboardDocEntry } from '../utils/leaderboardClient';
 import {
@@ -141,8 +139,14 @@ export interface LoginStatusBanner {
 }
 
 export interface PhasePromotionEvent {
+  /** Backward-compatible aliases */
   phase1Account: Account;
   phase2Account: Account;
+  /** Generalized transition fields */
+  sourceAccount: Account;
+  targetAccount: Account;
+  targetPhase: string;
+  isFunded: boolean;
   realizedPnL: number;
   profitTarget: number;
 }
@@ -1486,87 +1490,157 @@ export class LocalRepository {
     );
   }
 
+  private applyEvalTransition(
+    sourceAccount: Account,
+    options?: { forceManual?: boolean }
+  ): {
+    status: 'transition' | 'already_linked' | 'ineligible';
+    event?: PhasePromotionEvent;
+    existingTargetId?: string;
+    reason?: string;
+  } {
+    const primaryAccountId = this.accounts[0]?.id;
+    const result = buildEvalTransitionPlan(sourceAccount, this.accounts, this.trades, {
+      forceManual: options?.forceManual,
+      primaryAccountId,
+    });
+
+    if (result.status !== 'transition' || !result.archivedSource || !result.targetAccount) {
+      return {
+        status: result.status,
+        existingTargetId: result.existingTargetId,
+        reason: result.reason,
+      };
+    }
+
+    const idx = this.accounts.findIndex((a) => a.id === sourceAccount.id);
+    if (idx === -1) {
+      return { status: 'ineligible', reason: 'Source account not found.' };
+    }
+
+    const archivedSource = result.archivedSource;
+    const targetAccount = result.targetAccount;
+    const nowIso = targetAccount.createdAt;
+    const nowMs = targetAccount.updatedAtMs || Date.now();
+
+    this.accounts = this.accounts.map((acc, accIdx) =>
+      accIdx === idx ? archivedSource : { ...acc, active: false }
+    );
+    this.accounts.push(targetAccount);
+
+    const normalizedMarket = normalizeMarketType(targetAccount.marketType);
+    if (normalizedMarket) {
+      setCachedAccountMarketType(targetAccount.id, normalizedMarket);
+    }
+
+    const sourcePlan = this.plansByAccount[sourceAccount.id];
+    if (sourcePlan) {
+      this.plansByAccount = {
+        ...this.plansByAccount,
+        [targetAccount.id]: {
+          ...sourcePlan,
+          allowedSessions: Array.isArray(sourcePlan.allowedSessions)
+            ? [...sourcePlan.allowedSessions]
+            : [],
+          allowedSetups: Array.isArray(sourcePlan.allowedSetups)
+            ? [...sourcePlan.allowedSetups]
+            : [],
+          riskRules: Array.isArray(sourcePlan.riskRules) ? [...sourcePlan.riskRules] : [],
+          updatedAt: nowIso,
+          updatedAtMs: nowMs,
+        },
+      };
+    }
+
+    // Fire atomic Firestore batch so neither side of the transition is half-written.
+    const uid = this.currentUid;
+    if (uid && !this.metadata.isGuest && isFirebaseConfigured && !isBrowserOffline()) {
+      commitAccountTransitionBatch(uid, archivedSource, targetAccount).catch((err) => {
+        console.warn('[Firestore] Atomic eval transition batch deferred:', err);
+      });
+    }
+
+    return {
+      status: 'transition',
+      event: {
+        phase1Account: archivedSource,
+        phase2Account: targetAccount,
+        sourceAccount: archivedSource,
+        targetAccount,
+        targetPhase: result.nextPhase || (result.isFunded ? 'Funded' : 'Phase 2'),
+        isFunded: Boolean(result.isFunded),
+        realizedPnL: result.realizedPnL ?? 0,
+        profitTarget: result.profitTarget ?? 0,
+      },
+    };
+  }
+
   private evaluateTwoStepPhase1Promotions(candidateAccountIds: string[]): PhasePromotionEvent[] {
     if (!Array.isArray(candidateAccountIds) || candidateAccountIds.length === 0) return [];
     const uniqueCandidateIds = Array.from(new Set(candidateAccountIds.filter(Boolean)));
     const events: PhasePromotionEvent[] = [];
-    const primaryAccountId = this.accounts[0]?.id;
 
     for (const accountId of uniqueCandidateIds) {
-      const idx = this.accounts.findIndex((a) => a.id === accountId);
-      if (idx === -1) continue;
-      const phase1Acc = this.accounts[idx];
-
-      if (!isEligibleTwoStepPhase1PresetAccount(phase1Acc, this.accounts)) continue;
-      const target = typeof phase1Acc.profitTarget === 'number' ? phase1Acc.profitTarget : 0;
-      if (!Number.isFinite(target) || target <= 0) continue;
-
-      const realizedPnL = this.trades
-        .filter(
-          (t) =>
-            !t.deleted &&
-            (t.accountId === phase1Acc.id || (!t.accountId && phase1Acc.id === primaryAccountId))
-        )
-        .reduce((sum, t) => sum + (typeof t.netPnL === 'number' && !isNaN(t.netPnL) ? t.netPnL : 0), 0);
-
-      if (realizedPnL + 0.005 < target) continue;
-
-      const phase2Acc = buildPhase2PromotedAccount(phase1Acc, this.accounts);
-      if (!phase2Acc) continue;
-
-      const nowIso = phase2Acc.createdAt;
-      const nowMs = phase2Acc.updatedAtMs || Date.now();
-
-      const archivedPhase1: Account = {
-        ...phase1Acc,
-        archived: true,
-        readOnly: true,
-        phaseStatus: 'passed',
-        promotedToAccountId: phase2Acc.id,
-        passedAt: nowIso,
-        active: false,
-        updatedAt: nowIso,
-        updatedAtMs: nowMs,
-      };
-
-      this.accounts = this.accounts.map((acc, accIdx) =>
-        accIdx === idx ? archivedPhase1 : { ...acc, active: false }
-      );
-      this.accounts.push(phase2Acc);
-
-      const normalizedMarket = normalizeMarketType(phase2Acc.marketType);
-      if (normalizedMarket) {
-        setCachedAccountMarketType(phase2Acc.id, normalizedMarket);
+      const sourceAcc = this.accounts.find((a) => a.id === accountId);
+      if (!sourceAcc) continue;
+      const outcome = this.applyEvalTransition(sourceAcc, { forceManual: false });
+      if (outcome.status === 'transition' && outcome.event) {
+        events.push(outcome.event);
       }
-
-      const sourcePlan = this.plansByAccount[phase1Acc.id];
-      if (sourcePlan) {
-        this.plansByAccount = {
-          ...this.plansByAccount,
-          [phase2Acc.id]: {
-            ...sourcePlan,
-            allowedSessions: Array.isArray(sourcePlan.allowedSessions)
-              ? [...sourcePlan.allowedSessions]
-              : [],
-            allowedSetups: Array.isArray(sourcePlan.allowedSetups)
-              ? [...sourcePlan.allowedSetups]
-              : [],
-            riskRules: Array.isArray(sourcePlan.riskRules) ? [...sourcePlan.riskRules] : [],
-            updatedAt: nowIso,
-            updatedAtMs: nowMs,
-          },
-        };
-      }
-
-      events.push({
-        phase1Account: archivedPhase1,
-        phase2Account: phase2Acc,
-        realizedPnL: Number(realizedPnL.toFixed(2)),
-        profitTarget: target,
-      });
     }
 
     return events;
+  }
+
+  /**
+   * Manually advances an evaluation account (e.g. broker passed despite minor spread rounding)
+   * while atomically archiving the source evaluation as read-only. Never blocked by active-slot caps
+   * because the net active account count remains unchanged.
+   */
+  public advanceEvaluationAccount(
+    accountId: string,
+    options?: { forceManual?: boolean }
+  ): {
+    success: boolean;
+    alreadyExists?: boolean;
+    targetAccountId?: string;
+    targetAccount?: Account;
+    isFunded?: boolean;
+    error?: string;
+  } {
+    const sourceAcc = this.accounts.find((a) => a.id === accountId);
+    if (!sourceAcc) {
+      return { success: false, error: 'Trading account not found.' };
+    }
+
+    const outcome = this.applyEvalTransition(sourceAcc, {
+      forceManual: options?.forceManual ?? true,
+    });
+
+    if (outcome.status === 'already_linked' && outcome.existingTargetId) {
+      return {
+        success: true,
+        alreadyExists: true,
+        targetAccountId: outcome.existingTargetId,
+      };
+    }
+
+    if (outcome.status !== 'transition' || !outcome.event) {
+      return {
+        success: false,
+        error: outcome.reason || 'Account cannot be advanced.',
+      };
+    }
+
+    this.recalculateAccountBalances();
+    this.persistUserData(true);
+    this.emitPhasePromotionEvents([outcome.event]);
+    return {
+      success: true,
+      targetAccountId: outcome.event.targetAccount.id,
+      targetAccount: outcome.event.targetAccount,
+      isFunded: outcome.event.isFunded,
+    };
   }
 
   private notify() {
@@ -2110,6 +2184,9 @@ export class LocalRepository {
       }
 
       this.lastLoginWasBrandNewUser = initializedBrandNewUser;
+      const hydrationPromoEvents = this.evaluateTwoStepPhase1Promotions(
+        this.accounts.map((a) => a.id)
+      );
       this.recalculateAccountBalances();
 
       // Persist brand-new user's initial workspace ONCE with initialized: true
@@ -2125,12 +2202,17 @@ export class LocalRepository {
           console.warn('[Firestore] Initial workspace persistence deferred:', syncErr);
           this.hasPendingUnsyncedChanges = true;
         }
+      } else if (hydrationPromoEvents.length > 0 && isFirebaseConfigured && !cloudHydrationOffline) {
+        this.persistUserData(true);
       }
 
       this.metadata.lastSyncedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       this.syncState = isFirebaseConfigured && !cloudHydrationOffline ? 'synced' : 'offline';
       this.saveToLocalOnly({ markSyncedNow: !cloudHydrationOffline });
       this.notify();
+      if (hydrationPromoEvents.length > 0) {
+        this.emitPhasePromotionEvents(hydrationPromoEvents);
+      }
       if (initializedBrandNewUser && isFirebaseConfigured && !cloudHydrationOffline) {
         triggerWelcomeAndVerificationOnce().catch(() => undefined);
       }

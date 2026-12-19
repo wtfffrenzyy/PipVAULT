@@ -1,4 +1,5 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
+import type { Account } from '../types';
 import {
   initializeAuth,
   getAuth,
@@ -1634,6 +1635,37 @@ export async function upsertMt5TradesBatchToFirestore(
   if (ops.length === 0) return 0;
   await commitChunkedBatchOps(ops);
   return ops.length;
+}
+
+/**
+ * Atomically archives a passed evaluation account (read-only) and creates its
+ * linked Phase 2 / Phase 3 / Funded account in a single Firestore `writeBatch`.
+ */
+export async function commitAccountTransitionBatch(
+  uid: string,
+  archivedSource: Account,
+  targetAccount: Account
+): Promise<boolean> {
+  if (
+    !isFirebaseConfigured ||
+    !uid ||
+    !archivedSource?.id ||
+    !targetAccount?.id ||
+    isBrowserOffline() ||
+    !(await ensureAuthTokenReadyForFirestore())
+  ) {
+    return false;
+  }
+
+  const batch = writeBatch(db);
+  const sourceRef = doc(db, 'users', uid, 'accounts', archivedSource.id);
+  const targetRef = doc(db, 'users', uid, 'accounts', targetAccount.id);
+
+  batch.set(sourceRef, sanitizeForFirestore(archivedSource), { merge: true });
+  batch.set(targetRef, sanitizeForFirestore(targetAccount), { merge: true });
+
+  await batch.commit();
+  return true;
 }
 
 /**

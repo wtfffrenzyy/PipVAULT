@@ -3031,6 +3031,128 @@ html[data-theme-mode="light"] .pv-vaultroom-field option {
   color: #0b1310;
 }
 
+/* VaultRoom Folders Toolbar & Modal Controls — Solid, Opaque, High-Contrast (Dark + Light + Custom BG) */
+button.pv-vr-folder-btn {
+  opacity: 1 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background-color: #0d1813 !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  color: #eef6f1 !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28) !important;
+  transition:
+    background-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 150ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+.pv-popup-surface button.pv-vr-folder-btn {
+  background-color: #13231b !important;
+}
+
+button.pv-vr-folder-btn.pv-vr-folder-add-btn {
+  border-style: dashed !important;
+  border-color: rgba(255, 255, 255, 0.24) !important;
+}
+
+button.pv-vr-folder-btn:hover:not(:disabled) {
+  background-color: #162920 !important;
+  border-color: rgba(255, 255, 255, 0.24) !important;
+  color: #eef6f1 !important;
+}
+
+button.pv-vr-folder-btn.pv-vr-folder-add-btn:hover:not(:disabled) {
+  border-color: #4fd37e !important;
+  color: #4fd37e !important;
+}
+
+button.pv-vr-folder-btn[data-active="true"] {
+  background-color: #112a1e !important;
+  border: 1px solid #4fd37e !important;
+  color: #eef6f1 !important;
+  font-weight: 600 !important;
+}
+
+button.pv-vr-folder-btn[data-active="true"]:hover:not(:disabled) {
+  background-color: #153526 !important;
+  border-color: #4fd37e !important;
+}
+
+button.pv-vr-folder-btn svg {
+  color: currentColor;
+  stroke: currentColor;
+}
+
+button.pv-vr-folder-btn .pv-vr-folder-count {
+  color: currentColor;
+  opacity: 0.78;
+}
+
+button.pv-vr-folder-btn[data-active="true"] .pv-vr-folder-count {
+  color: #4fd37e;
+  opacity: 1;
+}
+
+/* Light Mode VaultRoom Folders Buttons */
+html:not(.dark) button.pv-vr-folder-btn,
+html[data-theme-mode="light"] button.pv-vr-folder-btn {
+  background-color: #FFFFFF !important;
+  border: 1px solid rgba(15, 23, 42, 0.14) !important;
+  color: #0F172A !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05) !important;
+}
+
+html:not(.dark) .pv-popup-surface button.pv-vr-folder-btn,
+html[data-theme-mode="light"] .pv-popup-surface button.pv-vr-folder-btn {
+  background-color: #F8FAFC !important;
+}
+
+html:not(.dark) button.pv-vr-folder-btn.pv-vr-folder-add-btn,
+html[data-theme-mode="light"] button.pv-vr-folder-btn.pv-vr-folder-add-btn {
+  border-style: dashed !important;
+  border-color: rgba(15, 23, 42, 0.24) !important;
+}
+
+html:not(.dark) button.pv-vr-folder-btn:hover:not(:disabled),
+html[data-theme-mode="light"] button.pv-vr-folder-btn:hover:not(:disabled) {
+  background-color: #F1F5F9 !important;
+  border-color: rgba(15, 23, 42, 0.24) !important;
+  color: #0F172A !important;
+}
+
+html:not(.dark) button.pv-vr-folder-btn.pv-vr-folder-add-btn:hover:not(:disabled),
+html[data-theme-mode="light"] button.pv-vr-folder-btn.pv-vr-folder-add-btn:hover:not(:disabled) {
+  border-color: #16A34A !important;
+  color: #15803D !important;
+}
+
+html:not(.dark) button.pv-vr-folder-btn[data-active="true"],
+html[data-theme-mode="light"] button.pv-vr-folder-btn[data-active="true"] {
+  background-color: #DCFCE7 !important;
+  border: 1px solid #16A34A !important;
+  color: #15803D !important;
+  font-weight: 600 !important;
+}
+
+html:not(.dark) button.pv-vr-folder-btn[data-active="true"]:hover:not(:disabled),
+html[data-theme-mode="light"] button.pv-vr-folder-btn[data-active="true"]:hover:not(:disabled) {
+  background-color: #BBF7D0 !important;
+  border-color: #15803D !important;
+}
+
+html:not(.dark) button.pv-vr-folder-btn[data-active="true"] .pv-vr-folder-count,
+html[data-theme-mode="light"] button.pv-vr-folder-btn[data-active="true"] .pv-vr-folder-count {
+  color: #15803D;
+  opacity: 1;
+}
+
+button.pv-vr-folder-btn:focus-visible {
+  outline: none !important;
+  box-shadow: 0 0 0 2px rgba(79, 211, 126, 0.45) !important;
+}
+
 /* VaultRoom Fullscreen Stillness Overlay */
 @keyframes pvStillnessEnter {
   from {
@@ -4907,7 +5029,7 @@ html[data-pv-surface="app"][data-theme-mode="light"] :is(
   button[class*=" border-white/"],
   button[class^="bg-transparent"],
   button[class*=" bg-transparent"]
-):not(.pv-dark-isolated):not(.pv-dark-isolated *):not(.pv-wrap):not(.pv-wrap *):not([role="switch"]):not(.pv-toggle-switch):not(.sw):not(.pv-top-nav-btn):not(.pv-seg-active):not(.pv-more-tile):not(.pv-more-row):not(.pv-hub-card):not(.pv-pref-seg-btn):not(.pv-market-seg-btn):not(.btn-primary-obsidian):not(.pv-glass-btn-primary):not(.pv-grade-cta-btn):not(.pv-grade-soft-btn):not(.pv-inline-danger-btn):not(.pv-lb-btn.primary):not(.pv-lb-btn.mint):not([data-active="true"]):not(.on):not([class^="bg-emerald-500"]):not([class*=" bg-emerald-500"]):not([class^="bg-emerald-600"]):not([class*=" bg-emerald-600"]):not([class^="bg-emerald-700"]):not([class*=" bg-emerald-700"]):not([class^="bg-[#059669]"]):not([class*=" bg-[#059669]"]):not([class^="bg-[#10B981]"]):not([class*=" bg-[#10B981]"]):not([class^="bg-[#4fd37e]"]):not([class*=" bg-[#4fd37e]"]):not([class^="bg-[#e5e5e5]"]):not([class*=" bg-[#e5e5e5]"]):not([class^="bg-red-500"]):not([class*=" bg-red-500"]):not([class^="bg-red-600"]):not([class*=" bg-red-600"]):not([class^="bg-rose-500"]):not([class*=" bg-rose-500"]):not([class^="bg-rose-600"]):not([class*=" bg-rose-600"]):not([class^="bg-amber-500"]):not([class*=" bg-amber-500"]):not([class~="bg-slate-900"]):not([class^="bg-[var(--acc"]):not([class*=" bg-[var(--acc"]):not(.pv-bottom-nav button):not(.pv-seg-tray button):not(.pv-analytics-pill-tray button):not(.seg button):not(.ap-seg-full button):not(.ap-mini-seg button):not(.pv-pref-seg button):not(.pv-market-seg button):not(.bgs button) {
+):not(.pv-dark-isolated):not(.pv-dark-isolated *):not(.pv-wrap):not(.pv-wrap *):not([data-pv-robo-fab-btn="true"]):not([data-pv-robo-fab="true"] button):not([role="switch"]):not(.pv-toggle-switch):not(.sw):not(.pv-top-nav-btn):not(.pv-seg-active):not(.pv-more-tile):not(.pv-more-row):not(.pv-hub-card):not(.pv-pref-seg-btn):not(.pv-market-seg-btn):not(.btn-primary-obsidian):not(.pv-glass-btn-primary):not(.pv-grade-cta-btn):not(.pv-grade-soft-btn):not(.pv-inline-danger-btn):not(.pv-lb-btn.primary):not(.pv-lb-btn.mint):not([data-active="true"]):not(.on):not([class^="bg-emerald-500"]):not([class*=" bg-emerald-500"]):not([class^="bg-emerald-600"]):not([class*=" bg-emerald-600"]):not([class^="bg-emerald-700"]):not([class*=" bg-emerald-700"]):not([class^="bg-[#059669]"]):not([class*=" bg-[#059669]"]):not([class^="bg-[#10B981]"]):not([class*=" bg-[#10B981]"]):not([class^="bg-[#4fd37e]"]):not([class*=" bg-[#4fd37e]"]):not([class^="bg-[#e5e5e5]"]):not([class*=" bg-[#e5e5e5]"]):not([class^="bg-red-500"]):not([class*=" bg-red-500"]):not([class^="bg-red-600"]):not([class*=" bg-red-600"]):not([class^="bg-rose-500"]):not([class*=" bg-rose-500"]):not([class^="bg-rose-600"]):not([class*=" bg-rose-600"]):not([class^="bg-amber-500"]):not([class*=" bg-amber-500"]):not([class~="bg-slate-900"]):not([class^="bg-[var(--acc"]):not([class*=" bg-[var(--acc"]):not(.pv-bottom-nav button):not(.pv-seg-tray button):not(.pv-analytics-pill-tray button):not(.seg button):not(.ap-seg-full button):not(.ap-mini-seg button):not(.pv-pref-seg button):not(.pv-market-seg button):not(.bgs button) {
   background-color: var(--lm-btn-bg) !important;
   border: 1px solid var(--lm-btn-border) !important;
   color: var(--lm-btn-text) !important;
@@ -4954,7 +5076,7 @@ html[data-pv-surface="app"][data-theme-mode="light"] :is(
   button[class*=" border-white/"],
   button[class^="bg-transparent"],
   button[class*=" bg-transparent"]
-):not(.pv-dark-isolated):not(.pv-dark-isolated *):not(.pv-wrap):not(.pv-wrap *):not([role="switch"]):not(.pv-toggle-switch):not(.sw):not(.pv-top-nav-btn):not(.pv-seg-active):not(.pv-more-tile):not(.pv-more-row):not(.pv-hub-card):not(.pv-pref-seg-btn):not(.pv-market-seg-btn):not(.btn-primary-obsidian):not(.pv-glass-btn-primary):not(.pv-grade-cta-btn):not(.pv-grade-soft-btn):not(.pv-inline-danger-btn):not(.pv-lb-btn.primary):not(.pv-lb-btn.mint):not([data-active="true"]):not(.on):not([class^="bg-emerald-500"]):not([class*=" bg-emerald-500"]):not([class^="bg-emerald-600"]):not([class*=" bg-emerald-600"]):not([class^="bg-emerald-700"]):not([class*=" bg-emerald-700"]):not([class^="bg-[#059669]"]):not([class*=" bg-[#059669]"]):not([class^="bg-[#10B981]"]):not([class*=" bg-[#10B981]"]):not([class^="bg-[#4fd37e]"]):not([class*=" bg-[#4fd37e]"]):not([class^="bg-[#e5e5e5]"]):not([class*=" bg-[#e5e5e5]"]):not([class^="bg-red-500"]):not([class*=" bg-red-500"]):not([class^="bg-red-600"]):not([class*=" bg-red-600"]):not([class^="bg-rose-500"]):not([class*=" bg-rose-500"]):not([class^="bg-rose-600"]):not([class*=" bg-rose-600"]):not([class^="bg-amber-500"]):not([class*=" bg-amber-500"]):not([class~="bg-slate-900"]):not([class^="bg-[var(--acc"]):not([class*=" bg-[var(--acc"]):not(.pv-bottom-nav button):not(.pv-seg-tray button):not(.pv-analytics-pill-tray button):not(.seg button):not(.ap-seg-full button):not(.ap-mini-seg button):not(.pv-pref-seg button):not(.pv-market-seg button):not(.bgs button) {
+):not(.pv-dark-isolated):not(.pv-dark-isolated *):not(.pv-wrap):not(.pv-wrap *):not([data-pv-robo-fab-btn="true"]):not([data-pv-robo-fab="true"] button):not([role="switch"]):not(.pv-toggle-switch):not(.sw):not(.pv-top-nav-btn):not(.pv-seg-active):not(.pv-more-tile):not(.pv-more-row):not(.pv-hub-card):not(.pv-pref-seg-btn):not(.pv-market-seg-btn):not(.btn-primary-obsidian):not(.pv-glass-btn-primary):not(.pv-grade-cta-btn):not(.pv-grade-soft-btn):not(.pv-inline-danger-btn):not(.pv-lb-btn.primary):not(.pv-lb-btn.mint):not([data-active="true"]):not(.on):not([class^="bg-emerald-500"]):not([class*=" bg-emerald-500"]):not([class^="bg-emerald-600"]):not([class*=" bg-emerald-600"]):not([class^="bg-emerald-700"]):not([class*=" bg-emerald-700"]):not([class^="bg-[#059669]"]):not([class*=" bg-[#059669]"]):not([class^="bg-[#10B981]"]):not([class*=" bg-[#10B981]"]):not([class^="bg-[#4fd37e]"]):not([class*=" bg-[#4fd37e]"]):not([class^="bg-[#e5e5e5]"]):not([class*=" bg-[#e5e5e5]"]):not([class^="bg-red-500"]):not([class*=" bg-red-500"]):not([class^="bg-red-600"]):not([class*=" bg-red-600"]):not([class^="bg-rose-500"]):not([class*=" bg-rose-500"]):not([class^="bg-rose-600"]):not([class*=" bg-rose-600"]):not([class^="bg-amber-500"]):not([class*=" bg-amber-500"]):not([class~="bg-slate-900"]):not([class^="bg-[var(--acc"]):not([class*=" bg-[var(--acc"]):not(.pv-bottom-nav button):not(.pv-seg-tray button):not(.pv-analytics-pill-tray button):not(.seg button):not(.ap-seg-full button):not(.ap-mini-seg button):not(.pv-pref-seg button):not(.pv-market-seg button):not(.bgs button) {
   background-color: var(--lm-btn-bg-nested) !important;
   border-color: var(--lm-btn-border) !important;
   color: var(--lm-btn-text) !important;
@@ -4994,7 +5116,7 @@ html[data-pv-surface="app"][data-theme-mode="light"] :is(
   button[class*=" border-white/"],
   button[class^="bg-transparent"],
   button[class*=" bg-transparent"]
-):hover:not(:disabled):not([aria-disabled="true"]):not(.pv-dark-isolated):not(.pv-dark-isolated *):not(.pv-wrap):not(.pv-wrap *):not([role="switch"]):not(.pv-toggle-switch):not(.sw):not(.pv-top-nav-btn):not(.pv-seg-active):not(.btn-primary-obsidian):not(.pv-glass-btn-primary):not(.pv-grade-cta-btn):not(.pv-grade-soft-btn):not(.pv-inline-danger-btn):not(.pv-lb-btn.primary):not(.pv-lb-btn.mint):not([data-active="true"]):not(.on):not([class^="bg-emerald-500"]):not([class*=" bg-emerald-500"]):not([class^="bg-emerald-600"]):not([class*=" bg-emerald-600"]):not([class^="bg-red-500"]):not([class*=" bg-red-500"]):not([class^="bg-red-600"]):not([class*=" bg-red-600"]):not([class^="bg-rose-500"]):not([class*=" bg-rose-500"]):not([class^="bg-rose-600"]):not([class*=" bg-rose-600"]):not([class^="bg-[#e5e5e5]"]):not([class*=" bg-[#e5e5e5]"]):not([class^="bg-[var(--acc"]):not([class*=" bg-[var(--acc"]):not(.pv-bottom-nav button):not(.pv-seg-tray button):not(.pv-analytics-pill-tray button):not(.seg button):not(.ap-seg-full button):not(.ap-mini-seg button):not(.pv-pref-seg button):not(.pv-market-seg button):not(.bgs button) {
+):hover:not(:disabled):not([aria-disabled="true"]):not(.pv-dark-isolated):not(.pv-dark-isolated *):not(.pv-wrap):not(.pv-wrap *):not([data-pv-robo-fab-btn="true"]):not([data-pv-robo-fab="true"] button):not([role="switch"]):not(.pv-toggle-switch):not(.sw):not(.pv-top-nav-btn):not(.pv-seg-active):not(.btn-primary-obsidian):not(.pv-glass-btn-primary):not(.pv-grade-cta-btn):not(.pv-grade-soft-btn):not(.pv-inline-danger-btn):not(.pv-lb-btn.primary):not(.pv-lb-btn.mint):not([data-active="true"]):not(.on):not([class^="bg-emerald-500"]):not([class*=" bg-emerald-500"]):not([class^="bg-emerald-600"]):not([class*=" bg-emerald-600"]):not([class^="bg-red-500"]):not([class*=" bg-red-500"]):not([class^="bg-red-600"]):not([class*=" bg-red-600"]):not([class^="bg-rose-500"]):not([class*=" bg-rose-500"]):not([class^="bg-rose-600"]):not([class*=" bg-rose-600"]):not([class^="bg-[#e5e5e5]"]):not([class*=" bg-[#e5e5e5]"]):not([class^="bg-[var(--acc"]):not([class*=" bg-[var(--acc"]):not(.pv-bottom-nav button):not(.pv-seg-tray button):not(.pv-analytics-pill-tray button):not(.seg button):not(.ap-seg-full button):not(.ap-mini-seg button):not(.pv-pref-seg button):not(.pv-market-seg button):not(.bgs button) {
   background-color: var(--lm-btn-bg-hover) !important;
   border-color: var(--lm-btn-border-hover) !important;
   color: var(--lm-btn-text) !important;
@@ -5434,4 +5556,24 @@ html[data-bg-mode="custom"]:not(.dark) .pv-analytics-surface {
     background-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
     color 150ms cubic-bezier(0.22, 1, 0.36, 1);
 }
+
+/* Guarantee PipSurgeon floating robot launcher and SVG stay truly transparent (no solid white square box) */
+[data-pv-robo-fab="true"] button,
+[data-pv-robo-fab-btn="true"],
+[data-pv-robo-fab="true"] button:hover,
+[data-pv-robo-fab-btn="true"]:hover,
+[data-pv-robo-fab="true"] button:active,
+[data-pv-robo-fab-btn="true"]:active,
+svg.pv-bot {
+  background: transparent !important;
+  background-color: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+[data-pv-robo-fab="true"] button,
+[data-pv-robo-fab-btn="true"] {
+  padding: 0 !important;
+}
+
 

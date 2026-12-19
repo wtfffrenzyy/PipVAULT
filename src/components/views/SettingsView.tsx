@@ -69,6 +69,7 @@ import { SnowfallOverlay } from '../SnowfallOverlay';
 import { PipSurgeonMascot } from '../PipSurgeonMascot';
 import { ProfilePreferencesSection } from '../settings/ProfilePreferencesSection';
 import { NotificationsSection } from '../settings/NotificationsSection';
+import { Mt5EaSetupPanel } from '../mt5/Mt5EaSetupPanel';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useNotifications } from '../../contexts/NotificationContext';
 import { capitalizeTraderName } from '../../utils/dateTimeFormat';
@@ -998,7 +999,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     {
       id: 'broker-sync',
       title: 'MT5 Sync',
-      subtitle: 'Mobile screenshot AI import & client-side history reports',
+      subtitle: 'Desktop EA auto-sync, screenshot AI & history reports',
       badge: isCloudSignedIn ? 'Cloud' : 'Local',
       icon: <Radio className="w-[19px] h-[19px]" />,
     },
@@ -2857,9 +2858,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   MT5 Sync
                 </h1>
                 <p className="text-[14px] text-[#475569] dark:text-slate-400 mt-1">
-                  Mobile screenshot AI import &amp; client-side history reports.
+                  Desktop Expert Advisor auto-sync, mobile screenshot AI &amp; history reports.
                 </p>
               </header>
+
+                {/* MT5 Desktop Expert Advisor Auto-Sync Panel */}
+                <Mt5EaSetupPanel
+                  accounts={accounts}
+                  activeAccount={activeAccount}
+                  theme={theme}
+                  isCloudSignedIn={isCloudSignedIn}
+                />
 
                 {/* MetaTrader 5 Suite Card */}
                 <section className="pv-glass-card pv-roundable-card pv-pref-card space-y-4">

@@ -3,10 +3,8 @@ import {
   ArrowRight,
   Check,
   ChevronLeft,
-  ChevronDown,
   Eye,
   EyeOff,
-  KeyRound,
   Loader2,
   AlertCircle,
   ExternalLink,
@@ -34,7 +32,6 @@ import {
   writeOnboardingDraft,
 } from '../../utils/onboardingAutoFill';
 
-const REQUIRED_ACCESS_CODE = 'VAULT26';
 const TELEGRAM_COMMUNITY_URL =
   PIPVAULT_COMMUNITY_LINKS.find((item) => item.id === 'telegram-channel')?.url ||
   'https://t.me/pipvaultjournal';
@@ -262,15 +259,12 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [showCodeField, setShowCodeField] = useState(false);
-  const [accessCode, setAccessCode] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
   const [isSubmittingEmail, setIsSubmittingEmail] = useState(false);
   const [isSubmittingGoogle, setIsSubmittingGoogle] = useState(false);
 
   const nameInputRef = useRef<HTMLInputElement>(null);
   const handleInputRef = useRef<HTMLInputElement>(null);
-  const codeInputRef = useRef<HTMLInputElement>(null);
   const activeCrumbRef = useRef<HTMLButtonElement>(null);
 
   // Keep step clamped if auth status resolves after mount
@@ -475,23 +469,9 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
     };
   };
 
-  const verifyInviteCodeGate = (): boolean => {
-    const normalized = accessCode.trim().toUpperCase();
-    if (normalized === REQUIRED_ACCESS_CODE) {
-      return true;
-    }
-    setShowCodeField(true);
-    setAuthError(
-      normalized.length === 0 ? t('ob.s10.errCodeMissing') : t('ob.s10.errCodeInvalid')
-    );
-    window.setTimeout(() => codeInputRef.current?.focus(), 40);
-    return false;
-  };
-
   const handleGoogleSignup = async () => {
     if (isSubmittingGoogle || isSubmittingEmail) return;
     setAuthError(null);
-    if (!verifyInviteCodeGate()) return;
 
     writeOnboardingDraft(draft);
     setIsSubmittingGoogle(true);
@@ -521,7 +501,6 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
       setAuthError(t('ob.s10.errPassword'));
       return;
     }
-    if (!verifyInviteCodeGate()) return;
 
     writeOnboardingDraft(draft);
     setIsSubmittingEmail(true);
@@ -1196,7 +1175,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
             </div>
           )}
 
-          {/* STEP 10: ACCOUNT (Unauthenticated Visitors Only — VAULT26 Preserved) */}
+          {/* STEP 10: ACCOUNT (Unauthenticated Visitors Only) */}
           {!isAuthenticatedUser && activeStep === 9 && (
             <div className="max-w-[460px] mx-auto w-full">
               <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-[#4fd37e] mb-2">
@@ -1311,41 +1290,6 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                         )}
                       </button>
                     </div>
-                  </div>
-
-                  {/* Collapsible Have a code? Invite Gate */}
-                  <div className="pt-0.5">
-                    <button
-                      type="button"
-                      onClick={() => setShowCodeField((prev) => !prev)}
-                      className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#4fd37e] hover:text-[#86f0be] cursor-pointer transition-colors"
-                    >
-                      <KeyRound className="w-3.5 h-3.5" />
-                      <span>{t('ob.s10.haveCode')}</span>
-                      <ChevronDown
-                        className={`w-3.5 h-3.5 transition-transform duration-150 ${
-                          showCodeField ? 'rotate-180' : ''
-                        }`}
-                      />
-                    </button>
-
-                    {showCodeField && (
-                      <div className="mt-2.5 pv-ob-field-box">
-                        <input
-                          ref={codeInputRef}
-                          type="text"
-                          value={accessCode}
-                          onChange={(e) => {
-                            setAccessCode(e.target.value.toUpperCase());
-                            if (authError) setAuthError(null);
-                          }}
-                          placeholder={t('ob.s10.codePlaceholder')}
-                          autoCapitalize="characters"
-                          autoComplete="off"
-                          className="pv-ob-field-input font-mono uppercase tracking-[0.14em]"
-                        />
-                      </div>
-                    )}
                   </div>
 
                   <button

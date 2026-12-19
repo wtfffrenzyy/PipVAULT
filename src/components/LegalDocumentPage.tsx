@@ -777,7 +777,7 @@ const TermsConditionsContent: React.FC<TermsConditionsContentProps> = ({ onNavig
 
         <ul className={`space-y-2.5 pl-5 list-disc ${t.bullet}`}>
           <li>
-            <strong className={t.strong}>Credential Confidentiality:</strong> You are responsible for maintaining the confidentiality of your login credentials, connected Google account access, and invite access codes, as well as all actions taken under your account.
+            <strong className={t.strong}>Credential Confidentiality:</strong> You are responsible for maintaining the confidentiality of your login credentials and connected Google account access, as well as all actions taken under your account.
           </li>
           <li>
             <strong className={t.strong}>Lawful Uploads &amp; Content:</strong> You are solely responsible for ensuring that any trade data, text notes, or trade screenshots you upload are accurate for your personal use and do not violate applicable laws, confidentiality obligations, or third-party intellectual property or privacy rights.

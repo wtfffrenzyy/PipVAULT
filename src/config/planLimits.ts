@@ -1,8 +1,79 @@
-import type { Account, AppMetadata, Trade } from '../types';
+import type { Account, AppMetadata, Setup, Trade } from '../types';
 import { isAccountArchived, isAccountReadOnly } from '../utils/accountHelpers';
 import { extractDateOnly } from '../utils/localDate';
 
 export type PlanTier = 'free' | 'pro';
+
+export const DEFAULT_PLAYBOOK_SETUP_ID = 'setup_liq_sweep';
+export const DEFAULT_PLAYBOOK_SETUP_NAME = 'Liquidity Sweep';
+
+export const REMOVED_LEGACY_SETUP_IDS: ReadonlySet<string> = new Set([
+  'setup_fvg',
+  'setup_mss',
+  'setup_breakout',
+  'setup_ict_sweep_fvg',
+  'setup_ict_silver_bullet',
+  'setup_ict_ote',
+  'setup_smc_bos_ob',
+  'setup_smc_choch',
+  'setup_smc_inducement',
+  'setup_of_absorption',
+  'setup_of_vwap',
+  'setup_of_delta_break',
+  'setup_sd_fresh_zone',
+  'setup_sd_flip',
+  'setup_sd_rally_base',
+  'setup_pa_sr_retest',
+  'setup_pa_engulfing',
+  'setup_pa_trend_pullback',
+  'setup_bo_orb',
+  'setup_bo_session',
+  'setup_bo_compression',
+]);
+
+export const REMOVED_LEGACY_CORE_SETUP_NAMES: ReadonlySet<string> = new Set([
+  'fvg retest',
+  'mss continuation',
+  'session breakout',
+]);
+
+export function createDefaultPlaybookSetup(): Setup {
+  return {
+    id: DEFAULT_PLAYBOOK_SETUP_ID,
+    name: DEFAULT_PLAYBOOK_SETUP_NAME,
+    description: 'Sweep of prior session high/low followed by displacement and confirmation.',
+    rules: [
+      'Identify clear buy-side or sell-side resting liquidity',
+      'Wait for sweep and M5 market structure shift',
+      'Enter on retest with minimum 1:2 R:R',
+    ],
+  };
+}
+
+export function isRemovedLegacySetup(setup: Setup | null | undefined): boolean {
+  if (!setup) return true;
+  const id = String(setup.id || '').trim();
+  const nameLower = String(setup.name || '').trim().toLowerCase();
+  if (id === DEFAULT_PLAYBOOK_SETUP_ID || nameLower === DEFAULT_PLAYBOOK_SETUP_NAME.toLowerCase()) {
+    return false;
+  }
+  if (REMOVED_LEGACY_SETUP_IDS.has(id)) return true;
+  if (REMOVED_LEGACY_CORE_SETUP_NAMES.has(nameLower)) return true;
+  return false;
+}
+
+export function resolveActivePlaybookSetups(setups: Setup[] | null | undefined): Setup[] {
+  const list = Array.isArray(setups) ? setups.filter((s) => !isRemovedLegacySetup(s)) : [];
+  const hasLiquiditySweep = list.some(
+    (s) =>
+      String(s.id || '').trim() === DEFAULT_PLAYBOOK_SETUP_ID ||
+      String(s.name || '').trim().toLowerCase() === DEFAULT_PLAYBOOK_SETUP_NAME.toLowerCase()
+  );
+  if (!hasLiquiditySweep) {
+    return [createDefaultPlaybookSetup(), ...list];
+  }
+  return list;
+}
 
 export interface PlanLimitsConfig {
   tier: PlanTier;
@@ -19,6 +90,8 @@ export interface PlanLimitsConfig {
   customBackground: boolean;
   csvExport: boolean;
   backtesting: boolean;
+  /** Backtesting is reserved for the upcoming Elite tier — never gate behind a Pro upgrade prompt. */
+  backtestingRequiredTier: 'elite';
 }
 
 export const PLAN_LIMITS: Record<PlanTier, PlanLimitsConfig> = {
@@ -29,7 +102,7 @@ export const PLAN_LIMITS: Record<PlanTier, PlanLimitsConfig> = {
     maxActiveAccounts: 1,
     maxTradesPerDay: 3,
     maxScreenshotsPerTrade: 1,
-    maxPlaybookSetups: 3,
+    maxPlaybookSetups: 1,
     aiCoachMessagesPerDay: 0,
     fullAnalytics: false,
     customCertificates: true,
@@ -37,6 +110,7 @@ export const PLAN_LIMITS: Record<PlanTier, PlanLimitsConfig> = {
     customBackground: false,
     csvExport: false,
     backtesting: false,
+    backtestingRequiredTier: 'elite',
   },
   pro: {
     tier: 'pro',
@@ -53,6 +127,7 @@ export const PLAN_LIMITS: Record<PlanTier, PlanLimitsConfig> = {
     customBackground: true,
     csvExport: true,
     backtesting: false,
+    backtestingRequiredTier: 'elite',
   },
 };
 

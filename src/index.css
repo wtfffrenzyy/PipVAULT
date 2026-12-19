@@ -2272,6 +2272,31 @@ html:not(.dark) .pv-comm-card--inline,
   );
 }
 
+.coming-soon-subtitle {
+  color: #8aa095;
+}
+
+.coming-soon-elite {
+  color: #4fd37e;
+}
+
+html[data-theme-mode="light"] .coming-soon-subtitle,
+html.light .coming-soon-subtitle {
+  color: #475569;
+}
+
+html[data-theme-mode="light"] .coming-soon-elite,
+html.light .coming-soon-elite {
+  color: #15803d;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .coming-soon-gradient-text {
+    animation: none;
+    background-position: 50% 50%;
+  }
+}
+
 /* =========================================================
    PIPSURGEON — SURGICAL AI WORKSPACE & ATMOSPHERIC MOTION
    ========================================================= */
