@@ -17,7 +17,7 @@ import {
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ISO_COUNTRY_REGEX = /^[A-Z]{2}$/;
 const E164_PHONE_REGEX = /^\+\d{7,15}$/;
-const ALLOWED_DISCOUNT_CODES = new Set(['SANTA65']);
+const DISCOUNT_CODE_REGEX = /^[A-Z0-9_-]+$/;
 
 function cleanString(value, maxLen = 160) {
   if (typeof value !== 'string') return '';
@@ -237,8 +237,19 @@ export default async function handler(req, res) {
   const zipcode = cleanString(body?.zipcode, 24);
   const rawDiscountCode = cleanString(body?.discountCode, 40).toUpperCase();
 
-  if (rawDiscountCode && !ALLOWED_DISCOUNT_CODES.has(rawDiscountCode)) {
-    res.status(400).json({ error: 'Invalid discount code.' });
+  if (
+    rawDiscountCode &&
+    (rawDiscountCode.length < 3 ||
+      rawDiscountCode.length > 16 ||
+      !DISCOUNT_CODE_REGEX.test(rawDiscountCode))
+  ) {
+    res.status(400).json({
+      error: 'Unable to initialize checkout with the provided details.',
+      code: 'INVALID_REQUEST_PARAMETERS',
+      field: 'discount_codes',
+      reason: 'Discount code format is invalid.',
+      status: 400,
+    });
     return;
   }
   const appliedDiscountCode = rawDiscountCode || '';
@@ -336,7 +347,7 @@ export default async function handler(req, res) {
       ...(appliedDiscountCode ? { discount_codes: [appliedDiscountCode] } : {}),
       feature_flags: {
         single_page: true,
-        allow_discount_code: false,
+        allow_discount_code: true,
         allow_currency_selection: false,
         allow_phone_number_collection: true,
       },

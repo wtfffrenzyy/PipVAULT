@@ -9,6 +9,7 @@ import sendResetEmailHandler from './_handlers/send-reset-email.js';
 import dodoCreateCheckoutHandler from './_handlers/dodo/create-checkout.js';
 import dodoCustomerPortalHandler from './_handlers/dodo/customer-portal.js';
 import dodoSessionStatusHandler from './_handlers/dodo/session-status.js';
+import dodoValidateDiscountHandler from './_handlers/dodo/validate-discount.js';
 import sendMagicLinkHandler from './_handlers/auth/send-magic-link.js';
 import mt5TokenHandler from './_handlers/mt5/token.js';
 import mt5StatusHandler from './_handlers/mt5/status.js';
@@ -75,6 +76,9 @@ export default async function handler(req, res) {
 
       case 'dodo/session-status':
         return await dodoSessionStatusHandler(req, res);
+
+      case 'dodo/validate-discount':
+        return await dodoValidateDiscountHandler(req, res);
 
       case 'auth/send-magic-link':
         return await sendMagicLinkHandler(req, res);

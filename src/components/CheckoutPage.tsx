@@ -50,8 +50,99 @@ export const PENDING_CHECKOUT_STORAGE_KEY = 'pendingCheckout';
 export const MAGIC_LOGIN_EMAIL_STORAGE_KEY = 'pv_magic_email';
 
 const BASE_PRO_PRICE = 20;
-const SANTA65_FINAL_PRICE = 6.99;
-const SANTA65_CODE = 'SANTA65';
+
+interface ValidatedDiscount {
+  code: string;
+  name: string | null;
+  type: 'percentage' | 'flat';
+  percentOff: number | null;
+  flatAmountMinor: number | null;
+  currency: string | null;
+  subscriptionCycles: number | null;
+  maxCapMinor: number | null;
+  requiresDodoVerification?: boolean;
+  mode?: 'test' | 'live';
+}
+
+function formatPercentLabel(value: number): string {
+  return Number.isInteger(value) ? `${value}` : `${value}`;
+}
+
+function formatCyclesLabel(cycles: number | null): string {
+  if (cycles === 1) return 'for first 1 month';
+  if (typeof cycles === 'number' && cycles > 1) return `for first ${cycles} billing cycles`;
+  return 'every month';
+}
+
+function computeDynamicDiscountSummary(basePrice: number, discount: ValidatedDiscount | null) {
+  if (!discount) {
+    return {
+      hasDiscount: false,
+      finalPrice: basePrice,
+      savings: 0,
+      crossCurrencyFlat: false,
+      discountLineLabel: '',
+      appliedPillLabel: '',
+      cyclesLabel: 'every month',
+    };
+  }
+
+  const cyclesLabel = formatCyclesLabel(discount.subscriptionCycles);
+  const currencyUpper = (discount.currency || '').toUpperCase();
+
+  if (discount.type === 'percentage' && typeof discount.percentOff === 'number') {
+    const clampedPct = Math.min(100, Math.max(0, discount.percentOff));
+    let rawSavings = basePrice * (clampedPct / 100);
+    if (
+      typeof discount.maxCapMinor === 'number' &&
+      discount.maxCapMinor > 0 &&
+      (!currencyUpper || currencyUpper === 'USD')
+    ) {
+      rawSavings = Math.min(rawSavings, discount.maxCapMinor / 100);
+    }
+    const savings = Math.min(basePrice, Math.max(0, Math.round(rawSavings * 100) / 100));
+    const finalPrice = Math.max(0, Math.round((basePrice - savings) * 100) / 100);
+    const pctLabel = formatPercentLabel(clampedPct);
+    return {
+      hasDiscount: true,
+      finalPrice,
+      savings,
+      crossCurrencyFlat: false,
+      discountLineLabel: `Discount (${discount.code} · -${pctLabel}%)`,
+      appliedPillLabel: `${discount.code} applied — ${pctLabel}% OFF`,
+      cyclesLabel,
+    };
+  }
+
+  if (
+    discount.type === 'flat' &&
+    typeof discount.flatAmountMinor === 'number' &&
+    (!currencyUpper || currencyUpper === 'USD')
+  ) {
+    const rawSavings = discount.flatAmountMinor / 100;
+    const savings = Math.min(basePrice, Math.max(0, Math.round(rawSavings * 100) / 100));
+    const finalPrice = Math.max(0, Math.round((basePrice - savings) * 100) / 100);
+    return {
+      hasDiscount: true,
+      finalPrice,
+      savings,
+      crossCurrencyFlat: false,
+      discountLineLabel: `Discount (${discount.code} · -$${savings.toFixed(2)})`,
+      appliedPillLabel: `${discount.code} applied — $${savings.toFixed(2)} OFF`,
+      cyclesLabel,
+    };
+  }
+
+  return {
+    hasDiscount: true,
+    finalPrice: basePrice,
+    savings: 0,
+    crossCurrencyFlat: true,
+    discountLineLabel: `Discount (${discount.code})`,
+    appliedPillLabel: `${discount.code} applied`,
+    cyclesLabel,
+  };
+}
 
 export function writePendingCheckoutIntent(): void {
   if (typeof window === 'undefined') return;
@@ -162,7 +253,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         paymentIdFromUrl: '',
         subscriptionIdFromUrl: '',
         statusHints: [] as string[],
-        initialPromo: SANTA65_CODE,
+        initialPromo: '',
       };
     }
     const sp = new URLSearchParams(window.location.search);
@@ -180,8 +271,15 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     ).trim();
     const sessionIdFromUrl = (sp.get('session_id') || sp.get('sessionId') || '').trim();
     const emailFromUrl = (sp.get('email') || '').trim().toLowerCase();
-    const rawPromo = (sp.get('promo') || '').trim().toUpperCase();
-    const initialPromo = rawPromo === 'NONE' ? '' : SANTA65_CODE;
+    const rawPromo = (
+      sp.get('code') ||
+      sp.get('discount') ||
+      sp.get('promo') ||
+      ''
+    )
+      .trim()
+      .toUpperCase();
+    const initialPromo = rawPromo === 'NONE' ? '' : rawPromo;
 
     const shouldVerifyReturn =
       !wasCancelled &&
@@ -213,14 +311,15 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   const [lastCheckoutUrl, setLastCheckoutUrl] = useState<string | null>(null);
   const [checkoutStatusHint, setCheckoutStatusHint] = useState<string | null>(null);
 
-  // Discount code state (pre-applied SANTA65)
-  const [appliedDiscountCode, setAppliedDiscountCode] = useState<string>(
-    () => initialUrlContext.initialPromo
-  );
+  // Dynamic Dodo discount code state (validated live against /api/dodo/validate-discount)
+  const [appliedDiscount, setAppliedDiscount] = useState<ValidatedDiscount | null>(null);
+  const [appliedDiscountCode, setAppliedDiscountCode] = useState<string>('');
   const [discountInput, setDiscountInput] = useState<string>(
     () => initialUrlContext.initialPromo
   );
   const [discountError, setDiscountError] = useState<string | null>(null);
+  const [isValidatingDiscount, setIsValidatingDiscount] = useState(false);
+  const didAutoValidateUrlCodeRef = useRef(false);
 
   // Checkout verification / terminal stage
   const [checkoutStage, setCheckoutStage] = useState<'form' | 'verifying' | 'failed' | 'success'>(
@@ -562,33 +661,101 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     return null;
   }, [form.country]);
 
-  const isSantaApplied = appliedDiscountCode === SANTA65_CODE;
-  const finalMonthlyPrice = isSantaApplied ? SANTA65_FINAL_PRICE : BASE_PRO_PRICE;
-  const discountSavings = isSantaApplied ? BASE_PRO_PRICE - SANTA65_FINAL_PRICE : 0;
+  const discountSummary = useMemo(
+    () => computeDynamicDiscountSummary(BASE_PRO_PRICE, appliedDiscount),
+    [appliedDiscount]
+  );
+  const hasActiveDiscount = discountSummary.hasDiscount;
+  const finalMonthlyPrice = discountSummary.finalPrice;
+  const discountSavings = discountSummary.savings;
+
+  const validateAndApplyDiscountCode = useCallback(
+    async (rawCode: string, countryCode: string) => {
+      const normalized = rawCode.trim().toUpperCase();
+      if (!normalized) {
+        setDiscountError('Enter a discount code to apply.');
+        return;
+      }
+
+      const targetCurrency = countryCode === 'IN' ? 'INR' : 'USD';
+      setIsValidatingDiscount(true);
+      setDiscountError(null);
+
+      try {
+        const resp = await fetch('/api/dodo/validate-discount', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code: normalized, currency: targetCurrency }),
+        });
+
+        let data: {
+          valid?: boolean;
+          reason?: string;
+          code?: string;
+          name?: string | null;
+          type?: 'percentage' | 'flat';
+          percentOff?: number | null;
+          flatAmountMinor?: number | null;
+          currency?: string | null;
+          subscriptionCycles?: number | null;
+          maxCapMinor?: number | null;
+          requiresDodoVerification?: boolean;
+          mode?: 'test' | 'live';
+        } = {};
+        try {
+          data = (await resp.json()) as typeof data;
+        } catch {
+          data = {};
+        }
+
+        if (!resp.ok || !data.valid || !data.code) {
+          setAppliedDiscount(null);
+          setAppliedDiscountCode('');
+          setDiscountError(data.reason || 'Could not verify code right now. Try again.');
+          return;
+        }
+
+        setAppliedDiscount({
+          code: data.code,
+          name: data.name ?? null,
+          type: data.type === 'flat' ? 'flat' : 'percentage',
+          percentOff: typeof data.percentOff === 'number' ? data.percentOff : null,
+          flatAmountMinor: typeof data.flatAmountMinor === 'number' ? data.flatAmountMinor : null,
+          currency: typeof data.currency === 'string' ? data.currency : null,
+          subscriptionCycles:
+            typeof data.subscriptionCycles === 'number' ? data.subscriptionCycles : null,
+          maxCapMinor: typeof data.maxCapMinor === 'number' ? data.maxCapMinor : null,
+          requiresDodoVerification: Boolean(data.requiresDodoVerification),
+          mode: data.mode,
+        });
+        setAppliedDiscountCode(data.code);
+        setDiscountInput(data.code);
+        setDiscountError(null);
+      } catch {
+        setAppliedDiscount(null);
+        setAppliedDiscountCode('');
+        setDiscountError('Could not verify code right now. Try again.');
+      } finally {
+        setIsValidatingDiscount(false);
+      }
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (didAutoValidateUrlCodeRef.current) return;
+    if (!initialUrlContext.initialPromo) return;
+    didAutoValidateUrlCodeRef.current = true;
+    void validateAndApplyDiscountCode(initialUrlContext.initialPromo, form.country);
+  }, [initialUrlContext.initialPromo, form.country, validateAndApplyDiscountCode]);
 
   const handleApplyDiscountCode = () => {
-    const normalized = discountInput.trim().toUpperCase();
-    if (!normalized) {
-      setDiscountError('Enter a discount code to apply.');
-      return;
-    }
-    if (normalized !== SANTA65_CODE) {
-      setDiscountError('Invalid discount code');
-      return;
-    }
-    setDiscountError(null);
-    setAppliedDiscountCode(SANTA65_CODE);
-    setDiscountInput(SANTA65_CODE);
-  };
-
-  const handleQuickApplySanta = () => {
-    setDiscountError(null);
-    setAppliedDiscountCode(SANTA65_CODE);
-    setDiscountInput(SANTA65_CODE);
+    void validateAndApplyDiscountCode(discountInput, form.country);
   };
 
   const handleRemoveDiscountCode = () => {
     setDiscountError(null);
+    setAppliedDiscount(null);
     setAppliedDiscountCode('');
     setDiscountInput('');
   };
@@ -1806,7 +1973,16 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                   {/* Floating tilted emerald pill tag matching .tag */}
                   <div className="absolute -top-3.5 left-7 -rotate-[2.5deg] inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-gradient-to-r from-[#4fd37e] to-[#86f0be] text-[#04120a] text-[11.5px] font-extrabold uppercase tracking-[0.06em] shadow-[0_10px_24px_-6px_rgba(79,211,126,0.55)]">
                     <Sparkles className="w-3 h-3" aria-hidden="true" />
-                    <span>{isSantaApplied ? '65% OFF · Pro' : 'PipVault Pro'}</span>
+                    <span>
+                      {hasActiveDiscount
+                        ? appliedDiscount?.type === 'percentage' &&
+                          typeof appliedDiscount.percentOff === 'number'
+                          ? `${formatPercentLabel(appliedDiscount.percentOff)}% OFF · Pro`
+                          : discountSummary.crossCurrencyFlat
+                            ? `${appliedDiscount?.code} · Pro`
+                            : `$${discountSavings.toFixed(2)} OFF · Pro`
+                        : 'PipVault Pro'}
+                    </span>
                   </div>
 
                   {/* Header */}
@@ -1825,7 +2001,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                   {/* Price matching .price */}
                   <div className="py-5 border-b border-white/[0.1]">
                     <div className="flex items-baseline gap-2.5 flex-wrap">
-                      {isSantaApplied && (
+                      {hasActiveDiscount && !discountSummary.crossCurrencyFlat && (
                         <span className="text-[20px] font-bold text-[#ff5a6e] line-through tabular-nums">
                           ${BASE_PRO_PRICE}
                         </span>
@@ -1836,9 +2012,11 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                       <span className="text-[14px] text-[#8aa095] font-medium">/ month</span>
                     </div>
 
-                    {isSantaApplied && (
+                    {hasActiveDiscount && (
                       <div className="mt-3 inline-flex items-center px-3 py-1 rounded-full text-[12px] font-semibold bg-[#ff5a6e]/14 text-[#ff8796] border border-[#ff5a6e]/35 tabular-nums">
-                        You save ${discountSavings.toFixed(2)} every month
+                        {discountSummary.crossCurrencyFlat
+                          ? 'Exact discount applied at payment'
+                          : `You save $${discountSavings.toFixed(2)} ${discountSummary.cyclesLabel}`}
                       </div>
                     )}
 
@@ -1851,11 +2029,13 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                         </span>
                       </div>
 
-                      {isSantaApplied && (
+                      {hasActiveDiscount && (
                         <div className="flex items-center justify-between text-[#4fd37e]">
-                          <span>Discount ({SANTA65_CODE} · -65%)</span>
+                          <span>{discountSummary.discountLineLabel}</span>
                           <span className="font-mono tabular-nums">
-                            -${discountSavings.toFixed(2)}
+                            {discountSummary.crossCurrencyFlat
+                              ? 'Applied at payment'
+                              : `-$${discountSavings.toFixed(2)}`}
                           </span>
                         </div>
                       )}
@@ -1863,12 +2043,13 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                       <div className="pt-2 border-t border-white/[0.08] flex items-center justify-between font-bold text-[#eef6f1]">
                         <span>Total Due Today</span>
                         <span className="font-mono text-[15px] tabular-nums">
-                          ${finalMonthlyPrice.toFixed(2)} / mo
+                          ${finalMonthlyPrice.toFixed(2)}
+                          {discountSummary.crossCurrencyFlat ? ' (before discount)' : ' / mo'}
                         </span>
                       </div>
                     </div>
 
-                    {/* Discount Code (SANTA65) Box */}
+                    {/* Discount Code Box (Live Dodo Validation) */}
                     <div className="mt-4 pt-4 border-t border-white/[0.08]">
                       <label
                         htmlFor="pv-discount-input"
@@ -1878,24 +2059,31 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                         <span>Discount Code</span>
                       </label>
 
-                      {isSantaApplied ? (
-                        <div
-                          data-testid="checkout-discount-applied-pill"
-                          className="flex items-center justify-between gap-2 rounded-[14px] bg-[#07100c] border border-[#4fd37e]/45 px-3.5 py-2.5 text-[12.5px] font-semibold text-[#86f0be]"
-                        >
-                          <span className="inline-flex items-center gap-1.5">
-                            <Check className="w-3.5 h-3.5 text-[#4fd37e]" aria-hidden="true" />
-                            <span>{SANTA65_CODE} applied — 65% OFF</span>
-                          </span>
-                          <button
-                            type="button"
-                            onClick={handleRemoveDiscountCode}
-                            aria-label="Remove discount code"
-                            data-testid="checkout-discount-remove"
-                            className="p-1 rounded-lg text-[#8aa095] hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                      {hasActiveDiscount ? (
+                        <div>
+                          <div
+                            data-testid="checkout-discount-applied-pill"
+                            className="flex items-center justify-between gap-2 rounded-[14px] bg-[#07100c] border border-[#4fd37e]/45 px-3.5 py-2.5 text-[12.5px] font-semibold text-[#86f0be]"
                           >
-                            <X className="w-3.5 h-3.5" />
-                          </button>
+                            <span className="inline-flex items-center gap-1.5 min-w-0">
+                              <Check className="w-3.5 h-3.5 text-[#4fd37e] shrink-0" aria-hidden="true" />
+                              <span className="truncate">{discountSummary.appliedPillLabel}</span>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={handleRemoveDiscountCode}
+                              aria-label="Remove discount code"
+                              data-testid="checkout-discount-remove"
+                              className="p-1 rounded-lg text-[#8aa095] hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                          {appliedDiscount?.requiresDodoVerification && (
+                            <p className="mt-1.5 text-[11.5px] text-[#8aa095]">
+                              Eligibility for this code will be verified at payment.
+                            </p>
+                          )}
                         </div>
                       ) : (
                         <div>
@@ -1904,6 +2092,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                               id="pv-discount-input"
                               type="text"
                               value={discountInput}
+                              disabled={isValidatingDiscount}
                               onChange={(e) => {
                                 setDiscountInput(e.target.value.toUpperCase());
                                 if (discountError) setDiscountError(null);
@@ -1914,17 +2103,26 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                                   handleApplyDiscountCode();
                                 }
                               }}
-                              placeholder="SANTA65"
+                              placeholder="Enter code"
+                              maxLength={16}
                               data-testid="checkout-discount-input"
-                              className="pv-checkout-input !py-2 !text-[13px] font-mono uppercase flex-1 min-w-0"
+                              className="pv-checkout-input !py-2 !text-[13px] font-mono uppercase flex-1 min-w-0 disabled:opacity-70"
                             />
                             <button
                               type="button"
+                              disabled={isValidatingDiscount}
                               onClick={handleApplyDiscountCode}
                               data-testid="checkout-discount-apply"
-                              className="px-4 py-2 rounded-[14px] text-[12.5px] font-semibold bg-[#07100c] hover:bg-[#112a1e] text-[#eef6f1] border border-white/[0.14] transition-colors cursor-pointer shrink-0"
+                              className="px-4 py-2 rounded-[14px] text-[12.5px] font-semibold bg-[#07100c] hover:bg-[#112a1e] text-[#eef6f1] border border-white/[0.14] transition-colors cursor-pointer shrink-0 disabled:opacity-60 disabled:cursor-wait inline-flex items-center gap-1.5"
                             >
-                              Apply
+                              {isValidatingDiscount ? (
+                                <>
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                                  <span>Checking</span>
+                                </>
+                              ) : (
+                                'Apply'
+                              )}
                             </button>
                           </div>
 
@@ -1933,16 +2131,6 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                               {discountError}
                             </p>
                           )}
-
-                          <button
-                            type="button"
-                            onClick={handleQuickApplySanta}
-                            data-testid="checkout-santa-hint"
-                            className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#4fd37e]/[0.1] hover:bg-[#4fd37e]/[0.18] border border-[#4fd37e]/30 text-[11.5px] font-medium text-[#86f0be] transition-colors cursor-pointer"
-                          >
-                            <Sparkles className="w-3 h-3 text-[#4fd37e]" aria-hidden="true" />
-                            <span>Christmas offer: tap to apply SANTA65</span>
-                          </button>
                         </div>
                       )}
                     </div>
