@@ -413,16 +413,94 @@ export function isAdminPermissionOrConfigError(err: unknown): boolean {
   );
 }
 
-export function isUserProActive(userData: Record<string, unknown> | null | undefined): boolean {
+function parseAdminTimestampMs(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null;
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return value < 1e12 ? value * 1000 : value;
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+    const numeric = Number(trimmed);
+    if (Number.isFinite(numeric)) {
+      return numeric < 1e12 ? numeric * 1000 : numeric;
+    }
+    const parsed = Date.parse(trimmed);
+    return Number.isNaN(parsed) ? null : parsed;
+  }
+  if (value instanceof Date) {
+    const ms = value.getTime();
+    return Number.isNaN(ms) ? null : ms;
+  }
+  if (typeof value === 'object') {
+    const ts = value as { toMillis?: () => number; seconds?: number; _seconds?: number };
+    if (typeof ts.toMillis === 'function') {
+      const ms = ts.toMillis();
+      return Number.isFinite(ms) ? ms : null;
+    }
+    const secs = typeof ts.seconds === 'number' ? ts.seconds : ts._seconds;
+    if (typeof secs === 'number' && Number.isFinite(secs)) {
+      return secs * 1000;
+    }
+  }
+  return null;
+}
+
+export function hasAdminPlanOverride(
+  userData: Record<string, unknown> | null | undefined
+): boolean {
   if (!userData || typeof userData !== 'object') return false;
+  if (userData.manualPlanOverride === true) return true;
+  const source = typeof userData.planSource === 'string'
+    ? userData.planSource.trim().toLowerCase()
+    : '';
+  return source === 'admin';
+}
+
+export function resolveServerUserPlan(
+  userData: Record<string, unknown> | null | undefined,
+  nowMs: number = Date.now()
+): 'free' | 'pro' | 'lifetime' | 'elite' {
+  if (!userData || typeof userData !== 'object') return 'free';
   const planField = typeof userData.plan === 'string' ? userData.plan.trim().toLowerCase() : '';
   const tierField = typeof userData.tier === 'string' ? userData.tier.trim().toLowerCase() : '';
   const rawPlan = planField || tierField;
-  if (rawPlan === 'free') return false;
-  if (rawPlan === 'pro' || rawPlan === 'lifetime' || rawPlan === 'elite') return true;
-  if (userData.manualPlanOverride === true) return false;
-  const status = String(userData.subscriptionStatus || '').trim().toLowerCase();
-  return status === 'active' || status === 'trialing';
+
+  // 1. Admin Override Wins First — ignore status, expiry, cancelledAt, role, or email.
+  if (hasAdminPlanOverride(userData)) {
+    if (rawPlan === 'pro' || rawPlan === 'lifetime' || rawPlan === 'elite' || rawPlan === 'free') {
+      return rawPlan;
+    }
+    return 'free';
+  }
+
+  // 2. Normal automated billing users
+  if (rawPlan === 'free') return 'free';
+  if (rawPlan === 'lifetime') return 'lifetime';
+
+  const isExpired = [userData.planExpiresAt, userData.currentPeriodEnd, userData.expiresAt].some(
+    (candidate) => {
+      const ms = parseAdminTimestampMs(candidate);
+      return ms !== null && ms <= nowMs;
+    }
+  );
+
+  if (rawPlan === 'pro' || rawPlan === 'elite') {
+    return isExpired ? 'free' : rawPlan;
+  }
+
+  const status = String(userData.subscriptionStatus ?? userData.planStatus ?? '')
+    .trim()
+    .toLowerCase();
+  if ((status === 'active' || status === 'trialing') && !isExpired) {
+    return 'pro';
+  }
+  return 'free';
+}
+
+export function isUserProActive(userData: Record<string, unknown> | null | undefined): boolean {
+  const resolved = resolveServerUserPlan(userData);
+  return resolved === 'pro' || resolved === 'lifetime' || resolved === 'elite';
 }
 
 export interface ActivateProParams {
@@ -439,6 +517,7 @@ export interface ActivateProParams {
   createIfMissing?: boolean;
   isGuestHint?: boolean;
   respectManualOverride?: boolean;
+  eventTimestampMs?: number | string | null;
   adminAuth?: Auth | null;
   adminDb?: Firestore | null;
 }
@@ -567,19 +646,32 @@ export async function activateProInFirestore(
   const incomingSubscriptionId = String(params.dodoSubscriptionId || '').trim();
   const existingPaymentId = String(existingData.dodoPaymentId || '').trim();
   const existingSubscriptionId = String(existingData.dodoSubscriptionId || '').trim();
-  const hasManualOverride = existingData.manualPlanOverride === true;
-  const isStaleReplay =
-    params.respectManualOverride === true &&
-    hasManualOverride &&
-    ((Boolean(incomingPaymentId) && incomingPaymentId === existingPaymentId) ||
-      (Boolean(incomingSubscriptionId) && incomingSubscriptionId === existingSubscriptionId) ||
-      (!incomingPaymentId && !incomingSubscriptionId));
+  const hasAdminOverride = hasAdminPlanOverride(existingData);
+  const adminUpdatedMs = parseAdminTimestampMs(
+    existingData.planUpdatedAt ?? existingData.billingUpdatedAt
+  );
+  const incomingEventMs = parseAdminTimestampMs(params.eventTimestampMs);
+  const isEventOlderOrSameAsAdmin =
+    incomingEventMs !== null && adminUpdatedMs !== null && incomingEventMs <= adminUpdatedMs;
+  const isSameRecordedPayment =
+    (Boolean(incomingPaymentId) && incomingPaymentId === existingPaymentId) ||
+    (Boolean(incomingSubscriptionId) && incomingSubscriptionId === existingSubscriptionId);
+  const hasNoNewPaymentId = !incomingPaymentId && !incomingSubscriptionId;
 
-  if (isStaleReplay) {
-    console.info('[api/_firebaseAdmin] Skipping Pro activation replay — manualPlanOverride active:', {
+  const shouldSkipForAdminOverride =
+    hasAdminOverride &&
+    (isEventOlderOrSameAsAdmin ||
+      (params.respectManualOverride === true &&
+        (isSameRecordedPayment ||
+          hasNoNewPaymentId ||
+          (adminUpdatedMs !== null && incomingEventMs === null))));
+
+  if (shouldSkipForAdminOverride) {
+    console.info('[api/_firebaseAdmin] Skipping Pro activation — admin plan override active:', {
       uid: resolvedUid,
       incomingPaymentId: incomingPaymentId || null,
       incomingSubscriptionId: incomingSubscriptionId || null,
+      planSource: existingData.planSource ?? null,
     });
     return {
       uid: resolvedUid,
@@ -594,8 +686,11 @@ export async function activateProInFirestore(
 
   const payload: Record<string, unknown> = {
     plan: 'pro',
+    tier: 'pro',
     subscriptionStatus: 'active',
     manualPlanOverride: false,
+    planSource: 'dodo',
+    planUpdatedAt: nowIso,
     billingUpdatedAt: nowIso,
   };
 

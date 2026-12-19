@@ -515,11 +515,20 @@ export interface UserProfile {
   permanentDeleteAt?: Timestamp | { seconds: number; nanoseconds?: number } | string | number | null;
   plan?: 'free' | 'pro' | 'lifetime' | 'elite';
   tier?: string;
+  planStatus?: string;
   manualPlanOverride?: boolean;
+  planSource?: string;
+  planUpdatedAt?: unknown;
+  planVersion?: number | string;
   subscriptionStatus?: string;
   dodoCustomerId?: string;
   dodoSubscriptionId?: string;
   nextBillingDate?: string;
+  currentPeriodEnd?: unknown;
+  planExpiresAt?: unknown;
+  expiresAt?: unknown;
+  cancelledAt?: unknown;
+  downgradedAt?: unknown;
   cancelAtNextBillingDate?: boolean;
   billingUpdatedAt?: string;
   billingDetails?: {

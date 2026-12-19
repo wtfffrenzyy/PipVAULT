@@ -499,6 +499,9 @@ export async function pollForProPlanActivation(options?: {
           tier?: string;
           subscriptionStatus?: string;
           manualPlanOverride?: boolean;
+          planSource?: string;
+          planUpdatedAt?: unknown;
+          planVersion?: number | string;
         }
       | null
       | undefined

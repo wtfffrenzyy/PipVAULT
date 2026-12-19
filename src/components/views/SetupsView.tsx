@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Layers, Plus, CheckCircle2, X, Trash2, Edit3, AlertTriangle } from 'lucide-react';
 import { Setup, Trade } from '../../types';
@@ -34,6 +34,10 @@ export const SetupsView: React.FC<SetupsViewProps> = React.memo(({
     : PLAN_LIMITS.free.maxPlaybookSetups;
   const atSetupLimit = setups.length >= maxSetups;
   const [showLimitPrompt, setShowLimitPrompt] = useState(false);
+
+  useEffect(() => {
+    if (isPro) setShowLimitPrompt(false);
+  }, [isPro]);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingSetup, setEditingSetup] = useState<Setup | null>(null);
   const [name, setName] = useState('');
@@ -159,7 +163,7 @@ export const SetupsView: React.FC<SetupsViewProps> = React.memo(({
         <div className="flex items-center gap-3 flex-shrink-0">
           {!isPro && (
             <span className="text-xs font-mono text-slate-600 dark:text-[#94a3b8]">
-              Free Plan · {DEFAULT_PLAYBOOK_SETUP_NAME}
+              Free Plan · {setups.length} / {maxSetups} setups
             </span>
           )}
           <motion.button
@@ -175,7 +179,7 @@ export const SetupsView: React.FC<SetupsViewProps> = React.memo(({
 
       {!isPro && showLimitPrompt && (
         <ProUpgradeInlineBanner
-          title={`Free Plan includes ${DEFAULT_PLAYBOOK_SETUP_NAME} (${maxSetups} setup)`}
+          title={`Free Plan includes up to ${maxSetups} Playbook setups`}
           description="Upgrade to PipVault Pro ($6.99/mo) to create unlimited custom playbook setups."
           onUpgrade={onNavigateCheckout}
         />

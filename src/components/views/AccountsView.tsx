@@ -62,6 +62,9 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
   const activeAccountCount = countActiveAccounts(accounts);
   const atAccountLimit = activeAccountCount >= maxActiveAccounts;
   const [showLimitPrompt, setShowLimitPrompt] = useState(false);
+  useEffect(() => {
+    if (isPro) setShowLimitPrompt(false);
+  }, [isPro]);
   const { t } = useLanguage();
   const [name, setName] = useState('');
   const [type, setType] = useState<AccountType>('Funded');

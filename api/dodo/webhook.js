@@ -277,6 +277,8 @@ export default async function handler(req, res) {
         createdVia: isGuestMeta || !metadataUid ? 'checkout' : 'web',
         createIfMissing: true,
         isGuestHint: isGuestMeta || !metadataUid,
+        respectManualOverride: true,
+        eventTimestampMs: payload?.timestamp ?? data?.updated_at ?? data?.created_at ?? null,
         adminAuth,
         adminDb: db,
       });
@@ -338,11 +340,15 @@ export default async function handler(req, res) {
           existingSubId !== subIdFromData &&
           existingStatus === 'active';
 
-        if (existingData.manualPlanOverride === true) {
-          console.info('[api/dodo/webhook] Skipping downgrade — manualPlanOverride is active:', {
+        const isAdminOverride =
+          existingData.manualPlanOverride === true ||
+          String(existingData.planSource || '').trim().toLowerCase() === 'admin';
+        if (isAdminOverride) {
+          console.info('[api/dodo/webhook] Skipping downgrade — admin plan override is active:', {
             uid: targetUid,
             incomingEvent: eventType,
             currentPlan: existingData.plan ?? existingData.tier ?? null,
+            planSource: existingData.planSource ?? null,
           });
         } else if (isDifferentActiveSub) {
           console.info('[api/dodo/webhook] Skipping downgrade — newer active subscription exists:', {

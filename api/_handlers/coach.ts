@@ -270,15 +270,29 @@ async function isUserProServerSide(
       fields?: {
         plan?: { stringValue?: unknown };
         tier?: { stringValue?: unknown };
+        planStatus?: { stringValue?: unknown };
         subscriptionStatus?: { stringValue?: unknown };
         manualPlanOverride?: { booleanValue?: unknown };
+        planSource?: { stringValue?: unknown };
+        planExpiresAt?: { stringValue?: unknown; timestampValue?: unknown };
+        currentPeriodEnd?: { stringValue?: unknown; timestampValue?: unknown };
+        expiresAt?: { stringValue?: unknown; timestampValue?: unknown };
       };
     };
     return isUserProActive({
       plan: doc?.fields?.plan?.stringValue,
       tier: doc?.fields?.tier?.stringValue,
+      planStatus: doc?.fields?.planStatus?.stringValue,
       subscriptionStatus: doc?.fields?.subscriptionStatus?.stringValue,
       manualPlanOverride: doc?.fields?.manualPlanOverride?.booleanValue,
+      planSource: doc?.fields?.planSource?.stringValue,
+      planExpiresAt:
+        doc?.fields?.planExpiresAt?.stringValue ?? doc?.fields?.planExpiresAt?.timestampValue,
+      currentPeriodEnd:
+        doc?.fields?.currentPeriodEnd?.stringValue ??
+        doc?.fields?.currentPeriodEnd?.timestampValue,
+      expiresAt:
+        doc?.fields?.expiresAt?.stringValue ?? doc?.fields?.expiresAt?.timestampValue,
     });
   } catch {
     return false;

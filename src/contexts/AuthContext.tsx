@@ -9,7 +9,7 @@ import {
 } from '../services/firebase';
 import { repository } from '../services/repository';
 import { clearStaleEntitlementStorageKeys } from '../config/planLimits';
-import { isPaidPlanTier, resolveActivePlan } from '../lib/plan';
+import { resolveUserPlan } from '../lib/plan';
 import type { SubscriptionPlan } from '../types';
 
 export interface ResolvedAuthSnapshot {
@@ -17,35 +17,66 @@ export interface ResolvedAuthSnapshot {
   isAuthenticated: boolean;
   plan: SubscriptionPlan;
   isProActive: boolean;
+  isPaid: boolean;
+  isLifetime: boolean;
+  isElite: boolean;
+  isManualOverride: boolean;
+  planSource: string | null;
+  planUpdatedAt: unknown;
+  planVersion: number | string | null;
   entitlementReady: boolean;
 }
 
-export interface AuthContextValue {
-  user: User | null;
+export interface AuthContextValue extends ResolvedAuthSnapshot {
   authLoading: boolean;
-  isAuthenticated: boolean;
-  plan: SubscriptionPlan;
-  isProActive: boolean;
-  entitlementReady: boolean;
   waitForAuthResolution: () => Promise<ResolvedAuthSnapshot>;
 }
 
-const AuthContext = createContext<AuthContextValue | null>(null);
-
-function resolveVerifiedEntitlement(): {
+interface EntitlementState {
   plan: SubscriptionPlan;
   isProActive: boolean;
+  isPaid: boolean;
+  isLifetime: boolean;
+  isElite: boolean;
+  isManualOverride: boolean;
+  planSource: string | null;
+  planUpdatedAt: unknown;
+  planVersion: number | string | null;
   entitlementReady: boolean;
-} {
+}
+
+const FAIL_CLOSED_ENTITLEMENT: EntitlementState = {
+  plan: 'free',
+  isProActive: false,
+  isPaid: false,
+  isLifetime: false,
+  isElite: false,
+  isManualOverride: false,
+  planSource: null,
+  planUpdatedAt: null,
+  planVersion: null,
+  entitlementReady: false,
+};
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+function resolveVerifiedEntitlement(): EntitlementState {
   const ready = repository.isEntitlementReady();
   const meta = repository.getMetadata();
   if (!ready) {
-    return { plan: 'free', isProActive: false, entitlementReady: false };
+    return FAIL_CLOSED_ENTITLEMENT;
   }
-  const plan = resolveActivePlan(meta);
+  const resolved = resolveUserPlan(meta);
   return {
-    plan,
-    isProActive: isPaidPlanTier(plan),
+    plan: resolved.plan,
+    isProActive: resolved.hasProAccess,
+    isPaid: resolved.isPaid,
+    isLifetime: resolved.isLifetime,
+    isElite: resolved.isElite,
+    isManualOverride: resolved.isManualOverride,
+    planSource: resolved.planSource,
+    planUpdatedAt: resolved.planUpdatedAt,
+    planVersion: resolved.planVersion,
     entitlementReady: true,
   };
 }
@@ -57,7 +88,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [authLoading, setAuthLoading] = useState<boolean>(() =>
     Boolean(isFirebaseConfigured && auth && !auth.currentUser)
   );
-  const [entitlement, setEntitlement] = useState(() => resolveVerifiedEntitlement());
+  const [entitlement, setEntitlement] = useState<EntitlementState>(() =>
+    resolveVerifiedEntitlement()
+  );
   const [repoLoggedIn, setRepoLoggedIn] = useState<boolean>(() => {
     const meta = repository.getMetadata();
     return Boolean(meta.isLoggedIn && !meta.isGuest);
@@ -105,7 +138,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (!isMounted) return;
         authLoadingRef.current = false;
         setAuthLoading(false);
-        setEntitlement({ plan: 'free', isProActive: false, entitlementReady: false });
+        setEntitlement(FAIL_CLOSED_ENTITLEMENT);
       }
     );
 
@@ -126,8 +159,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, []);
 
-  // Single-document LIVE Firestore listener on users/{uid} (1 read on attach + 1 per change).
-  // Automatically reflects admin plan changes (free / pro / lifetime / elite) without logout or reload.
+  // Single-document LIVE Firestore listener on users/{uid} (1 read on attach + 1 per change)
+  // pointing to named database `ai-studio-pipvault-89f9f23b-2f3c-45ee-8d19-79cb933ecdd3`.
+  // Replaces entitlement state cleanly on EVERY update — both upgrades AND downgrades.
   useEffect(() => {
     const uid = user?.uid || '';
     if (!isFirebaseConfigured || !uid) {
@@ -137,6 +171,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     let active = true;
     const unsubscribe = subscribeToUserProfile(uid, ({ profile, offline }) => {
       if (!active) return;
+      clearStaleEntitlementStorageKeys();
       repository.applyLiveUserProfile(uid, profile, offline);
       setEntitlement(resolveVerifiedEntitlement());
     });
@@ -150,7 +185,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const isAuthenticated = isFirebaseConfigured
     ? Boolean(user) || (authLoading && repoLoggedIn)
     : repoLoggedIn;
-  const { plan, isProActive, entitlementReady } = entitlement;
+  const {
+    plan,
+    isProActive,
+    isPaid,
+    isLifetime,
+    isElite,
+    isManualOverride,
+    planSource,
+    planUpdatedAt,
+    planVersion,
+    entitlementReady,
+  } = entitlement;
 
   const waitForAuthResolution = useCallback(async (): Promise<ResolvedAuthSnapshot> => {
     const readyUser = isFirebaseConfigured
@@ -179,6 +225,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       isAuthenticated: nextAuth,
       plan: next.plan,
       isProActive: next.isProActive,
+      isPaid: next.isPaid,
+      isLifetime: next.isLifetime,
+      isElite: next.isElite,
+      isManualOverride: next.isManualOverride,
+      planSource: next.planSource,
+      planUpdatedAt: next.planUpdatedAt,
+      planVersion: next.planVersion,
       entitlementReady: next.entitlementReady,
     };
   }, []);
@@ -190,10 +243,32 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       isAuthenticated,
       plan,
       isProActive,
+      isPaid,
+      isLifetime,
+      isElite,
+      isManualOverride,
+      planSource,
+      planUpdatedAt,
+      planVersion,
       entitlementReady,
       waitForAuthResolution,
     }),
-    [user, authLoading, isAuthenticated, plan, isProActive, entitlementReady, waitForAuthResolution]
+    [
+      user,
+      authLoading,
+      isAuthenticated,
+      plan,
+      isProActive,
+      isPaid,
+      isLifetime,
+      isElite,
+      isManualOverride,
+      planSource,
+      planUpdatedAt,
+      planVersion,
+      entitlementReady,
+      waitForAuthResolution,
+    ]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

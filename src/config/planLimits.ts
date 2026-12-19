@@ -5,12 +5,22 @@ import {
   isPaidPlanTier,
   isProOrHigher,
   resolveActivePlan,
+  resolveUserPlan,
   type ActivePlanTier,
   type PlanDocLike,
 } from '../lib/plan';
 
 export type PlanTier = ActivePlanTier;
-export { resolveActivePlan, isPaidPlanTier, isProOrHigher, getPlanBadgeLabel, hasMt5AutoSyncAccess } from '../lib/plan';
+export {
+  resolveUserPlan,
+  resolveActivePlan,
+  isManualPlanOverride,
+  isPaidPlanTier,
+  isProOrHigher,
+  getPlanBadgeLabel,
+  hasMt5AutoSyncAccess,
+  type ResolvedUserPlan,
+} from '../lib/plan';
 
 export const DEFAULT_PLAYBOOK_SETUP_ID = 'setup_liq_sweep';
 export const DEFAULT_PLAYBOOK_SETUP_NAME = 'Liquidity Sweep';
@@ -184,18 +194,48 @@ export const PLAN_LIMITS: Record<PlanTier, PlanLimitsConfig> = {
 };
 
 export type PlanLike =
-  | Pick<AppMetadata, 'plan' | 'tier' | 'subscriptionStatus' | 'manualPlanOverride'>
+  | Pick<
+      AppMetadata,
+      | 'plan'
+      | 'tier'
+      | 'planStatus'
+      | 'subscriptionStatus'
+      | 'manualPlanOverride'
+      | 'planSource'
+      | 'planUpdatedAt'
+      | 'planVersion'
+      | 'nextBillingDate'
+      | 'currentPeriodEnd'
+      | 'planExpiresAt'
+      | 'expiresAt'
+      | 'cancelledAt'
+      | 'downgradedAt'
+      | 'dodoSubscriptionId'
+    >
   | PlanDocLike
   | null
   | undefined;
 
 export const STALE_ENTITLEMENT_STORAGE_KEYS: readonly string[] = [
   'plan',
+  'planStatus',
+  'planSource',
+  'planUpdatedAt',
+  'planVersion',
+  'planExpiresAt',
+  'currentPeriodEnd',
+  'expiresAt',
+  'cancelledAt',
+  'downgradedAt',
+  'manualPlanOverride',
   'subscriptionStatus',
   'subscription_status',
   'isPro',
   'isProUser',
   'isProActive',
+  'isLifetime',
+  'isElite',
+  'isFree',
   'tier',
   'proUnlocked',
   'pro_unlocked',
@@ -235,8 +275,9 @@ export function getPlanTier(profile: PlanLike, entitlementReady = true): PlanTie
 }
 
 export function getPlanLimits(profile: PlanLike, entitlementReady = true): PlanLimitsConfig {
-  const tier = getPlanTier(profile, entitlementReady);
-  return PLAN_LIMITS[isPaidPlanTier(tier) ? tier : 'free'];
+  if (entitlementReady !== true) return PLAN_LIMITS.free;
+  const resolved = resolveUserPlan(profile);
+  return PLAN_LIMITS[resolved.isPaid ? resolved.plan : 'free'];
 }
 
 export function countActiveAccounts(accounts: Account[]): number {

@@ -81,6 +81,10 @@ export const QuickLogTradeModal: React.FC<QuickLogTradeModalProps> = ({
   );
   const atDailyTradeLimit = !isPro && tradesLoggedToday >= maxTradesPerDay;
   const [showTradeLimitPrompt, setShowTradeLimitPrompt] = useState(false);
+
+  useEffect(() => {
+    if (isPro) setShowTradeLimitPrompt(false);
+  }, [isPro]);
   const meta = repository.getMetadata();
   const draftUid = meta.isGuest ? 'guest' : meta.uid || 'guest';
   const draftUidRef = useRef(draftUid);

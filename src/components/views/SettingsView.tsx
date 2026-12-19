@@ -40,7 +40,7 @@ import {
 } from 'lucide-react';
 import { ProLockOverlay } from '../ProLockOverlay';
 import { navigateToCheckout } from '../../config/planLimits';
-import { getPlanBadgeLabel, isPaidPlanTier, resolveActivePlan } from '../../lib/plan';
+import { resolveUserPlan } from '../../lib/plan';
 import { AppMetadata, Trade, Account, Setup, TradingPlan } from '../../types';
 import { repository } from '../../services/repository';
 import { openCustomerBillingPortal } from '../../services/dodoBilling';
@@ -878,15 +878,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
   };
 
-  const activePlanTier = resolveActivePlan(metadata);
-  const isProPlan = isPro === true && isPaidPlanTier(activePlanTier);
-  const resolvedDisplayTier = isProPlan ? activePlanTier : 'free';
-  const isLifetimePlan = resolvedDisplayTier === 'lifetime';
-  const planTierLabel = getPlanBadgeLabel(resolvedDisplayTier);
+  const resolvedPlan = resolveUserPlan(metadata);
+  const isProPlan = isPro === true && resolvedPlan.hasProAccess;
+  const resolvedDisplayTier = isProPlan ? resolvedPlan.plan : 'free';
+  const isLifetimePlan = isProPlan && resolvedPlan.isLifetime;
+  const isManualOverride = resolvedPlan.isManualOverride;
+  const planTierLabel = isProPlan ? resolvedPlan.badgeLabel : 'Free';
 
   const subscriptionStatusLabel = useMemo(() => {
     if (isLifetimePlan) return 'Lifetime access';
-    if (metadata.manualPlanOverride === true) {
+    if (isManualOverride) {
       return isProPlan ? 'Active' : 'Starter';
     }
     const raw = (metadata.subscriptionStatus || '').trim().toLowerCase();
@@ -908,7 +909,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       default:
         return isProPlan ? 'Active' : 'Starter';
     }
-  }, [metadata.subscriptionStatus, metadata.manualPlanOverride, isProPlan, isLifetimePlan]);
+  }, [
+    metadata.subscriptionStatus,
+    metadata.manualPlanOverride,
+    metadata.planSource,
+    metadata.planUpdatedAt,
+    metadata.planVersion,
+    isProPlan,
+    isLifetimePlan,
+    isManualOverride,
+  ]);
 
   const formattedNextBillingDate = useMemo(() => {
     const raw = metadata.nextBillingDate;
@@ -1093,11 +1103,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     initials
                   )}
                 </div>
-                <div className="flex items-center justify-center gap-2 max-w-full">
+                <div className="flex items-center justify-center gap-1.5 flex-wrap max-w-full">
                   <h2 className="truncate">{formattedDisplayName}</h2>
-                  {isProPlan && (
-                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold tracking-[0.08em] uppercase bg-[#4fd37e]/15 text-[#15803d] dark:text-[#4fd37e] border border-[#4fd37e]/45 shrink-0">
-                      {planTierLabel.toUpperCase()}
+                  <span
+                    className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold tracking-[0.08em] uppercase border shrink-0 ${
+                      isProPlan
+                        ? 'bg-[#4fd37e]/15 text-[#15803d] dark:text-[#4fd37e] border-[#4fd37e]/45'
+                        : 'bg-slate-500/10 text-slate-600 dark:text-slate-300 border-slate-500/25'
+                    }`}
+                  >
+                    {planTierLabel.toUpperCase()}
+                  </span>
+                  {isManualOverride && (
+                    <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9px] font-semibold tracking-[0.04em] bg-amber-500/12 text-amber-700 dark:text-amber-300 border border-amber-500/30 shrink-0">
+                      Admin Override
                     </span>
                   )}
                 </div>
@@ -1276,9 +1295,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     </div>
                     <h2 className="pv-pref-card-title flex items-center gap-2 flex-wrap">
                       <span>{isProPlan ? `PipVault ${planTierLabel}` : 'PipVault Starter (Free)'}</span>
-                      {isProPlan && (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold tracking-[0.08em] uppercase bg-[#4fd37e]/15 text-[#15803d] dark:text-[#4fd37e] border border-[#4fd37e]/45 shrink-0">
-                          {planTierLabel.toUpperCase()}
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold tracking-[0.08em] uppercase border shrink-0 ${
+                          isProPlan
+                            ? 'bg-[#4fd37e]/15 text-[#15803d] dark:text-[#4fd37e] border-[#4fd37e]/45'
+                            : 'bg-slate-500/10 text-slate-600 dark:text-slate-300 border-slate-500/25'
+                        }`}
+                      >
+                        {planTierLabel.toUpperCase()}
+                      </span>
+                      {isManualOverride && (
+                        <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9.5px] font-semibold tracking-[0.04em] bg-amber-500/12 text-amber-700 dark:text-amber-300 border border-amber-500/30 shrink-0">
+                          Admin Override
                         </span>
                       )}
                     </h2>
@@ -1313,7 +1341,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           ? 'Lifetime · One-time access'
                           : resolvedDisplayTier === 'elite'
                             ? 'Elite · Full access'
-                            : metadata.manualPlanOverride === true
+                            : isManualOverride
                               ? 'Pro · Manual access'
                               : `${planTierLabel} · $6.99/mo`
                         : 'Free · $0/forever'}
@@ -1324,7 +1352,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       {isProPlan
                         ? isLifetimePlan
                           ? 'Access Term'
-                          : metadata.cancelAtNextBillingDate
+                          : metadata.cancelAtNextBillingDate && !isManualOverride
                             ? 'Access Ends'
                             : 'Next Billing Date'
                         : 'Billing Status'}
@@ -1333,11 +1361,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       {isProPlan
                         ? isLifetimePlan
                           ? 'Lifetime access'
-                          : formattedNextBillingDate ||
-                            (metadata.cancelAtNextBillingDate
-                              ? 'End of billing period'
-                              : metadata.manualPlanOverride === true
-                                ? 'Active (Managed)'
+                          : isManualOverride
+                            ? 'Active (Managed)'
+                            : formattedNextBillingDate ||
+                              (metadata.cancelAtNextBillingDate
+                                ? 'End of billing period'
                                 : 'Active monthly')
                         : subscriptionStatusLabel}
                     </div>
@@ -1508,13 +1536,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         </div>
                       )}
                       <div className="min-w-0">
-                        <div className="flex items-center gap-2 min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap min-w-0">
                           <span className="text-[15.5px] font-bold text-[#0b1310] dark:text-white truncate">
                             {formattedDisplayName}
                           </span>
-                          {isProPlan && (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold tracking-[0.08em] uppercase bg-[#4fd37e]/15 text-[#15803d] dark:text-[#4fd37e] border border-[#4fd37e]/45 shrink-0">
-                              {planTierLabel.toUpperCase()}
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold tracking-[0.08em] uppercase border shrink-0 ${
+                              isProPlan
+                                ? 'bg-[#4fd37e]/15 text-[#15803d] dark:text-[#4fd37e] border-[#4fd37e]/45'
+                                : 'bg-slate-500/10 text-slate-600 dark:text-slate-300 border-slate-500/25'
+                            }`}
+                          >
+                            {planTierLabel.toUpperCase()}
+                          </span>
+                          {isManualOverride && (
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9px] font-semibold tracking-[0.04em] bg-amber-500/12 text-amber-700 dark:text-amber-300 border border-amber-500/30 shrink-0">
+                              Admin Override
                             </span>
                           )}
                         </div>
@@ -3223,9 +3260,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       </div>
                       <h2 className="pv-pref-card-title flex items-center gap-2 flex-wrap">
                         <span>{isProPlan ? `PipVault ${planTierLabel}` : 'PipVault Free'}</span>
-                        {isProPlan && (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold tracking-[0.08em] uppercase bg-[#4fd37e]/15 text-[#15803d] dark:text-[#4fd37e] border border-[#4fd37e]/45 shrink-0">
-                            {planTierLabel.toUpperCase()}
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold tracking-[0.08em] uppercase border shrink-0 ${
+                            isProPlan
+                              ? 'bg-[#4fd37e]/15 text-[#15803d] dark:text-[#4fd37e] border-[#4fd37e]/45'
+                              : 'bg-slate-500/10 text-slate-600 dark:text-slate-300 border-slate-500/25'
+                          }`}
+                        >
+                          {planTierLabel.toUpperCase()}
+                        </span>
+                        {isManualOverride && (
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9.5px] font-semibold tracking-[0.04em] bg-amber-500/12 text-amber-700 dark:text-amber-300 border border-amber-500/30 shrink-0">
+                            Admin Override
                           </span>
                         )}
                       </h2>

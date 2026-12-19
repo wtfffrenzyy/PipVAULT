@@ -126,7 +126,7 @@ import {
   primeMediaCache,
 } from '../utils/mediaCache';
 import { clearStaleEntitlementStorageKeys } from '../config/planLimits';
-import { resolveActivePlan, type ActivePlanTier } from '../lib/plan';
+import { resolveUserPlan, type ActivePlanTier } from '../lib/plan';
 
 export interface AccountPurgeState {
   status: 'purging' | 'needs_reauth';
@@ -211,23 +211,87 @@ export class LocalRepository {
   private pendingRestoreNotice: string | null = null;
   private loginStatusBanner: LoginStatusBanner | null = null;
   private entitlementReady = false;
+  private latestLiveProfile: {
+    uid: string;
+    profile: UserProfile | null;
+    receivedAtMs: number;
+  } | null = null;
   private inFlightProfileRefresh: Promise<{
     plan: ActivePlanTier;
     subscriptionStatus?: string;
     manualPlanOverride?: boolean;
+    planSource?: string;
+    planUpdatedAt?: unknown;
+    planVersion?: number | string;
   } | null> | null = null;
 
   public isEntitlementReady(): boolean {
     return this.entitlementReady;
   }
 
+  private buildEntitlementMetadataFields(profile: UserProfile | null | undefined): Partial<AppMetadata> {
+    if (!profile) {
+      return {
+        plan: 'free',
+        tier: undefined,
+        planStatus: undefined,
+        manualPlanOverride: undefined,
+        planSource: undefined,
+        planUpdatedAt: undefined,
+        planVersion: undefined,
+        subscriptionStatus: undefined,
+        nextBillingDate: undefined,
+        currentPeriodEnd: undefined,
+        planExpiresAt: undefined,
+        expiresAt: undefined,
+        cancelledAt: undefined,
+        downgradedAt: undefined,
+        cancelAtNextBillingDate: undefined,
+        billingUpdatedAt: undefined,
+      };
+    }
+    const resolved = resolveUserPlan(profile);
+    return {
+      plan: resolved.plan,
+      tier: typeof profile.tier === 'string' ? profile.tier : undefined,
+      planStatus: typeof profile.planStatus === 'string' ? profile.planStatus : undefined,
+      manualPlanOverride: profile.manualPlanOverride === true ? true : false,
+      planSource: typeof profile.planSource === 'string' ? profile.planSource : undefined,
+      planUpdatedAt: profile.planUpdatedAt,
+      planVersion:
+        typeof profile.planVersion === 'number' || typeof profile.planVersion === 'string'
+          ? profile.planVersion
+          : undefined,
+      subscriptionStatus: profile.subscriptionStatus,
+      dodoCustomerId: profile.dodoCustomerId,
+      dodoSubscriptionId: profile.dodoSubscriptionId,
+      nextBillingDate: profile.nextBillingDate,
+      currentPeriodEnd: profile.currentPeriodEnd,
+      planExpiresAt: profile.planExpiresAt,
+      expiresAt: profile.expiresAt,
+      cancelledAt: profile.cancelledAt,
+      downgradedAt: profile.downgradedAt,
+      cancelAtNextBillingDate: profile.cancelAtNextBillingDate,
+      billingUpdatedAt: profile.billingUpdatedAt,
+    };
+  }
+
   private stripEntitlementFieldsForCache(meta: AppMetadata): AppMetadata {
     const safe: AppMetadata = { ...meta };
     delete safe.plan;
     delete safe.tier;
+    delete safe.planStatus;
     delete safe.manualPlanOverride;
+    delete safe.planSource;
+    delete safe.planUpdatedAt;
+    delete safe.planVersion;
     delete safe.subscriptionStatus;
     delete safe.nextBillingDate;
+    delete safe.currentPeriodEnd;
+    delete safe.planExpiresAt;
+    delete safe.expiresAt;
+    delete safe.cancelledAt;
+    delete safe.downgradedAt;
     delete safe.cancelAtNextBillingDate;
     delete safe.billingUpdatedAt;
     return safe;
@@ -1470,9 +1534,9 @@ export class LocalRepository {
       userEmail: '',
       userAvatar: '',
       privacyMode: guestPrivacy,
-      plan: 'free',
-      subscriptionStatus: undefined,
+      ...this.buildEntitlementMetadataFields(null),
     };
+    this.latestLiveProfile = null;
     this.entitlementReady = true;
     this.syncState = 'offline';
     this.saveToLocalOnly();
@@ -1917,10 +1981,13 @@ export class LocalRepository {
               : cachedProfile?.leaderboardOptIn !== undefined
                 ? Boolean(cachedProfile.leaderboardOptIn)
                 : true,
-          plan: 'free',
-          subscriptionStatus: undefined,
+          ...(this.latestLiveProfile && this.latestLiveProfile.uid === uid
+            ? this.buildEntitlementMetadataFields(this.latestLiveProfile.profile)
+            : this.buildEntitlementMetadataFields(null)),
         };
-        this.entitlementReady = !isFirebaseConfigured;
+        this.entitlementReady =
+          !isFirebaseConfigured ||
+          Boolean(this.latestLiveProfile && this.latestLiveProfile.uid === uid);
         // Strictly in-memory on cache-fresh fast path; run targeted cleanup sweep if needed
         const hadUnpurgedDemoCheck = !isDemoPurgedFlagSet(uid);
         this.reconcileAllTradesRiskAndR({ persistToFirestore: false });
@@ -2015,26 +2082,22 @@ export class LocalRepository {
               : cachedProfileFallback?.leaderboardOptIn !== undefined
                 ? Boolean(cachedProfileFallback.leaderboardOptIn)
                 : true,
-        plan:
-          !profileReadOffline &&
-          existingCloudProfile &&
-          (String(existingCloudProfile.plan || '').toLowerCase() === 'pro' ||
-            String(existingCloudProfile.plan || '').toLowerCase() === 'elite')
-            ? (String(existingCloudProfile.plan).toLowerCase() as 'pro' | 'elite')
-            : 'free',
-        subscriptionStatus:
-          !profileReadOffline && existingCloudProfile
-            ? existingCloudProfile.subscriptionStatus
-            : undefined,
-        dodoCustomerId: existingCloudProfile?.dodoCustomerId,
-        dodoSubscriptionId: existingCloudProfile?.dodoSubscriptionId,
-        nextBillingDate: existingCloudProfile?.nextBillingDate,
-        cancelAtNextBillingDate: existingCloudProfile?.cancelAtNextBillingDate,
-        billingUpdatedAt: existingCloudProfile?.billingUpdatedAt,
+        ...(this.latestLiveProfile && this.latestLiveProfile.uid === uid
+          ? this.buildEntitlementMetadataFields(this.latestLiveProfile.profile)
+          : !profileReadOffline
+            ? this.buildEntitlementMetadataFields(existingCloudProfile)
+            : this.buildEntitlementMetadataFields(null)),
         billingDetails:
-          existingCloudProfile?.billingDetails ?? localUserData?.metadata?.billingDetails,
+          (this.latestLiveProfile?.uid === uid
+            ? this.latestLiveProfile.profile?.billingDetails
+            : undefined) ??
+          existingCloudProfile?.billingDetails ??
+          localUserData?.metadata?.billingDetails,
       };
-      this.entitlementReady = Boolean(isFirebaseConfigured && !profileReadOffline);
+      this.entitlementReady = Boolean(
+        isFirebaseConfigured &&
+          ((this.latestLiveProfile && this.latestLiveProfile.uid === uid) || !profileReadOffline)
+      );
       this.hasHydratedFromAuth = true;
 
       const permanentlyInitialized =
@@ -2295,9 +2358,9 @@ export class LocalRepository {
       userAvatar: '',
       privacyMode: false,
       leaderboardOptIn: false,
-      plan: 'free',
-      subscriptionStatus: undefined,
+      ...this.buildEntitlementMetadataFields(null),
     };
+    this.latestLiveProfile = null;
     this.entitlementReady = true;
     this.inFlightProfileRefresh = null;
     this.syncState = 'offline';
@@ -2327,61 +2390,66 @@ export class LocalRepository {
     plan: ActivePlanTier;
     subscriptionStatus?: string;
     manualPlanOverride?: boolean;
+    planSource?: string;
+    planUpdatedAt?: unknown;
+    planVersion?: number | string;
   } | null {
     if (!uid || this.metadata.isGuest) return null;
     if (this.currentUid && this.currentUid !== uid) return null;
+
+    // Ensure stale localStorage/sessionStorage plan keys can never override live Firestore state
+    clearStaleEntitlementStorageKeys();
 
     if (offline) {
       this.entitlementReady = false;
       this.metadata = {
         ...this.metadata,
-        plan: 'free',
-        tier: undefined,
-        manualPlanOverride: undefined,
-        subscriptionStatus: undefined,
+        ...this.buildEntitlementMetadataFields(null),
       };
       this.notify();
       return null;
     }
 
+    this.latestLiveProfile = {
+      uid,
+      profile: profile ? { ...profile } : null,
+      receivedAtMs: Date.now(),
+    };
+
     if (!profile) {
       this.entitlementReady = true;
       this.metadata = {
         ...this.metadata,
-        plan: 'free',
-        tier: undefined,
-        manualPlanOverride: undefined,
-        subscriptionStatus: undefined,
-        nextBillingDate: undefined,
-        cancelAtNextBillingDate: undefined,
-        billingUpdatedAt: undefined,
+        ...this.buildEntitlementMetadataFields(null),
       };
       this.notify();
-      return { plan: 'free', subscriptionStatus: undefined, manualPlanOverride: undefined };
+      return {
+        plan: 'free',
+        subscriptionStatus: undefined,
+        manualPlanOverride: undefined,
+        planSource: undefined,
+        planUpdatedAt: undefined,
+        planVersion: undefined,
+      };
     }
 
     syncTraderProfileCacheFromCloud(uid, profile);
-    const nextPlan = resolveActivePlan(profile);
+    const resolved = resolveUserPlan(profile);
     this.entitlementReady = true;
     this.metadata = {
       ...this.metadata,
-      plan: nextPlan,
-      tier: typeof profile.tier === 'string' ? profile.tier : undefined,
-      manualPlanOverride: profile.manualPlanOverride === true ? true : false,
-      subscriptionStatus: profile.subscriptionStatus,
-      dodoCustomerId: profile.dodoCustomerId,
-      dodoSubscriptionId: profile.dodoSubscriptionId,
-      nextBillingDate: profile.nextBillingDate,
-      cancelAtNextBillingDate: profile.cancelAtNextBillingDate,
-      billingUpdatedAt: profile.billingUpdatedAt,
+      ...this.buildEntitlementMetadataFields(profile),
       billingDetails: profile.billingDetails ?? this.metadata.billingDetails,
     };
     this.saveToLocalOnly({ markSyncedNow: false });
     this.notify();
     return {
-      plan: nextPlan,
+      plan: resolved.plan,
       subscriptionStatus: profile.subscriptionStatus,
-      manualPlanOverride: profile.manualPlanOverride === true,
+      manualPlanOverride: resolved.isManualOverride,
+      planSource: resolved.planSource ?? undefined,
+      planUpdatedAt: resolved.planUpdatedAt,
+      planVersion: resolved.planVersion ?? undefined,
     };
   }
 
@@ -2389,6 +2457,9 @@ export class LocalRepository {
     plan: ActivePlanTier;
     subscriptionStatus?: string;
     manualPlanOverride?: boolean;
+    planSource?: string;
+    planUpdatedAt?: unknown;
+    planVersion?: number | string;
   } | null> {
     const uid = this.currentUid || auth?.currentUser?.uid;
     if (!uid || !isFirebaseConfigured || this.metadata.isGuest) return null;

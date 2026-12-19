@@ -101,6 +101,10 @@ export const AddTradeView: React.FC<AddTradeViewProps> = ({
   const atDailyTradeLimit = !isPro && tradesLoggedToday >= maxTradesPerDay;
   const [showTradeLimitPrompt, setShowTradeLimitPrompt] = useState(false);
 
+  useEffect(() => {
+    if (isPro) setShowTradeLimitPrompt(false);
+  }, [isPro]);
+
   const getCurrentDateStr = () => getTodayLocalDateStr();
   const getCurrentTimeStr = () =>
     new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });

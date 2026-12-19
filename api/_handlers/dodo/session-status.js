@@ -407,6 +407,7 @@ export default async function handler(req, res) {
             createIfMissing: true,
             isGuestHint: verification.isGuestMeta || !verification.firebaseUid,
             respectManualOverride: true,
+            eventTimestampMs: verification.updatedAt ?? verification.createdAt ?? null,
             adminAuth,
             adminDb: db,
           });

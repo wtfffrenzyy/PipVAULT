@@ -30,7 +30,7 @@ import { useDockOnlyMode } from '../hooks/useDockOnlyMode';
 import { useLanguage } from '../contexts/LanguageContext';
 import { MarketBadge } from './MarketSegmentedControl';
 import { getAccountMarketType } from '../utils/marketEngine';
-import { getPlanBadgeLabel, isPaidPlanTier, resolveActivePlan } from '../lib/plan';
+import { resolveUserPlan } from '../lib/plan';
 
 interface TopBarProps {
   activeView: ActiveView;
@@ -596,11 +596,11 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
                         {displayName}
                       </span>
                       {(() => {
-                        const activePlan = resolveActivePlan(metadata);
-                        if (!isPaidPlanTier(activePlan)) return null;
+                        const resolved = resolveUserPlan(metadata);
+                        if (!resolved.isPaid) return null;
                         return (
                           <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9.5px] font-bold tracking-[0.07em] uppercase bg-[#4fd37e]/15 text-[#15803d] dark:text-[#4fd37e] border border-[#4fd37e]/45 shrink-0">
-                            {getPlanBadgeLabel(activePlan).toUpperCase()}
+                            {resolved.badgeLabel.toUpperCase()}
                           </span>
                         );
                       })()}

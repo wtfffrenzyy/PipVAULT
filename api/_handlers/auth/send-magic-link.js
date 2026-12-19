@@ -199,6 +199,7 @@ export default async function handler(req, res) {
             createdVia: 'checkout',
             createIfMissing: true,
             isGuestHint: true,
+            respectManualOverride: true,
             adminAuth,
             adminDb: db,
           });
