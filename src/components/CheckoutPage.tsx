@@ -855,6 +855,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   const handleTryAgainFromFailed = () => {
     setCheckoutStage('form');
     setCheckoutError(null);
+    setCheckoutErrorTag(null);
     setIsSubmitting(false);
     try {
       if (window.location.search) {

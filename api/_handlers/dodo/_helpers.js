@@ -118,24 +118,118 @@ const KNOWN_CHECKOUT_FIELDS = [
   'phone_number',
   'discount_codes',
   'discount_code',
+  'product_cart.product_id',
   'product_cart',
   'product_id',
   'allowed_payment_method_types',
   'billing_currency',
+  'feature_flags.allow_phone_number_collection',
+  'feature_flags.single_page',
+  'feature_flags.allow_discount_code',
+  'feature_flags.allow_currency_selection',
+  'feature_flags',
+  'customization.theme_config',
+  'customization.theme',
+  'customization.show_order_details',
+  'customization',
+  'metadata',
   'return_url',
   'cancel_url',
+  'confirm',
 ];
+
+const IGNORED_DOT_SUFFIXES = new Set([
+  'com',
+  'org',
+  'net',
+  'io',
+  'dev',
+  'app',
+  'co',
+  'in',
+  'js',
+  'ts',
+  'json',
+  'html',
+  'css',
+]);
+
+function safeJsonString(value) {
+  if (value === undefined || value === null || value === '') return '';
+  if (typeof value === 'string') return value;
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Redacts API keys, emails, phone digits, and quoted user values from an error string
+ * so server logs and client reasons remain diagnostic without leaking secrets or PII.
+ */
+export function sanitizeErrorReason(rawMessage, maxLen = 140) {
+  let text = String(rawMessage || '').replace(/[\r\n\t]+/g, ' ').trim();
+  if (!text) return '';
+
+  // Redact API keys, bearer tokens, and secret-like prefixes
+  text = text.replace(/dodo_(?:test|live)_[a-zA-Z0-9_-]+/gi, '[redacted]');
+  text = text.replace(/Bearer\s+[a-zA-Z0-9._\-]+/gi, 'Bearer [redacted]');
+  text = text.replace(/pv_(?:live|mt5)_[a-zA-Z0-9_-]+/gi, '[redacted]');
+
+  // Redact email addresses
+  text = text.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[email]');
+
+  // Redact quoted values tied to personal/address/secret fields
+  text = text.replace(
+    /\b(street|address|phone|phone_number|email|name|zip|zipcode|postal|postal_code|city|state|token|key|secret|value)\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^\s,;}]+)/gi,
+    '$1=[redacted]'
+  );
+
+  // Redact phone-like digit sequences and long numeric tokens (6+ digits)
+  text = text.replace(/\+?\d[\d\s\-().]{5,}\d/g, '[redacted]');
+  text = text.replace(/\b\d{6,}\b/g, '[redacted]');
+
+  // Redact long single/double-quoted strings that may contain street addresses or user text
+  text = text.replace(/"([^"]{20,})"/g, '"[redacted]"');
+  text = text.replace(/'([^']{20,})'/g, "'[redacted]'");
+
+  text = text.replace(/\s+/g, ' ').trim();
+  if (text.length > maxLen) {
+    text = `${text.slice(0, maxLen - 3).trim()}...`;
+  }
+  return text;
+}
 
 function extractFailingFieldFromText(text) {
   const lower = String(text || '').toLowerCase();
   if (!lower) return null;
+
+  // Normalize array indices like product_cart[0].product_id -> product_cart.product_id
+  const normalized = lower.replace(/\[\d+\]/g, '');
+
   for (const field of KNOWN_CHECKOUT_FIELDS) {
-    if (lower.includes(field)) return field;
+    if (normalized.includes(field)) return field;
   }
-  const match = lower.match(/\b([a-z_]+(?:\.[a-z_]+)+)\b/);
-  if (match && match[1]) {
-    return match[1].slice(0, 64);
+
+  // Match explicit "missing/unknown/invalid field `foo`" patterns
+  const explicitPattern = normalized.match(
+    /(?:missing|unknown|invalid|required|unexpected)\s+(?:field|param|parameter)\s+[`'"]([a-z][a-z0-9_.]*)[`'"]/
+  );
+  if (explicitPattern && explicitPattern[1]) {
+    return explicitPattern[1].slice(0, 64);
   }
+
+  // Fallback dotted field name match while ignoring domain names like dodopayments.com
+  const dottedMatches = normalized.matchAll(/\b([a-z][a-z0-9_]*(?:\.[a-z0-9_]+)+)\b/g);
+  for (const match of dottedMatches) {
+    const candidate = match[1];
+    const lastPart = candidate.split('.').pop() || '';
+    if (candidate && !IGNORED_DOT_SUFFIXES.has(lastPart)) {
+      return candidate.slice(0, 64);
+    }
+  }
+
   return null;
 }
 
@@ -146,37 +240,68 @@ export function extractDodoErrorInfo(err) {
     : null;
 
   const nestedErr = err?.error && typeof err.error === 'object' ? err.error : null;
+  const nestedData = err?.data && typeof err.data === 'object' ? err.data : null;
+
   const codeCandidate =
     nestedErr?.code ??
     nestedErr?.error_code ??
     nestedErr?.type ??
+    nestedData?.code ??
+    nestedData?.error_code ??
     err?.code ??
     '';
-  const code = typeof codeCandidate === 'string' ? codeCandidate.trim().slice(0, 80) : '';
+  let code = typeof codeCandidate === 'string' ? codeCandidate.trim().slice(0, 80) : '';
 
   const messageCandidate =
-    (typeof nestedErr?.message === 'string' && nestedErr.message) ||
-    (typeof err?.message === 'string' && err.message) ||
+    (typeof nestedErr?.message === 'string' && nestedErr.message.trim()) ||
+    (typeof nestedData?.message === 'string' && nestedData.message.trim()) ||
+    (typeof err?.message === 'string' && err.message.trim()) ||
+    (typeof err?.error === 'string' && err.error.trim()) ||
+    (typeof err?.data === 'string' && err.data.trim()) ||
     'Unknown Dodo Payments error.';
-  const message = messageCandidate.trim().slice(0, 400);
+  const rawMessage = messageCandidate.trim().slice(0, 600);
+  const message = sanitizeErrorReason(rawMessage, 400) || 'Unknown Dodo Payments error.';
+  const reason = sanitizeErrorReason(rawMessage, 140) || '';
+
+  const rawSearchText = [
+    err?.message,
+    nestedErr?.message,
+    nestedData?.message,
+    safeJsonString(err?.error),
+    safeJsonString(err?.data),
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  if (!code && /INVALID_REQUEST_PARAMETERS/i.test(rawSearchText)) {
+    code = 'INVALID_REQUEST_PARAMETERS';
+  }
 
   const explicitField =
     (typeof nestedErr?.field === 'string' && nestedErr.field.trim()) ||
     (typeof nestedErr?.param === 'string' && nestedErr.param.trim()) ||
+    (typeof nestedData?.field === 'string' && nestedData.field.trim()) ||
+    (typeof nestedData?.param === 'string' && nestedData.param.trim()) ||
     (Array.isArray(nestedErr?.errors) &&
       typeof nestedErr.errors[0]?.field === 'string' &&
       nestedErr.errors[0].field.trim()) ||
+    (Array.isArray(nestedErr?.details) &&
+      typeof nestedErr.details[0]?.field === 'string' &&
+      nestedErr.details[0].field.trim()) ||
+    (Array.isArray(nestedData?.errors) &&
+      typeof nestedData.errors[0]?.field === 'string' &&
+      nestedData.errors[0].field.trim()) ||
     '';
 
   const field =
     (explicitField ? explicitField.slice(0, 64) : null) ||
-    extractFailingFieldFromText(`${code} ${message}`);
+    extractFailingFieldFromText(`${code} ${rawMessage} ${rawSearchText}`);
 
-  return { status, code, message, field };
+  return { status, code, message, field, reason };
 }
 
 /**
- * Maps create-checkout failures into safe client responses (never leaking raw merchant text).
+ * Maps create-checkout failures into safe client responses (never leaking secrets or PII).
  */
 export function mapCreateCheckoutErrorToClient(errInfo) {
   const status = errInfo?.status ?? null;
@@ -186,6 +311,7 @@ export function mapCreateCheckoutErrorToClient(errInfo) {
     ? errInfo.field.trim().slice(0, 64)
     : null;
   const lowerField = (field || '').toLowerCase();
+  const safeReason = errInfo?.reason ? sanitizeErrorReason(errInfo.reason, 140) : null;
 
   if (
     status === 401 ||
@@ -197,6 +323,7 @@ export function mapCreateCheckoutErrorToClient(errInfo) {
       status: 502,
       code: 'UNAUTHORIZED',
       field,
+      reason: null,
       error: 'Billing authentication is temporarily unavailable. Please try again shortly.',
     };
   }
@@ -212,6 +339,7 @@ export function mapCreateCheckoutErrorToClient(errInfo) {
       status: 502,
       code: 'MERCHANT_NOT_LIVE',
       field,
+      reason: null,
       error: 'Live card payments are temporarily unavailable. Please try again shortly.',
     };
   }
@@ -219,12 +347,42 @@ export function mapCreateCheckoutErrorToClient(errInfo) {
   if (status === 400 || status === 422) {
     const responseStatus = status === 400 ? 400 : 422;
 
+    // Infer the most accurate failing field without swallowing Dodo's error code
+    let resolvedField = field;
+    if (!resolvedField) {
+      if (lowerMsg.includes('phone_number') || lowerMsg.includes('invalid phone')) {
+        resolvedField = 'customer.phone_number';
+      } else if (lowerMsg.includes('product_cart')) {
+        resolvedField = 'product_cart';
+      } else if (lowerMsg.includes('product_id')) {
+        resolvedField = 'product_id';
+      } else if (lowerMsg.includes('discount_codes') || lowerMsg.includes('discount') || lowerMsg.includes('coupon')) {
+        resolvedField = 'discount_codes';
+      } else if (lowerMsg.includes('payment method') || lowerMsg.includes('allowed_payment_method_types') || lowerMsg.includes('noeligiblepaymentmethods')) {
+        resolvedField = 'allowed_payment_method_types';
+      } else if (lowerMsg.includes('billing_address') || lowerMsg.includes('zipcode') || lowerMsg.includes('postal')) {
+        resolvedField = 'billing_address';
+      }
+    }
+
+    // Preserve INVALID_REQUEST_PARAMETERS and exact failing field/reason (never swallow discount_codes/product_id/etc.)
+    if (upperCode === 'INVALID_REQUEST_PARAMETERS') {
+      return {
+        status: responseStatus,
+        code: 'INVALID_REQUEST_PARAMETERS',
+        field: resolvedField,
+        reason: safeReason,
+        error: 'Unable to initialize checkout with the provided details.',
+      };
+    }
+
     if (lowerField.includes('phone') || lowerMsg.includes('phone_number') || lowerMsg.includes('invalid phone')) {
       return {
         status: responseStatus,
         code: upperCode || 'INVALID_PHONE_NUMBER',
-        field: field || 'customer.phone_number',
-        error: 'Please check your phone number format or leave it blank to enter at payment.',
+        field: resolvedField || 'customer.phone_number',
+        reason: safeReason,
+        error: 'Unable to initialize checkout with the provided details.',
       };
     }
 
@@ -232,16 +390,28 @@ export function mapCreateCheckoutErrorToClient(errInfo) {
       return {
         status: responseStatus,
         code: upperCode || 'INVALID_PRODUCT',
-        field: field || 'product_id',
-        error: 'Checkout product configuration could not be verified. Please try again shortly.',
+        field: resolvedField || 'product_id',
+        reason: safeReason,
+        error: 'Unable to initialize checkout with the provided details.',
+      };
+    }
+
+    if (lowerField.includes('discount') || lowerMsg.includes('discount') || lowerMsg.includes('coupon')) {
+      return {
+        status: responseStatus,
+        code: upperCode || 'INVALID_DISCOUNT_CODE',
+        field: resolvedField || 'discount_codes',
+        reason: safeReason,
+        error: 'Unable to initialize checkout with the provided details.',
       };
     }
 
     if (lowerMsg.includes('minimum') || lowerMsg.includes('amount')) {
       return {
         status: responseStatus,
-        code: 'AMOUNT_BELOW_MINIMUM',
-        field,
+        code: upperCode || 'AMOUNT_BELOW_MINIMUM',
+        field: resolvedField,
+        reason: safeReason,
         error: 'The checkout total is below the minimum allowed amount for this payment method.',
       };
     }
@@ -249,41 +419,19 @@ export function mapCreateCheckoutErrorToClient(errInfo) {
     if (lowerMsg.includes('payment method') || lowerMsg.includes('noeligiblepaymentmethods')) {
       return {
         status: responseStatus,
-        code: 'NO_ELIGIBLE_PAYMENT_METHODS',
-        field: field || 'allowed_payment_method_types',
+        code: upperCode || 'NO_ELIGIBLE_PAYMENT_METHODS',
+        field: resolvedField || 'allowed_payment_method_types',
+        reason: safeReason,
         error: 'No eligible card or UPI payment method is available for the selected country.',
-      };
-    }
-
-    if (lowerField.includes('discount') || lowerMsg.includes('discount') || lowerMsg.includes('coupon')) {
-      return {
-        status: responseStatus,
-        code: 'INVALID_DISCOUNT_CODE',
-        field: field || 'discount_codes',
-        error: 'That promo code could not be applied to this checkout session.',
-      };
-    }
-
-    if (
-      lowerField.startsWith('billing_address') ||
-      lowerMsg.includes('billing_address') ||
-      lowerMsg.includes('zipcode') ||
-      lowerMsg.includes('postal') ||
-      lowerMsg.includes('country')
-    ) {
-      return {
-        status: responseStatus,
-        code: upperCode || 'INVALID_BILLING_ADDRESS',
-        field: field || 'billing_address',
-        error: 'Please double-check your billing address and country details and try again.',
       };
     }
 
     return {
       status: responseStatus,
       code: upperCode || `DODO_${responseStatus}`,
-      field,
-      error: 'Unable to initialize checkout with the provided details. Please try again.',
+      field: resolvedField,
+      reason: safeReason,
+      error: 'Unable to initialize checkout with the provided details.',
     };
   }
 
@@ -291,6 +439,7 @@ export function mapCreateCheckoutErrorToClient(errInfo) {
     status: 502,
     code: upperCode || 'CHECKOUT_INIT_FAILED',
     field,
+    reason: safeReason,
     error: 'Unable to initialize checkout. Please try again.',
   };
 }

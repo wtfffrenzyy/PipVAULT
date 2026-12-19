@@ -60,6 +60,7 @@ export interface StartCheckoutResult {
   mode?: 'test' | 'live';
   errorCode?: string;
   errorField?: string;
+  errorReason?: string;
   errorStatus?: number;
   needsAuth?: boolean;
   error?: string;
@@ -706,6 +707,7 @@ export async function startProOverlayCheckout(
     mode?: 'test' | 'live';
     code?: string;
     field?: string | null;
+    reason?: string | null;
     status?: number;
     error?: string;
   } = {};
@@ -717,14 +719,21 @@ export async function startProOverlayCheckout(
 
   const checkoutUrl = payload.checkout_url || payload.checkoutUrl || '';
   if (!response.ok || !checkoutUrl || !isSafeDodoCheckoutUrl(checkoutUrl)) {
-    const safeError = mapDodoErrorCodeToMessage(
-      payload.code,
-      payload.error || 'Unable to start checkout right now. Please try again shortly.'
-    );
+    const safeError =
+      payload.code === 'INVALID_REQUEST_PARAMETERS'
+        ? payload.error || 'Unable to initialize checkout with the provided details.'
+        : mapDodoErrorCodeToMessage(
+            payload.code,
+            payload.error || 'Unable to start checkout right now. Please try again shortly.'
+          );
     return {
       started: false,
       errorCode: payload.code || undefined,
       errorField: typeof payload.field === 'string' && payload.field ? payload.field : undefined,
+      errorReason:
+        typeof payload.reason === 'string' && payload.reason.trim()
+          ? payload.reason.trim()
+          : undefined,
       errorStatus:
         typeof payload.status === 'number' ? payload.status : response.status || undefined,
       error: safeError,
